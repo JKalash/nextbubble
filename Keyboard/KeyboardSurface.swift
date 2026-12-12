@@ -242,7 +242,7 @@ struct KeyboardSurface: View {
                         draftStrip
                         chromeButton("xmark", label: "Cancel preview", action: state.cancelHighlightPreview)
                     } else { highlightStrip(item) }
-                } else if hasDraft {
+                } else if hasDraft && state.wordingError == nil {
                     draftStrip
                     chromeButton("xmark", label: "Cancel preview", action: state.cancelHighlightPreview)
                     if !state.manualDraftPreview && state.remembered != nil {
@@ -252,14 +252,15 @@ struct KeyboardSurface: View {
                     }
                 } else if state.remembered != nil || state.canRemember {
                     if state.remembered != nil {
-                        learnButton("Saved · Undo", icon: "checkmark", action: state.forgetRemembered)
+                        learnButton("Undo save", icon: "arrow.uturn.backward", action: state.forgetRemembered)
                             .accessibilityHint("Forget the wording you just saved")
                     } else {
                         learnButton("Remember", icon: "bookmark", action: state.rememberWording)
                             .accessibilityHint("Save this wording for the selected conversation")
                     }
                     Text(state.wordingError ?? state.rememberName ?? "")
-                        .font(.footnote.weight(.medium)).lineLimit(1)
+                        .font(.footnote.weight(.medium)).lineLimit(state.wordingError == nil ? 1 : 2)
+                        .minimumScaleFactor(0.8)
                         .foregroundStyle(state.wordingError == nil ? Style.accent : Style.insight)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else if state.owner?.hasFullAccess == false {

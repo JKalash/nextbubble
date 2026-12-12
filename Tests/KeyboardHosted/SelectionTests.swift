@@ -135,6 +135,158 @@ final class SelectionTests: XCTestCase {
         }
     }
 
+    @MainActor private func editedSuggestion(for chat: SavedChat) async throws -> HighlightFixture {
+        let f = try HighlightFixture()
+        do {
+            try SavedChatStore.keychain.save(chat)
+            f.state.openReply()
+            f.state.loadSavedChats()
+            f.state.reply(to:"Coffee tomorrow?", savedChat:chat.id)
+            try await f.settle { f.state.chat.coaching != nil }
+            let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            f.state.chooseReply(suggestion.reply, captureID:nil)
+            try await f.settle { !f.state.editing }
+            XCTAssertFalse(f.state.canRemember)
+            f.state.type(" hbb")
+            try await f.settle { f.state.canRemember }
+            XCTAssertEqual(f.state.rememberName, chat.name)
+            XCTAssertEqual(try SavedChatStore.keychain.load(id:chat.id),chat)
+            return f
+        } catch { f.close(); throw error }
+    }
+
+    @MainActor func testRememberUndoRestoresAllPriorExamplesAtCapacity() async throws {
+        var chat = SavedChat(name:"Mira")
+        for i in 0..<24 { chat.remember(.init(id:UUID(),text:"sample \(i)")) }
+        let store = SavedChatStore.keychain
+        defer { try? store.remove(id:chat.id) }
+        let f = try await editedSuggestion(for:chat)
+        defer { f.close() }
+        let text = f.host.proxy.field.text
+        let requests = f.requests.count
+        f.state.rememberWording()
+        let saved = try XCTUnwrap(store.load(id:chat.id))
+        XCTAssertEqual(saved.wording?.count,24)
+        XCTAssertEqual(saved.wording?.last?.text,text)
+        XCTAssertEqual(saved.thread,chat.thread)
+        f.state.forgetRemembered()
+        let restored = try XCTUnwrap(store.load(id:chat.id))
+        XCTAssertEqual(restored.wording?.count,24)
+        XCTAssertTrue(restored == chat)
+        XCTAssertEqual(f.host.proxy.field.text,text)
+        XCTAssertEqual(f.requests.count,requests)
+    }
+
+    @MainActor func testRememberCannotFollowAChangedSavedChat() async throws {
+        let chat = SavedChat(name:"Mira")
+        let store = SavedChatStore.keychain
+        defer { try? store.remove(id:chat.id) }
+        let f = try await editedSuggestion(for:chat)
+        defer { f.close() }
+        let changed = try store.append(id:chat.id,speaker:.them,text:"new",language:.en)
+        f.state.rememberWording()
+        XCTAssertEqual(try store.load(id:chat.id),changed)
+        XCTAssertFalse(f.state.canRemember)
+        XCTAssertNil(f.state.remembered)
+    }
+
+    @MainActor func testRememberYieldsToNewScreenshotBeforeTimer() async throws {
+        let chat = SavedChat(name:"Mira")
+        let shot = ChatCapture(title:"Other",lines:[.init(speaker:.them,text:"See you later?")])
+        defer { try? SavedChatStore.keychain.remove(id:chat.id); _ = try? ChatCaptureInbox.consume(shot) }
+        let f = try await editedSuggestion(for:chat)
+        defer { f.close() }
+        try ChatCaptureInbox.publish(shot)
+        f.state.rememberWording()
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:chat.id),chat)
+        XCTAssertFalse(f.state.canRemember)
+        XCTAssertNil(f.state.remembered)
+        XCTAssertEqual(f.state.waitingCapture,shot)
+    }
+
+    @MainActor func testRememberUndoSurvivesTypingAndLeavesNewerExamplesIntact() async throws {
+        let chat = SavedChat(name:"Mira")
+        let store = SavedChatStore.keychain
+        defer { try? store.remove(id:chat.id) }
+        let f = try await editedSuggestion(for:chat)
+        defer { f.close() }
+        f.state.rememberWording()
+        f.state.type(" later")
+        XCTAssertNotNil(f.state.remembered)
+        let newer = SavedChat.Wording(id:UUID(),text:"example added separately")
+        try store.remember(newer,in:chat.id)
+        XCTAssertThrowsError(try store.rememberEdit(.init(id:UUID(),text:"stale"),in:chat))
+        f.state.forgetRemembered()
+        XCTAssertEqual(try store.load(id:chat.id)?.wording,[newer])
+        XCTAssertNil(f.state.preferredChat)
+        XCTAssertNil(f.state.remembered)
+        XCTAssertTrue(f.host.proxy.field.text.hasSuffix(" later"))
+    }
+
+    @MainActor func testRememberRejectsADraftChangedBeforeTheTap() async throws {
+        let chat = SavedChat(name:"Mira")
+        defer { try? SavedChatStore.keychain.remove(id:chat.id) }
+        let f = try await editedSuggestion(for:chat)
+        defer { f.close() }
+        f.host.proxy.field.text = "replacement by the host"
+        f.state.rememberWording()
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:chat.id),chat)
+        XCTAssertFalse(f.state.canRemember)
+    }
+
+    @MainActor func testRememberIgnoresTextSuppliedByHostWithoutAKeyEdit() async throws {
+        let chat = SavedChat(name:"Mira")
+        defer { try? SavedChatStore.keychain.remove(id:chat.id) }
+        let f = try await editedSuggestion(for:chat)
+        defer { f.close() }
+        f.host.proxy.field.text = "replacement by the host"
+        f.state.sync()
+        XCTAssertFalse(f.state.canRemember)
+        f.state.rememberWording()
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:chat.id),chat)
+    }
+
+    @MainActor func testRememberYieldsToAutomaticCopyWithoutReadingIt() async throws {
+        let chat = SavedChat(name:"Mira")
+        defer { try? SavedChatStore.keychain.remove(id:chat.id) }
+        let f = try await editedSuggestion(for:chat)
+        defer { f.close() }
+        f.board.string = "New context"
+        f.state.rememberWording()
+        XCTAssertFalse(f.state.canRemember)
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:chat.id),chat)
+        var pending = false
+        f.state.openClipboardIfEnabled { _ in pending = true; return nil }
+        XCTAssertTrue(pending)
+    }
+
+    @MainActor func testRememberExplainsRejectedExampleAndRecoversAfterCorrection() async throws {
+        let chat = SavedChat(name:"Mira")
+        defer { try? SavedChatStore.keychain.remove(id:chat.id) }
+        let f = try await editedSuggestion(for:chat)
+        defer { f.close() }
+        f.state.type(" 1234")
+        f.state.rememberWording()
+        XCTAssertNotNil(f.state.wordingError)
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:chat.id),chat)
+        f.state.deleteCharacter()
+        XCTAssertNil(f.state.wordingError)
+        f.state.rememberWording()
+        XCTAssertNotNil(f.state.remembered)
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:chat.id)?.wording?.count,1)
+    }
+
+    @MainActor func testRememberNeverSavesFromProtectedField() async throws {
+        let chat = SavedChat(name:"Mira")
+        defer { try? SavedChatStore.keychain.remove(id:chat.id) }
+        let f = try await editedSuggestion(for:chat)
+        defer { f.close() }
+        f.host.proxy.isSecureTextEntry = true
+        f.state.rememberWording()
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:chat.id),chat)
+        XCTAssertFalse(f.state.canRemember)
+    }
+
     @MainActor func testReplyTapNeverMergesWithAnExistingDraft() async throws {
         let f = try HighlightFixture()
         defer { f.close() }

@@ -111,6 +111,31 @@ import XCTest
         answer.tap()
         XCTAssertEqual(app.staticTexts["composer"].label,"coffee after 5?")
     }
+    func testRememberEditedReply() {
+        launch("remember")
+        tap("Review screenshot")
+        let keep = app.switches["Keep as Mira on this device"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout:4))
+        keep.coordinate(withNormalizedOffset:CGVector(dx:0.93, dy:0.5)).tap()
+        tap("Keep and reply")
+        tap("coffee after 5?")
+        XCTAssertFalse(app.buttons["Remember"].exists)
+        for key in ["space","h","b","b"] { app.buttons[key].tap() }
+        XCTAssertEqual(app.staticTexts["composer"].label,"coffee after 5? hbb")
+        XCTAssertTrue(app.buttons["Remember"].waitForExistence(timeout:3))
+        shot("EditedWording")
+        tap("Remember")
+        XCTAssertTrue(app.buttons["Undo save"].waitForExistence(timeout:3))
+        shot("SavedWording")
+        tap("Undo save")
+        XCTAssertTrue(app.buttons["Remember"].waitForExistence(timeout:3))
+        tap("Remember")
+        tap("Conversation context")
+        tap("Recent · Mira")
+        XCTAssertTrue(app.buttons["Help me think it through"].waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["composer"].label,"coffee after 5? hbb")
+    }
+
     func testScreenshotReplyWithDraft() {
         let draft = "running a little late"
         let suggested = "coffee after 5?"

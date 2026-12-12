@@ -41,9 +41,10 @@ final class KeyboardState: ObservableObject {
     /// I edited the suggestion I inserted: offer to remember my wording for this person.
     @Published private(set) var canRemember = false
     /// The wording I just remembered, so I can undo it.
-    @Published private(set) var remembered: SavedChat.Wording?
+    @Published private(set) var remembered: SavedChat.WordingUndo?
     @Published private(set) var wordingError: String?
     private var replyEdit: ReplyEdit?
+    private var wordingCandidate: String?
     var rememberName: String? { replyEdit?.name }
     @Published private(set) var editing = false
     @Published private(set) var replying = false
@@ -402,11 +403,17 @@ final class KeyboardState: ObservableObject {
         }
         expireContext()
         if !editing, let edit = replyEdit {
-            if !edit.isCurrent(context) { clearReplyEdit() }
+            if !edit.isCurrent(context) || !selectionFieldAllowed() || owner?.hasFullAccess != true ||
+                confirmedChat?.id != edit.chatID { clearReplyEdit() }
             else {
-                let text = edit.editedText(context)
-                if let remembered, text.map(VoiceLearning.scrub) != remembered.text { self.remembered = nil }
-                let available = remembered == nil && text != nil
+                // Keep Undo available through further typing, until the field
+                // clears or its confirmed conversation ends.
+                if afterKeyEdit, wordingError != nil { wordingError = nil }
+                let current = edit.editedText(context)
+                // A host-side field update is not a deliberate edit on our keys.
+                if afterKeyEdit { wordingCandidate = current }
+                else if current != wordingCandidate { wordingCandidate = nil }
+                let available = remembered == nil && wordingCandidate != nil
                 if canRemember != available { canRemember = available }
             }
         }
@@ -759,6 +766,7 @@ final class KeyboardState: ObservableObject {
     }
 
     private func clearAssist() {
+        if replyEdit != nil { clearReplyEdit() }
         hideWords()
         practiceField = nil
         manualDraftPreview = false
@@ -1227,6 +1235,7 @@ final class KeyboardState: ObservableObject {
             replyInput = latest
             markClipboardHandled()
         }
+        clearReplyEdit()
         contextStarted = Date()
         confirmedChat = nil
         savedChatID = id
@@ -1425,21 +1434,43 @@ final class KeyboardState: ObservableObject {
 
     private func clearReplyEdit() {
         replyEdit = nil
+        wordingCandidate = nil
         canRemember = false
         remembered = nil
         wordingError = nil
     }
 
+    private func withWordingOwner<T>(_ action: () throws -> T) throws -> T {
+        #if NEXTBUBBLE_HOSTED
+        guard let profile else { throw TranslateIssue("Choose the chat again.") }
+        return try profile.withCurrent(action)
+        #else
+        return try action()
+        #endif
+    }
+
     func rememberWording() {
-        guard profileIsCurrent() else { return }
-        guard !editing, remembered == nil, let edit = replyEdit, let field = capture(),
-              let text = edit.editedText(field) else { sync(); return }
+        guard profileIsCurrent(), !editing, remembered == nil else { return }
+        guard owner?.hasFullAccess == true, selectionFieldAllowed() else { clearReplyEdit(); return }
+        guard canRemember, !reviewing, !showsInlineReplies,
+              !expireContext(verifySaved: true) else { return }
         do {
+            // Validate the handoff and clipboard without reading the next copy.
+            // A storage error must leave the draft local.
+            if let latest = try ChatCaptureInbox.latest() {
+                updateCaptureAvailability(latest)
+                return
+            }
+            guard !hasWaitingCapture, !readingClipboard,
+                  !preferences.suggestsRepliesAutomatically || !hasUnprocessedCopy,
+                  let edit = replyEdit, let expected = confirmedChat, edit.chatID == expected.id,
+                  let text = wordingCandidate, let field = capture(), edit.editedText(field) == text
+            else { clearReplyEdit(); return }
             let example = SavedChat.Wording(id: UUID(), text: try VoiceLearning.checkedWording(text))
-            let updated = try savedChatStore.remember(example, in: edit.chatID)
-            if confirmedChat?.id == updated.id { confirmedChat = updated }
-            if preferredChat?.id == updated.id { preferredChat = updated }
-            remembered = example
+            let saved = try withWordingOwner { try savedChatStore.rememberEdit(example, in: expected) }
+            confirmedChat = saved.chat
+            if preferredChat?.id == saved.chat.id { preferredChat = saved.chat }
+            remembered = saved.undo
             canRemember = false
             wordingError = nil
         } catch let issue as TranslateIssue {
@@ -1449,10 +1480,20 @@ final class KeyboardState: ObservableObject {
 
     func forgetRemembered() {
         guard profileIsCurrent() else { return }
-        guard let edit = replyEdit, let remembered else { return }
+        guard owner?.hasFullAccess == true, let remembered else { return }
         do {
-            let updated = try savedChatStore.forget(remembered.id, in: edit.chatID)
-            if confirmedChat?.id == updated.id { confirmedChat = updated }
+            let updated = try withWordingOwner { try savedChatStore.undoRemember(remembered) }
+            // Removing our own example is safe after a concurrent edit. Do
+            // not silently adopt new history or the other editor's wording.
+            var expected = confirmedChat
+            expected?.undoRemember(remembered)
+            guard expected == updated else {
+                clearAssist()
+                close()
+                clipboardNotice = "Saved chat changed. Choose it again."
+                return
+            }
+            confirmedChat = updated
             if preferredChat?.id == updated.id { preferredChat = updated }
             self.remembered = nil
             wordingError = nil

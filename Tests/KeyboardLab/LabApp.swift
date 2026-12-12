@@ -101,6 +101,14 @@ private final class Fixture: URLProtocol {
         let messages = body["history"] as! [[String:String]]
         let texts = messages.map { $0["text"]! }
         let scenario = ProcessInfo.processInfo.environment["LAB_SCENARIO"] ?? ""
+        if scenario == "remember" {
+            let count = Self.lock.withLock {
+                Self.calls["reply",default:0] += 1
+                return Self.calls["reply"]!
+            }
+            precondition(count <= 2 && texts == ["still around this afternoon?", "i finish work at 5", "coffee at 3 by the station?"])
+            precondition(body["personal"] as? [String] == (count == 1 ? [] : ["coffee after 5? hbb"]))
+        }
         if scenario == "failedUpdate" {
             precondition(texts == ["Coffee at three?"])
             let count = Self.lock.withLock {
@@ -191,10 +199,10 @@ private final class Fixture: URLProtocol {
         }
         if scenario.hasPrefix("share") || scenario == "shortScreen" { prefs.automaticScreenshotsSince = Date() }
         try! Vault.save(prefs)
-        if scenario == "screen" || scenario == "screenDraft" {
+        if ["screen","screenDraft","remember"].contains(scenario) {
             let item = ChatCapture(title:"Mira",lines:[
                 .init(speaker:.them,text:"still around this afternoon?"),
-                .init(speaker:.me,text:scenario == "screenDraft" ? "i finish work at 5" : "i finish work at 3"),
+                .init(speaker:.me,text:scenario == "screen" ? "i finish work at 3" : "i finish work at 5"),
                 .init(speaker:.them,text:"coffee at 3 by the station?")])
             try! ChatCaptureInbox.publish(item)
         }
@@ -259,7 +267,7 @@ struct LabScene: View {
             Text(scenario == "spanish" ? "Lucía" : "Mira").font(.headline).padding(.top)
             Text("SIMULATOR  ·  OFFLINE").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(.secondary)
             Spacer()
-            if scenario == "screen" || scenario == "screenDraft" {
+            if ["screen","screenDraft","remember"].contains(scenario) {
                 bubble("still around this afternoon?")
                 bubble("i finish work at 5",mine:true)
                 bubble("coffee at 3 by the station?")
