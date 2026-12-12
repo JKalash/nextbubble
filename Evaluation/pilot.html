@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NextBubble • Pilot costs</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101114;color:#f6f5f2;font:16px/1.48 -apple-system,system-ui,sans-serif}
+main{width:min(1040px,93%);margin:0 auto;padding:5vh 0}small{color:#7ee1c2;letter-spacing:.13em;font-weight:650}
+h1{font-size:clamp(34px,5vw,62px);letter-spacing:-.036em;line-height:1.04;margin:22px 0}
+h2{font-size:25px;line-height:1.15;margin:0 0 10px;letter-spacing:-.03em}
+p,footer{color:#bbbfc8;margin:0 0 18px;max-width:76ch}p,footer,label{font-size:15px}
+.grid{display:grid;grid-template-columns:4fr 5fr;gap:18px;margin:18px 0}
+section{min-width:0;overflow-wrap:anywhere;padding:clamp(17px,2.4vw,32px);border:1px solid #383b43;background:#191b20;border-radius:26px}
+label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0}
+input{width:37%;min-width:102px;flex-shrink:0;padding:10px 9px;border:1px solid #545864;background:#111217;color:inherit;text-align:right;font:inherit;border-radius:10px}
+button{color:#101114;background:#7ee1c2;border:none;border-radius:30px;font:inherit;font-weight:600;cursor:pointer;padding:9px 16px}
+#clear{background:#242730;color:inherit;margin-left:6px}input:focus,button:focus-visible{outline:2px solid #7ee1c2;outline-offset:3px}
+output{display:block;color:#81e7c7;font-variant-numeric:tabular-nums;margin:22px 0 5px;padding-top:14px;border-top:1px solid #373941}
+output strong{display:block;font-size:30px;letter-spacing:-.025em;line-height:1.2;margin:5px 0 10px}
+#flag{font-size:14px;color:#ffba97;min-height:21px;margin-top:8px;display:block}
+@media(max-width:760px){main{padding:24px 0}.grid{grid-template-columns:1fr}}
+</style></head>
+<body><main>
+<small>NEXTBUBBLE / PRIVATE PILOT</small>
+<h1>What does a useful reply cost?</h1>
+<p>Enter aggregate counts only. Use one currency throughout. This page runs locally, saves nothing and cannot turn sales on.</p>
+<button id="example">Try fictional numbers</button><button id="clear">Clear</button>
+<span id="flag" role="status"></span>
+<div class="grid"><section id="observed">
+<h2>Measure the pilot</h2>
+<p>Use the same testers and dates for both totals. Include guidance, translations and failed calls in actual provider spend.</p>
+<label>Days measured <input id="days" type="number" min="1"></label>
+<label>Provider spend <input id="spend" type="number" min="0" step="any"></label>
+<label>Suggestions inserted <input id="insertions" type="number" min="0"></label>
+<output aria-live="polite"></output>
+<p>Insertion means someone put a suggestion into their draft. They may have edited or discarded it. Choosing to leave someone alone can also be the right result.</p>
+</section>
+<section id="scenario">
+<h2>Could a subscription cover costs?</h2>
+<p>Enter monthly assumptions. Use proceeds after fees, taxes and refunds. Estimate free and paid usage separately.</p>
+<label>Active users <input id="users" type="number" min="1" value="10000"></label>
+<label>Paying users <input id="paid" type="number" min="0"></label>
+<label>Net proceeds per subscriber <input id="net" type="number" min="0" step="any"></label>
+<label>Cost per free user <input id="freeCost" type="number" min="0" step="any"></label>
+<label>Cost per paying user <input id="paidCost" type="number" min="0" step="any"></label>
+<label>Fixed costs <input id="fixed" type="number" min="0" step="any"></label>
+<output aria-live="polite"></output>
+</section></div>
+<footer>Include the model, hosting, support and other costs once. The estimate assumes constant costs per user and a fixed audience. It cannot predict retention, demand or how usage changes with pricing.</footer>
+</main>
+<script id="math">
+function whole(n,min=0){
+  if (!Number.isSafeInteger(n)||n<min||n>1e9) throw Error('Check the counts. Use whole numbers up to one billion.')
+  return BigInt(n)
+}
+function micros(n){
+  const v=Math.round(n*1e6)
+  if (!Number.isFinite(n)||n<0||!Number.isSafeInteger(v)||v/1e6!==n)
+    throw Error('Check the amounts. Use up to six decimal places.')
+  return BigInt(v)
+}
+function observed({days,spend,insertions}){
+  whole(days,1)
+  whole(insertions)
+  micros(spend)
+  return {perInsertion:insertions ? spend/insertions : null,dailyCost:spend/days}
+}
+function scenario({users,paid,freeCost,paidCost,fixed,net}){
+  const active=whole(users,1), subscribers=whole(paid)
+  if (subscribers>active) throw Error('Paying users cannot exceed active users.')
+  const base=micros(fixed)+active*micros(freeCost)
+  const gain=micros(net)-micros(paidCost)+micros(freeCost)
+  const minimum=base===0n ? 0n : gain<=0n ? null : (base+gain-1n)/gain
+  return {balance:Number(subscribers*gain-base)/1e6,
+    needed:minimum===null||minimum>active ? null : Number(minimum)}
+}
+function estimate(row){return {...observed(row),...scenario(row)}}
+</script>
+<script>
+const byId=id=>document.getElementById(id)
+const display=(n,places=2)=>n.toLocaleString(undefined,{maximumFractionDigits:places})
+function draw(id,read){
+  const panel=byId(id), output=panel.querySelector('output')
+  const inputs=[...panel.querySelectorAll('input')]
+  if(inputs.some(el=>!el.value)){output.textContent='Complete these fields to see the result.';return}
+  try{
+    output.innerHTML=read(Object.fromEntries(inputs.map(el=>[el.id,el.valueAsNumber])))
+  }catch(error){output.textContent=error.message}
+}
+function refresh(){
+  draw('observed',data=>{
+    const {perInsertion,dailyCost}=observed(data)
+    return 'Provider cost per insertion<strong>'+(perInsertion===null?'No insertions yet':display(perInsertion,8))+'</strong>'+display(dailyCost,6)+' per day across the pilot'
+  })
+  draw('scenario',data=>{
+    const {needed,balance}=scenario(data)
+    const threshold=needed===null?'Even 100% paid would fall short.':
+      'Minimum to cover costs at this audience size → '+display(needed)+' paying users ('+display(needed*100/data.users,3)+'%)'
+    return 'Monthly balance<strong>'+display(balance,6)+'</strong>'+threshold
+  })
+}
+function populate(values){
+  for(const el of document.querySelectorAll('input')) el.value=values[el.id]??''
+  byId('flag').textContent=values.days?'Fictional example. Clear before entering pilot data.':''
+  refresh()
+}
+byId('example').onclick=()=>populate({spend:30,days:10,insertions:60,users:10000,paid:500,freeCost:0.1,paidCost:1.1,fixed:100,net:4})
+byId('clear').onclick=()=>populate({})
+document.addEventListener('input',refresh)
+refresh()
+</script></body></html>
