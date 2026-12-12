@@ -27,7 +27,7 @@ You can replay the sample from Home. **Capture a conversation** is also on Home,
 1. Open **NextBubble.xcodeproj** in Xcode. Select your development team for **NextBubble**, **NextBubbleKeyboard** and **NextBubbleCaptureShare**. They share a Keychain access group. Set `TRANSLATE_BUNDLE_BASE` to a unique identifier if needed. Run the **NextBubble** scheme on an iPhone with iOS 17 or later.
 2. In the app, choose when to suggest. **When I copy** enables automatic suggestions for new copies and previews of drafts in other languages. **Only when I tap** waits for an explicit request. You can change this immediately in Settings.
 3. In iOS Settings, go to **General → Keyboard → Keyboards → Add New Keyboard**. Choose **NextBubble**, then turn on **Allow Full Access** for it. Ordinary typing works without Full Access.
-4. For live suggestions in this development build, add an OpenAI API key in **Settings → AI connection**. Hosted sign-in, allowances and subscriptions are still future work.
+4. For live suggestions in this development build, add an OpenAI API key in **Settings → AI connection**. The separate [hosted build](Deployment/README.md) uses Sign in with Apple and daily allowances. Its private EU staging template keeps purchases off. See the [release review](docs/release-readiness.md) for what has been tested and what remains blocked.
 5. On Home, tap **Try the keyboard** after choosing when to suggest. Pick English or Spanish, copy the sample and switch to NextBubble with the globe key. In tap-only mode, use **Paste**. Try the lightbulb, swipe for another option, insert one and undo it. These two examples have prewritten replies and work without an API key. The app records successful keyboard and automatic sample paste checks locally. The sample copy stays on this device and expires after five minutes.
 
 ## Use it in a chat
@@ -35,10 +35,10 @@ You can replay the sample from Home. **Capture a conversation** is also on Home,
 | What you need | What to do |
 | --- | --- |
 | Reply to one bubble | Copy it while NextBubble is open or bring up the keyboard after copying. Tap Paste if you chose tap-only mode. |
-| Use several messages | Take a screenshot, tap its preview and choose **Share → NextBubble**. Return to the keyboard, tap **Review screenshot**, correct the speakers or exclude lines, then request replies. Taking a screenshot alone does not hand it to NextBubble. |
+| Use several messages | Take a screenshot, tap its preview and choose **Share → NextBubble**. Confirm **Use in keyboard**. Return to the keyboard and review the speakers if asked. Automatic replies from clear shared screens have a separate opt-in in Settings. Taking a screenshot alone does not hand it to NextBubble. |
 | Keep a conversation | In a named screenshot review, turn on **Keep** and tap **Keep and reply**. In the app, use **Save for next time** to choose a name. You can also discard a pending screenshot from its keyboard review. |
 | Include earlier context | Choose a saved conversation from the keyboard or add it during screenshot review. A possible match is a suggestion. The keyboard waits for your selection before using its history. |
-| Choose a reply | Swipe or use the chevron to browse the three replies without another request. Expand to see the full options. Tap one to insert it. |
+| Choose a reply | Swipe or use the chevron to browse the three replies without another request. In the expanded panel, choose **Tell it what you want to say** to request new options with a one-off instruction. Expand to see the full options. Tap one to insert it. |
 | Understand another language | Look under the incoming line and the suggested reply for their meanings. Open a clipped suggestion to review it in full. |
 | Write your own answer | In automatic mode, pause after typing in your base language in a known other-language chat. Review the proposed wording and tap **Use** to replace the previewed text. |
 | Get perspective | Tap the lightbulb or expand and choose **Help me think it through**. This requests another assessment of the same exchange. Explicit requests to end contact may yield guidance without any drafts. |
@@ -58,7 +58,7 @@ For Back Tap on iOS 18 or later, create a shortcut with **Take Screenshot** foll
 
 ## Verification
 
-Run `./scripts/check.sh` on macOS with Xcode installed. The Core and Voice suites use simulated responses and need no API key or chat exports. CI also builds the app and both extensions for the simulator without signing.
+Run `./scripts/check.sh` on macOS with Xcode installed. The Core, Voice, Typing and Metrics suites use simulated responses and need no API key or chat exports. CI also builds the app and both extensions for the simulator without signing.
 
 To exercise keyboard behavior in a UIKit text field, run \`./scripts/check-keyboard.sh <simulator-UDID>\` with XcodeGen installed. It builds an isolated test host with a private pasteboard and simulated responses. It leaves keyboard permissions alone. Verify the globe switch and paste permission separately on an iPhone.
 
