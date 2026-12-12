@@ -71,10 +71,12 @@ These pilot thresholds need calibration. A public release still needs a reviewed
 
 Generate with `xcodegen generate --spec hosted.yml`. Use the NextBubble scheme of the resulting NextBubbleHosted project. Set `TRANSLATE_BUNDLE_BASE` to the dedicated app identifier, `NEXTBUBBLE_SERVICE_HOST` to the private DNS hostname without a scheme, and `NEXTBUBBLE_PRIVACY_URL` to a reviewed HTTPS privacy notice. Select the correct team for each target. Confirm the shared Keychain groups, Sign in with Apple capability and Apple provisioning profiles before archiving. Keep `NEXTBUBBLE_SALES` undefined. The pilot excludes StoreKit purchases, subscription lookups and recovery even if a server mistakenly supplies a product. Staging also refuses any StoreKit environment settings and ignores historical paid grants.
 
-Run the following on the signed distribution export. Set `APPLE_TEAM_ID` and `NEXTBUBBLE_SERVICE_HOST` from the reviewed private configuration. Inspect the final export again after any re-signing, following [Apple’s distribution entitlement guidance](https://developer.apple.com/library/archive/qa/qa1798/_index.html).
+Run the following on the signed distribution export. Set `APPLE_TEAM_ID` and `APPLE_BUNDLE_ID` to the values used by the private service. Supply the intended `NEXTBUBBLE_SERVICE_HOST` and `NEXTBUBBLE_PRIVACY_URL` independently of the export. Inspect the final export again after any re-signing, following [Apple’s distribution entitlement guidance](https://developer.apple.com/library/archive/qa/qa1798/_index.html).
 
 ```sh
-python3 scripts/check-release.py --team "$APPLE_TEAM_ID" --service-host "$NEXTBUBBLE_SERVICE_HOST" /path/to/NextBubble.app
+python3 scripts/check-release.py --team "$APPLE_TEAM_ID" --bundle-id "$APPLE_BUNDLE_ID" \
+  --service-host "$NEXTBUBBLE_SERVICE_HOST" --privacy-url "$NEXTBUBBLE_PRIVACY_URL" \
+  /path/to/NextBubble.app
 ```
 
 This checks local signatures, signing team, shared Keychain access, app identifiers, Apple login entitlement, extension points and endpoint consistency. It cannot verify certificate ownership, account configuration, actual networking or sign-in. The `--fixture` mode skips signing and endpoint approval for simulated builds only.

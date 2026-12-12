@@ -45,9 +45,15 @@ class ArchiveTests(unittest.TestCase):
         actions.mkdir()
         (actions / "extract.actionsdata").write_bytes(b"CaptureConversationIntent")
 
-    def check(self, endpoint=host):
+    def check(self, endpoint=host, bundle=base, notice="https://privacy.nextbubble.internal/policy"):
         with patch.dict(validate.__globals__, signed_entitlements=self.signatures.__getitem__):
-            return validate(self.app, team=team, service_host=endpoint)
+            return validate(self.app, team=team, service_host=endpoint, bundle_id=bundle, privacy_url=notice)
+
+    def test_require_the_reviewed_app_and_notice(self):
+        for wrong in (None, "org.nextbubble.personal"):
+            self.assertIn("Expected the reviewed Apple bundle ID", self.check(bundle=wrong))
+        for wrong in (None, "https://privacy.nextbubble.internal/old-policy"):
+            self.assertIn("Expected the reviewed privacy notice", self.check(notice=wrong))
 
     def test_signed_components(self):
         self.assertEqual(self.check(), [])
@@ -63,7 +69,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertTrue(self.check("other.nextbubble.internal"))
         (self.share/"Executable").unlink()
         self.assertTrue(self.check())
-        for marker in (b"StoreKit.framework/StoreKit", b"Simulate sign-in", b"api.openai.com/v1/"):
+        for marker in (b"LAB_SCENARIO", b"org.nextbubble.keyboard-lab", b"StoreKit.framework/StoreKit", b"Simulate sign-in", b"api.openai.com/v1/"):
             (self.share/"Executable").write_bytes(marker)
             self.assertTrue(self.check())
 

@@ -27,7 +27,7 @@ def signed_entitlements(bundle):
     return plistlib.loads(run("-d", "--entitlements", ":-"))
 
 
-def validate(app, fixture=False, team=None, service_host=None):
+def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, privacy_url=None):
     issues = []
     def require(ok, what):
         if not ok:
@@ -45,6 +45,8 @@ def validate(app, fixture=False, team=None, service_host=None):
     require(identity, "Missing app identifier")
     if not fixture:
         require(identity != "org.example.nextbubble.staging", "Placeholder app identifier")
+        require(bundle_id and identity == bundle_id, "Expected the reviewed Apple bundle ID")
+        require(privacy_url and main.get("NBPRIVACY_URL") == privacy_url, "Expected the reviewed privacy notice")
         require(isinstance(team, str) and re.fullmatch(r"[A-Z0-9]{10}", team), "Specify the expected Apple team with --team")
         require(valid_host(service_host, False) and service_host == main.get("NBSERVICE_HOST"),
                 "Specify the reviewed endpoint with --service-host")
@@ -84,7 +86,7 @@ def validate(app, fixture=False, team=None, service_host=None):
         exe = item / fields.get("CFBundleExecutable","")
         if exe.is_file() and exe.parent == item and not exe.is_symlink():
             binary = exe.read_bytes()
-            markers = (b"synthetic.invalid", b"OpenAI API key", b"ACCOUNT_FIXTURE_HOST", b"Simulate sign-in",
+            markers = (b"LAB_SCENARIO", b"org.nextbubble.keyboard-lab", b"synthetic.invalid", b"OpenAI API key", b"ACCOUNT_FIXTURE_HOST", b"Simulate sign-in",
                        b"StoreKit.framework/StoreKit", b"Restore purchases", b"api.openai.com/v1/")
             require(not any(marker in binary for marker in markers), "Unexpected fixture, billing or developer API code")
         else:
@@ -123,8 +125,12 @@ if __name__ == "__main__":
     parser.add_argument("--fixture",action="store_true",help="Allow synthetic endpoint names in CI")
     parser.add_argument("--team",help="Expected Apple team ID of the signed archive")
     parser.add_argument("--service-host",help="Reviewed EU staging hostname")
+    parser.add_argument("--bundle-id",help="Apple bundle ID configured on the service")
+    parser.add_argument("--privacy-url",help="Reviewed HTTPS privacy notice")
     args = parser.parse_args()
-    errors = validate(args.app,args.fixture,args.team,args.service_host)
+    if args.fixture and any((args.team, args.service_host, args.bundle_id, args.privacy_url)):
+        parser.error("Use --fixture only for unsigned test bundles without distribution options")
+    errors = validate(args.app,args.fixture,args.team,args.service_host,args.bundle_id,args.privacy_url)
     if errors:
         raise SystemExit("Bundle checks failed\n" + "\n".join(errors))
     print("Hosted fixture structure passed" if args.fixture else "Hosted bundle structure passed")
