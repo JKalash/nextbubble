@@ -32,9 +32,10 @@ Older exploration of app-specific modes, automatic collection, whole chat import
 | --- | --- |
 | Swift checks | 239 Core, 49 Voice, 284 Typing and 23 Metrics checks passed. Private bank intentionally skipped. |
 | Simulator | 18 keyboard checks in the combined working tree, 9 checks in the separately compiled hosted test application including an iOS-to-service round trip, 4 companion UI flows. Two typing cases run in both configurations. |
-| App bundles | Both Release variants built for Simulator without signing. The hosted structural check rejected missing addresses and passed with non-routable fixture addresses. |
+| App bundles | Both Release variants built for Simulator without signing. The hosted app and both extensions also passed an unsigned physical-device build. The hosted structural check rejected missing addresses and passed with non-routable fixture addresses. |
 | Service | 18 tests passed using synthetic identities, keys and model responses with a real disposable PostgreSQL database. The production entry point passed a verified TLS startup test with a restricted database role. |
-| Load exercise | 10,000 synthetic accounts, one HTTP reply request each, 32 in flight. Three local runs produced 2,426–2,787 requests/s and 24–28 ms p95. Apple and model networking were substituted. These runs exclude internet latency, real inference, regional capacity, mobile networks and failover. |
+| Load exercise | 10,000 synthetic accounts, one HTTP reply request each, 32 in flight. Four local runs produced 2,426–2,787 requests/s and 24–28 ms p95. Apple and model networking were substituted. These runs exclude internet latency, real inference, regional capacity, mobile networks and failover. |
+| Paced load | 500 requests at 25/s with a fixed 2.2-second provider delay. 0 errors, 56 in flight at peak, 2,205 ms median and 2,208 ms p95. A separate 80-request burst admitted 64 and returned capacity errors for 16. The next request succeeded. The private pilot deliberately limits concurrency to 12. |
 | Deployment | CloudFormation validated offline for eu-west-1. The local Docker daemon was stopped. The packaged image and CI run remain unverified. |
 
 Passing a simulator UDID to the service suite starts a loopback-only server in the test harness. The real Swift client exercises challenge, synthetic sign-in, opt-in, streamed translation, replies, refinement, guidance, limits and account deletion against the actual API and PostgreSQL. Only the test copy uses HTTP on loopback. Real Apple and AI traffic is excluded.
@@ -51,7 +52,7 @@ Use Xcode and XcodeGen on macOS, Node 24, PostgreSQL 17 tools and OpenSSL 3. Set
 ./scripts/check-keyboard.sh "$DEVICE" hosted
 bash scripts/check-companion.sh "$DEVICE"
 npm ci --prefix Service --ignore-scripts
-BENCH=1 bash Service/check.sh "$DEVICE"
+PACED=1 BENCH=1 bash Service/check.sh "$DEVICE"
 bash Service/smoke.sh
 cfn-lint -r eu-west-1 -t Deployment/eu-staging.yaml
 ```

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { randomBytes,randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
+import { setTimeout as pause } from 'node:timers/promises'
 import pg from 'pg'
 import { api } from './http.mjs'
 import { store } from './store.mjs'
@@ -17,6 +18,7 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   const plus = {reply:100,guidance:10,translation:100}
   const limits = {free,plus,global:100000}
   const db = store(pool,randomBytes(32),limits)
+  let delay = 0, inFlight = 0, peak = 0
   let calls = 0, revoked = '', broken = false
   let accountID
   let verified = 0
@@ -40,6 +42,12 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   }
   const generate = async body=>{
     calls++
+    if (delay) {
+      inFlight++
+      peak = Math.max(peak,inFlight)
+      await pause(delay)
+      inFlight--
+    }
     if (broken) throw Error('private upstream error')
     if (body.stream) return new Response('data: simulated\n\n')
     return Response.json({choices:[{finish_reason:'stop',message:{content:'{}'}}]})
@@ -143,6 +151,33 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
     })
     times.sort((a,b)=>a-b)
     console.log({accounts:n,parallel:32,rps:Math.round(n*1000/(performance.now()-start)),p95ms:Math.round(times[9500])})
+    if (process.env.PACED === '1') {
+      // Scenario only. A 2.2s provider hold approximates the earlier synthetic median.
+      // Issue on a schedule so a slow request cannot conceal load by pacing the next one.
+      delay = 2200
+      const delivery = performance.now()
+      const paced = await Promise.all(Array.from({length:500}, async (_,i)=>{
+        await pause(Math.max(0,delivery+i*40-performance.now()))
+        const start = performance.now()
+        const response = await call('assist',message,tokens[i])
+        await response.text()
+        return {ms:performance.now()-start, status:response.status}
+      }))
+      paced.sort((a,b)=>a.ms-b.ms)
+      const failures = paced.filter(item=>item.status!==200).length
+      console.log({offeredPerSecond:25,modelDelay:delay,requests:paced.length,failures,peak,
+                   p50ms:Math.round(paced[250].ms),p95ms:Math.round(paced[475].ms)})
+      assert.equal(failures,0)
+      assert.ok(peak<=64)
+      const overload = await Promise.all(tokens.slice(500,580).map(token=>call('assist',message,token)))
+      const shed = overload.filter(r=>r.status===503)
+      console.log({burst:overload.length,success:overload.filter(r=>r.ok).length,capacity:shed.length})
+      assert.equal(shed.length,16)
+      assert.equal(overload.filter(r=>r.ok).length,64)
+      for (const response of shed) assert.equal((await response.json()).error,'capacity')
+      delay = 0
+      assert.equal((await call('assist',message,tokens[580])).status,200)
+    }
   }
   limits.global = 1
   const capped = await login('cap')
