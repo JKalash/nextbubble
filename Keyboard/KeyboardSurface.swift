@@ -250,6 +250,56 @@ struct KeyboardSurface: View {
         }
     }
 
+    private var reviewScreenButton: some View {
+        Button(action: state.openCaptureReview) {
+            Label("Review screenshot", systemImage: "text.viewfinder")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 34)
+                .foregroundStyle(Style.onPrimary)
+                .background(Style.primaryFill, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Check who said what before requesting a reply")
+    }
+
+    @ViewBuilder private var screenshotActions: some View {
+        if let offer = state.historyOffer, let screen = state.waitingCapture,
+           let last = screen.lines.last, !state.isCompact {
+            // A truncated name isn't enough to authorize sharing saved history.
+            // Fall back to the full review when the controls don't fit.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Button(action: state.openCaptureReview) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Label("Check · \(screen.lines.count) messages", systemImage: "text.viewfinder")
+                                .font(.caption.weight(.semibold)).foregroundStyle(Style.accent)
+                            Text(last.text).font(.footnote).foregroundStyle(Style.ink)
+                        }
+                        .lineLimit(1)
+                        .frame(minWidth: 130, idealWidth: 150, maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Review screenshot")
+                    .accessibilityValue("\(screen.lines.count) messages. Reply to \(last.text)")
+                    Button { [id = offer.id] in state.useOfferedHistory(id: id) } label: {
+                        Text("Use \(offer.name)’s context")
+                            .font(.footnote.weight(.semibold)).lineLimit(1)
+                            .padding(.horizontal, 12).frame(height: 36)
+                            .foregroundStyle(Style.onPrimary)
+                            .background(Style.primaryFill, in: Capsule())
+                    }
+                    .fixedSize()
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Suggest replies using this saved chat once, without saving new messages")
+                }
+                reviewScreenButton
+            }
+        } else {
+            reviewScreenButton
+        }
+    }
+
     private var assistStrip: some View {
         HStack(spacing: 6) {
             if state.hasUndo {
@@ -263,15 +313,7 @@ struct KeyboardSurface: View {
                 chromeButton("chevron.up", label: "See replies and guidance", action: state.openReply)
             } else {
                 if state.hasWaitingCapture {
-                    Button(action: state.openCaptureReview) {
-                        Label("Review screenshot", systemImage: "text.viewfinder")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                            .foregroundStyle(Style.onPrimary)
-                            .background(Style.primaryFill, in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Check who said what before requesting a reply")
+                    screenshotActions
                 } else if state.owner?.hasFullAccess == true, let item = state.highlight {
                     if hasDraft {
                         draftStrip
@@ -319,7 +361,7 @@ struct KeyboardSurface: View {
                 } else {
                     ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
                 }
-                if state.owner?.hasFullAccess != false && state.highlight == nil && !hasDraft {
+                if state.owner?.hasFullAccess != false && state.highlight == nil && !hasDraft && state.historyOffer == nil {
                     chromeButton("ellipsis", label: "Conversation context", action: state.openReply)
                 }
             }
@@ -1264,7 +1306,8 @@ private struct CaptureReviewPanel: View {
                     attachedHistory(attached)
                 } else if setupHint == nil, capture.title != nil,
                           let id = CaptureContinuation.suggestedChat(for: capture, among: state.savedChats),
-                          let match = state.savedChats.first(where: { $0.id == id }) {
+                          let match = state.savedChats.first(where: { $0.id == id }),
+                          CaptureContinuation.hasUniqueName(match, among: state.savedChats) {
                     Button("Use \(match.name)’s context") {
                         _ = state.attachCaptureChat(id: id, to: capture.id)
                     }
@@ -1460,8 +1503,6 @@ private func savedChatDetail(_ saved: SavedChat) -> String {
 }
 
 private func duplicateNameSnippet(for saved: SavedChat, among chats: [SavedChat]) -> String? {
-    guard chats.contains(where: {
-        $0.id != saved.id && $0.name.localizedCaseInsensitiveCompare(saved.name) == .orderedSame
-    }) else { return nil }
+    guard !CaptureContinuation.hasUniqueName(saved, among: chats) else { return nil }
     return saved.thread.turns.last?.text
 }

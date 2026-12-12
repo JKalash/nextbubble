@@ -111,6 +111,17 @@ private final class Fixture: URLProtocol {
         }
         let messages = body["history"] as! [[String:String]]
         let texts = messages.map { $0["text"]! }
+        if scenario.hasPrefix("matched") {
+            let count = Self.lock.withLock {
+                Self.calls["reply",default:0] += 1
+                return Self.calls["reply"]!
+            }
+            let visible = ["still around this afternoon?", "i finish work at 5", "coffee at 3 by the station?"]
+            let useHistory = scenario == "matched"
+            precondition(count == 1)
+            precondition(texts == (useHistory ? ["only the west entrance is open"] + visible : visible))
+            precondition(body["personal"] as? [String] == (useHistory ? ["after five works for me"] : []))
+        }
         if scenario == "remember" {
             let count = Self.lock.withLock {
                 Self.calls["reply",default:0] += 1
@@ -218,7 +229,9 @@ private final class Fixture: URLProtocol {
             host.field.returnKeyType = .search
             host.field.enablesReturnKeyAutomatically = true
         }
-        if scenario.hasPrefix("share") || scenario == "shortScreen" { prefs.automaticScreenshotsSince = Date() }
+        if scenario.hasPrefix("share") || scenario.hasPrefix("matched") || scenario == "shortScreen" {
+            prefs.automaticScreenshotsSince = Date()
+        }
         try! Vault.save(prefs)
         if ["screen","screenDraft","remember"].contains(scenario) {
             let item = ChatCapture(title:"Mira",lines:[
@@ -226,6 +239,24 @@ private final class Fixture: URLProtocol {
                 .init(speaker:.me,text:scenario == "screen" ? "i finish work at 3" : "i finish work at 5"),
                 .init(speaker:.them,text:"coffee at 3 by the station?")])
             try! ChatCaptureInbox.publish(item)
+        }
+        if scenario.hasPrefix("matched") {
+            var chat = SavedChat(name:scenario == "matchedLong" ? String(repeating:"Long name ",count:7) : "Mira")
+            chat.add(.me,"only the west entrance is open",language:.en)
+            chat.add(.them,"still around this afternoon?",language:.en)
+            chat.add(.me,"i finish work at 5",language:.en)
+            chat.remember(.init(id:UUID(),text:"after five works for me"))
+            try! SavedChatStore.keychain.save(chat)
+            if scenario == "matchedDuplicate" {
+                var other = SavedChat(name:"Mira")
+                other.add(.them,"Meet by the library",language:.en)
+                try! SavedChatStore.keychain.save(other)
+            }
+            let shot = ChatCapture(title:chat.name,lines:[
+                .init(speaker:.them,text:"still around this afternoon?"),
+                .init(speaker:.me,text:"i finish work at 5"),
+                .init(speaker:.them,text:"coffee at 3 by the station?")],clearSharedScreen:true)
+            try! ChatCaptureInbox.publish(shot)
         }
         if scenario == "shortScreen" {
             let item = try! ChatCapture(title:"Mira",lines:[
@@ -288,7 +319,7 @@ struct LabScene: View {
     @ObservedObject var field: Field
     let scenario: String
     typealias H = KeyboardViewController.Heights
-    var reservesSystemBar: Bool { ["grid","search","draftIncoming"].contains(scenario) }
+    var reservesSystemBar: Bool { ["grid","search","draftIncoming"].contains(scenario) || scenario.hasPrefix("matched") }
     var body: some View {
         VStack(spacing:0) {
             // Keep the host title distinct from the hidden OCR title in privacy checks.
@@ -296,7 +327,7 @@ struct LabScene: View {
                 .font(.headline).padding(.top)
             Text("SIMULATOR  ·  OFFLINE").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(.secondary)
             Spacer()
-            if ["screen","screenDraft","remember"].contains(scenario) {
+            if ["screen","screenDraft","remember"].contains(scenario) || scenario.hasPrefix("matched") {
                 bubble("still around this afternoon?")
                 bubble("i finish work at 5",mine:true)
                 bubble("coffee at 3 by the station?")
@@ -343,7 +374,7 @@ struct LabScene: View {
                     .preferredColorScheme(lab.scenario == "shareAutomatic" ? .light : .dark)
             } else {
                 LabScene(keyboard:lab.keyboard,field:lab.host.field,scenario:lab.scenario)
-                    .preferredColorScheme(["screen","screenDraft","grid","search","draftIncoming"].contains(lab.scenario) ? .dark : .light)
+                    .preferredColorScheme(["screen","screenDraft","grid","search","draftIncoming","matched"].contains(lab.scenario) ? .dark : .light)
             }
         }
     }

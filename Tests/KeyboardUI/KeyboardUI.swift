@@ -141,6 +141,62 @@ import XCTest
         XCTAssertEqual(app.staticTexts["composer"].label, "Message")
     }
 
+    func testMatchedHistoryFromTheBar() throws {
+        launch("matched")
+        let use = app.buttons["Use Mira’s context"]
+        XCTAssertTrue(use.waitForExistence(timeout:4))
+        XCTAssertTrue(app.buttons["Review screenshot"].exists)
+        let h = app.buttons["h"].frame
+        XCTAssertEqual(h.midY,app.frame.height - 75 - 28 - 4.0/3 - 112,accuracy:0.6)
+        try checkPortraitFaces(app.screenshot())
+        shot("MatchOffer")
+        use.tap()
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'coffee after 5?'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:4))
+        XCTAssertFalse(use.exists)
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+        XCTAssertEqual(app.buttons["h"].frame,h)
+        shot("MatchResult")
+        tap("See replies and guidance")
+        tap("Messages in this reply")
+        XCTAssertTrue(app.staticTexts["only the west entrance is open"].exists)
+        shot("MatchContext")
+    }
+
+    func testMatchedHistoryCanBeIgnored() {
+        launch("matchedReview")
+        XCTAssertTrue(app.buttons["Use Mira’s context"].waitForExistence(timeout:4))
+        tap("Review screenshot")
+        tap("Suggest reply")
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'coffee after 5?'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+    }
+
+    func testDuplicateNameRequiresReview() {
+        launch("matchedDuplicate")
+        XCTAssertTrue(app.buttons["Review screenshot"].waitForExistence(timeout:4))
+        XCTAssertFalse(app.buttons["Use Mira’s context"].exists)
+        tap("Review screenshot")
+        XCTAssertTrue(app.buttons["Suggest reply"].waitForExistence(timeout:4))
+        XCTAssertFalse(app.buttons["Use Mira’s context"].exists)
+        tap("Add saved chat")
+        for text in ["library", "i finish work at 5", "Suggested"] {
+            let item = app.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@",text)).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout:3),text)
+        }
+        shot("MatchDuplicate")
+    }
+
+    func testLongNameRequiresReview() {
+        launch("matchedLong")
+        XCTAssertTrue(app.buttons["Review screenshot"].waitForExistence(timeout:4))
+        let truncated = app.buttons.matching(NSPredicate(format:"label BEGINSWITH 'Use Long name'"))
+        XCTAssertEqual(truncated.count,0)
+        tap("Review screenshot")
+        XCTAssertTrue(app.buttons["Suggest reply"].waitForExistence(timeout:4))
+    }
+
     func testScreenshot() {
         launch("screen")
         shot("Handoff")
