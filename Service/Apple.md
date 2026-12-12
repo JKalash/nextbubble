@@ -35,7 +35,7 @@ The adapter verifies the Apple signature, issuer, app audience, issue time and e
 
 Apply the current [schema](schema.sql) to an existing deployment before routing Apple events to this release. A verified revocation ends sessions issued through its event time. If the person has already signed in again, that later authorization survives. Older releases did not record issue times, so a verified revocation also ends any undated sessions for the affected account. Reapplying the schema leaves those dates unknown.
 
-The daily identity check shares one request across concurrent calls within a service instance. Separate replicas may contact Apple concurrently. A result can change only the same, still-due grant. The API checks each session again after verification and before delivering a reply or the first chunk of a translation. Signing out cannot recall a request that has reached the provider or text that has already started streaming.
+The daily identity check shares one request across concurrent calls within a service instance. Separate replicas may contact Apple concurrently. A result can change only the same, still-due grant. The API checks the session again after verification and before delivering a reply. For translations it checks before forwarding each new batch of decoded provider data, including a separate completion marker. Consecutive frames written synchronously share one check. Resuming after client backpressure requires another check. If a check fails after delivery starts, the service drops the connection without a success marker and refunds the interrupted translation where the account still exists. The global request still counts. Signing out cannot recall provider input or bytes already authorized or in transit.
 
 ## StoreKit
 
