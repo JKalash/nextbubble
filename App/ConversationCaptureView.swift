@@ -61,14 +61,8 @@ struct CaptureConversationView: View {
                     Label(preparing ? "Reading screenshot…" : "Choose a screenshot", systemImage: "photo")
                 }
                 .buttonStyle(CompanionPrimaryButtonStyle(prominent: pending == nil)).disabled(preparing)
-                HStack {
-                    Button("Try a sample", action: openSample)
-                    Spacer()
-                    if #available(iOS 18.0, *) {
-                        NavigationLink("Set up Back Tap", value: CompanionRoute.shortcut)
-                    }
-                }
-                .font(.subheadline.weight(.semibold)).disabled(preparing).frame(minHeight: 32)
+                Button("Try a sample", action: openSample)
+                    .font(.subheadline.weight(.semibold)).disabled(preparing).frame(minHeight: 32)
             }
             .padding(16).cardSurface(radius: 22)
             if let error { Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.red) }
@@ -119,10 +113,10 @@ struct CaptureConversationView: View {
     }
 
     private func openSample() {
-        let sample = ChatCapture(title: "Sam", lines: [
-            .init(speaker: .me, text: DemoAvailability.freeAfterTwo.earlierMessage),
-            .init(speaker: .them, text: DemoAvailability.incoming)
-        ])
+        let lesson = LessonContent.tour[3]
+        let sample = ChatCapture(title: lesson.name, lines: lesson.messages.map {
+            .init(speaker: $0.mine ? .me : .them, text: $0.text)
+        })
         review = CaptureDraft(capture: sample, source: .sample, owner: nil)
     }
 
@@ -239,7 +233,7 @@ private struct CaptureReviewView: View {
         VStack(alignment: .leading, spacing: 14) {
             CompanionHeading("Check who said what",
                              detail: draft.source == .sample
-                             ? "Switch a speaker or exclude a message to see how the reply changes."
+                             ? "Switch a speaker or exclude a message to see what the keyboard would receive."
                              : "Tap a message to fix its text. Change the speaker or exclude any private lines.")
             HStack {
                 if draft.source == .sample {
@@ -319,10 +313,13 @@ private struct CaptureReviewView: View {
             CompanionHeading(readiness == .ready ? "Context ready" : "Review complete",
                              detail: readyDetail, icon: "checkmark.circle")
             if draft.source == .sample {
-                NavigationLink {
-                    ConversationDemoView(reviewedSample: capture.thread)
-                } label: { Text("Try a reply with this context") }
-                    .buttonStyle(CompanionPrimaryButtonStyle())
+                ForEach(Array(capture.thread.turns.enumerated()), id: \.offset) { _, turn in
+                    VStack(alignment: .leading) {
+                        Text(turn.speaker == .me ? "You" : "Sam").font(.caption.bold()).foregroundStyle(Style.accent)
+                        Text(turn.text)
+                    }
+                }
+                Button("Done") { dismiss() }.buttonStyle(CompanionPrimaryButtonStyle())
             } else {
                 if readiness == .ready {
                     Button("Done") { dismiss() }.buttonStyle(CompanionPrimaryButtonStyle())

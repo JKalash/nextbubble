@@ -28,6 +28,17 @@
 	<string>$(AppIdentifierPrefix)$(TRANSLATE_BUNDLE_BASE).shared</string>
 	<key>CaptureShortcutURL</key>
 	<string>$(NEXTBUBBLE_CAPTURE_SHORTCUT_URL)</string>
+	<key>NBDailyAllowance</key>
+	<string>$(NEXTBUBBLE_DAILY_ALLOWANCE)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Fraunces-Medium.ttf</string>
+		<string>Fraunces-MediumItalic.ttf</string>
+		<string>PlusJakartaSans-400.ttf</string>
+		<string>PlusJakartaSans-500.ttf</string>
+		<string>PlusJakartaSans-600.ttf</string>
+		<string>PlusJakartaSans-700.ttf</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

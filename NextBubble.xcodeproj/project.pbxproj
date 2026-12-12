@@ -7,6 +7,19 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DBF1BC9F7AD52325A6DC6FDF /* plusjakartasans-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 194B33B9C3B2811C035A925A /* plusjakartasans-OFL.txt */; };
+		F0B58C8B208E8EC81DBC2AE4 /* fraunces-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = A15B375E2FB78E7302CB681C /* fraunces-OFL.txt */; };
+		B16F7AAF0EBD1B8B95561BC7 /* PlusJakartaSans-700.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1182E724320F8B0E48E3B63A /* PlusJakartaSans-700.ttf */; };
+		7EC8389E40378F25B3AEEEF1 /* PlusJakartaSans-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 86A36E3C18626D034129C9AE /* PlusJakartaSans-600.ttf */; };
+		5E1CCA0A465E26F63EC07E1F /* PlusJakartaSans-500.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3D043339A6CE2E2436C75EC9 /* PlusJakartaSans-500.ttf */; };
+		1C681E8649E83F55769F6260 /* PlusJakartaSans-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C5EFABFFA61A0DEAD8D4079D /* PlusJakartaSans-400.ttf */; };
+		ECE14BF1B487A4FEAD2F1758 /* Fraunces-MediumItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BA52361798CF7E89F73154EE /* Fraunces-MediumItalic.ttf */; };
+		A4355E0CDC82269F17D08616 /* Fraunces-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8D7B2DD41DD54B9BA1F99C97 /* Fraunces-Medium.ttf */; };
+		1A11A244C5FB0BFEFE54D0F5 /* SetupFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEC2BA67448C5D2F7A5A18EA /* SetupFlow.swift */; };
+		622B1F59C5B70EAC212AF41C /* SetupDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D60058914126DF348F637BD /* SetupDetection.swift */; };
+		0F7CB98F9F1A6B54BA842356 /* LessonContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F2C3E7B0E7053790A5CE3BC /* LessonContent.swift */; };
+		EDBC545BCE0128544C5058F8 /* TourLesson.swift in Sources */ = {isa = PBXBuildFile; fileRef = 292FA8442D5ADB3621BEC1D4 /* TourLesson.swift */; };
+		9BB3FCF543FA006AF262F5C9 /* TourStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F6315474EF3CD7AF88CC562 /* TourStyle.swift */; };
 		09C46C18629F2251007E378A /* QuickSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09C46C18629F2251007E3789 /* QuickSetupView.swift */; };
 		BC1400000000000000000002 /* ConversationCaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC1400000000000000000001 /* ConversationCaptureView.swift */; };
 		09C46C18629F2251007E3787 /* ReplyComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09C46C18629F2251007E3785 /* ReplyComparison.swift */; };
@@ -87,6 +100,19 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		194B33B9C3B2811C035A925A /* plusjakartasans-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OnboardingFonts/plusjakartasans-OFL.txt"; sourceTree = "<group>"; };
+		A15B375E2FB78E7302CB681C /* fraunces-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OnboardingFonts/fraunces-OFL.txt"; sourceTree = "<group>"; };
+		1182E724320F8B0E48E3B63A /* PlusJakartaSans-700.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OnboardingFonts/PlusJakartaSans-700.ttf"; sourceTree = "<group>"; };
+		86A36E3C18626D034129C9AE /* PlusJakartaSans-600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OnboardingFonts/PlusJakartaSans-600.ttf"; sourceTree = "<group>"; };
+		3D043339A6CE2E2436C75EC9 /* PlusJakartaSans-500.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OnboardingFonts/PlusJakartaSans-500.ttf"; sourceTree = "<group>"; };
+		C5EFABFFA61A0DEAD8D4079D /* PlusJakartaSans-400.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OnboardingFonts/PlusJakartaSans-400.ttf"; sourceTree = "<group>"; };
+		BA52361798CF7E89F73154EE /* Fraunces-MediumItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OnboardingFonts/Fraunces-MediumItalic.ttf"; sourceTree = "<group>"; };
+		8D7B2DD41DD54B9BA1F99C97 /* Fraunces-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OnboardingFonts/Fraunces-Medium.ttf"; sourceTree = "<group>"; };
+		AEC2BA67448C5D2F7A5A18EA /* SetupFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SetupFlow.swift"; sourceTree = "<group>"; };
+		6D60058914126DF348F637BD /* SetupDetection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SetupDetection.swift"; sourceTree = "<group>"; };
+		0F2C3E7B0E7053790A5CE3BC /* LessonContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LessonContent.swift"; sourceTree = "<group>"; };
+		292FA8442D5ADB3621BEC1D4 /* TourLesson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TourLesson.swift"; sourceTree = "<group>"; };
+		4F6315474EF3CD7AF88CC562 /* TourStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TourStyle.swift"; sourceTree = "<group>"; };
 		09C46C18629F2251007E3789 /* QuickSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickSetupView.swift; sourceTree = "<group>"; };
 		BC1400000000000000000001 /* ConversationCaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationCaptureView.swift; sourceTree = "<group>"; };
 		09C46C18629F2251007E3785 /* ReplyComparison.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyComparison.swift; sourceTree = "<group>"; };
@@ -132,6 +158,19 @@
 				26005D02803088791175550F /* Assets.xcassets */,
 				09C46C18629F2251007E3780 /* CaptureGrindrChatIntent.swift */,
 				09C46C18629F2251007E3789 /* QuickSetupView.swift */,
+				194B33B9C3B2811C035A925A /* plusjakartasans-OFL.txt */,
+				A15B375E2FB78E7302CB681C /* fraunces-OFL.txt */,
+				1182E724320F8B0E48E3B63A /* PlusJakartaSans-700.ttf */,
+				86A36E3C18626D034129C9AE /* PlusJakartaSans-600.ttf */,
+				3D043339A6CE2E2436C75EC9 /* PlusJakartaSans-500.ttf */,
+				C5EFABFFA61A0DEAD8D4079D /* PlusJakartaSans-400.ttf */,
+				BA52361798CF7E89F73154EE /* Fraunces-MediumItalic.ttf */,
+				8D7B2DD41DD54B9BA1F99C97 /* Fraunces-Medium.ttf */,
+				AEC2BA67448C5D2F7A5A18EA /* SetupFlow.swift */,
+				6D60058914126DF348F637BD /* SetupDetection.swift */,
+				0F2C3E7B0E7053790A5CE3BC /* LessonContent.swift */,
+				292FA8442D5ADB3621BEC1D4 /* TourLesson.swift */,
+				4F6315474EF3CD7AF88CC562 /* TourStyle.swift */,
 				BC1400000000000000000001 /* ConversationCaptureView.swift */,
 				09C46C18629F2251007E3785 /* ReplyComparison.swift */,
 				09C46C18629F2251007E3786 /* ReplyComparisonView.swift */,
@@ -293,6 +332,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				15666C4F2AB36815B8C9448D /* Assets.xcassets in Resources */,
+				DBF1BC9F7AD52325A6DC6FDF /* plusjakartasans-OFL.txt in Resources */,
+				F0B58C8B208E8EC81DBC2AE4 /* fraunces-OFL.txt in Resources */,
+				B16F7AAF0EBD1B8B95561BC7 /* PlusJakartaSans-700.ttf in Resources */,
+				7EC8389E40378F25B3AEEEF1 /* PlusJakartaSans-600.ttf in Resources */,
+				5E1CCA0A465E26F63EC07E1F /* PlusJakartaSans-500.ttf in Resources */,
+				1C681E8649E83F55769F6260 /* PlusJakartaSans-400.ttf in Resources */,
+				ECE14BF1B487A4FEAD2F1758 /* Fraunces-MediumItalic.ttf in Resources */,
+				A4355E0CDC82269F17D08616 /* Fraunces-Medium.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -335,6 +382,11 @@
 				03C78F25C987D61CC1C8705A /* AIClient.swift in Sources */,
 				09C46C18629F2251007E3781 /* CaptureGrindrChatIntent.swift in Sources */,
 				09C46C18629F2251007E378A /* QuickSetupView.swift in Sources */,
+				1A11A244C5FB0BFEFE54D0F5 /* SetupFlow.swift in Sources */,
+				622B1F59C5B70EAC212AF41C /* SetupDetection.swift in Sources */,
+				0F7CB98F9F1A6B54BA842356 /* LessonContent.swift in Sources */,
+				EDBC545BCE0128544C5058F8 /* TourLesson.swift in Sources */,
+				9BB3FCF543FA006AF262F5C9 /* TourStyle.swift in Sources */,
 				BC1400000000000000000002 /* ConversationCaptureView.swift in Sources */,
 				09C46C18629F2251007E3787 /* ReplyComparison.swift in Sources */,
 				09C46C18629F2251007E3788 /* ReplyComparisonView.swift in Sources */,

@@ -32,14 +32,15 @@ struct ConversationPrivacyCover: ViewModifier {
 }
 
 enum CompanionRoute: Hashable {
-    case demo, setup, practice, capture, shortcut, conversations, voice, privacy, settings, connection
+    case demo, setup, capture, shortcut, conversations, voice, privacy, settings, connection
 }
 
 struct HomeView: View {
     @AppStorage("companionSeenDemo") private var seenDemo = false
     @Environment(\.scenePhase) private var scenePhase
-    @State private var preferences = Preferences()
-    @State private var setupCheck = KeyboardSetupCheck()
+    @AppStorage("onboardingSetupActive") private var setupActive = false
+    @State private var didRestore = false
+    @State private var setupComplete = false
     @State private var path: [CompanionRoute] = []
     @State private var profile: Vault.CaptureContext?
     @State private var pendingUntil: Date?
@@ -68,7 +69,13 @@ struct HomeView: View {
         }
         .tint(Style.accent)
         .modifier(ConversationPrivacyCover())
-        .onAppear(perform: refresh)
+        .onAppear {
+            if !didRestore {
+                didRestore = true
+                if seenDemo && setupActive { path = [.setup] }
+            }
+            refresh()
+        }
         #if NEXTBUBBLE_HOSTED && NEXTBUBBLE_SALES
         .task(id: scenePhase) {
             if scenePhase == .active { await StoreAccess.recover() }
@@ -76,6 +83,7 @@ struct HomeView: View {
         #endif
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
         .onChange(of: path) { old, routes in
+            if old.contains(.setup) != routes.contains(.setup) { setupActive = routes.contains(.setup) }
             if old.last == .connection { profile = try? Vault.captureContext() }
             if routes.isEmpty || old.last == .connection { refresh() }
             else { refreshShortcut() }
@@ -114,14 +122,13 @@ struct HomeView: View {
     }
 
     private var welcome: some View {
-        ConversationDemoView(firstRun: true, onFinish: { finishDemo() })
+        OnboardingTour(setup: finishDemo)
     }
 
     private var capturePage: some View {
         CaptureConversationView {
             // Restart at setup even if this review was opened from setup itself.
-            seenDemo = true
-            path = [.setup]
+            finishDemo()
         }
     }
 
@@ -129,28 +136,18 @@ struct HomeView: View {
         CompanionPage {
             capturePage
             #if NEXTBUBBLE_HOSTED
-            AllowanceNotice()
+            if !setupActive && path.isEmpty && LiveSession.current() != nil { AllowanceNotice() }
             #endif
-            if let nextStep = setupCheck.nextStep(for: preferences) {
+            if !setupComplete {
                 NavigationLink(value: CompanionRoute.setup) {
-                    CompanionRow("Finish keyboard setup", icon: "keyboard", detail: nextStep)
+                    CompanionRow("Finish setup", icon: "keyboard", detail: "Pick up where you left off")
                         .background(Style.accentWash, in: RoundedRectangle(cornerRadius: 16))
                 }.buttonStyle(.plain)
             }
-            VStack(spacing: 0) {
-                NavigationLink(value: CompanionRoute.demo) {
-                    CompanionRow("Try the sample chats", icon: "play.circle",
-                                 detail: "Plans, Spanish and mixed signals")
-                }
-                if preferences.automaticReplies != nil {
-                    Divider().padding(.leading, 50)
-                    NavigationLink(value: CompanionRoute.practice) {
-                        CompanionRow("Try the keyboard", icon: "keyboard",
-                                     detail: "Practice with two offline messages")
-                    }
-                }
-            }
-            .buttonStyle(.plain).cardSurface()
+            NavigationLink(value: CompanionRoute.demo) {
+                CompanionRow("Replay the tour", icon: "play.circle",
+                             detail: "Five hands-on moments, available offline")
+            }.buttonStyle(.plain).cardSurface()
             VStack(alignment: .leading, spacing: 9) {
                 Text("Make it yours").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
@@ -171,17 +168,10 @@ struct HomeView: View {
     @ViewBuilder private func destination(_ route: CompanionRoute) -> some View {
         switch route {
         case .demo:
-            ConversationDemoView(
-                firstRun: !seenDemo,
-                onFinish: {
-                    if seenDemo { path = [] }
-                    else { finishDemo() }
-                })
+            OnboardingTour(replay: true, exit: { path = [] }, setup: finishDemo)
         case .setup:
-            QuickSetupView(onFinish: { path = [] })
+            SetupFlow(onFinish: { path = [] }, replay: { path = [.demo] })
                 .safeAreaInset(edge: .top) { pendingShortcut }
-        case .practice:
-            KeyboardPracticeView(automatic: preferences.suggestsRepliesAutomatically)
         case .capture:
             CompanionPage { capturePage }
                 .navigationTitle("Capture").navigationBarTitleDisplayMode(.inline)
@@ -205,6 +195,7 @@ struct HomeView: View {
     }
 
     private func finishDemo() {
+        setupActive = true
         seenDemo = true
         path = [.setup]
     }
@@ -215,8 +206,7 @@ struct HomeView: View {
             path = []
         }
         profile = current
-        preferences = (try? Vault.load()) ?? Preferences()
-        setupCheck = KeyboardSetupCheck.load()
+        setupComplete = SetupDetection.complete
         refreshShortcut()
     }
 }

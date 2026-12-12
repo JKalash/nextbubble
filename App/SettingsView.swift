@@ -22,7 +22,7 @@ struct SettingsView: View {
                 Section {
                     Toggle("Suggest from clear screenshots", isOn: Binding(get: { automaticScreens }, set: setScreens))
                 } footer: {
-                    Text("After you share to NextBubble and choose Use in keyboard, clearly recognized messages can go to OpenAI when you open an empty draft. You’ll review uncertain speakers and possible saved chats first. Back Tap always waits for review.")
+                    Text("After you share to NextBubble and choose Use in keyboard, clearly recognized messages can go to OpenAI when you open an empty draft. You’ll review uncertain speakers and possible saved chats first.")
                 }
             }
             Section {
@@ -42,7 +42,7 @@ struct SettingsView: View {
             Section("Keyboard") {
                 row("Set up the keyboard", "keyboard", .setup)
                 if #available(iOS 18.0, *) { row("Back Tap shortcut", "bolt", .shortcut) }
-                row("Replay the demo", "play.circle", .demo)
+                row("Replay the tour", "play.circle", .demo)
             }
             #if NEXTBUBBLE_HOSTED
             Section { row("Account and allowance", "person.crop.circle", .connection) }
