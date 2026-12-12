@@ -135,6 +135,154 @@ final class SelectionTests: XCTestCase {
         }
     }
 
+    @MainActor func testReplyTapNeverMergesWithAnExistingDraft() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        let draft = "not sure yet"
+        f.state.type(draft)
+        f.state.pasteAndSuggest("Are you free tomorrow?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(suggestion, captureID:nil)
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text, draft)
+        XCTAssertFalse(f.state.hasUndo)
+        XCTAssertTrue(f.state.reviewing)
+        XCTAssertTrue(f.requests.allSatisfy { !$0.contains(draft) })
+    }
+
+    @MainActor func testAddingReplyAndUndoPreserveDraftAndCountOnlyConfirmation() async throws {
+        let f = try HighlightFixture()
+        defer { f.close(); try? LocalMetrics.setEnabled(false) }
+        try LocalMetrics.setEnabled(true)
+        try LocalMetrics.reset()
+        let draft = "not sure yet"
+        f.state.type(draft)
+        f.state.pasteAndSuggest("Are you free tomorrow?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(suggestion, captureID:nil)
+        let first = try XCTUnwrap(f.state.placement)
+        f.state.cancelPlacement()
+        XCTAssertNil(f.state.placement)
+        f.state.chooseReply(suggestion.reply, captureID:nil)
+        let review = try XCTUnwrap(f.state.placement)
+        XCTAssertNotEqual(first.id, review.id)
+        f.state.confirmPlacement(id:first.id, replace:true)
+        XCTAssertEqual(f.host.proxy.field.text, draft)
+        XCTAssertEqual(try LocalMetrics.load()?.inserted,0)
+        f.state.confirmPlacement(id:review.id, replace:false)
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text, draft + " " + suggestion.reply)
+        XCTAssertEqual(try LocalMetrics.load()?.inserted,1)
+        XCTAssertFalse(f.state.canRemember)
+        f.state.undo()
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text, draft)
+        XCTAssertEqual(f.requests.count,1)
+    }
+
+    @MainActor func testExpandedMeaningReplacesOnlyShownLineAndUndoRestoresEmoji() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        let prefix = "private earlier paragraph\n"
+        let line = "maybe tomorrow 👩🏽‍💻"
+        f.state.type(prefix + line)
+        f.state.openReply()
+        f.state.reply(to:"Are you free tomorrow?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        XCTAssertFalse(suggestion.meaning.isEmpty)
+        f.state.chooseReply(suggestion.meaning, captureID:nil)
+        let review = try XCTUnwrap(f.state.placement)
+        XCTAssertTrue(review.canReplace)
+        XCTAssertEqual(review.field.source,line)
+        f.state.confirmPlacement(id:review.id, replace:true)
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text,prefix + suggestion.meaning)
+        f.state.undo()
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text,prefix + line)
+        XCTAssertTrue(f.requests.allSatisfy { !$0.contains("private earlier paragraph") && !$0.contains("maybe tomorrow") })
+    }
+
+    @MainActor func testMidDraftAllowsOnlyInsertionAndChecksCursor() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        let field = f.host.proxy.field
+        field.text = "before after"
+        field.selectedRange = NSRange(location:6,length:0)
+        f.state.pasteAndSuggest("Are you free tomorrow?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(suggestion,captureID:nil)
+        let review = try XCTUnwrap(f.state.placement)
+        XCTAssertFalse(review.canReplace)
+        f.state.confirmPlacement(id:review.id, replace:true)
+        XCTAssertEqual(field.text,"before after")
+        f.state.confirmPlacement(id:review.id, replace:false)
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(field.text,"before " + suggestion.reply + " after")
+        f.state.undo()
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(field.text,"before after")
+        f.state.pasteAndSuggest("Are you free tomorrow?")
+        try await f.settle { f.state.chat.coaching != nil }
+        f.state.applyInline(suggestion,captureID:nil)
+        let stale = try XCTUnwrap(f.state.placement)
+        field.selectedRange = NSRange(location:2,length:0)
+        f.state.confirmPlacement(id:stale.id, replace:false)
+        XCTAssertNil(f.state.placement)
+        XCTAssertEqual(field.text,"before after")
+    }
+
+    @MainActor func testNewScreenshotInvalidatesPendingReplyPlacement() async throws {
+        let f = try HighlightFixture()
+        let share = ChatCapture(title:"Example", lines:[.init(speaker:.them,text:"Coffee at five?")])
+        defer { _ = try? ChatCaptureInbox.consume(share); f.close() }
+        f.state.type("keep this")
+        f.state.pasteAndSuggest("Are you free tomorrow?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(suggestion,captureID:nil)
+        let stale = try XCTUnwrap(f.state.placement)
+        try ChatCaptureInbox.publish(share)
+        f.state.confirmPlacement(id:stale.id, replace:true)
+        XCTAssertEqual(f.state.waitingCapture,share)
+        XCTAssertNil(f.state.placement)
+        XCTAssertEqual(f.host.proxy.field.text,"keep this")
+    }
+
+    @MainActor func testFreshSharePreventsStaleOneTapInsertionBeforeNextPoll() async throws {
+        let f = try HighlightFixture()
+        let share = ChatCapture(title:"Example", lines:[.init(speaker:.them,text:"Coffee at five?")])
+        defer { _ = try? ChatCaptureInbox.consume(share); f.close() }
+        f.state.pasteAndSuggest("Are you free tomorrow?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        try ChatCaptureInbox.publish(share)
+        f.state.applyInline(suggestion,captureID:nil)
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.state.waitingCapture,share)
+        XCTAssertNil(f.state.placement)
+        XCTAssertTrue(f.host.proxy.field.text.isEmpty)
+    }
+
+    @MainActor func testProtectedFieldClearsPlacement() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.state.type("keep this")
+        f.state.pasteAndSuggest("Are you free tomorrow?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(suggestion,captureID:nil)
+        let stale = try XCTUnwrap(f.state.placement)
+        f.host.proxy.isSecureTextEntry = true
+        f.state.confirmPlacement(id:stale.id, replace:true)
+        XCTAssertNil(f.state.placement)
+        XCTAssertEqual(f.host.proxy.field.text,"keep this")
+    }
+
     @MainActor func testRevokingAutomaticRepliesStopsPendingDraft() async throws {
         let f = try await startSpanishChat()
         defer { f.close() }

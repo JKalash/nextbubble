@@ -105,6 +105,40 @@ import XCTest
         answer.tap()
         XCTAssertEqual(app.staticTexts["composer"].label,"coffee after 5?")
     }
+    func testScreenshotReplyWithDraft() {
+        let draft = "running a little late"
+        let suggested = "coffee after 5?"
+        launch("screenDraft")
+        tap("Review screenshot")
+        tap("Suggest reply")
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS %@", suggested)).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:4))
+        shot("DraftWithReply")
+        answer.tap()
+        XCTAssertTrue(app.buttons["Add to end"].waitForExistence(timeout:3))
+        XCTAssertEqual(app.staticTexts["composer"].label,draft)
+        shot("ChoosePlacement")
+        tap("Back to replies")
+        XCTAssertTrue(answer.waitForExistence(timeout:3))
+        answer.tap()
+        tap("Add to end")
+        XCTAssertEqual(app.staticTexts["composer"].label,draft + " " + suggested)
+        shot("ReplyAdded")
+        tap("Undo last insertion")
+        XCTAssertEqual(app.staticTexts["composer"].label,draft)
+        shot("ReplyUndone")
+        launch("screenDraft")
+        tap("Review screenshot")
+        tap("Suggest reply")
+        XCTAssertTrue(answer.waitForExistence(timeout:4))
+        answer.tap()
+        tap("Replace shown text")
+        XCTAssertEqual(app.staticTexts["composer"].label,suggested)
+        shot("ReplyReplaced")
+        tap("Undo last insertion")
+        XCTAssertEqual(app.staticTexts["composer"].label,draft)
+    }
+
     func testSpanish() {
         launch("spanish")
         shot("SpanishKeys")

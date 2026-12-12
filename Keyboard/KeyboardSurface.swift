@@ -20,9 +20,14 @@ struct KeyboardSurface: View {
         VStack(spacing: portraitKeys ? 0 : 5) {
             if state.reviewing {
                 HStack {
-                    Text(state.owner?.hasFullAccess == false ? "Reply setup" :
-                         state.captureReview != nil ? "Check who said what" : "Conversation")
-                        .font(.subheadline.weight(.semibold))
+                    if state.placement != nil {
+                        Button("Back to replies", systemImage: "chevron.left", action: state.cancelPlacement)
+                            .font(.subheadline.weight(.semibold))
+                    } else {
+                        Text(state.owner?.hasFullAccess == false ? "Reply setup" :
+                             state.captureReview != nil ? "Check who said what" : "Conversation")
+                            .font(.subheadline.weight(.semibold))
+                    }
                     Spacer()
                     if state.needsKeyboardSwitch { globe }
                     Button("Back to keyboard", systemImage: "xmark", action: state.backToKeys)
@@ -493,6 +498,52 @@ private struct ReplyContextStrip: View {
     }
 }
 
+private struct ReplyPlacementPanel: View {
+    @ObservedObject var state: KeyboardState
+    let choice: KeyboardState.ReplyPlacement
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    if choice.canReplace {
+                        Text("Your text").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(choice.field.source)
+                        Divider().padding(.vertical, 2)
+                        Text("Suggested reply").font(.caption.weight(.semibold)).foregroundStyle(Style.accent)
+                        Text(choice.reply).fontWeight(.medium)
+                    } else {
+                        Text("Preview at cursor").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("\(choice.field.before ?? "")\(Text(choice.insertion).bold().foregroundStyle(Style.accent))\(choice.field.after ?? "")")
+                    }
+                }
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 8) {
+                Button {
+                    state.confirmPlacement(id: choice.id, replace: false)
+                } label: {
+                    Text(choice.canReplace ? "Add to end" : "Insert here")
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .buttonStyle(.borderedProminent).tint(Style.action)
+                if choice.canReplace {
+                    Button {
+                        state.confirmPlacement(id: choice.id, replace: true)
+                    } label: {
+                        Text("Replace shown text").frame(minHeight: 32)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .buttonBorderShape(.capsule)
+        }
+        .padding(12)
+    }
+}
+
 private struct ReplyPanel: View {
     @ObservedObject var state: KeyboardState
     @ObservedObject var chat: Conversation
@@ -502,7 +553,9 @@ private struct ReplyPanel: View {
     @State private var addingQuestion: String?
 
     var body: some View {
-        if let review = state.pasteReview {
+        if let placement = state.placement {
+            ReplyPlacementPanel(state: state, choice: placement)
+        } else if let review = state.pasteReview {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Check before sharing", systemImage: "lock.shield")
                     .font(.subheadline.weight(.semibold))
@@ -834,7 +887,7 @@ private struct ReplyPanel: View {
             let recipient = state.captureHistoryName ?? state.captureReply?.title ?? state.savedChatName
             ForEach(Array(coaching.replies.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .center, spacing: 8) {
-                    Button { state.apply(item.reply, captureID: captureID) } label: {
+                    Button { state.chooseReply(item.reply, captureID: captureID) } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.style.uppercased()).font(.caption2.weight(.bold)).tracking(0.6)
                                 .foregroundStyle(Style.accent).lineLimit(1)
@@ -856,7 +909,7 @@ private struct ReplyPanel: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Put this reply in the compose box")
                     if !item.meaning.isEmpty {
-                        Button { state.apply(item.meaning, captureID: captureID) } label: {
+                        Button { state.chooseReply(item.meaning, captureID: captureID) } label: {
                             Text(state.preferences.primary.code).font(.caption.weight(.bold)).foregroundStyle(.secondary)
                                 .frame(width: 36, height: 30)
                                 .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Style.border) }

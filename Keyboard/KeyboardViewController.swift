@@ -16,6 +16,22 @@ final class KeyboardState: ObservableObject {
         let field: DraftExcerpt
     }
 
+    /// Local only. The host can expose just a suffix of a longer draft.
+    struct ReplyPlacement {
+        let id = UUID()
+        let field: DraftExcerpt
+        let reply: String
+        let captureID: UUID?
+
+        var canReplace: Bool { (field.after ?? "").isEmpty && !field.source.isEmpty }
+        var insertion: String {
+            let leading = field.before?.last.map { !$0.isWhitespace && !"([{“".contains($0) } ?? false
+            let trailing = field.after?.first.map { !$0.isWhitespace && !".,!?;:)]}”".contains($0) } ?? false
+            return (leading ? " " : "") + reply + (trailing ? " " : "")
+        }
+    }
+
+    @Published private(set) var placement: ReplyPlacement?
     @Published private(set) var pasteReview: PasteReview?
     @Published var preferences = Preferences()
     @Published var reviewing = false
@@ -150,6 +166,7 @@ final class KeyboardState: ObservableObject {
     var capturedReplyTitle: String? { captureReply.map { captureHistoryName ?? $0.title ?? "Chat screenshot" } }
 
     func close() {
+        placement = nil
         pasteReview = nil
         chat.reset()
         screenshotJob?.cancel()
@@ -365,7 +382,7 @@ final class KeyboardState: ObservableObject {
         }
         guard let context = capture() else {
             hideWords()
-            if highlight != nil || hasEditableDraft || manualDraftPreview { close(); clearAssist() }
+            if placement != nil || highlight != nil || hasEditableDraft || manualDraftPreview { close(); clearAssist() }
             return
         }
         if let options = wordChoices, options.field != context || owner?.textDocumentProxy.isSecureTextEntry == true {
@@ -401,6 +418,11 @@ final class KeyboardState: ObservableObject {
             clearAssist()
         }
         document = context.document
+        if !editing, let placement, placement.field != context || owner?.hasFullAccess != true ||
+            owner?.textDocumentProxy.isSecureTextEntry == true {
+            close()
+            clearAssist()
+        }
         if let pasteReview, pasteReview.field != context || owner?.hasFullAccess != true { close() }
         if showsInlineReplies, !reviewing, !editing, anchor != context { close() }
         if let undoEdit {
@@ -419,7 +441,7 @@ final class KeyboardState: ObservableObject {
 
     /// Captures the current insertion point before an AI request.
     private func begin(pasted: Bool) -> DraftExcerpt? {
-        guard profileIsCurrent(), !editing, let context = capture() else { return nil }
+        guard profileIsCurrent(), !editing, placement == nil, let context = capture() else { return nil }
         chat.reset()
         guidanceRequested = false
         anchor = context
@@ -775,6 +797,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func backToKeys() {
+        placement = nil
         if showsInlineReplies, captureReview == nil {
             reviewing = false
         } else {
@@ -1126,6 +1149,7 @@ final class KeyboardState: ObservableObject {
     }
 
     private func clearCapturedResult(_ notice: String) {
+        placement = nil
         clearAssist()
         savedChatID = nil
         captureReply = nil
@@ -1284,11 +1308,50 @@ final class KeyboardState: ObservableObject {
 
     func applyInline(_ suggestion: Suggestion, captureID: UUID?) {
         guard showsInlineReplies, chat.coaching?.replies.contains(suggestion) == true else { return }
-        apply(suggestion.reply, captureID: captureID)
+        chooseReply(suggestion.reply, captureID: captureID)
     }
 
-    /// Replace the draft (or insert at the caret for pasted messages and replies).
-    func apply(_ value: String, captureID: UUID? = nil) {
+    private func isCurrentReply(_ value: String, captureID: UUID?) -> Bool {
+        guard !editing, !value.isEmpty, owner?.hasFullAccess == true,
+              owner?.textDocumentProxy.isSecureTextEntry != true else { return false }
+        // A screenshot can arrive after the suggestion was drawn, before the next timer tick.
+        refreshCapture(force: true)
+        return !hasWaitingCapture && captureID == captureReply?.id &&
+            (showsInlineReplies || (reviewing && replying)) &&
+            chat.coaching?.replies.contains(where: { $0.reply == value || $0.meaning == value }) == true
+    }
+
+    func chooseReply(_ value: String, captureID: UUID?) {
+        guard placement == nil, isCurrentReply(value, captureID: captureID) else { return }
+        guard let current = capture(), current == anchor else {
+            chat.error = "The draft changed. Go back to the keyboard and choose a reply again."
+            return
+        }
+        let occupied = !(current.before ?? "").isEmpty || !(current.after ?? "").isEmpty ||
+            owner?.textDocumentProxy.hasText == true
+        guard occupied, !current.hasSelection else {
+            apply(value, captureID: captureID)
+            return
+        }
+        placement = ReplyPlacement(field: current, reply: value, captureID: captureID)
+        reviewing = true
+    }
+
+    func cancelPlacement() {
+        placement = nil
+    }
+
+    func confirmPlacement(id: UUID, replace: Bool) {
+        sync()
+        guard reviewing, let choice = placement, choice.id == id, choice.field == anchor,
+              choice.field == capture(), !replace || choice.canReplace,
+              isCurrentReply(choice.reply, captureID: choice.captureID), placement?.id == id else { return }
+        placement = nil
+        apply(replace ? choice.reply : choice.insertion, captureID: choice.captureID, replacing: replace)
+    }
+
+    /// Only confirmed replacements may erase the excerpt shown in the review.
+    private func apply(_ value: String, captureID: UUID? = nil, replacing: Bool = false) {
         guard profileIsCurrent(), !expireContext(verifySaved: true), captureID == captureReply?.id else { return }
         if captureID != nil {
             expireCaptureResult()
@@ -1300,7 +1363,7 @@ final class KeyboardState: ObservableObject {
         guard !editing, let anchor, let current = capture(), let proxy = owner?.textDocumentProxy else { return }
         let isReply = showsInlineReplies || (reviewing && replying)
         do {
-            let count = try anchor.deletionsBeforeInsert(current: current, pasted: pasted)
+            let count = try anchor.deletionsBeforeInsert(current: current, pasted: pasted && !replacing)
             let original = current.selected ?? ""
             let erased = count > 0 ? anchor.source : ""
             let prefix = String((current.before ?? "").dropLast(erased.count))
@@ -1535,6 +1598,13 @@ final class KeyboardViewController: UIInputViewController {
         static let typingLandscape: CGFloat = 205
         static let repliesLandscape: CGFloat = 48
         static let panelLandscape: CGFloat = 230
+
+        @MainActor static func height(for state: KeyboardState, compact: Bool) -> CGFloat {
+            let keys = compact ? typingLandscape : typing
+            if state.placement != nil { return keys }
+            if state.reviewing { return compact ? panelLandscape : panel }
+            return keys + (state.showsInlineReplies ? (compact ? repliesLandscape : replies) : 0)
+        }
     }
 
     override func viewDidLoad() {
@@ -1557,16 +1627,15 @@ final class KeyboardViewController: UIInputViewController {
         constraint.isActive = true
         height = constraint
         panelWatch = state.$reviewing.removeDuplicates()
-            .combineLatest(state.$showsInlineReplies.removeDuplicates()).dropFirst().receive(on: RunLoop.main)
+            .combineLatest(state.$showsInlineReplies.removeDuplicates(),
+                           state.$placement.map { $0 != nil }.removeDuplicates())
+            .dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.resize(animated: true) }
     }
 
     private func resize(animated: Bool) {
         let compact = traitCollection.verticalSizeClass == .compact
-        let target = state.reviewing
-            ? (compact ? Heights.panelLandscape : Heights.panel)
-            : (compact ? Heights.typingLandscape : Heights.typing) +
-              (state.showsInlineReplies ? (compact ? Heights.repliesLandscape : Heights.replies) : 0)
+        let target = Heights.height(for: state, compact: compact)
         guard height?.constant != target else { return }
         height?.constant = target
         if animated {

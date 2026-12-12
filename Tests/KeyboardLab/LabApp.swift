@@ -69,6 +69,10 @@ private final class Fixture: URLProtocol {
         let messages = body["history"] as! [[String:String]]
         let texts = messages.map { $0["text"]! }
         let scenario = ProcessInfo.processInfo.environment["LAB_SCENARIO"] ?? ""
+        if scenario == "screenDraft" {
+            precondition(texts == ["still around this afternoon?", "i finish work at 5", "coffee at 3 by the station?"])
+            precondition(!String(decoding:data!, as:UTF8.self).contains("running a little late"))
+        }
         let share = scenario.hasPrefix("share")
         if share {
             let all = scenario == "shareAutomatic"
@@ -107,6 +111,9 @@ private final class Fixture: URLProtocol {
     let keyboard: KeyboardState
     let scenario = ProcessInfo.processInfo.environment["LAB_SCENARIO"] ?? "empty"
     init() {
+        // Each run creates a different private pasteboard. Its change count can
+        // equal the last processed version on a previous lab board.
+        UserDefaults.standard.removeObject(forKey:"lastAutomaticPasteboardVersion")
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [Fixture.self]
         let session = URLSession(configuration:config)
@@ -129,6 +136,7 @@ private final class Fixture: URLProtocol {
             prefs.setAutomaticReplies(false,pasteboardVersion:board.changeCount)
             host.field.text = scenario == "draft" ? "Can we meet tomorrow?" : "um can we can we meet?"
         }
+        if scenario == "screenDraft" { host.field.text = "running a little late" }
         if scenario == "draftIncoming" { host.field.text = "Can we meet tomorrow?" }
         if scenario == "search" {
             host.field.returnKeyType = .search
@@ -136,10 +144,10 @@ private final class Fixture: URLProtocol {
         }
         if scenario.hasPrefix("share") { prefs.automaticScreenshotsSince = Date() }
         try! Vault.save(prefs)
-        if scenario == "screen" {
+        if scenario == "screen" || scenario == "screenDraft" {
             let item = ChatCapture(title:"Mira",lines:[
                 .init(speaker:.them,text:"still around this afternoon?"),
-                .init(speaker:.me,text:"i finish work at 3"),
+                .init(speaker:.me,text:scenario == "screenDraft" ? "i finish work at 5" : "i finish work at 3"),
                 .init(speaker:.them,text:"coffee at 3 by the station?")])
             try! ChatCaptureInbox.publish(item)
         }
@@ -220,7 +228,7 @@ struct LabScene: View {
             Text(scenario == "spanish" ? "Lucía" : "Mira").font(.headline).padding(.top)
             Text("SIMULATOR  ·  OFFLINE").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(.secondary)
             Spacer()
-            if scenario == "screen" {
+            if scenario == "screen" || scenario == "screenDraft" {
                 bubble("still around this afternoon?")
                 bubble("i finish work at 5",mine:true)
                 bubble("coffee at 3 by the station?")
@@ -236,7 +244,7 @@ struct LabScene: View {
                 .frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(field.hasText ? .primary : .secondary)
                 .padding(12).background(field.highlighted ? Color.blue.opacity(0.18) : Color.secondary.opacity(0.15),in:Capsule()).padding(12)
             KeyboardSurface(state:keyboard)
-                .frame(height:keyboard.reviewing ? H.panel : H.typing + (keyboard.showsInlineReplies ? H.replies : 0))
+                .frame(height:H.height(for:keyboard, compact:false))
             if reservesSystemBar { Style.keyboard.frame(height:75) }
         }
         .background(Style.paper)
@@ -259,7 +267,7 @@ struct LabScene: View {
                     .preferredColorScheme(lab.scenario == "shareAutomatic" ? .light : .dark)
             } else {
                 LabScene(keyboard:lab.keyboard,field:lab.host.field,scenario:lab.scenario)
-                    .preferredColorScheme(["screen","grid","search","draftIncoming"].contains(lab.scenario) ? .dark : .light)
+                    .preferredColorScheme(["screen","screenDraft","grid","search","draftIncoming"].contains(lab.scenario) ? .dark : .light)
             }
         }
     }
