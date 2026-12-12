@@ -23,7 +23,7 @@ The adapter verifies the Apple signature, issuer, app audience, issue time and e
 
 ## StoreKit
 
-The private EU pilot excludes StoreKit at compile time. Keep `NEXTBUBBLE_SALES` undefined and all `APPLE_STORE_*` and `APPLE_PRODUCT_ID` variables absent. The following instructions apply to a separately approved StoreKit build only. A future subscription build requires the Swift compilation condition `NEXTBUBBLE_SALES` as well as a server product. It must have a separate release review.
+The private EU pilot excludes StoreKit at compile time. Keep `NEXTBUBBLE_SALES` undefined and all `APPLE_STORE_*` and `APPLE_PRODUCT_ID` variables absent. The following instructions apply to a separately approved StoreKit build only. A future subscription build requires the Swift compilation condition `NEXTBUBBLE_SALES` as well as a server product. The free pilot manifest excludes purchase history. Before building for paid access, update the privacy manifest and disclosures for purchase verification using [Apple’s privacy manifest reference](https://developer.apple.com/documentation/bundleresources/describing-data-use-in-privacy-manifests). Review the separate subscription build before distributing it.
 
 Use a separate database, service and bundle configuration for subscription testing. Never accept Sandbox purchases on the paid production service. Restrict key access to the applicable App Store Connect account. Configure one auto-renewable subscription with Family Sharing off.
 

@@ -101,6 +101,8 @@ def validate(app, fixture=False, team=None, service_host=None):
         except ValueError:
             issues.append("Malformed privacy URL")
         manifest = plist(item,"PrivacyInfo.xcprivacy")
+        require(not any(row.get("NSPrivacyCollectedDataType") == "NSPrivacyCollectedDataTypePurchaseHistory"
+                        for row in manifest.get("NSPrivacyCollectedDataTypes",[])), "Unexpected purchase history in free pilot")
         require(any(row.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
                     and "CA92.1" in row.get("NSPrivacyAccessedAPITypeReasons",[])
                     for row in manifest.get("NSPrivacyAccessedAPITypes",[])), "Missing UserDefaults declaration")
