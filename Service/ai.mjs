@@ -131,7 +131,7 @@ function coaching(response, input) {
 
 // A TCP chunk may split a JSON line or UTF-8 scalar. Only emit content and a
 // verified terminal marker. Provider metadata and errors stay off the device.
-async function translation(upstream, res, signal) {
+async function translation(upstream, res, signal, beforeDelivery) {
   res.setHeader('content-type','text/event-stream')
   res.setHeader('x-accel-buffering','no')
   let pending = '', total = 0, visible = false
@@ -153,6 +153,10 @@ async function translation(upstream, res, signal) {
       if (!choice?.delta || choice.delta.refusal || (text != null && typeof text !== 'string') ||
           (reason != null && reason !== 'stop')) throw incomplete()
       if (text) {
+        if (beforeDelivery) {
+          await beforeDelivery()
+          beforeDelivery = null
+        }
         visible ||= !!text.trim()
         const data = JSON.stringify({choices:[{delta:{content:text}}]})
         if (!res.write('data: '+data+'\n\n')) await once(res,'drain',{signal})
@@ -167,9 +171,10 @@ async function translation(upstream, res, signal) {
   throw incomplete()
 }
 
-export async function forward(upstream, res, input, signal) {
-  if (input.kind === 'translation') return translation(upstream,res,signal)
+export async function forward(upstream, res, input, signal, beforeDelivery) {
+  if (input.kind === 'translation') return translation(upstream,res,signal,beforeDelivery)
   const content = coaching(await upstream.json(),input)
+  await beforeDelivery?.()
   res.setHeader('content-type','application/json')
   res.end(JSON.stringify({choices:[{message:{content}}]}))
 }

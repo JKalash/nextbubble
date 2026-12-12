@@ -117,13 +117,21 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
     res.on('close',()=>cancel.abort())
     const signal = AbortSignal.any([cancel.signal,AbortSignal.timeout(35000)])
     if (res.destroyed) return
-    const info = await db.reserve(token,request,input.kind)
+    const info = await db.reserve(token,request,input.kind,signal)
+    let dispatched = false
     try {
+      signal.throwIfAborted()
+      dispatched = true
       const upstream = await generate(body,signal)
-      res.setHeader('x-replies-left',info.remaining.reply)
-      await forward(upstream,res,input,signal)
+      await forward(upstream,res,input,signal,async()=>{
+        // A provider can return headers long before the first usable content.
+        // Confirm this session once at delivery, including across replicas.
+        await db.account(token,identity.refreshIdentity)
+        signal.throwIfAborted()
+        res.setHeader('x-replies-left',info.remaining.reply)
+      })
     } catch (error) {
-      if (!cancel.signal.aborted && !res.writableEnded) {
+      if ((!dispatched || !cancel.signal.aborted) && !res.writableEnded) {
         count('assist_incomplete')
         await db.refund(user,request)
       }

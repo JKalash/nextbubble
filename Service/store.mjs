@@ -164,7 +164,7 @@ export function store(pool, master, limits) {
         WHERE id=$1 AND incarnation=$5 AND (checked_at IS NULL OR checked_at <= $4)`,
         [id,originalID,expiresAt,checked,incarnation])
     },
-    async reserve(token, request, kind) {
+    async reserve(token, request, kind, signal) {
       return transaction(pool,async db => {
         const user = await account(db,token,true)
         const info = await allowance(db,user)
@@ -179,6 +179,7 @@ export function store(pool, master, limits) {
         if (!result.rowCount) throw new Failure(503,'capacity')
         // A logout while waiting for the global budget rolls back both counters.
         await lockSession(db,token,user.id)
+        signal?.throwIfAborted()
         info.remaining[kind]--
         return info
       })

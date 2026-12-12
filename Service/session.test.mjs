@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { once } from 'node:events'
+import { api } from './http.mjs'
 import { randomBytes,randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -17,14 +19,14 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
   await pool.query('CREATE SCHEMA session_tests')
   await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
   const master = randomBytes(32)
-  const limits = {free:{reply:10},global:100,salesEnabled:false}
+  const limits = {free:{reply:10,translation:10},global:100,salesEnabled:false}
   const db = store(pool,master,limits)
   const login = (subject,grant='old')=>db.signIn({subject,refreshToken:grant})
   const budget = async()=> (await pool.query('SELECT sum(requests)::int AS count FROM daily_budget')).rows[0].count
 
   // Wait for PostgreSQL to confirm the query is blocked, rather than assuming
   // a fixed delay is enough to place logout between lookup and row lock.
-  async function whileQueued(lock,values,action,invalidate) {
+  async function whileQueued(lock,values,action,invalidate,expected=401) {
     const blocker = await pool.connect()
     let pending
     try {
@@ -47,7 +49,7 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
     }
     const [result] = await pending
     assert.equal(result.status,'rejected')
-    assert.equal(result.reason.status,401)
+    assert.equal(result.reason.status ?? result.reason.name,expected)
   }
 
   await t.test('sign-out cancels a reservation queued behind an account lock',async()=>{
@@ -68,6 +70,15 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
       ()=>db.reserve(token,randomUUID(),'reply'),()=>db.logout(token))
     assert.equal(await budget(),total)
     assert.equal((await pool.query('SELECT 1 FROM usage WHERE account=$1',[id])).rowCount,1)
+  })
+  await t.test('disconnect during a pending reservation spends no allowance',async()=>{
+    const token = await login('cancelled')
+    const controller = new AbortController()
+    const total = await budget()
+    await whileQueued('SELECT day FROM daily_budget FOR UPDATE',[],
+      ()=>db.reserve(token,randomUUID(),'reply',controller.signal),()=>controller.abort(),'AbortError')
+    assert.equal(await budget(),total)
+    assert.equal((await db.status(token)).remaining.reply,10)
   })
   await t.test('a signed-out token cannot complete a queued account deletion',async()=>{
     const token = await login('delete')
@@ -146,4 +157,35 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
     assert.ok(results.every(result=>result.reason?.status===401))
     await assert.rejects(db.account(sibling),unauthorized)
   })
+
+  for (const kind of ['reply','translation']) {
+    await t.test('logout before the first '+kind+' bytes withholds the result',async()=>{
+      const token = await login('cancel-'+kind)
+      let notify
+      const started = new Promise(resolve=>{notify=resolve})
+      const generate = async()=>new Response(new ReadableStream({start:notify}))
+      const server = api({db,identity:{},generate})
+      server.listen(0,'127.0.0.1')
+      await once(server,'listening')
+      try {
+        const input = kind==='reply' ? {history:[{speaker:'them',text:'Hi'}]} : {text:'Hola'}
+        const pending = fetch('http://127.0.0.1:'+server.address().port+'/v1/assist',{
+          method:'POST',signal:AbortSignal.timeout(5000),
+          headers:{authorization:'Bearer '+token,'idempotency-key':randomUUID(),'content-type':'application/json'},
+          body:JSON.stringify({kind,primary:'en',language:'en',...input})
+        })
+        const stream = await Promise.race([started,pending.then(()=>assert.fail('provider never called'))])
+        await db.logout(token)
+        const content = JSON.stringify({read:'private',next_move:'wait',replies:[]})
+        const body = kind==='reply' ? JSON.stringify({choices:[{finish_reason:'stop',message:{content}}]}) :
+          'data: {"choices":[{"delta":{"content":"private"},"finish_reason":"stop"}]}\n\n'
+        stream.enqueue(new TextEncoder().encode(body))
+        stream.close()
+        const response = await pending
+        assert.equal(response.status,401)
+        assert.deepEqual(await response.json(),{error:'sign_in'})
+        assert.equal(response.headers.has('x-replies-left'),false)
+      } finally { server.close();server.closeAllConnections() }
+    })
+  }
 })
