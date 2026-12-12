@@ -101,7 +101,9 @@ try {
           body:JSON.stringify({code:name,nonce})})
         assert.equal(response.status,200)
         const {token,account} = await response.json()
-        assert.equal(account.accountID,ids[name])
+        assert.equal(account.appAccountToken,ids[name])
+        assert.equal(account.accountID,(await db.account(token)).incarnation)
+        assert.notEqual(account.accountID,account.appAccountToken)
         assert.equal(account.paid,name==='subscriber')
         if (name==='subscriber') {
           assert.equal(account.remaining.reply,99)

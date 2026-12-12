@@ -91,8 +91,10 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   const nonce = await challenge()
   const auth = {code:'fake-apple-subject',nonce}
   const {token,account} = await (await call('sign-in',auth)).json()
-  accountID = account.accountID
+  accountID = account.appAccountToken
   assert.ok(accountID)
+  assert.ok(account.accountID)
+  assert.notEqual(account.accountID,accountID)
   await db.bind(binding)
   await t.test('never silently adopt an existing account database without a binding',async()=>{
     const {rows:[saved]} = await pool.query('DELETE FROM service_binding RETURNING tag')
@@ -125,6 +127,9 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   await once(pilot,'listening')
   try {
     const url = 'http://127.0.0.1:'+pilot.address().port+'/v1/subscription'
+    const profile = await (await fetch(url.replace('subscription','account'),{headers:{authorization:'Bearer '+token}})).json()
+    assert.equal(profile.accountID,account.accountID)
+    assert.equal(Object.hasOwn(profile,'appAccountToken'),false)
     const result = await fetch(url,{method:'POST',headers:{authorization:'Bearer '+token}})
     assert.equal(result.status,403)
     assert.equal((await result.json()).error,'store_closed')
@@ -177,7 +182,11 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   await assert.rejects(db.status(sibling.token))
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM usage')).rows[0].n,0)
   const replacement = await login(auth.code)
-  assert.equal(replacement.account.accountID,accountID)
+  await t.test('a recreated account gets a fresh device profile and keeps the original purchase token',()=>{
+    assert.equal(sibling.account.accountID,account.accountID)
+    assert.equal(replacement.account.appAccountToken,accountID)
+    assert.notEqual(replacement.account.accountID,account.accountID)
+  })
   await t.test('late verification and refunds cannot cross account deletion and recreation',async()=>{
     assert.notEqual((await db.account(replacement.token)).incarnation,previous.incarnation)
     await db.subscription(previous,{originalID:'old-purchase',expiresAt:new Date(Date.now()+3600000)},new Date())
@@ -189,7 +198,7 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   await call('logout',{},second.token)
   await assert.rejects(db.status(second.token))
   const daily = await login('daily-user')
-  const aged = async user => pool.query("UPDATE accounts SET verified_at=now()-interval '25 hours' WHERE id=$1",[user.account.accountID])
+  const aged = async user => pool.query("UPDATE accounts SET verified_at=now()-interval '25 hours' WHERE id=$1",[user.account.appAccountToken])
   await aged(daily)
   const requests = await Promise.all(Array.from({length:5},()=>call('account',undefined,daily.token,undefined,'GET')))
   assert.ok(requests.every(r=>r.ok))

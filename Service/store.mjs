@@ -54,7 +54,10 @@ export function store(pool, master, limits) {
     const paid = limits.salesEnabled === true && user.paid_until > new Date() && user.checked_at > Date.now()-86400000
     const cap = paid ? limits.plus : limits.free
     const remaining = Object.fromEntries(Object.keys(cap).map(k=>[k,Math.max(0,cap[k]-counts[k])]))
-    return {accountID:user.id,paid,remaining,cap,burst:counts.burst,expires:user.expires,
+    // The device profile survives repeat sign-ins but ends at deletion.
+    // Only the purchase token may link a new account to an old transaction.
+    return {accountID:user.incarnation,appAccountToken:limits.salesEnabled === true ? user.id : undefined,
+      paid,remaining,cap,burst:counts.burst,expires:user.expires,
       reset:new Date((Math.floor(Date.now()/86400000)+1)*86400000)}
   }
   return {

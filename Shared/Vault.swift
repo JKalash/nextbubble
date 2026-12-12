@@ -169,7 +169,9 @@ struct Allowance: Codable {
 }
 
 struct LiveAccount: Codable {
+    // Rotates on deletion and recreation. Never key chats by a purchase token.
     let accountID: UUID
+    var appAccountToken: UUID? = nil
     let paid: Bool
     let productID: String?
     let remaining: Allowance

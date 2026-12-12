@@ -22,7 +22,8 @@ enum StoreAccess {
     #if NEXTBUBBLE_SALES
     static func verify(_ result: VerificationResult<StoreKit.Transaction>) async throws -> LiveSession {
         guard case .verified(let transaction) = result, let session = LiveSession.current(),
-              transaction.appAccountToken == session.account.accountID,
+              let purchaseOwner = session.account.appAccountToken,
+              transaction.appAccountToken == purchaseOwner,
               transaction.productID == session.account.productID else {
             throw TranslateIssue("Use the NextBubble account you purchased with.")
         }
@@ -259,11 +260,12 @@ struct AccountView: View {
             if !account.paid {
                 Text("NextBubble Plus").font(.headline)
                 Text("\(account.plus.reply) replies, \(account.plus.guidance) deeper reads and \(account.plus.translation) language previews each day.")
-                if let product, product.id == id, let period = product.subscription?.subscriptionPeriod {
+                if let owner = account.appAccountToken, let product, product.id == id,
+                   let period = product.subscription?.subscriptionPeriod {
                     let term = period.unit.localizedDescription
                     Button("Subscribe · \(product.displayPrice) / \(period.value) \(term)") {
                         run {
-                            switch try await product.purchase(options:[.appAccountToken(account.accountID)]) {
+                            switch try await product.purchase(options:[.appAccountToken(owner)]) {
                             case .success(let result): session = try await StoreAccess.verify(result)
                             case .pending: message = "Waiting for purchase approval."
                             case .userCancelled: break

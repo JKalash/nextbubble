@@ -9,11 +9,15 @@ final class ServiceContractTests: XCTestCase {
         let challenge: Challenge = try await LiveService.call("challenge")
         let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-only"])
         XCTAssertNil(login.account.productID)
+        XCTAssertNil(login.account.appAccountToken)
         XCTAssertFalse(login.account.paid)
         XCTAssertEqual(login.account.remaining.reply,3)
         var current = LiveSession(token:login.token,account:login.account,host:LiveService.host)
         try current.save()
-        defer { try? current.remove() }
+        defer {
+            try? Vault.eraseAccountData(host:current.host, id:login.account.accountID)
+            try? current.remove()
+        }
         XCTAssertThrowsError(try AIClient(settings:Preferences()).approvedRequest(["kind":"reply"]))
         current.consent = true
         try current.save()
@@ -47,11 +51,27 @@ final class ServiceContractTests: XCTestCase {
         XCTAssertEqual(status.remaining.reply,0)
         XCTAssertEqual(status.remaining.guidance,0)
         XCTAssertEqual(status.remaining.translation,0)
+        XCTAssertEqual(status.accountID,login.account.accountID)
+        // Simulate deletion initiated elsewhere. This device has no opportunity
+        // to clear its profile before the original account ceases to exist.
+        var old = Preferences()
+        old.myTexts = "old wording"
+        old.setAutomaticReplies(true, pasteboardVersion: 1)
+        try Vault.save(old)
         let result: [String:Bool] = try await LiveService.call("account",method:"DELETE",token:login.token)
         XCTAssertEqual(result["ok"],true)
         do {
             let _: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
             XCTFail("Deleted account is still accessible")
         } catch { XCTAssertNil(LiveSession.current()) }
+        let fresh: Challenge = try await LiveService.call("challenge")
+        let replacement: Login = try await LiveService.call("sign-in", data:["nonce":fresh.nonce,"code":"synthetic-only"])
+        XCTAssertNotEqual(login.account.accountID, replacement.account.accountID)
+        let next = LiveSession(token:replacement.token,account:replacement.account,host:LiveService.host)
+        try next.save()
+        defer { try? next.remove() }
+        XCTAssertTrue(try Vault.load().myTexts.isEmpty)
+        XCTAssertNil(try Vault.load().automaticReplies)
+        XCTAssertNil(LiveSession.approvedToken)
     }
 }
