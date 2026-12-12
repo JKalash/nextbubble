@@ -59,7 +59,17 @@ globalThis.fetch = async (url,options)=>{
     return new Response('data: '+frame+'\n\n')
   }
   assert.equal(input.kind,'reply')
-  assert.equal(input.history.at(-1).text,'Coffee?')
+  // During a rolling upgrade the same service must handle both client formats.
+  if (calls === 1) {
+    assert.deepEqual(input.history,[{speaker:'them',text:'Coffee?'}])
+    assert.doesNotMatch(body.messages[0].content,/gapBefore/)
+  } else {
+    assert.deepEqual(input.history,[
+      {speaker:'me',text:'I finish at five.'},
+      {speaker:'them',text:'Coffee?',gapBefore:true}
+    ])
+    assert.match(body.messages[0].content,/gapBefore.*Never join phrases across a gap/)
+  }
   const texts = calls === 1 ? ['no','NO!','maybe'] : ['let me check','maybe later','no thanks']
   const content = JSON.stringify({read:'Coffee?',next_move:'Check',
     replies:texts.map(reply=>({style:'Choice',reply,meaning:''}))})
@@ -88,7 +98,11 @@ try {
   const rejected = await call('assist','POST',reply,502)
   assert.equal((await rejected.json()).error,'repeated_choices')
   assert.equal((await remaining()).reply,1)
-  const good = await (await call('assist','POST',reply)).json()
+  const reviewed = {...reply, history:[
+    {speaker:'me',text:'I finish at five.'},
+    {...reply.history[0],gapBefore:true}
+  ]}
+  const good = await (await call('assist','POST',reviewed)).json()
   assert.equal(JSON.parse(good.choices[0].message.content).replies[1].reply,'maybe later')
   assert.equal((await remaining()).reply,0)
   assert.equal((await (await call('assist','POST',reply,429)).json()).error,'daily_limit')

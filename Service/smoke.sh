@@ -129,12 +129,29 @@ CREATE TRIGGER fail_sweep BEFORE DELETE ON pending_revocations
 SQL
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
-import {spawnSync} from 'node:child_process'
-const script = "await import('./server.mjs'); setTimeout(()=>process.emit('SIGTERM'),150)"
-const attempt = spawnSync(process.execPath,['--no-deprecation','--input-type=module','-e',script],{timeout:7000,encoding:'utf8'})
-assert.equal(attempt.status,0)
-assert.ok(!attempt.stderr && !attempt.stdout.includes('synthetic private detail'))
-const lines = attempt.stdout.trim().split('\n')
-assert.ok(lines.includes('{"apple_revocation_queue_error":1}'))
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {createInterface} from 'node:readline'
+// Stop the real process once its sweep has failed. Timing shutdown from
+// module import races the database and hides the reason for a timeout.
+const child = spawn(process.execPath,['--no-deprecation','server.mjs'])
+const closed = once(child,'close')
+let noisy = false, reported = false, drained = false
+child.stderr.on('data',()=>{ noisy = true })
+const timeout = setTimeout(()=>child.kill('SIGKILL'),7000)
+createInterface({input:child.stdout}).on('line',line=>{
+  if (!reported && line === '{"apple_revocation_queue_error":1}') {
+    reported = true
+    child.kill('SIGTERM')
+  } else if (reported && !drained && line === '{"active":0,"peak_active":0}') {
+    drained = true
+  } else {
+    noisy = true
+  }
+})
+const [status,signal] = await closed
+clearTimeout(timeout)
+assert.equal(status,0,'sweep check stopped '+(reported ? 'during shutdown' : 'before reporting')+' ('+(signal ?? status)+')')
+assert.ok(reported && drained && !noisy,'expected only the sweep error count and idle shutdown summary')
 console.log('A failed revocation sweep reported a numeric error without database details')
 JS
