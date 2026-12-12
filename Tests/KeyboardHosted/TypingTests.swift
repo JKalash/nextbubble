@@ -488,6 +488,14 @@ extension TypingTests {
     }
 
     @MainActor func testOfferedHistoryCannotFollowAnAccountSwitch() throws {
+        try checkHistoryAfterAccountSwitch(nextCopy:false)
+    }
+
+    @MainActor func testNextCopyCannotCarryAnOfferAcrossAccounts() throws {
+        try checkHistoryAfterAccountSwitch(nextCopy:true)
+    }
+
+    @MainActor private func checkHistoryAfterAccountSwitch(nextCopy: Bool) throws {
         let first = profile(), second = profile()
         let field = TypingHost()
         field.access = true
@@ -516,6 +524,23 @@ extension TypingTests {
             .init(speaker:.them,text:"Coffee by the station?")], clearSharedScreen:true)
         let person = try XCTUnwrap(screen.conversationToKeep())
         try SavedChatStore.keychain.save(person)
+        if nextCopy {
+            state.appear()
+            state.openReply()
+            state.loadSavedChats()
+            state.reply(to:"Coffee tomorrow?", savedChat:person.id)
+            state.close()
+            board.string = "Which entrance should I use?"
+            state.openClipboardIfEnabled()
+            let offer = try XCTUnwrap(state.followUp)
+            try second.save()
+            state.useFollowUp(id:offer.id)
+            XCTAssertNil(state.followUp)
+            XCTAssertNil(state.preferredChat)
+            XCTAssertNil(state.chat.replyContext)
+            XCTAssertFalse(state.chat.isBusy)
+            return
+        }
         try ChatCaptureInbox.publish(screen)
         state.appear()
         let offer = try XCTUnwrap(state.historyOffer)

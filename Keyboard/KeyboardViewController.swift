@@ -13,7 +13,7 @@ final class KeyboardState: ObservableObject {
     /// token back so a delayed tap cannot approve a different conversation.
     struct HistoryOffer {
         let id = UUID()
-        let created = Date()
+        let created: Date
         fileprivate let chat: SavedChat
         fileprivate let field: DraftExcerpt
         fileprivate let clipboardVersion: Int
@@ -72,6 +72,7 @@ final class KeyboardState: ObservableObject {
     @Published private(set) var savedChatsError: String?
     @Published private(set) var preferredChat: SavedChat?
     @Published private(set) var historyOffer: HistoryOffer?
+    @Published private(set) var followUp: HistoryOffer?
     @Published private(set) var waitingCapture: ChatCapture? {
         didSet { if historyOffer != nil { historyOffer = nil } }
     }
@@ -178,6 +179,11 @@ final class KeyboardState: ObservableObject {
     // Never use a previous chat on a fresh copy. Require confirmation after a gap.
     @discardableResult
     func expireContext(now: Date = Date(), verifySaved: Bool = false) -> Bool {
+        if let offer = followUp,
+           !(0..<300).contains(now.timeIntervalSince(offer.created)) ||
+           (verifySaved && (try? savedChatStore.load(id: offer.chat.id)) != offer.chat) {
+            followUp = nil
+        }
         if let offer = historyOffer,
            !(0..<300).contains(now.timeIntervalSince(offer.created)) { historyOffer = nil }
         guard let started = contextStarted else { return false }
@@ -197,6 +203,7 @@ final class KeyboardState: ObservableObject {
     var capturedReplyTitle: String? { captureReply.map { captureHistoryName ?? $0.title ?? "Chat screenshot" } }
 
     func close() {
+        if followUp != nil { followUp = nil }
         if historyOffer != nil { historyOffer = nil }
         pasteRevision &+= 1
         placement = nil
@@ -438,6 +445,7 @@ final class KeyboardState: ObservableObject {
         let field = capture()
         if let offer = historyOffer, field != offer.field || !selectionFieldAllowed() ||
             owner?.textDocumentProxy.hasText != false { historyOffer = nil }
+        invalidateFollowUp(field)
         invalidateChangedReview(field)
         guard let context = field else {
             hideWords()
@@ -584,6 +592,7 @@ final class KeyboardState: ObservableObject {
         guard !editing, let current = capture() else { return }
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...6_000).contains(message.count) else { return }
+        let candidate = recentCandidate(for: message, field: current)
         markClipboardHandled(version: automaticVersion)
         clearReplyEdit()
         close()
@@ -621,6 +630,65 @@ final class KeyboardState: ObservableObject {
             showMeaning(of: message)
         } else {
             requestInlineReply(automatically: automatically, copyObserved: copyObserved)
+            if let candidate, showsInlineReplies, replyInput == message, anchor == current {
+                followUp = candidate
+            }
+        }
+    }
+
+    // A copy never identifies a person. Keep a single optional shortcut to
+    // the previously approved archive, never its one-off messages or draft.
+    private func recentCandidate(for message: String, field: DraftExcerpt) -> HistoryOffer? {
+        guard let previous = preferredChat, previous == confirmedChat, let started = contextStarted,
+              (0..<300).contains(Date().timeIntervalSince(started)),
+              owner?.hasFullAccess == true, selectionFieldAllowed(), field.document == document,
+              owner?.textDocumentProxy.hasText == false, !field.hasSelection,
+              (field.before ?? "").isEmpty, (field.after ?? "").isEmpty,
+              !hasWaitingCapture, highlight == nil, practiceField == nil,
+              ClipboardFilter.allows(message), !LanguageDetector.needsEarlierMessage(message),
+              !LanguageDetector.explicitStop(message), message.contains(where: \.isLetter),
+              !clipboard.contains(pasteboardTypes: [KeyboardPracticeSample.marker, KeyboardPracticeSample.draftMarker]),
+              let chats = try? savedChatStore.list(), chats.contains(previous),
+              CaptureContinuation.hasUniqueName(previous, among: chats) else { return nil }
+        return HistoryOffer(created: started, chat: previous, field: field, clipboardVersion: clipboard.changeCount)
+    }
+
+    private func invalidateFollowUp(_ field: DraftExcerpt?) {
+        guard let offer = followUp else { return }
+        if owner?.hasFullAccess != true || !selectionFieldAllowed() || field != offer.field ||
+            owner?.textDocumentProxy.hasText != false || clipboard.changeCount != offer.clipboardVersion {
+            followUp = nil
+        }
+    }
+
+    func useFollowUp(id: UUID) {
+        sync()
+        guard let offer = followUp, offer.id == id, !editing, !readingClipboard,
+              showsInlineReplies, anchor == offer.field, anchor == capture(), placement == nil,
+              !guidanceRequested, chat.replyIntent == nil, !chat.thinking,
+              chat.coaching?.replies.isEmpty == false,
+              let message = latestIncoming, replyInput == message, replyAnchorText == message else { return }
+        followUp = nil
+        // Do not start a new screenshot request from a delayed button.
+        do {
+            guard try ChatCaptureInbox.latest() == nil, !hasWaitingCapture, profileIsCurrent(),
+                  try Vault.load().liveRepliesAvailable else { return }
+            let chats = try savedChatStore.list()
+            guard chats.contains(offer.chat), CaptureContinuation.hasUniqueName(offer.chat, among: chats) else {
+                captureNotice = "Saved chats changed. Check the conversation before using its history."
+                openReply()
+                return
+            }
+            guard clipboard.changeCount == offer.clipboardVersion, capture() == offer.field else { return }
+            let expanded = reviewing
+            openReply()
+            guard reviewing, replying, replyInput == message else { return }
+            savedChats = chats
+            reply(savedChat: offer.chat.id)
+            if !expanded && savedChatID == offer.chat.id { reviewing = false }
+        } catch {
+            captureNotice = "Couldn’t check your saved chats. Try again."
+            openReply()
         }
     }
 
@@ -835,6 +903,7 @@ final class KeyboardState: ObservableObject {
     }
 
     private func clearAssist() {
+        if followUp != nil { followUp = nil }
         if replyEdit != nil { clearReplyEdit() }
         hideWords()
         practiceField = nil
@@ -958,6 +1027,7 @@ final class KeyboardState: ObservableObject {
         reviewing = true
         replying = true
         if guidanceRequested && chat.coachError == nil { return }
+        followUp = nil
         guidanceRequested = true
         chat.requestGuidance()
     }
@@ -979,6 +1049,7 @@ final class KeyboardState: ObservableObject {
         guard force || now.timeIntervalSince(lastCaptureCheck) >= 1.6 else { return }
         lastCaptureCheck = now
         expireContext(now: now, verifySaved: true)
+        if followUp != nil { invalidateFollowUp(capture()) }
         updateCaptureAvailability(try? ChatCaptureInbox.latest(now: now))
         if let offer = historyOffer {
             guard let screen = waitingCapture, automaticCaptureAllowed(screen),
@@ -1028,7 +1099,7 @@ final class KeyboardState: ObservableObject {
             // the user to confirm the proposed match from the bar.
             if let match = chats.first(where: { $0.id == id }),
                CaptureContinuation.hasUniqueName(match, among: chats) {
-                historyOffer = HistoryOffer(chat: match, field: field, clipboardVersion: clipboard.changeCount)
+                historyOffer = HistoryOffer(created: Date(), chat: match, field: field, clipboardVersion: clipboard.changeCount)
             }
             return
         }
@@ -1367,6 +1438,7 @@ final class KeyboardState: ObservableObject {
         if let text, !approved, needsPasteReview(text, recipient: preview) { return }
         if !replying { openReply() }
         guard replying, captureReview == nil, begin(pasted: true) != nil else { return }
+        followUp = nil
         captureReply = nil
         replyAnchorText = nil
         captureHistoryName = nil
@@ -1465,6 +1537,7 @@ final class KeyboardState: ObservableObject {
         refreshCapture(force: true)
         guard reviewing, replying, !editing, owner?.hasFullAccess == true, !hasWaitingCapture,
               let anchor, anchor == capture(), chat.practice == nil, !chat.thinking else { return }
+        followUp = nil
         guidanceRequested = false
         chat.refine(direction)
     }

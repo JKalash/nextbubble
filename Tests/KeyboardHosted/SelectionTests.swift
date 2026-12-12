@@ -155,6 +155,150 @@ final class SelectionTests: XCTestCase {
         } catch { f.close(); throw error }
     }
 
+    private func recentPerson() -> SavedChat {
+        var person = SavedChat(name:"Mira")
+        person.add(.me,"Only the west entrance is open",language:.en)
+        person.remember(.init(id:UUID(),text:"after five works for me"))
+        return person
+    }
+
+    @MainActor private func nextMessage(_ f: HighlightFixture, _ message: String) {
+        f.host.proxy.field.text = ""
+        f.state.sync()
+        f.board.string = message
+        f.state.openClipboardIfEnabled()
+    }
+
+    @MainActor func testFollowingCopyUsesSavedHistoryOnlyOnAnExplicitTap() async throws {
+        for expanded in [false,true] {
+            let mira = recentPerson()
+            defer { try? SavedChatStore.keychain.remove(id:mira.id) }
+            let f = try await editedSuggestion(for:mira)
+            defer { f.close() }
+            let originalCount = f.requests.count
+            let message = "Which entrance should I use?"
+            nextMessage(f,message)
+            try await f.settle { f.state.chat.coaching != nil }
+            let option = try XCTUnwrap(f.state.followUp)
+            XCTAssertNil(f.state.preferredChat)
+            XCTAssertNil(f.state.savedChatName)
+            XCTAssertEqual(f.state.chat.replyContext?.turns.map(\.text),[message])
+            XCTAssertEqual(f.requests.count,originalCount + 1)
+            let first = try XCTUnwrap(f.requests.last)
+            for excluded in ["Mira","west entrance","after five","Coffee tomorrow","hbb"] {
+                XCTAssertFalse(first.contains(excluded))
+            }
+            if expanded { f.state.openReply() }
+            f.state.useFollowUp(id:option.id)
+            try await f.settle { f.state.chat.coaching != nil }
+            f.state.useFollowUp(id:option.id)
+            XCTAssertNil(f.state.followUp)
+            XCTAssertEqual(f.state.reviewing,expanded)
+            XCTAssertTrue(f.state.showsInlineReplies)
+            XCTAssertEqual(f.state.savedChatName,mira.name)
+            XCTAssertEqual(f.state.chat.replyContext?.turns.map(\.text),["Only the west entrance is open",message])
+            XCTAssertEqual(f.requests.count,originalCount + 2)
+            let request = try XCTUnwrap(f.requests.last)
+            XCTAssertTrue(request.contains("west entrance"))
+            XCTAssertTrue(request.contains("after five"))
+            XCTAssertFalse(request.contains("Coffee tomorrow"))
+            XCTAssertFalse(request.contains("hbb"))
+            XCTAssertEqual(f.host.proxy.field.text,"")
+            XCTAssertEqual(try SavedChatStore.keychain.load(id:mira.id),mira)
+        }
+    }
+
+    @MainActor func testUsingRecentHistoryKeepsTheTranslationAndOnlyRequestsReplies() async throws {
+        let mira = recentPerson()
+        defer { try? SavedChatStore.keychain.remove(id:mira.id) }
+        let f = try await editedSuggestion(for:mira)
+        defer { f.close() }
+        let originalCount = f.requests.count
+        nextMessage(f,"¿Estás libre mañana?")
+        try await f.settle { f.state.incoming.finished && f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.incoming.translation,"Are you free tomorrow?")
+        XCTAssertEqual(f.requests.count,originalCount + 2)
+        XCTAssertFalse(f.requests.dropFirst(originalCount).contains { $0.contains("west entrance") })
+        let option = try XCTUnwrap(f.state.followUp)
+        f.state.useFollowUp(id:option.id)
+        try await f.settle { f.state.incoming.finished && f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.incoming.translation,"Are you free tomorrow?")
+        XCTAssertEqual(f.requests.count,originalCount + 3)
+        XCTAssertTrue(try XCTUnwrap(f.requests.last).contains("west entrance"))
+    }
+
+    @MainActor func testNextCopySkipsRecentHistoryOnAcknowledgementStopOrDraft() async throws {
+        for event in ["yeah","Please stop messaging me","draft","other field","other person","ignored"] {
+            let mira = recentPerson()
+            let duplicate = SavedChat(name:"mira")
+            defer {
+                try? SavedChatStore.keychain.remove(id:mira.id)
+                try? SavedChatStore.keychain.remove(id:duplicate.id)
+            }
+            let f = try await editedSuggestion(for:mira)
+            defer { f.close() }
+            let before = f.requests.count
+            if event == "other field" { f.host.proxy.documentIdentifier = UUID() }
+            if event == "other person" { try SavedChatStore.keychain.save(duplicate) }
+            if event == "draft" { f.state.pasteAndSuggest("What time are you free?") }
+            else if event == "ignored" {
+                nextMessage(f,"Which entrance should I use?")
+                XCTAssertNotNil(f.state.followUp)
+                nextMessage(f,"Are you still around?")
+            } else { nextMessage(f,event) }
+            XCTAssertNil(f.state.followUp,event)
+            XCTAssertNil(f.state.preferredChat,event)
+            if event == "yeah" || event == "Please stop messaging me" {
+                XCTAssertEqual(f.requests.count,before)
+            }
+        }
+    }
+
+    @MainActor func testDelayedFollowUpCannotAuthorizeNewContext() async throws {
+        for event in ["field","copy","screenshot","timeout","settings","access","revision","removed","duplicate","selection","closed","protected"] {
+            let mira = recentPerson()
+            let duplicate = SavedChat(name:"MIRA")
+            let shot = ChatCapture(title:"Ari",lines:[.init(speaker:.them,text:"At the park?")])
+            defer {
+                try? SavedChatStore.keychain.remove(id:mira.id)
+                try? SavedChatStore.keychain.remove(id:duplicate.id)
+                _ = try? ChatCaptureInbox.consume(shot)
+            }
+            let f = try await editedSuggestion(for:mira)
+            defer { f.close() }
+            nextMessage(f,"Which entrance should I use?")
+            try await f.settle { f.state.chat.coaching != nil }
+            let option = try XCTUnwrap(f.state.followUp,event)
+            let count = f.requests.count
+            switch event {
+            case "field": f.host.proxy.documentIdentifier = UUID()
+            case "copy": f.board.string = "Newer copy"
+            case "screenshot": try ChatCaptureInbox.publish(shot)
+            case "timeout": _ = f.state.expireContext(now:Date().addingTimeInterval(301))
+            case "settings":
+                var prefs = try Vault.load()
+                prefs.apiKey = ""
+                try Vault.save(prefs)
+            case "access": f.host.access = false
+            case "revision": _ = try SavedChatStore.keychain.append(id:mira.id,speaker:.me,text:"Changed",language:.en)
+            case "removed":
+                try SavedChatStore.keychain.remove(id:mira.id)
+                f.state.refreshCapture(force:true)
+                XCTAssertNil(f.state.followUp)
+                XCTAssertNotNil(f.state.chat.coaching)
+            case "duplicate": try SavedChatStore.keychain.save(duplicate)
+            case "selection": f.host.proxy.select("Different")
+            case "closed": f.state.dismissSuggestions()
+            default: f.host.proxy.isSecureTextEntry = true
+            }
+            f.state.useFollowUp(id:option.id)
+            XCTAssertNil(f.state.followUp,event)
+            XCTAssertNil(f.state.savedChatName,event)
+            XCTAssertEqual(f.requests.count,count,event)
+            XCTAssertFalse(f.state.chat.thinking,event)
+        }
+    }
+
     @MainActor func testRememberUndoRestoresAllPriorExamplesAtCapacity() async throws {
         var chat = SavedChat(name:"Mira")
         for i in 0..<24 { chat.remember(.init(id:UUID(),text:"sample \(i)")) }
