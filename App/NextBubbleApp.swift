@@ -7,7 +7,6 @@ struct NextBubbleApp: App {
             HomeView()
                 #if NEXTBUBBLE_HOSTED && NEXTBUBBLE_SALES
                 .task { await StoreAccess.listen() }
-                .task { await StoreAccess.recover() }
                 #endif
         }
     }
@@ -70,6 +69,11 @@ struct HomeView: View {
         .tint(Style.accent)
         .modifier(ConversationPrivacyCover())
         .onAppear(perform: refresh)
+        #if NEXTBUBBLE_HOSTED && NEXTBUBBLE_SALES
+        .task(id: scenePhase) {
+            if scenePhase == .active { await StoreAccess.recover() }
+        }
+        #endif
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
         .onChange(of: path) { old, routes in
             if old.last == .connection { profile = try? Vault.captureContext() }

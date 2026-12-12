@@ -54,6 +54,27 @@ extension StoreAccess {
     private static var checks: [Key:Task<LiveSession,Error>] = [:]
     private static var lastCheck: Key?
 
+    // One finite retry loop per delivery. Keep the receipt in memory only.
+    // Retry verification, never purchase or AppStore.sync(). A manual restore
+    // shares an in-flight check and can end the wait early.
+    private static var retries: [Key:Task<Void,Never>] = [:]
+
+    private static func retryDelivery(_ result: Receipt, session: LiveSession, key: Key) {
+        guard retries[key] == nil else { return }
+        retries[key] = Task {
+            defer { if !Task.isCancelled { retries[key] = nil } }
+            for delay in [3, 15, 60] {
+                do {
+                    try await Task.sleep(for:.seconds(delay))
+                    _ = try current(session)
+                    _ = try await verify(result,for:session)
+                    return
+                } catch Issue.retry { continue }
+                catch { return }
+            }
+        }
+    }
+
     private static func status(_ result: Receipt, session: LiveSession) async throws -> LiveAccount {
         let request = try LiveService.request("subscription",
             data:["transaction":result.jwsRepresentation], token:session.token)
@@ -112,7 +133,17 @@ extension StoreAccess {
             checks.removeValue(forKey:key)
             if lastCheck == key { lastCheck = nil }
         }
-        return try await check.value
+        do {
+            let delivered = try await check.value
+            retries.removeValue(forKey:key)?.cancel()
+            return delivered
+        } catch Issue.retry {
+            retryDelivery(result,session:session,key:key)
+            throw Issue.retry
+        } catch {
+            retries.removeValue(forKey:key)?.cancel()
+            throw error
+        }
     }
 
     /// Check existing access before presenting the payment sheet. This also
@@ -147,7 +178,7 @@ extension StoreAccess {
         guard let session = LiveSession.current(), let owner = session.account.appAccountToken,
               case .verified(let item) = result, item.productID == session.account.productID,
               item.appAccountToken == owner else { return }
-        // Unfinished deliveries are retried on launch, account refresh or restore.
+        // Unfinished deliveries can also recover on foregrounding or restore.
         _ = try? await verify(result, for:session)
     }
 

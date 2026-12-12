@@ -91,6 +91,57 @@ import XCTest
         XCTAssertTrue(try XCTUnwrap(restored).account.paid)
     }
 
+    func testTemporaryOutageRecoversWithoutAnotherPurchaseOrManualRestore() async throws {
+        let store = try storeKit()
+        let owner = UUID()
+        let user = try profile(owner:owner)
+        defer { store.clearTransactions(); try? user.remove() }
+        let receipt = try await syntheticReceipt(store,owner:owner)
+        BillingTransport.prepare(user,status:503)
+        await expect(.retry) { _ = try await StoreAccess.verify(receipt,for:user) }
+        XCTAssertEqual(BillingTransport.count,1)
+        let retained = await unfinished()
+        XCTAssertTrue(retained)
+        BillingTransport.prepare(user,paid:true)
+        for _ in 0..<50 {
+            if LiveSession.current()?.account.paid == true, !(await unfinished()) { break }
+            try await Task.sleep(for:.milliseconds(100))
+        }
+        XCTAssertTrue(try XCTUnwrap(LiveSession.current()).account.paid)
+        let pending = await unfinished()
+        XCTAssertFalse(pending)
+        XCTAssertEqual(BillingTransport.count,1)
+        XCTAssertEqual(store.allTransactions().count,1)
+    }
+
+    func testRetryStopsWhenTheLoginChangesOrVerificationIsRejected() async throws {
+        for action in ["login", "rejection", "manual restore"] {
+            let store = try storeKit()
+            let owner = UUID()
+            let user = try profile(owner:owner)
+            defer { store.clearTransactions(); try? LiveSession.current()?.remove() }
+            let receipt = try await syntheticReceipt(store,owner:owner)
+            BillingTransport.prepare(user,status:503)
+            await expect(.retry) { _ = try await StoreAccess.verify(receipt,for:user) }
+            switch action {
+            case "login":
+                _ = try profile(owner:owner)
+            case "rejection":
+                BillingTransport.prepare(user,status:422)
+                await expect(.rejected) { _ = try await StoreAccess.verify(receipt,for:user) }
+            default:
+                BillingTransport.prepare(user,paid:true)
+                _ = try await StoreAccess.restoreCurrent(user)
+            }
+            BillingTransport.prepare(user,paid:true)
+            try await Task.sleep(for:.milliseconds(3400))
+            XCTAssertEqual(BillingTransport.count,0,action)
+            XCTAssertEqual(LiveSession.current()?.account.paid,action == "manual restore",action)
+            let pending = await unfinished()
+            XCTAssertEqual(pending,action != "manual restore",action)
+        }
+    }
+
     func testDifferentOwnerAndLoginChangeCannotGrantAccess() async throws {
         let store = try storeKit()
         defer { store.clearTransactions(); try? LiveSession.current()?.remove() }

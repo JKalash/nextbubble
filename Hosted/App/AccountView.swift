@@ -49,6 +49,16 @@ struct AllowanceNotice: View {
                 }.buttonStyle(.plain).cardSurface()
             } else { Color.clear.frame(height: 0).accessibilityHidden(true) }
         }
+        #if NEXTBUBBLE_SALES
+        .onReceive(NotificationCenter.default.publisher(for: StoreAccess.changed)) { _ in
+            // A delayed delivery can change the plan while Home is still visible.
+            guard phase == .active, let current = LiveSession.current(), current.consent else {
+                balance = nil
+                return
+            }
+            balance = current.account
+        }
+        #endif
         .task(id: phase) {
             balance = nil
             guard phase == .active, let current = LiveSession.current(), current.consent else { return }
