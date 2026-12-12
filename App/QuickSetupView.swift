@@ -281,8 +281,8 @@ extension KeyboardSetupCheck {
     func nextStep(for preferences: Preferences) -> String? {
         if preferences.automaticReplies == nil { return "Choose when NextBubble can suggest replies" }
         if !isVerified { return "Add NextBubble and check Full Access" }
-        if preferences.apiKey.isEmpty { return "Connect live replies in this build" }
         if preferences.suggestsRepliesAutomatically && automaticPasteAt == nil { return "Check automatic paste with a sample" }
+        if preferences.apiKey.isEmpty { return "Connect live replies in this build" }
         return nil
     }
 }
@@ -303,7 +303,7 @@ struct QuickSetupView: View {
             Text("Set up your keyboard").font(.largeTitle.bold()).tracking(-1)
             VStack(alignment: .leading, spacing: 12) {
                 step(1, "Choose when to suggest", done: automatic != nil)
-                Text("For a reply, NextBubble sends the chat text you choose and relevant writing examples to OpenAI. You always send the final message yourself.")
+                Text("For live replies, NextBubble sends the chat text you choose and relevant writing examples to OpenAI. You always send the final message yourself.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 choice(true, "When I copy", "While the keyboard is open, new copies go to OpenAI for replies. In other languages, paused drafts can also go for translation. iOS may ask to allow paste.")
                 choice(false, "Only when I tap", "Tap Paste or confirm a screenshot to request a reply. Drafts stay on your phone.")
@@ -324,14 +324,16 @@ struct QuickSetupView: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 9) {
                     step(3, "Try it here", done: verified.isVerified && (!automatic || verified.automaticPasteAt != nil))
+                    Text("Try two offline messages with the real keyboard. Sample replies work without an API key.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button("Try the keyboard") { showPractice = true }
+                        .buttonStyle(CompanionPrimaryButtonStyle())
                     if !connected {
-                        Text("Typing works now. Live replies in this development build need a connection.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        Text("For live replies, add your OpenAI API key in this development build.")
+                            .font(.footnote).foregroundStyle(.secondary)
                         NavigationLink("AI connection", value: CompanionRoute.connection)
                             .font(.subheadline.weight(.semibold))
                     }
-                    Button("Try the keyboard") { showPractice = true }
-                        .buttonStyle(CompanionPrimaryButtonStyle())
                 }
             }
         }
@@ -389,43 +391,69 @@ struct QuickSetupView: View {
 struct KeyboardPracticeView: View {
     let automatic: Bool
     var onFinish: (() -> Void)? = nil
+    @State private var sample = KeyboardPracticeSample.plans
     @State private var draft = ""
     @FocusState private var focused: Bool
-    @State private var copied = false
+    @State private var copiedVersion: Int?
     @State private var checked = KeyboardSetupCheck()
     @State private var connected = false
 
     var body: some View {
         CompanionPage {
-            CompanionHeading("Try the keyboard", detail: guidance)
-            HStack(alignment: .center) {
-                Text(KeyboardSetupCheck.sampleMessage).font(.subheadline.weight(.medium))
-                Spacer(minLength: 8)
-                Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                    UIPasteboard.general.setItems(
-                        [[UTType.utf8PlainText.identifier: KeyboardSetupCheck.sampleMessage]], options: [.localOnly: true])
-                    copied = true
-                    focused = true
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Offline samples", systemImage: "iphone")
+                    .font(.headline).foregroundStyle(Style.accent)
+                Text(guidance).font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Picker("Sample message", selection: $sample) {
+                    ForEach(KeyboardPracticeSample.allCases) { option in
+                        Text(option == .plans ? "English" : "In Spanish").tag(option)
+                    }
                 }
-                .buttonStyle(.bordered).controlSize(.small)
+                .pickerStyle(.segmented)
+                .disabled(!draft.isEmpty)
+                .onChange(of: sample) { _, _ in
+                    copiedVersion = nil
+                    focused = false
+                }
+                HStack {
+                    Text(sample.message).font(.subheadline.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button(copiedVersion == nil ? "Copy" : "Copied",
+                           systemImage: copiedVersion == nil ? "doc.on.doc" : "checkmark", action: copySample)
+                        .buttonStyle(.bordered).controlSize(.small)
+                        .disabled(!draft.isEmpty)
+                }
+                .padding(12).cardSurface()
+                HStack {
+                    TextField("Tap here, then hold the globe", text: $draft, axis: .vertical)
+                        .focused($focused)
+                        .lineLimit(1...3)
+                        .accessibilityLabel("Practice draft")
+                    if !draft.isEmpty {
+                        Button("Clear practice draft", systemImage: "xmark.circle.fill") { draft = "" }
+                            .labelStyle(.iconOnly)
+                    }
+                }
+                .padding(12).cardSurface(radius: 12)
+                if !draft.isEmpty {
+                    Label("Draft ready. Edit it or clear it to try another sample.", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Style.accent).font(.footnote)
+                } else if copiedVersion != nil {
+                    Text("Swipe for another reply or tap the lightbulb for guidance. Tap a reply to insert it, then try Undo.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
-            .padding(14).cardSurface()
-            TextField("Tap here, then hold the globe", text: $draft, axis: .vertical)
-                .focused($focused)
-                .lineLimit(1...4).padding(14).cardSurface(radius: 12)
+            if checked.isVerified {
+                Label(automatic && checked.automaticPasteAt != nil
+                      ? "Full Access and automatic paste checked" : "Full Access checked",
+                      systemImage: "checkmark.circle.fill")
+                    .font(.footnote).foregroundStyle(Style.accent)
+            }
             if !connected {
-                NavigationLink("AI connection", value: CompanionRoute.connection)
-                    .font(.footnote).padding(.vertical, 6)
-            }
-            if let time = checked.keyboardAvailableAt {
-                Label("Keyboard checked \(time.formatted(.relative(presentation: .named)))",
-                      systemImage: "checkmark.circle.fill")
-                    .font(.footnote).foregroundStyle(Style.accent)
-            }
-            if automatic, let time = checked.automaticPasteAt {
-                Label("Automatic paste checked \(time.formatted(.relative(presentation: .named)))",
-                      systemImage: "checkmark.circle.fill")
-                    .font(.footnote).foregroundStyle(Style.accent)
+                NavigationLink("Connect live replies with an API key", value: CompanionRoute.connection)
+                    .font(.footnote.weight(.semibold))
             }
         }
         .toolbar {
@@ -439,18 +467,31 @@ struct KeyboardPracticeView: View {
             while !Task.isCancelled {
                 let latest = KeyboardSetupCheck.load()
                 if latest != checked { checked = latest }
+                if let copiedVersion, UIPasteboard.general.changeCount != copiedVersion {
+                    self.copiedVersion = nil
+                }
                 do { try await Task.sleep(for: .seconds(1)) }
                 catch { break }
             }
         }
     }
 
+    private func copySample() {
+        let board = UIPasteboard.general
+        board.setItems([[UTType.utf8PlainText.identifier: sample.message,
+                         KeyboardPracticeSample.marker: Data(sample.rawValue.utf8)]],
+                       options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+        copiedVersion = board.changeCount
+        focused = true
+    }
+
     private var guidance: String {
-        guard connected else {
-            return "Tap the field and switch to NextBubble with the globe key to verify typing. Live replies need an AI connection."
+        if !draft.isEmpty { return "This is a practice field. Nothing you type here gets sent to a contact." }
+        if copiedVersion == nil {
+            return "Copy a message to try prewritten replies. Both samples work without an API key."
         }
         return automatic
-            ? "Copy the sample, then tap the field and switch to NextBubble. Suggestions appear above the keys."
-            : "Copy the sample, switch to NextBubble and tap Paste to request a reply."
+            ? "Hold the globe and choose NextBubble. Allow paste if asked. Look above the keys for a reply."
+            : "Hold the globe, choose NextBubble, then tap Paste above the keys."
     }
 }
