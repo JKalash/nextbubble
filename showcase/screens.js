@@ -152,6 +152,7 @@ const chapters = {
     Delete: "Manage account data",
     ConfirmDelete: "Confirm account deletion",
     DeleteRetry: "Retry after a disconnect",
+    DeletionReminder: "Review an unconfirmed deletion after reopening the app",
     Deleted: "Return to offline use"
   },
   "Recovery": {
