@@ -48,8 +48,15 @@ Rules:
     Assertions:
       - Assert: !Equals [!Ref "AWS::Region", eu-west-1]
         AssertDescription: This stack runs only in Ireland
+      - Assert: !Not [!Equals [!Ref TesterGroup, !Ref OperatorGroup]]
+        AssertDescription: Keep testers separate from database operators
+      - Assert:
+          Fn::EachMemberEquals:
+            - Fn::ValueOfAll: ["AWS::EC2::Subnet::Id", VpcId]
+            - !Ref Vpc
+        AssertDescription: Both subnets must belong to the pilot VPC
       - Assert: !Not [!Equals [!Ref PrivateA, !Ref PrivateB]]
-        AssertDescription: Use private subnets in separate availability zones
+        AssertDescription: Use distinct private subnets and check their zones before deployment
       - Assert: !Or [!Equals [!Ref EnableAfterReview, "no"], !Equals [!Ref EuropeanProjectVerified, "true"]]
         AssertDescription: Confirm EU model access and data handling before starting tasks
 Conditions:

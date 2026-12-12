@@ -27,9 +27,60 @@ require(properties("LB")["Scheme"] == "internal" and not properties("DB")["Publi
         "pilot infrastructure must stay private")
 require(properties("Service")["NetworkConfiguration"]["AwsvpcConfiguration"]["AssignPublicIp"] == "DISABLED",
         "public pilot task")
-container = properties("Task")["ContainerDefinitions"][0]
-require(all(item["Name"] != "APPLE_PRODUCT_ID" for item in container["Environment"] + container["Secrets"]),
-        "sales must remain disabled")
+# Check every path into the three groups. Inspect standalone and embedded rules
+# together so a second rule cannot silently widen the pilot.
+def ref(key):
+    return {"Ref": key}
+
+
+def ingress():
+    for name, resource in resources.items():
+        kind = resource["Type"]
+        if kind == "AWS::EC2::SecurityGroup":
+            for entry in properties(name).get("SecurityGroupIngress", []):
+                yield {**entry, "GroupId": ref(name)}
+        elif kind == "AWS::EC2::SecurityGroupIngress":
+            yield properties(name)
+
+
+expected_paths = [("TesterGroup", "Edge", 443), ("Edge", "App", 8080),
+                  ("App", "Data", 5432), ("OperatorGroup", "Data", 5432)]
+paths = list(ingress())
+for source, target, port in expected_paths:
+    rule = {"SourceSecurityGroupId": ref(source), "GroupId": ref(target),
+            "IpProtocol": "tcp", "FromPort": port, "ToPort": port}
+    require(rule in paths, "incorrect pilot ingress into " + target)
+    paths.remove(rule)
+require(not paths, "unexpected pilot ingress")
+require(properties("LB")["SecurityGroups"] == [ref("Edge")] and
+        properties("Service")["NetworkConfiguration"]["AwsvpcConfiguration"]["SecurityGroups"] == [ref("App")] and
+        properties("DB")["VPCSecurityGroups"] == [ref("Data")], "unexpected pilot security group attachment")
+require(properties("Listener")["Protocol"] == "HTTPS" and properties("Listener")["Port"] == 443 and
+        properties("Listener")["Certificates"] == [{"CertificateArn": ref("Certificate")}], "expected HTTPS")
+require(properties("DB")["StorageEncrypted"] is True and properties("DB")["DeletionProtection"] is True
+        and properties("DB")["BackupRetentionPeriod"] == 7, "unexpected database protection")
+checks = [row["Assert"] for row in template["Rules"]["Environment"]["Assertions"]]
+for rule in [
+    {"Fn::Equals": [ref("AWS::Region"), "eu-west-1"]},
+    {"Fn::Not": [{"Fn::Equals": [ref("TesterGroup"), ref("OperatorGroup")]}]},
+    {"Fn::EachMemberEquals": [{"Fn::ValueOfAll": ["AWS::EC2::Subnet::Id", "VpcId"]}, ref("Vpc")]},
+    {"Fn::Or": [{"Fn::Equals": [ref("EnableAfterReview"), "no"]},
+               {"Fn::Equals": [ref("EuropeanProjectVerified"), "true"]}]}
+]:
+    require(rule in checks, "missing pilot activation or network rule")
+require(template["Parameters"]["EuropeanProjectVerified"]["Default"] == "false", "unverified EU project")
+container, = properties("Task")["ContainerDefinitions"]
+require(container["Image"] == ref("Image") and container["ReadonlyRootFilesystem"] is True and
+        not {"Command", "EntryPoint", "EnvironmentFiles"} & container.keys(), "unexpected pilot container")
+environment = {"NB_STAGE": "eu-staging", "NB_EU_PROJECT_CONFIRMED": ref("EuropeanProjectVerified"),
+               "MAX_DAILY_REQUESTS": ref("DailyRequests"), "MAX_IN_FLIGHT": "12", "DB_POOL": "4"}
+secret_names = ("DATABASE_URL PG_CA_BASE64 MASTER_KEY OPENAI_API_KEY APPLE_BUNDLE_ID "
+                "APPLE_TEAM_ID APPLE_SIGN_IN_KEY_ID APPLE_SIGN_IN_KEY_BASE64").split()
+secrets = {key: {"Fn::Sub": "${RuntimeSecret}:" + key + "::"} for key in secret_names}
+for field, value, allowed in [("Environment", "Value", environment), ("Secrets", "ValueFrom", secrets)]:
+    rows = container[field]
+    require(len(rows) == len(allowed) and {row["Name"]: row[value] for row in rows} == allowed,
+            "unapproved pilot settings or billing credentials in " + field)
 require(not any(r["Type"].startswith(("AWS::SNS::", "AWS::Events::", "AWS::Lambda::", "AWS::Logs::Subscription"))
                 for r in resources.values()), "external action or log subscription")
 
@@ -85,4 +136,4 @@ for name, resource in resources.items():
     else:
         require(alarm["ComparisonOperator"] == "GreaterThanOrEqualToThreshold" and normal < alarm["Threshold"] <= incident, name)
 require(not cases, "missing alarms")
-print("Passed private pilot defaults, two aggregate filters and eight alarm boundary checks")
+print("Passed four private ingress paths, free EU configuration, two aggregate filters and eight alarm boundaries")
