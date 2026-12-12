@@ -7,6 +7,7 @@ import { SignJWT } from 'jose'
 
 assert.equal(process.cwd(),'/app')
 assert.equal(process.env.NB_STAGE,'eu-staging')
+assert.equal(process.env.NB_LOGIN_INGRESS,'private-alb')
 assert.equal(process.env.OPENAI_API_KEY,'synthetic')
 assert.equal(process.env.APPLE_BUNDLE_ID,'org.example.offline')
 assert.equal(new URL(process.env.DATABASE_URL).hostname,'nb-db')
@@ -16,7 +17,9 @@ timeout.unref()
 
 const issuer = 'https://appleid.apple.com'
 const key = generateKeyPairSync('rsa',{modulusLength:2048})
-let nonce, revoked = false, calls = 0, interrupt
+let nonce, calls = 0, interrupt
+const firstAttempt = Promise.withResolvers()
+const outage = Promise.withResolvers()
 const local = globalThis.fetch
 globalThis.fetch = async (url,options)=>{
   if (String(url) === issuer+'/auth/keys') {
@@ -33,8 +36,9 @@ globalThis.fetch = async (url,options)=>{
   }
   if (String(url) === issuer+'/auth/revoke') {
     assert.equal(options.body.get('token'),'synthetic-refresh')
-    revoked = true
-    return new Response(null)
+    firstAttempt.resolve()
+    // Hold the response until the caller has confirmed deletion locally.
+    return outage.promise
   }
 
   assert.equal(String(url),'https://eu.api.openai.com/v1/chat/completions')
@@ -66,7 +70,7 @@ await import('./server.mjs')
 try {
   let token
   async function call(path,method='POST',data,status=200) {
-    const headers = {'content-type':'application/json','idempotency-key':randomUUID()}
+    const headers = {'content-type':'application/json','idempotency-key':randomUUID(),'x-forwarded-for':'192.0.2.35'}
     if (token) headers.authorization = 'Bearer '+token
     const response = await local('http://127.0.0.1:8080/v1/'+path,{
       method,headers,body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(10000)
@@ -99,9 +103,14 @@ try {
   assert.match(await stream.text(),/Coffee\?[\s\S]*\[DONE\]/)
   assert.equal((await remaining()).translation,0)
   assert.equal(calls,4)
-  await call('account','DELETE')
-  assert.equal(revoked,true)
+  const deleted = await call('account','DELETE')
+  assert.deepEqual(await deleted.json(),{ok:true})
+  await firstAttempt.promise
   await call('account','GET',undefined,401)
+  // Recreating the account must wait for the pending Apple operation.
+  nonce = (await (await call('challenge')).json()).nonce
+  await call('sign-in','POST',{code:'test-exchange',nonce},503)
+  outage.resolve(new Response(null,{status:503}))
 } finally {
   process.emit('SIGTERM')
 }

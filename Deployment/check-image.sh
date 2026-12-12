@@ -57,6 +57,7 @@ password=$(openssl rand -hex 32)
 } | docker exec -i "$database" psql -X -U postgres -v ON_ERROR_STOP=1 >/dev/null
 {
   echo NB_STAGE=eu-staging
+  echo NB_LOGIN_INGRESS=private-alb
   echo NB_EU_PROJECT_CONFIRMED=true
   echo MAX_DAILY_REQUESTS=100
   echo MAX_IN_FLIGHT=12
@@ -105,9 +106,11 @@ ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{
 [[ "$ip" =~ ^[0-9.]+$ ]] || { echo "Service has no private address" >&2; exit 1; }
 docker run --rm -i "${runtime[@]}" -e "TASK_IP=$ip" "$image" node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
-const call = (path,method='GET')=>fetch('http://'+process.env.TASK_IP+':8080/'+path,{method,signal:AbortSignal.timeout(6000)})
+const call = (path,method='GET',headers={})=>fetch('http://'+process.env.TASK_IP+':8080/'+path,{method,headers,signal:AbortSignal.timeout(6000)})
 assert.equal((await call('ready')).status,200)
-const response = await call('v1/challenge','POST')
+assert.equal((await call('v1/challenge','POST')).status,400)
+const response = await call('v1/challenge','POST',{'x-forwarded-for':'untrusted, 192.0.2.35'})
+assert.equal(response.status,200)
 assert.equal(response.headers.get('cache-control'),'no-store')
 assert.equal((await response.json()).nonce.length,43)
 assert.equal((await call('v1/assist','POST')).status,401)
@@ -124,6 +127,44 @@ echo "PASS  Private HTTP, readiness, Postgres TLS, challenge, refused anonymous 
 docker run --rm -i "${runtime[@]}" --env-file "$work/api.env" --memory 512m --cpus 0.25 \
   -e BIND_ADDRESS=127.0.0.1 -e FREE_REPLIES=1 -e FREE_TRANSLATIONS=1 \
   "$image" node --input-type=module < Deployment/check-session.mjs > "$work/summary"
+# The previous container exited with Apple unavailable. Check committed erasure
+# before moving only this disposable database's retry deadline into the past.
+function check_records() {
+  local remaining
+  remaining=$(docker exec "$database" psql -XAt -U postgres -v ON_ERROR_STOP=1 -c \
+    "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions),
+            (SELECT count(*) FROM usage), (SELECT count(*) FROM pending_revocations), (SELECT sum(requests) FROM daily_budget)")
+  [[ "$remaining" == "0|0|0|$1|4" ]] || { echo "Inconsistent account removal, retry queue or service budget" >&2; exit 1; }
+}
+check_records 1
+docker exec -i "$database" psql -X -U postgres -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
+UPDATE pending_revocations SET retry_at=now()-interval '1 minute';
+-- This deliberately unreadable, expired row must be removed without delivery.
+INSERT INTO pending_revocations(subject,encrypted_refresh,queued_at,retry_at)
+  VALUES (decode(repeat('00',32),'hex'),decode('ff','hex'),now()-interval '8 days',now()-interval '1 minute');
+SQL
+docker run --rm -i "${runtime[@]}" --env-file "$work/api.env" --memory 512m --cpus 0.25 \
+  -e BIND_ADDRESS=127.0.0.1 "$image" node --input-type=module >> "$work/summary" <<'JS'
+import assert from 'node:assert/strict'
+const delivery = Promise.withResolvers()
+const timeout = setTimeout(()=>{ console.error('Recovery timed out'); process.exit(1) },30000)
+timeout.unref()
+let attempts = 0
+globalThis.fetch = async (url,options)=>{
+  attempts++
+  assert.equal(String(url),'https://appleid.apple.com/auth/revoke')
+  assert.equal(options.body.get('token'),'synthetic-refresh')
+  delivery.resolve()
+  return new Response(null,{status:200})
+}
+await import('./server.mjs')
+await delivery.promise
+assert.equal(attempts,1)
+// Shutdown waits for the retry worker's acknowledgement to be committed.
+process.emit('SIGTERM')
+JS
+check_records 0
+echo 'PASS  Deletion during outage, blocked sign-in, restart, successful revocation and expiry'
 # Check actual service stdout, including the final partial reporting interval.
 # Do not display raw output if a future regression logs request details.
 docker run --rm -i "${runtime[@]}" "$image" node --input-type=module -e '
@@ -133,7 +174,7 @@ docker run --rm -i "${runtime[@]}" "$image" node --input-type=module -e '
     let row
     try { row=JSON.parse(line) } catch { assert.fail("unexpected service output") }
     assert.ok(Object.entries(row).every(([key,n])=>
-      /^(active|peak_active|http_[0-9]{3}|under_1s|under_2_5s|under_5s|over_5s|assist_incomplete|translation_interrupted)$/.test(key) &&
+      /^(active|peak_active|http_[0-9]{3}|under_1s|under_2_5s|under_5s|over_5s|assist_incomplete|translation_interrupted|apple_revocation_(deferred|completed|expired))$/.test(key) &&
       Number.isSafeInteger(n) && n>=0))
     return row
   })
@@ -143,11 +184,11 @@ docker run --rm -i "${runtime[@]}" "$image" node --input-type=module -e '
   assert.equal(total("assist_incomplete"),2)
   assert.equal(total("http_429"),1)
   assert.equal(total("http_502"),1)
+  assert.equal(total("apple_revocation_deferred"),1)
+  assert.equal(total("apple_revocation_completed"),1)
+  assert.equal(total("apple_revocation_expired"),1)
+  assert.equal(total("http_503"),1)
 ' < "$work/summary"
 echo 'PASS  Final summary counted a truncated translation and two refunded requests'
-remaining=$(docker exec "$database" psql -XAt -U postgres -v ON_ERROR_STOP=1 -c \
-  "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions),
-          (SELECT count(*) FROM usage), (SELECT count(*) FROM pending_revocations), (SELECT sum(requests) FROM daily_budget)")
-[[ "$remaining" == '0|0|0|0|4' ]] || { echo "Inconsistent account removal or service budget" >&2; exit 1; }
 echo 'PASS  Synthetic signed login, sales off, reply refund and limit, translation, revocation and account deletion'
 echo "Local image $image"
