@@ -241,7 +241,23 @@ struct VoiceChecks {
               && loaded.thinkFirst == nil, "Saved settings move to gpt-5.4-mini and learn it's Grindr")
     }
 
+    static func arabiziChecks() {
+        let mixed = ["Shu 3am ta3mel?", "ma ra7 2e2dar abel l 8, dont wait 3layye",
+                     "Yalla, on se voit demain bas mesh abel l 6", "kifik ❤️ 7abibti"]
+        check(mixed.allSatisfy(LanguageDetector.containsArabizi), "Recognize mixed Lebanese texting across languages and punctuation")
+        check(mixed.allSatisfy { LanguageDetector.confidentLanguage(in: $0) == nil &&
+            LanguageDetector.detect($0, pair: [.en, .fr], fallback: .fr) == .fr },
+              "Mixed speech keeps the existing chat language")
+        let ambiguous = ["7abibi", "merci 7abibi", "7abibi 7abibi", "see u at 3am habibi",
+                         "the mesh is bas", "Ana and Abel", "A3B2 C7D2", "3pm on the 2nd"]
+        check(!ambiguous.contains(where: LanguageDetector.containsArabizi), "Isolated slang, names, times and codes don't decide a dialect")
+        check(["shu 3am ta3mel", "7abibi", "yalla kifak OTP 123456", "yalla kifak A3B2",
+               "yalla kifak https://example.com"].allSatisfy { !ClipboardFilter.allows($0) },
+              "Mixed-language cues never bypass automatic clipboard protections")
+    }
+
     static func main() async throws {
+        arabiziChecks()
         check(VoiceBank.words("¿Tienes SITIO? 😈 qué") == ["tienes", "sitio", "😈", "que"],
               "Words are lowercased, accents folded, emoji kept")
 

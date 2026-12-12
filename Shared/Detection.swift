@@ -14,6 +14,33 @@ enum LanguageDetector {
               "hbu", "yeah", "yea", "nah", "dtf", "nsa", "pic", "pics", "wanna", "gonna", "bro"]
     ]
 
+    // The screenshot extension also uses this detector, without the private voice bank.
+    // Keep digits inside words. A time like "3am" or an arbitrary code isn't evidence.
+    private static let arabiziWords: Set<Substring> = [
+        "kifak", "kifik", "kifkon", "shu", "shou", "habibi", "habibti", "7abibi", "7abibti",
+        "yalla", "yala", "mni7", "mne7", "mnih", "kteer", "ktir", "ta3mel", "ta3mle",
+        "baddi", "badde", "baddak", "baddik", "baddna", "ma3ak", "ma3ik", "ma3",
+        "hala2", "halla2", "ba3d", "ba3den", "ra7", "2e2dar", "3layye", "3layi",
+        "khalas", "tayeb", "wallah", "ya3ne", "bukra", "bokra", "lyom", "sa7tein"
+    ]
+    private static let arabiziHints: Set<Substring> = ["bas", "mesh", "mish", "msh", "ana", "enta", "inti", "abel"]
+
+    /// A cue to preserve mixed speech, never permission to upload clipboard contents.
+    static func containsArabizi(_ text: String) -> Bool {
+        var first: Substring?
+        var hasHint = false
+        for word in text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
+            if arabiziWords.contains(word) {
+                if let first, first != word { return true }
+                first = word
+            } else if arabiziHints.contains(word) {
+                hasHint = true
+            }
+            if first != nil && hasHint { return true }
+        }
+        return false
+    }
+
     static func scores(_ text: String, pair: [ChatLanguage]) -> [ChatLanguage: Double] {
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = pair.map(\.nl)
@@ -42,7 +69,7 @@ enum LanguageDetector {
 
     static func confidentLanguage(in text: String, among languages: [ChatLanguage] = ChatLanguage.allCases) -> ChatLanguage? {
         let normalized = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        guard !neutral.contains(normalized), normalized.contains(where: \.isLetter),
+        guard !neutral.contains(normalized), normalized.contains(where: \.isLetter), !containsArabizi(normalized),
               let best = scores(text, pair: languages).max(by: { $0.value < $1.value }) else { return nil }
         let letters = text.filter(\.isLetter).count
         let needed = letters < 6 ? 0.9 : 0.65
