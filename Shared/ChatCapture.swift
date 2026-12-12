@@ -362,9 +362,41 @@ enum ChatCaptureInbox {
 
     /// Confirms and clears exactly the preview the user selected. A newer capture stays available.
     static func consume(_ capture: ChatCapture, now: Date = Date()) throws -> Bool {
+        try clear(capture, now: now) != nil
+    }
+
+    private static func clear(_ capture: ChatCapture, now: Date) throws -> Data? {
         guard capture.isFresh(now: now), let current = try read(),
-              current.value.capture == capture else { return false }
-        return try replace(Slot(capturedAt: capture.capturedAt, capture: nil), revision: current.revision)
+              current.value.capture == capture else { return nil }
+        let empty = Slot(capturedAt: capture.capturedAt, capture: nil)
+        return try Vault.replaceReturningRevision(empty, account: account, service: service,
+                                                  revision: current.revision)
+    }
+
+    /// Held in memory only for the lifetime of a one-off screenshot reply.
+    /// No image, excluded messages or saved conversation goes back into review.
+    struct Recheck {
+        let id = UUID()
+        fileprivate let screen: ChatCapture
+        fileprivate let revision: Data
+        fileprivate let context: Vault.CaptureContext
+
+        func reopen(now: Date = Date()) throws -> Bool {
+            guard screen.isFresh(now: now) else { return false }
+            return try context.withCurrent {
+                // Even a new share that was already discarded changes the revision.
+                try replace(Slot(capturedAt: screen.capturedAt, capture: screen), revision: revision)
+            }
+        }
+    }
+
+    static func consumeForReply(_ capture: ChatCapture, now: Date = Date()) throws -> Recheck? {
+        let screen = try capture.reviewedForKeyboard().requiringReview()
+        let context = try Vault.captureContext()
+        return try context.withCurrent {
+            guard let revision = try clear(capture, now: now) else { return nil }
+            return Recheck(screen: screen, revision: revision, context: context)
+        }
     }
 
     private static func read() throws -> (value: Slot, revision: Data)? {

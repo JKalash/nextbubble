@@ -120,16 +120,24 @@ enum Vault {
 
     static func replaceRevisioned<T: Encodable>(_ value: T, account: String,
                                                 service: String, revision: Data) throws -> Bool {
+        try replaceReturningRevision(value, account: account, service: service, revision: revision) != nil
+    }
+
+    /// Return the revision written by this update. A follow-up read could
+    /// accidentally grant permission to replace another extension's newer value.
+    static func replaceReturningRevision<T: Encodable>(_ value: T, account: String,
+                                                       service: String, revision: Data) throws -> Data? {
         var request = try query(service: service, account: account)
         request[kSecAttrGeneric as String] = revision
+        let next = Data(UUID().uuidString.utf8)
         let replacement: [String: Any] = [
             kSecValueData as String: try JSONEncoder().encode(value),
-            kSecAttrGeneric as String: Data(UUID().uuidString.utf8)
+            kSecAttrGeneric as String: next
         ]
         let status = SecItemUpdate(request as CFDictionary, replacement as CFDictionary)
-        if status == errSecItemNotFound { return false }
+        if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess else { throw issue(status) }
-        return true
+        return next
     }
 
     static func accounts(service: String) throws -> [String] {

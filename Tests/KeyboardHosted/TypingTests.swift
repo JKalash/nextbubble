@@ -459,6 +459,34 @@ extension TypingTests {
         XCTAssertEqual(field.field.text, "")
     }
 
+    @MainActor func testRecheckRequiresOriginalConsentAndCaptureLifetime() throws {
+        var user = profile()
+        try user.save()
+        defer {
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? user.remove()
+        }
+        let screen = ChatCapture(title:nil, lines:[.init(speaker:.them,text:"Coffee tomorrow?")],
+                                 clearSharedScreen:true)
+        XCTAssertTrue(screen.canSuggestAutomatically)
+        try ChatCaptureInbox.publish(screen)
+        let token = try XCTUnwrap(ChatCaptureInbox.consumeForReply(screen))
+        let expired = screen.capturedAt.addingTimeInterval(ChatCapture.lifetime + 1)
+        XCTAssertFalse(try token.reopen(now:expired))
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertTrue(try token.reopen())
+        let restored = try XCTUnwrap(ChatCaptureInbox.latest())
+        XCTAssertFalse(restored.canSuggestAutomatically)
+        XCTAssertEqual(restored.capturedAt,screen.capturedAt)
+        let next = try XCTUnwrap(ChatCaptureInbox.consumeForReply(restored))
+        XCTAssertFalse(try token.reopen(), "The original revision cannot be reused")
+        user = try user.settingConsent(false,pasteboardVersion:0)
+        XCTAssertThrowsError(try next.reopen())
+        user = try user.settingConsent(true,pasteboardVersion:0,automatic:false)
+        XCTAssertThrowsError(try next.reopen())
+        XCTAssertNil(try ChatCaptureInbox.latest())
+    }
+
     @MainActor func testSwitchWhileReviewingClearsAllPriorContext() throws {
         let first = profile(), second = profile()
         let field = TypingHost()
