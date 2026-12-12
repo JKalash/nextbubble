@@ -427,7 +427,7 @@ struct TypingKeys<SwitchKey: View>: View {
                         .frame(width: snappedToggle)
                     switchKey
                     if emojiGroup == nil {
-                        actionKey("Emoji", symbol: "face.smiling.inverse") {
+                        actionKey("Emoji", symbol: "face.smiling", symbolOffset: -1) {
                             page = .letters
                             shift.consumed()
                             emojiGroup = .faces
@@ -494,7 +494,7 @@ struct TypingKeys<SwitchKey: View>: View {
     }
 
     private var deleteKey: some View {
-        DeleteKey(action: delete)
+        DeleteKey(action: delete, compact: compact)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { KeyCap(fill: Style.keyAlt, compact: compact) }
             .accessibilityHint("Hold to keep deleting")
@@ -515,7 +515,7 @@ struct TypingKeys<SwitchKey: View>: View {
         case .lineBreak:
             actionKey("return", symbol: "return", action: perform)
         case .search(let enabled):
-            actionKey("Search", symbol: "magnifyingglass", action: perform)
+            actionKey("Search", symbol: "magnifyingglass", symbolOffset: -2, action: perform)
                 .disabled(!enabled)
                 .opacity(enabled ? 1 : 0.6)
         }
@@ -546,11 +546,15 @@ struct TypingKeys<SwitchKey: View>: View {
     }
 
     private func actionKey(_ title: String, label: String? = nil, symbol: String? = nil,
-                           atLeftEdge: Bool = false, fill: Color = Style.keyAlt, action: @escaping () -> Void) -> some View {
+                           symbolOffset: CGFloat = 0, atLeftEdge: Bool = false,
+                           fill: Color = Style.keyAlt, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
-                if let symbol { Image(systemName: symbol).font(.system(size: 19)) }
-                else { Text(title).font(.system(size: 15)) }
+                if let symbol {
+                    // Align the glyph within its face without moving its hit area.
+                    Image(systemName: symbol).font(.system(size: 19))
+                        .offset(y: compact ? 0 : symbolOffset)
+                } else { Text(title).font(.system(size: 15)) }
             }
             .foregroundStyle(Style.ink)
             .lineLimit(1).minimumScaleFactor(0.65)
@@ -776,12 +780,15 @@ private struct CharacterKey: View {
 
 private struct DeleteKey: UIViewRepresentable {
     var action: () -> Void
+    let compact: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(action: action) }
 
     func makeUIView(context: Context) -> UIButton {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "delete.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)), for: .normal)
+        var config = UIButton.Configuration.plain()
+        config.image = UIImage(systemName: "delete.left")
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15)
+        let button = UIButton(configuration: config)
         button.tintColor = .label
         button.accessibilityLabel = "Delete"
         button.addTarget(context.coordinator, action: #selector(Coordinator.startRepeating), for: .touchDown)
@@ -790,7 +797,12 @@ private struct DeleteKey: UIViewRepresentable {
         return button
     }
 
-    func updateUIView(_ button: UIButton, context: Context) { context.coordinator.action = action }
+    func updateUIView(_ button: UIButton, context: Context) {
+        context.coordinator.action = action
+        // UIKit positions this symbol relative to its baseline. Leave the
+        // full button in place and nudge only the portrait artwork.
+        button.configuration?.contentInsets = .init(top: compact ? 0 : 10.0 / 3, leading: 0, bottom: 0, trailing: 0)
+    }
 
     static func dismantleUIView(_ button: UIButton, coordinator: Coordinator) { coordinator.cancel() }
 
