@@ -308,7 +308,7 @@ private final class Fixture: URLProtocol {
         if scenario == "draftIncoming" || (scenario.hasPrefix("partial") && scenario != "partialStream") {
             board.string = "¿Estás libre mañana?"
             keyboard.openClipboardIfEnabled()
-        } else if ["longReply", "longReplyDraft", "longReplyChange"].contains(scenario) {
+        } else if ["longReply", "longReplyDraft", "longReplyChange", "longReplyNewCopy"].contains(scenario) {
             keyboard.pasteAndSuggest("¿Estás libre mañana?")
         } else if scenario == "spanish" {
             let sample = KeyboardPracticeSample.spanish
@@ -391,6 +391,17 @@ struct LabScene: View {
                 bubble("ready when you are")
                 bubble("today’s a bit tight",mine:true)
             }
+            if scenario == "longReplyNewCopy" {
+                if followUpCopied {
+                    bubble("Please stop messaging me.")
+                    Button("Check clipboard") { keyboard.openClipboardIfEnabled() }
+                } else {
+                    Button("Copy next message") {
+                        followUpCopied = true
+                        copyNext?("Please stop messaging me.")
+                    }
+                }
+            }
             if scenario == "longReplyChange" {
                 // Some hosts reuse the same UITextDocumentProxy between chats.
                 Button(field.hasText ? "Clear host draft" : "Load host draft") {
@@ -427,7 +438,8 @@ struct LabScene: View {
             } else {
                 LabScene(keyboard:lab.keyboard,field:lab.host.field,scenario:lab.scenario) { message in
                     lab.board.string = message
-                    lab.keyboard.openClipboardIfEnabled()
+                    // Allow a tap on the previous answer before the next timer tick.
+                    if lab.scenario != "longReplyNewCopy" { lab.keyboard.openClipboardIfEnabled() }
                 }
                     .preferredColorScheme(["screen","screenDraft","grid","search","draftIncoming","matched","matchedFollow"].contains(lab.scenario) ? .dark : .light)
             }

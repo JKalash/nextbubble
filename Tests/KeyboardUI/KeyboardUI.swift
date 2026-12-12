@@ -479,6 +479,28 @@ import XCTest
         XCTAssertEqual(composer.label, "Message")
     }
 
+    func testCopyBeforePollingDiscardsTheReviewedAnswer() {
+        launch("longReplyNewCopy")
+        tap("Next suggestion")
+        tap("Según cómo")
+        XCTAssertTrue(app.buttons["Use reply"].waitForExistence(timeout:3))
+        tap("Copy next message")
+        tap("Use reply")
+        let composer = app.staticTexts["composer"]
+        XCTAssertEqual(composer.label,"Message")
+        XCTAssertFalse(app.buttons["Use reply"].exists)
+        XCTAssertTrue(app.staticTexts["New copy. Previous suggestions cleared."].waitForExistence(timeout:3))
+        shot("EarlierAnswerCleared")
+        tap("Check clipboard")
+        XCTAssertTrue(button(containing:"Respect their request").waitForExistence(timeout:3))
+        XCTAssertFalse(app.buttons["Next suggestion"].exists)
+        XCTAssertEqual(composer.label,"Message")
+        shot("BoundaryAfterCopy")
+        tap("Dismiss")
+        app.buttons["h"].tap()
+        XCTAssertEqual(composer.label,"h")
+    }
+
     func testHostEditDismissesReviewAndRestoresTyping() {
         launch("longReplyChange")
         let composer = app.staticTexts["composer"]
