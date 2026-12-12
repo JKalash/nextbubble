@@ -56,12 +56,16 @@ const candidate = connect('clean_candidate')
 const master = randomBytes(32)
 const limits = {global:4, free:{reply:10,guidance:2,translation:40}}
 const [live, restored, clean] = [source,archive,candidate].map(pool => store(pool, master, limits))
+const binding = {stage:'eu-staging',team:'synthetic',bundle:'org.example.offline'}
 const fixture = subject => ({subject,refreshToken:'fake-'+subject})
 const budget = async pool => (await pool.query('SELECT sum(requests)::int AS total FROM daily_budget')).rows[0].total
 const rejected = async (db, token) => assert.rejects(db.account(token), {status:401, message:'sign_in'})
 
 try {
   assert.equal((await archive.query("SELECT has_database_privilege('nb_runtime',current_database(),'CONNECT') AS allowed")).rows[0].allowed,false)
+  await live.bind(binding)
+  await assert.rejects(source.query('DELETE FROM service_binding'), {code:'42501'})
+  await assert.rejects(source.query('UPDATE service_binding SET tag=tag'), {code:'42501'})
   const accounts = ['deleted','revoked','logged-out','active']
   const tokens = []
   for (const person of accounts) tokens.push(await live.signIn(fixture(person)))
@@ -86,6 +90,8 @@ try {
 
   execFileSync('pg_restore',[...args,'--exit-on-error','--single-transaction','-d','quarantined_restore',file])
   // A local owner deliberately reproduces the hazard. No service is attached to this restore.
+  await restored.bind(binding)
+  await assert.rejects(store(archive,randomBytes(32),limits).bind(binding),/binding mismatch/)
   for (const token of tokens) await restored.account(token)
   await restored.consume(nonce)
   assert.equal(await budget(archive),3)
@@ -103,6 +109,7 @@ try {
   await assert.rejects(clean.consume(nonce),{status:401,message:'invalid_challenge'})
   console.log('PASS  Clean candidate has no account rows, rejects all prior sessions and rejects the old challenge')
 
+  await clean.bind(binding)
   const fresh = await clean.signIn(fixture('active'))
   assert.equal((await clean.account(fresh)).id,survivingID)
   await rejected(clean,tokens[3])

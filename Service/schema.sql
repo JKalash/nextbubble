@@ -1,4 +1,9 @@
 -- Apply once per database before starting the API. No chat, examples or response columns.
+-- Single persistent binding. No identities, grants, or credentials.
+CREATE TABLE IF NOT EXISTS service_binding (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  tag bytea NOT NULL CHECK (octet_length(tag) = 32)
+);
 CREATE TABLE IF NOT EXISTS accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   subject bytea NOT NULL UNIQUE,

@@ -31,6 +31,12 @@ This is a deployment template for a small, free pilot. No resources are provisio
 | APPLE_SIGN_IN_KEY_ID | Staging Sign in with Apple key identifier |
 | APPLE_SIGN_IN_KEY_BASE64 | Base64 of the dedicated Sign in with Apple .p8 file |
 
+## First startup and subsequent restarts
+
+Before first startup, independently verify the intended empty database, master key, environment, Apple team and bundle identifier. On first startup the service stores a single keyed tag of that configuration. Only one tag can win concurrent startup. The runtime role can read and insert the tag but cannot change or remove it. A later mismatch or an unbound database containing accounts stops startup before cleanup or traffic. Ordinary database password rotation and Apple signing key replacement leave this tag unchanged.
+
+If startup fails, check the database endpoint, schema, runtime permissions and approved secret version with the service stopped. Restore the verified configuration. Never clear the tag to force startup. An intentional move to another team, identifier, environment or master key, or adoption of a database containing older unbound accounts, requires a separately reviewed migration. The tag tests consistency only. A stale snapshot with its original tag still passes. Follow the [recovery procedure](recovery.md) before considering any restore.
+
 ## Watching a pilot session
 
 Run these checks locally in a Python environment with `cfn-lint==1.63.0`. They validate the template, activation guard, numeric filter fields, dimensions and alarm boundaries without an AWS account. They cannot verify deployment, live metric delivery or recovery.

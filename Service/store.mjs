@@ -58,6 +58,18 @@ export function store(pool, master, limits) {
       reset:new Date((Math.floor(Date.now()/86400000)+1)*86400000)}
   }
   return {
+    // A changed key would split one Apple user into two accounts, make the
+    // old grant unreadable and still allow old session digests to match.
+    async bind({stage, team, bundle}) {
+      const expected = keyed('service-binding:v1:', JSON.stringify([stage,team,bundle]))
+      // A unique row serializes competing first launches. Read in a new
+      // statement so a concurrent winner is visible after ON CONFLICT.
+      await pool.query(`INSERT INTO service_binding(tag)
+        SELECT $1::bytea WHERE NOT EXISTS (SELECT FROM accounts)
+        ON CONFLICT DO NOTHING`,[expected])
+      const {rows:[row]} = await pool.query('SELECT tag FROM service_binding WHERE singleton')
+      if (!row?.tag.equals(expected)) throw new Error('Database binding mismatch')
+    },
     async challenge() {
       const nonce = secret()
       await pool.query('INSERT INTO challenges(digest) VALUES ($1)',[digest(nonce)])

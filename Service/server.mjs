@@ -34,6 +34,8 @@ pool.on('error',()=>console.error('Database connection interrupted'))
 const db = store(pool,decodeSecret(required('MASTER_KEY'),'MASTER_KEY'),limits)
 const service = api({db, identity:apple(env), generate:provider(required('OPENAI_API_KEY'),stage),
   productID, plus:limits.plus, concurrency:integer('MAX_IN_FLIGHT',64)})
+await db.bind({stage,team:required('APPLE_TEAM_ID'),bundle:required('APPLE_BUNDLE_ID')})
+  .catch(() => { throw new Error('Check database binding, schema, runtime grants and service configuration') })
 await db.clean().catch(() => { throw new Error('Database initialization failed') })
 const timer = setInterval(()=>db.clean().catch(()=>console.error('Cleanup failed')),600000)
 service.listen(integer('PORT',8080),env.BIND_ADDRESS || '127.0.0.1')

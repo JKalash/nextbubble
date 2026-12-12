@@ -54,3 +54,19 @@ assert.equal(challenge.nonce.length,43)
 assert.equal((await fetch(origin+'/v1/assist',{method:'POST'})).status,401)
 console.log('Production server started over verified Postgres TLS, issued a challenge and refused unauthenticated inference')
 JS
+
+# Test a second deployment on a different port, sharing the pinned database.
+export PORT="$(port)"
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {spawnSync} from 'node:child_process'
+import {randomBytes} from 'node:crypto'
+const env = {...process.env,MASTER_KEY:randomBytes(32).toString('base64')}
+const attempt = spawnSync(process.execPath,['server.mjs'],{env,timeout:7000,encoding:'utf8'})
+assert.equal(attempt.status,1)
+assert.ok(attempt.stderr.includes('Check database binding'))
+for (const name of ['MASTER_KEY','DATABASE_URL','APPLE_SIGN_IN_KEY_BASE64']) {
+  assert.ok(!(attempt.stderr + attempt.stdout).includes(env[name]))
+}
+console.log('Production startup refused the wrong master key before listening')
+JS

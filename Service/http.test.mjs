@@ -19,6 +19,21 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   const limits = {free,plus,global:100000,salesEnabled:true}
   const master = randomBytes(32)
   const db = store(pool,master,limits)
+  const binding = {stage:'eu-staging',team:'synthetic',bundle:'org.example.offline'}
+  await t.test('database binding survives restarts and rejects changed identity settings',async()=>{
+    const wrong = store(pool,randomBytes(32),limits)
+    const race = await Promise.allSettled([db.bind(binding),wrong.bind(binding)])
+    assert.equal(race.filter(r=>r.status==='fulfilled').length,1)
+    assert.equal(race.find(r=>r.status==='rejected').reason.message,'Database binding mismatch')
+    // Reset this empty, disposable fixture as its owner.
+    await pool.query('TRUNCATE service_binding')
+    await Promise.all([db.bind(binding),db.bind(binding)])
+    await assert.rejects(wrong.bind(binding),/binding mismatch/)
+    for (const change of [{stage:'global'},{team:'another'},{bundle:'org.example.other'}]) {
+      await assert.rejects(db.bind({...binding,...change}),/binding mismatch/)
+    }
+    await db.bind(binding)
+  })
   let delay = 0, inFlight = 0, peak = 0
   let calls = 0, revoked = '', broken = false
   let invalid = false
@@ -78,6 +93,13 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   const {token,account} = await (await call('sign-in',auth)).json()
   accountID = account.accountID
   assert.ok(accountID)
+  await db.bind(binding)
+  await t.test('never silently adopt an existing account database without a binding',async()=>{
+    const {rows:[saved]} = await pool.query('DELETE FROM service_binding RETURNING tag')
+    await assert.rejects(db.bind(binding),/binding mismatch/)
+    await pool.query('INSERT INTO service_binding(tag) VALUES ($1)',[saved.tag])
+    await db.bind(binding)
+  })
   assert.equal((await call('sign-in',auth)).status,401)
   assert.equal((await call('assist',message)).status,401)
   assert.equal((await call('assist',{...message,model:'other'},token)).status,400)
