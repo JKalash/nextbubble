@@ -34,7 +34,7 @@ struct KeyboardSurface: View {
             } else if inspectingDraft && outgoing.finished && !state.hasWaitingCapture {
                 draftReview
             } else {
-                assistStrip
+                assistStrip.disabled(state.editing)
                 if state.showsInlineReplies {
                     InlineReplyStrip(state: state, chat: state.chat)
                         .frame(height: (state.isCompact ? KeyboardViewController.Heights.repliesLandscape : KeyboardViewController.Heights.replies) - 5)
@@ -48,7 +48,7 @@ struct KeyboardSurface: View {
         .padding(.horizontal, 5).padding(.bottom, 5)
         .background(Style.keyboard)
         .tint(Style.accent)
-        .disabled(state.editing)
+        .disabled(state.editing && !state.correctingWord)
         .onChange(of: outgoing.source) { _, _ in inspectingDraft = false }
     }
 

@@ -181,6 +181,42 @@ final class KeyboardState: ObservableObject {
 
     private var correction = TypingCorrection()
 
+    // A replacement may span several host callbacks. Keep accepting both
+    // thumbs during that edit, but never replay across fields or dismissal.
+    private enum PendingKey { case type(String), delete }
+    private var pendingKeys: [PendingKey] = []
+    private var correctingDocument: UUID?
+    var correctingWord: Bool { correctingDocument != nil }
+
+    private func enqueueDuringCorrection(_ key: PendingKey) -> Bool {
+        guard editing else { return false }
+        if let correctingDocument, capture()?.document == correctingDocument {
+            pendingKeys.append(key)
+        }
+        return true
+    }
+
+    private func finishCorrection(in field: DraftExcerpt, completed: Bool) {
+        correctingDocument = nil
+        editing = false
+        guard completed, let latest = capture(), latest.document == field.document,
+              !latest.hasSelection, (latest.after ?? "").isEmpty,
+              owner?.textDocumentProxy.isSecureTextEntry != true else {
+            pendingKeys.removeAll()
+            correction = .init()
+            sync()
+            return
+        }
+        sync()
+        while !editing && !pendingKeys.isEmpty {
+            guard capture()?.document == field.document else { pendingKeys.removeAll(); return }
+            switch pendingKeys.removeFirst() {
+            case .type(let text): type(text)
+            case .delete: deleteCharacter()
+            }
+        }
+    }
+
     private func correctionContext(_ proxy: UITextDocumentProxy) -> DraftExcerpt? {
         guard proxy.isSecureTextEntry != true, proxy.autocorrectionType != .no,
               (proxy.keyboardType ?? .default) == .default,
@@ -189,7 +225,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func type(_ text: String) {
-        guard let proxy = owner?.textDocumentProxy, !editing else { return }
+        guard !enqueueDuringCorrection(.type(text)), let proxy = owner?.textDocumentProxy else { return }
         if let undoEdit, let field = capture(), undoEdit.matches(field) { chat.recordEdit() }
         let current = correctionContext(proxy)
         if let change = correction.key(text, at: current), let current {
@@ -201,7 +237,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func deleteCharacter() {
-        guard let proxy = owner?.textDocumentProxy, !editing else { return }
+        guard !enqueueDuringCorrection(.delete), let proxy = owner?.textDocumentProxy else { return }
         if let undoEdit, let field = capture(), undoEdit.matches(field) { chat.recordEdit() }
         let current = correctionContext(proxy)
         if let change = correction.backspace(at: current), let current {
@@ -214,17 +250,24 @@ final class KeyboardState: ObservableObject {
 
     private func applyKeyChange(_ change: TypingCorrection.Change, to field: DraftExcerpt,
                                 proxy: UITextDocumentProxy, fallback: @escaping () -> Void) {
+        correctingDocument = field.document
         editing = true
         editTask = Task {
-            defer { editing = false; if !Task.isCancelled { sync() } }
-            guard !Task.isCancelled, capture() == field else { correction = .init(); return }
+            var completed = false
+            defer { if !Task.isCancelled { finishCorrection(in:field, completed:completed) } }
+            guard !Task.isCancelled, capture() == field else { return }
             do {
                 try await TextEdit.erase(change.remove, from: field, read: capture, backspace: proxy.deleteBackward,
                                          restore: proxy.insertText)
+                guard !Task.isCancelled, capture()?.document == field.document else { return }
                 proxy.insertText(change.insert)
+                completed = true
             } catch {
                 correction = .init()
-                if !Task.isCancelled, capture() == field { fallback() }
+                if !Task.isCancelled, capture() == field {
+                    fallback()
+                    completed = true
+                }
             }
         }
     }
@@ -259,6 +302,12 @@ final class KeyboardState: ObservableObject {
         }
         if let document, document != context.document {
             editTask?.cancel()
+            if correctingWord {
+                pendingKeys.removeAll()
+                correction = .init()
+                correctingDocument = nil
+                editing = false
+            }
             close()
             preferredChat = nil
             clearAssist()
@@ -1257,6 +1306,9 @@ final class KeyboardState: ObservableObject {
         clipboardNotice = nil
         correction = .init()
         editTask?.cancel()
+        pendingKeys.removeAll()
+        correctingDocument = nil
+        editing = false
         undoEdit = nil
         undoAnchor = nil
         document = nil

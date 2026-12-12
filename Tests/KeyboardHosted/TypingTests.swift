@@ -41,6 +41,42 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(state.editing)
     }
 
+    @MainActor func testRapidKeysDuringCorrectionsStayInOrder() async throws {
+        let host = TypingHost()
+        let state = KeyboardState()
+        state.owner = host
+        let key = TypingCorrection.preferenceKey
+        let previous = UserDefaults.standard.object(forKey:key)
+        UserDefaults.standard.set(true,forKey:key)
+        defer { restorePreference(previous); state.disappear() }
+        // No scheduling gaps between either thumb or between words.
+        for key in "teh graicas " { state.type(String(key)) }
+        state.deleteCharacter()
+        for key in " ma3 mum ❤️" { state.type(String(key)) }
+        try await settle(state)
+        XCTAssertEqual(host.field.text,"the graicas ma3 mum ❤️")
+    }
+
+    @MainActor func testBufferedKeysCannotCrossFieldsOrSurviveDismissal() async throws {
+        let host = TypingHost()
+        let state = KeyboardState()
+        state.owner = host
+        let key = TypingCorrection.preferenceKey
+        let previous = UserDefaults.standard.object(forKey:key)
+        UserDefaults.standard.set(true,forKey:key)
+        defer { restorePreference(previous); state.disappear() }
+        for key in "teh private" { state.type(String(key)) }
+        host.field.documentIdentifier = UUID()
+        try await settle(state)
+        XCTAssertEqual(host.field.text,"teh")
+        for key in " teh private" { state.type(String(key)) }
+        state.disappear()
+        try await settle(state)
+        state.appear()
+        state.type("!")
+        XCTAssertEqual(host.field.text,"teh teh!")
+    }
+
     @MainActor func testSpaceCorrectsOfflineAndBackspaceAcceptsOriginal() async throws {
         let host = TypingHost()
         let state = KeyboardState()
