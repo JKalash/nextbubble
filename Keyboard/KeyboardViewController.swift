@@ -1923,6 +1923,21 @@ final class KeyboardState: ObservableObject {
         }
     }
 
+    // The screenshot timer runs less often than the clipboard timer. A share
+    // can arrive before iOS asks to paste or while the prompt is on screen.
+    // Even an immediately consumed share supersedes the older copy.
+    private func copyStillCurrent(_ version: Int) -> Bool {
+        guard isVisible, !hasWaitingCapture, captureReview == nil,
+              UserDefaults.standard.object(forKey: Self.clipboardVersionKey) as? Int != version else { return false }
+        do {
+            guard let screen = try ChatCaptureInbox.latest() else { return true }
+            updateCaptureAvailability(screen)
+        } catch {
+            // Leave the copy pending for the next poll if the inbox is unavailable.
+        }
+        return false
+    }
+
     /// Only read once the host has an insertion point. It can be missing while the
     /// keyboard animates in or the user dismisses a message's Copy menu.
     func openClipboardIfEnabled(read: (UIPasteboard) -> String? = { $0.string }) {
@@ -1953,6 +1968,7 @@ final class KeyboardState: ObservableObject {
         }
         guard practice || !automaticPastePaused else { return }
         // The system paste prompt can run the event loop and re-enter the timer.
+        guard copyStillCurrent(version) else { return }
         readingClipboard = true
         defer { readingClipboard = false }
         let value = read(board)
@@ -1960,7 +1976,7 @@ final class KeyboardState: ObservableObject {
               owner?.hasFullAccess == true else { return }
         refreshPreferences()
         guard revision == profileRevision, preferences.suggestsRepliesAutomatically, preferences.clipboardOptInChangeCount == baseline,
-              practice || preferences.liveRepliesAvailable else { return }
+              practice || preferences.liveRepliesAvailable, copyStillCurrent(version) else { return }
         guard let value else {
             skipCopy(version, notice: "Can’t read this copy. Tap Paste or allow paste in Settings.")
             automaticPastePaused = true

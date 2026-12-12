@@ -96,6 +96,8 @@ private final class SelectionAI: URLProtocol {
     var requests: [String] { SelectionAI.lock.withLock { SelectionAI.requests } }
     init(automatic:Bool = false) throws {
         previous = try Vault.load()
+        // Each fixture gets a new pasteboard whose change count starts over.
+        UserDefaults.standard.removeObject(forKey: "lastAutomaticPasteboardVersion")
         SelectionAI.lock.withLock { SelectionAI.requests.removeAll() }
         var prefs = Preferences(preferredLanguages:["en","es"])
         prefs.apiKey = "synthetic"
@@ -896,6 +898,64 @@ final class SelectionTests: XCTestCase {
         defer { try? SavedChatStore.keychain.remove(id:shot.id) }
         XCTAssertNil(f.state.recheckID)
         XCTAssertNotNil(try SavedChatStore.keychain.load(id:shot.id))
+    }
+
+    @MainActor func testScreenshotSupersedesCopyAroundPastePrompt() async throws {
+        for timing in ["before read", "during read", "denied", "timer during read"] {
+            let f = try HighlightFixture()
+            let shot = ChatCapture(title:"Ari",lines:[.init(speaker:.them,text:"Coffee by the station?")])
+            defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+            f.board.string = "Older copied message"
+            if timing == "before read" { try ChatCaptureInbox.publish(shot) }
+            var reads = 0
+            f.state.openClipboardIfEnabled { board in
+                reads += 1
+                if timing != "before read" {
+                    do { try ChatCaptureInbox.publish(shot) }
+                    catch { XCTFail("Could not stage screenshot") }
+                }
+                if timing == "timer during read" { f.state.refreshCapture(force:true) }
+                return timing == "denied" ? nil : board.string
+            }
+            XCTAssertEqual(reads,timing == "before read" ? 0 : 1,timing)
+            XCTAssertEqual(f.state.waitingCapture,shot,timing)
+            XCTAssertNil(f.state.chat.replyContext,timing)
+            try await Task.sleep(for:.milliseconds(80))
+            XCTAssertTrue(f.requests.isEmpty,timing)
+            _ = try ChatCaptureInbox.consume(shot)
+            f.state.refreshCapture(force:true)
+            f.state.openClipboardIfEnabled { _ in
+                XCTFail("The older copy came back after the screenshot was dismissed")
+                return nil
+            }
+        }
+    }
+
+    @MainActor func testAutomaticScreenshotConsumedDuringPasteStillTakesPriority() async throws {
+        for poll in [false,true] {
+            let f = try HighlightFixture()
+            var settings = try Vault.load()
+            settings.automaticScreenshotsSince = Date()
+            try Vault.save(settings)
+            let shot = ChatCapture(title:"Ari",lines:[
+                .init(speaker:.me,text:"I finish work at five"),
+                .init(speaker:.them,text:"Coffee by the station?")],clearSharedScreen:true)
+            defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+            f.board.string = "Older copied message"
+            f.state.openClipboardIfEnabled { board in
+                do { try ChatCaptureInbox.publish(shot) }
+                catch { XCTFail("Could not stage screenshot") }
+                if poll { f.state.refreshCapture(force:true) }
+                return board.string
+            }
+            try await f.settle { f.state.chat.coaching != nil }
+            XCTAssertEqual(f.state.captureReply?.id,shot.id)
+            XCTAssertNil(try ChatCaptureInbox.latest())
+            XCTAssertEqual(f.requests.count,1)
+            let request = try XCTUnwrap(f.requests.first)
+            XCTAssertTrue(request.contains("Coffee by the station?"))
+            XCTAssertFalse(request.contains("Older copied message"))
+        }
     }
 
     @MainActor func testPendingPasteYieldsToScreenshotBeforePoll() throws {
