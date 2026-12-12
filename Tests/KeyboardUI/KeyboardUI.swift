@@ -64,6 +64,18 @@ import XCTest
         shot("MissingQuestion")
         tap("Add context")
         shot("AddContext")
+        tap("Add my question")
+        for key in ["t","e","a"] { app.buttons[key].tap() }
+        shot("MyQuestion")
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+        tap("Suggest")
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'what kind of tea?'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:4))
+        shot("QuestionReply")
+        tap("See replies and guidance")
+        tap("Messages in this reply")
+        XCTAssertTrue(app.staticTexts["tea"].exists)
+        shot("QuestionContext")
     }
     func testOfflineTyping() {
         launch("restricted")

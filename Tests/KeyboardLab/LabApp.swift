@@ -42,9 +42,14 @@ private final class Fixture: URLProtocol {
         let messages = body["history"] as! [[String:String]]
         let texts = messages.map { $0["text"]! }
         let when = texts.contains("i finish work at 5") ? "5" : "3"
-        let content = Coaching(read:"Mira is asking about coffee.",
+        let short = texts.last == "yeah"
+        if short {
+            precondition(texts == ["tea", "yeah"])
+            precondition(messages.map { $0["speaker"] } == ["me","them"])
+        }
+        let content = Coaching(read:short ? "Mira agreed to tea." : "Mira is asking about coffee.",
             nextMove:"Check what time works for both of you.",
-            replies:[Suggestion(style:"Check", reply:"coffee after \(when)?", meaning:""),
+            replies:[Suggestion(style:"Check", reply:short ? "what kind of tea?" : "coffee after \(when)?", meaning:""),
                      Suggestion(style:"Maybe", reply:"can i confirm later?", meaning:""),
                      Suggestion(style:"Decline", reply:"another day?", meaning:"")])
         let json = String(decoding:try! JSONEncoder().encode(content),as:UTF8.self)
