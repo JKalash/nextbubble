@@ -259,6 +259,31 @@ The English and Spanish no-contact stories in [the evaluation set](../Evaluation
 
 The developer suite passed 86 checks in isolation and 92 with the shared clipboard changes. The hosted suite passed 42. All 326 core, 65 voice, 1,188 typing, 43 local diagnostics and 20 generated Vision checks passed, along with hosted inputs and five account privacy checks. The unsigned device build and hosted simulator Release package with fixture settings passed. The signed personal build included the local clipboard and signing changes. The app and both extensions passed signature and shared Keychain checks. Device tools confirmed installation of version 1.0 build 2 on the paired iPhone 18 Pro Max at 17:19 Madrid time. Typing feel and live mixed-language results on that phone remain unverified.
 
+### Typing before translation
+
+In a simulator test, the hosted keyboard typed “hello how are you today ” five times with automatic replies enabled and no other chat language. A temporary counter around the Keychain read in `Vault.load` measured only the synchronous typing loop. The test excluded the clipboard timer, network, animations and delayed dictionary completions.
+
+| Work during 120 keys | Before | Revised typing path |
+| --- | ---: | ---: |
+| Keychain reads | 120 | 0 |
+| Reads of text before the cursor | 335 | 240 |
+| Translation change notifications | 1,680 | 0 |
+| Keyboard state change notifications | 381 | 96 |
+
+The earlier code reset the empty translation 120 times and checked live access before looking for a translation target. At `7c2c0c4`, the [typing test](../Tests/KeyboardHosted/TypingTests.swift) checks the text and counts cursor reads and state changes. The temporary Keychain counter stayed out of the shipped code. These are counts of operations. They cannot establish frame rate, typing accuracy or physical touch latency.
+
+[Draft tests](../Tests/KeyboardHosted/SelectionTests.swift) used an established Spanish exchange. Typing one English draft without pauses produced one translation request for the final words. Deleting a character removed the result. Changing fields prevented a pending request, as did a new screenshot, clipboard copy or revocation of automatic suggestions.
+
+At `eebe8fc` and `853e863`, spelling continued after a host shifted its visible 48-character window and after an extra letter was deleted. The earlier implementation missed “teh” in both cases. The new check allows a window shift only when at least 32 overlapping characters match the predicted edit. Shorter excerpts must match in full. An immediate Backspace after correction still restores the original spelling, and a second Space keeps it.
+
+At `cdb939a`, changing documents, moving the selection, changing the text or entering a protected field invalidated the earlier spelling and Undo. Restoring identical visible text had previously reactivated all eight stale actions. A host that silently switches conversations without any observable change is still indistinguishable to the extension.
+
+At `10850ea`, six [keyboard UI tests](../Tests/KeyboardUI/KeyboardUI.swift) passed on the review simulator. The new flow entered “tehx”, deleted the x, corrected “teh” with Space, restored it with Backspace, then kept the original with a second Space. The other cases checked word choices, long-press accents, a cancelled letter, Shift, editing and translating drafts and the position of the keys during a copy.
+
+At `407a8a7`, the [keyboard controller test](../Tests/KeyboardHosted/KeyboardFeedbackTests.swift) loaded the actual input view. The default root lacked [the opt-in for system clicks](https://developer.apple.com/documentation/uikit/uiinputviewaudiofeedback/enableinputclickswhenvisible). The new root enables it, retains the default style and sizes the SwiftUI surface at widths of 375, 402 and 440 points. Check the sounds and feel on a phone with keyboard feedback enabled and disabled. A controller test cannot confirm audible feedback.
+
+The final simulator run passed 91 developer checks in isolation, 97 including the pending clipboard work, and 46 hosted checks. The local Swift run passed 1,232 typing checks. The unsigned device build, all 20 generated Vision examples and the hosted Release simulator package passed. The personal build included the local clipboard and signing changes. After verifying signatures and Keychain groups, device tools confirmed installation of version 1.0 build 2 on the paired iPhone 18 Pro Max at 17:34 Madrid time.
+
 ## Reproduce
 
 Use Xcode and XcodeGen on macOS, Node 24, PostgreSQL 17 tools and OpenSSL 3. Set `DEVICE` to an isolated iPhone simulator UDID. These tests use no paid provider calls.
