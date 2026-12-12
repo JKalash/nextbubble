@@ -30,6 +30,43 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertThrowsError(try AIClient(settings:Preferences()).approvedRequest(["text":"hello"]))
     }
 
+    func testUnconfirmedDeletionRevokesAccessAndRejectsLateWrites() throws {
+        for wasEnabled in [false, true] {
+            let session = fixture(consent: wasEnabled)
+            try session.save()
+            defer { try? session.remove() }
+            let old = try Vault.captureContext()
+            let pending = try session.markingDeletionPending(true)
+            XCTAssertTrue(try XCTUnwrap(Vault.activeSession()).pendingDeletion == true)
+            XCTAssertFalse(pending.consent)
+            XCTAssertNil(LiveSession.approvedToken)
+            XCTAssertThrowsError(try old.withCurrent { try Vault.load() })
+            XCTAssertThrowsError(try session.update())
+            XCTAssertThrowsError(try pending.settingConsent(true, pasteboardVersion: 4, automatic: true))
+            XCTAssertNil(try Vault.load().automaticReplies)
+            try pending.update()
+            let dismissed = try pending.markingDeletionPending(false)
+            XCTAssertNil(try XCTUnwrap(Vault.activeSession()).pendingDeletion)
+            XCTAssertFalse(dismissed.consent)
+            XCTAssertNil(LiveSession.approvedToken)
+            XCTAssertThrowsError(try pending.markingDeletionPending(true))
+            XCTAssertThrowsError(try pending.update())
+        }
+    }
+
+    func testDeletionReminderIsBoundToOneLogin() throws {
+        let session = fixture()
+        try session.save()
+        let pending = try session.markingDeletionPending(true)
+        let other = fixture(consent: true)
+        try other.save()
+        defer { try? other.remove() }
+        XCTAssertThrowsError(try pending.markingDeletionPending(false))
+        XCTAssertThrowsError(try pending.markingDeletionPending(true))
+        XCTAssertNil(try XCTUnwrap(Vault.activeSession()).pendingDeletion)
+        XCTAssertEqual(LiveSession.approvedToken?.token, other.token)
+    }
+
     func testReplyContextCannotFollowASessionSwitch() throws {
         let first = fixture(consent:true)
         try first.save()

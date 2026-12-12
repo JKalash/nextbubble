@@ -11,7 +11,7 @@ extension LiveSession {
     }
 
     static var approvedToken: Approval? {
-        guard let session = current(), session.consent else { return nil }
+        guard let session = current(), session.consent, session.pendingDeletion != true else { return nil }
         return Approval(token:session.token, consentID:session.consentID)
     }
 
@@ -21,10 +21,28 @@ extension LiveSession {
     func update() throws { try Vault.putSession(self, replacing: self) }
     func remove() throws { try Vault.removeSession(token: token) }
 
+    // Commit withdrawal and the reminder together, before erasing the profile
+    // or making a request. Rotate even if sharing was already off so delayed
+    // writes and stale dialogs cannot replace this decision.
+    func markingDeletionPending(_ pending: Bool) throws -> Self {
+        guard let active = Self.current(), active.host == host,
+              active.account.accountID == account.accountID, active.token == token,
+              active.consentID == consentID else { throw TranslateIssue(LiveService.signIn) }
+        var changed = active
+        changed.consent = false
+        changed.consentID = UUID()
+        changed.pendingDeletion = pending ? true : nil
+        try Vault.putSession(changed, replacing: active)
+        return changed
+    }
+
     func settingConsent(_ enabled: Bool, pasteboardVersion: Int, automatic: Bool? = nil,
                         now: Date = Date()) throws -> Self {
         guard var current = Self.current(), current.token == token else { throw TranslateIssue(LiveService.signIn) }
         if enabled {
+            guard current.pendingDeletion != true else {
+                throw TranslateIssue("Review the unconfirmed account deletion before allowing live replies.")
+            }
             guard current.consentID == consentID else {
                 throw TranslateIssue("Your permissions changed. Check them and try again.")
             }

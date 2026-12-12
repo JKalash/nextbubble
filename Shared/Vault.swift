@@ -215,6 +215,8 @@ struct LiveSession: Codable {
     let host: String
     var consent = false
     var consentID: UUID?
+    // Local to this login. Older Keychain records have no pending request.
+    var pendingDeletion: Bool?
 }
 
 extension Vault {
