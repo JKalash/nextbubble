@@ -82,6 +82,7 @@ struct CaptureConversationView: View {
                 CaptureReviewView(draft: draft)
             }
             .tint(Style.accent)
+            .modifier(ConversationPrivacyCover())
         }
     }
 
@@ -90,15 +91,19 @@ struct CaptureConversationView: View {
             pending = try ChatCaptureInbox.latest()
             error = nil
         }
-        catch { self.error = error.localizedDescription }
+        catch {
+            pending = nil
+            self.error = error.localizedDescription
+        }
     }
 
     private func openReview(_ original: ChatCapture) {
         do {
             let checked = original.requiringReview()
-            try ChatCaptureInbox.updateReview(checked, replacing: original)
+            let context = try Vault.captureContext()
+            try context.withCurrent { try ChatCaptureInbox.updateReview(checked, replacing: original) }
             pending = checked
-            review = CaptureDraft(capture: checked, source: .shared)
+            review = CaptureDraft(capture: checked, source: .shared, owner: context)
         } catch {
             refresh()
             self.error = error.localizedDescription
@@ -110,7 +115,7 @@ struct CaptureConversationView: View {
             .init(speaker: .me, text: DemoAvailability.freeAfterTwo.earlierMessage),
             .init(speaker: .them, text: DemoAvailability.incoming)
         ])
-        review = CaptureDraft(capture: sample, source: .sample)
+        review = CaptureDraft(capture: sample, source: .sample, owner: nil)
     }
 
     private func prepare(_ item: PhotosPickerItem) async {
@@ -123,6 +128,7 @@ struct CaptureConversationView: View {
             }
         }
         do {
+            let context = try Vault.captureContext()
             let capturedAt = Date()
             guard let data = try await item.loadTransferable(type: Data.self) else {
                 throw TranslateIssue("Couldn’t open that screenshot. Choose another image.")
@@ -133,12 +139,14 @@ struct CaptureConversationView: View {
             }.value
             try Task.checkCancellation()
             // The correction field can reopen this keyboard before the new image is confirmed.
-            if let previous = try ChatCaptureInbox.latest(), previous.canSuggestAutomatically {
-                let paused = previous.requiringReview()
-                try ChatCaptureInbox.updateReview(paused, replacing: previous)
-                pending = paused
+            try context.withCurrent {
+                if let previous = try ChatCaptureInbox.latest(), previous.canSuggestAutomatically {
+                    let paused = previous.requiringReview()
+                    try ChatCaptureInbox.updateReview(paused, replacing: previous)
+                    pending = paused
+                }
             }
-            review = CaptureDraft(capture: capture, source: .photo)
+            review = CaptureDraft(capture: capture, source: .photo, owner: context)
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
@@ -150,11 +158,21 @@ private struct CaptureDraft: Identifiable {
 
     let capture: ChatCapture
     let source: Source
+    let owner: Vault.CaptureContext?
     var id: UUID { capture.id }
+
+    func withOwner<Result>(_ action: () throws -> Result) throws -> Result {
+        guard let owner else {
+            guard source == .sample else { throw TranslateIssue("Open this screenshot again.") }
+            return try action()
+        }
+        return try owner.withCurrent(action)
+    }
 }
 
 private struct CaptureReviewView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     let draft: CaptureDraft
     @State private var capture: ChatCapture
     @State private var ready = false
@@ -180,6 +198,10 @@ private struct CaptureReviewView: View {
         }
         .navigationTitle(draft.source == .sample ? "Sample capture" : "Capture")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: phase) { _, phase in
+            if phase == .active, draft.source != .sample,
+               !capture.isFresh() || (try? draft.withOwner { true }) != true { dismiss() }
+        }
         .task(id: draft.id) {
             guard draft.source != .sample else { return }
             let delay = draft.capture.capturedAt.addingTimeInterval(ChatCapture.lifetime).timeIntervalSinceNow
@@ -299,10 +321,12 @@ private struct CaptureReviewView: View {
         guard hasIncoming else { return }
         do {
             let checked = try capture.reviewedForKeyboard(titled: name)
-            switch draft.source {
-            case .sample: break
-            case .photo: try ChatCaptureInbox.publish(checked)
-            case .shared: try ChatCaptureInbox.updateReview(checked, replacing: draft.capture)
+            try draft.withOwner {
+                switch draft.source {
+                case .sample: break
+                case .photo: try ChatCaptureInbox.publish(checked)
+                case .shared: try ChatCaptureInbox.updateReview(checked, replacing: draft.capture)
+                }
             }
             capture = checked
             error = nil
@@ -313,7 +337,7 @@ private struct CaptureReviewView: View {
     private func save() {
         guard ready, draft.source != .sample, let conversation = capture.conversationToKeep(named: name) else { return }
         do {
-            guard try SavedChatStore.keychain.save(conversation) else {
+            guard try draft.withOwner({ try SavedChatStore.keychain.save(conversation) }) else {
                 throw TranslateIssue("This screenshot was already saved. You can find it in Saved conversations.")
             }
             error = nil
@@ -407,10 +431,12 @@ private struct GroupDraftView: View {
             guard capture.isFresh(), source.source != .sample else {
                 throw TranslateIssue("Capture the conversation again.")
             }
-            if source.source == .shared, try ChatCaptureInbox.latest() != source.capture {
-                throw TranslateIssue("The screenshot changed. Close this review and open the latest one.")
+            let prefs = try source.withOwner {
+                if source.source == .shared, try ChatCaptureInbox.latest() != source.capture {
+                    throw TranslateIssue("The screenshot changed. Close this review and open the latest one.")
+                }
+                return try Vault.load()
             }
-            let prefs = try Vault.load()
             guard prefs.liveRepliesAvailable else { throw TranslateIssue(AIClient.connectionHint) }
             var brief = capture
             brief.lines.removeAll { $0.speaker == .unknown || !included.contains($0.id) }
@@ -418,14 +444,21 @@ private struct GroupDraftView: View {
                 !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.text.count <= ChatCapture.maxLineLength
             }) else { throw TranslateIssue("Use nonempty messages up to 600 characters each.") }
             issue = nil
-            conversation.draftGroupRequest(from: brief.thread, with: prefs)
+            try source.withOwner { conversation.draftGroupRequest(from: brief.thread, with: prefs) }
         } catch { issue = error.localizedDescription }
     }
 
     private func copy(_ text: String) {
         guard !copied, capture.isFresh(), conversation.coaching?.replies.contains(where: { $0.reply == text }) == true else { return }
-        if source.source == .shared, (try? ChatCaptureInbox.consume(source.capture)) != true {
-            issue = "The screenshot changed. Close this review and check the latest one."
+        do {
+            try source.withOwner {
+                if source.source == .shared, try !ChatCaptureInbox.consume(source.capture) {
+                    throw TranslateIssue("The screenshot changed. Close this review and check the latest one.")
+                }
+            }
+        } catch {
+            conversation.reset()
+            issue = error.localizedDescription
             return
         }
         let board = UIPasteboard.general

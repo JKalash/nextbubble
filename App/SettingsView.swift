@@ -82,6 +82,8 @@ struct SettingsView: View {
 }
 
 struct VoiceSettingsView: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var owner: Vault.CaptureContext?
     @State private var examples = ""
     @State private var saved = ""
     @State private var chats: [SavedChat] = []
@@ -135,27 +137,47 @@ struct VoiceSettingsView: View {
         }
         .scrollContentBackground(.hidden).background(Style.paper)
         .navigationTitle("Your voice").navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            do {
-                if !loaded {
+        .onAppear(perform: refresh)
+        .onChange(of: phase) { _, value in if value == .active { refresh() } }
+    }
+
+    private func refresh() {
+        do {
+            let context = try Vault.captureContext()
+            try context.withCurrent {
+                if !loaded || owner != context {
                     examples = try Vault.load().myTexts
                     saved = examples
+                    owner = context
                     loaded = true
                 }
                 chats = try SavedChatStore.keychain.list()
-                error = nil
-            } catch { self.error = error.localizedDescription }
+            }
+            error = nil
+        } catch {
+            owner = nil
+            loaded = false
+            examples = ""
+            saved = ""
+            chats = []
+            self.error = error.localizedDescription
         }
     }
 
     private func save() {
+        guard let owner else { return }
         do {
-            var preferences = try Vault.load()
-            preferences.myTexts = examples
-            try Vault.save(preferences)
+            try owner.withCurrent {
+                var preferences = try Vault.load()
+                preferences.myTexts = examples
+                try Vault.save(preferences)
+            }
             saved = examples
             error = nil
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            if (try? Vault.captureContext()) != owner { refresh() }
+            self.error = error.localizedDescription
+        }
     }
 }
 

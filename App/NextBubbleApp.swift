@@ -13,6 +13,25 @@ struct NextBubbleApp: App {
     }
 }
 
+/// Obscure private text when iOS takes the scene out of the foreground.
+/// A presented sheet is a separate surface and installs this modifier too.
+struct ConversationPrivacyCover: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityHidden(phase != .active)
+            .overlay {
+                if phase != .active {
+                    Style.paper.ignoresSafeArea().overlay {
+                        Label("NextBubble", systemImage: "bubble.left.fill")
+                            .font(.title2.bold()).foregroundStyle(Style.accent)
+                    }
+                }
+            }
+    }
+}
+
 enum CompanionRoute: Hashable {
     case demo, setup, practice, capture, shortcut, conversations, voice, privacy, settings, connection
 }
@@ -23,6 +42,7 @@ struct HomeView: View {
     @State private var preferences = Preferences()
     @State private var setupCheck = KeyboardSetupCheck()
     @State private var path: [CompanionRoute] = []
+    @State private var profile: Vault.CaptureContext?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -44,9 +64,13 @@ struct HomeView: View {
             .navigationDestination(for: CompanionRoute.self, destination: destination)
         }
         .tint(Style.accent)
+        .modifier(ConversationPrivacyCover())
         .onAppear(perform: refresh)
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
-        .onChange(of: path) { _, routes in if routes.isEmpty { refresh() } }
+        .onChange(of: path) { old, routes in
+            if old.last == .connection { profile = try? Vault.captureContext() }
+            if routes.isEmpty || old.last == .connection { refresh() }
+        }
     }
 
     private var welcome: some View {
@@ -137,7 +161,12 @@ struct HomeView: View {
     }
 
     private func refresh() {
-        if let latest = try? Vault.load() { preferences = latest }
+        let current = try? Vault.captureContext()
+        if profile != current, path.contains(where: { [CompanionRoute.conversations, .voice, .privacy, .capture].contains($0) }) {
+            path = []
+        }
+        profile = current
+        preferences = (try? Vault.load()) ?? Preferences()
         setupCheck = KeyboardSetupCheck.load()
     }
 }

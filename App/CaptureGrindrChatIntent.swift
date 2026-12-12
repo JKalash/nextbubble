@@ -62,8 +62,9 @@ private func readConversationScreenshot(_ screenshot: IntentFile) async throws {
        size > ChatScreenshotOCR.maximumImageBytes {
         throw TranslateIssue("Choose a chat screenshot under 15 MB.")
     }
+    let owner = try Vault.captureContext()
     let capturedAt = Date()
     let capture = try ChatScreenshotOCR.capture(data: screenshot.data, capturedAt: capturedAt)
     try Task.checkCancellation()
-    try ChatCaptureInbox.publish(capture)
+    try owner.withCurrent { try ChatCaptureInbox.publish(capture) }
 }
