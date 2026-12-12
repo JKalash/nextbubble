@@ -3,7 +3,8 @@ import { createPrivateKey } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose'
 import {
-  AppStoreServerAPIClient, Environment, InAppOwnershipType, SignedDataVerifier, Status, Type
+  APIError, APIException, AppStoreServerAPIClient, Environment, InAppOwnershipType,
+  SignedDataVerifier, Status, Type, VerificationException, VerificationStatus
 } from '@apple/app-store-server-library'
 
 const issuer = 'https://appleid.apple.com'
@@ -30,7 +31,7 @@ function signingKey(env, name, inlineName) {
   throw new Error('Invalid ' + (inline ? inlineName : name))
 }
 
-// Preserve only an explicit retry signal for a temporary token service outage.
+// Preserve only an explicit retry signal for a temporary Apple outage.
 class AppleUnavailable extends Error {
   constructor() { super('Apple verification failed'); this.retryable = true }
 }
@@ -42,6 +43,8 @@ function guarded(operation) {
       return await operation(input)
     } catch (error) {
       if (error instanceof AppleUnavailable) throw error
+      if (error instanceof VerificationException &&
+          error.status === VerificationStatus.RETRYABLE_VERIFICATION_FAILURE) throw new AppleUnavailable()
       throw new Error('Apple verification failed')
     }
   }
@@ -173,7 +176,15 @@ function subscriptions(env, bundle) {
   async function refresh({ originalID, accountID }) {
     check(typeof originalID === 'string' && identifier.test(originalID))
     check(typeof accountID === 'string' && uuid.test(accountID))
-    const result = await client.getAllSubscriptionStatuses(originalID)
+    // The local purchase proof has already been checked. An interrupted or
+    // malformed status response should keep the transaction open for retry.
+    const result = await client.getAllSubscriptionStatuses(originalID).catch(error => {
+      if (!(error instanceof APIException) || [408, 429].includes(error.httpStatusCode) ||
+          error.httpStatusCode >= 500 || [APIError.ORIGINAL_TRANSACTION_ID_NOT_FOUND_RETRYABLE,
+            APIError.ACCOUNT_NOT_FOUND_RETRYABLE, APIError.APP_NOT_FOUND_RETRYABLE,
+            APIError.GENERAL_INTERNAL_RETRYABLE].includes(error.apiError)) throw new AppleUnavailable()
+      throw error
+    })
     check(result.environment === environment && result.bundleId === bundle)
     check(!production || result.appAppleId === appID)
     const matches = result.data.flatMap(group => group.lastTransactions ?? [])

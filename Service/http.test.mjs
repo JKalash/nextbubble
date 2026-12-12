@@ -61,6 +61,7 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
     signIn:async({code})=>({subject:code,refreshToken:'fake-refresh'}),
     revoke:async value=>{revoked=value},
     subscription:async input=>{
+      if (input.transaction === 'pending') throw Object.assign(new Error('private order'),{retryable:true})
       if (input.transaction !== 'verified' || input.accountID!==accountID) throw Error()
       return {originalID:'synthetic-store-id',expiresAt:new Date(Date.now()+3600000)}
     },
@@ -122,6 +123,12 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   assert.equal(results.filter(r=>r.status===429).length,8)
   assert.equal(calls,3)
   assert.equal((await call('subscription',{transaction:'forged'},token)).status,422)
+  await t.test('a temporary StoreKit failure leaves the account unchanged and permits retry',async()=>{
+    const result = await call('subscription',{transaction:'pending'},token)
+    assert.equal(result.status,503)
+    assert.deepEqual(await result.json(),{error:'temporarily_unavailable'})
+    assert.equal((await db.status(token)).paid,false)
+  })
   const purchased = await (await call('subscription',{transaction:'verified'},token)).json()
   assert.equal(purchased.paid,true)
   assert.equal(purchased.remaining.reply,97)

@@ -102,7 +102,10 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       requireInput(typeof transaction === 'string' && transaction.length>0 && transaction.length<64000)
       const checked = new Date()
       const result = await identity.subscription({transaction,accountID:user.id})
-        .catch(()=>{throw new Failure(422,'verify_purchase')})
+        .catch(error=>{
+          if (error?.retryable === true) throw new Failure(503,'temporarily_unavailable')
+          throw new Failure(422,'verify_purchase')
+        })
       await db.subscription(user,result,checked)
       return json(res,await status(token))
     }

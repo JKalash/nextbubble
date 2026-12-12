@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { rootCertificates } from 'node:tls'
 import { jwtVerify, SignJWT } from 'jose'
-import { SignedDataVerifier, Status } from '@apple/app-store-server-library'
+import { APIError, SignedDataVerifier, Status, VerificationException, VerificationStatus } from '@apple/app-store-server-library'
 import { apple } from './apple.mjs'
 
 const tmp = mkdtempSync(join(tmpdir(), 'apple-test-'))
@@ -159,6 +159,24 @@ test('Only a matching purchase may query StoreKit. A stale proof uses the latest
   assert.equal(calls.mock.callCount(), 0)
   assert.deepEqual(await api.subscription(purchase), { originalID, expiresAt: new Date(ends) })
   assert.equal(calls.mock.callCount(), 1)
+})
+
+test('Temporary App Store and certificate failures permit retry without exposing purchase data', async t => {
+  const calls = mockStore(t, {})
+  const api = apple(env)
+  const retryable = { message: 'Apple verification failed', retryable: true }
+  for (const [status, errorCode] of [[429], [503], [404, APIError.ORIGINAL_TRANSACTION_ID_NOT_FOUND_RETRYABLE]]) {
+    calls.mock.mockImplementation(async () => Response.json({ errorCode, errorMessage: originalID }, { status }))
+    await assert.rejects(api.subscription(purchase), retryable)
+  }
+  calls.mock.mockImplementation(async () => { throw new Error(originalID) })
+  await assert.rejects(api.subscription(purchase), retryable)
+  calls.mock.mockImplementation(async () => new Response(null, { status: 400 }))
+  await assert.rejects(api.subscription(purchase), error => error.message === 'Apple verification failed' && !error.retryable)
+  t.mock.method(SignedDataVerifier.prototype, 'verifyAndDecodeTransaction', async () => {
+    throw new VerificationException(VerificationStatus.RETRYABLE_VERIFICATION_FAILURE, new Error(originalID))
+  })
+  await assert.rejects(api.subscription(purchase), retryable)
 })
 
 test('Status changes override old proofs, including revocation, billing retry and billing grace', async t => {
