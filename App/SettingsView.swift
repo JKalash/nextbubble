@@ -3,6 +3,8 @@ import SwiftUI
 struct SettingsView: View {
     @State private var automatic = false
     @State private var automaticScreens = false
+    @State private var automaticSelections = false
+    @State private var settingsOwner: Vault.CaptureContext?
     @State private var loaded = false
     @State private var error: String?
 
@@ -22,6 +24,12 @@ struct SettingsView: View {
                 } footer: {
                     Text("After you share to NextBubble and choose Use in keyboard, clearly recognized messages can go to OpenAI when you open an empty draft. You’ll review uncertain speakers and possible saved chats first. Back Tap always waits for review.")
                 }
+            }
+            Section {
+                Toggle("Help with highlighted text", isOn: Binding(get: { automaticSelections }, set: setSelections))
+                    .disabled(!loaded)
+            } footer: {
+                Text("When NextBubble is open, a selection in another recognized language goes to OpenAI for translation and replies. Select text in the message box to translate or polish it yourself at any time.")
             }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             Section {
@@ -46,7 +54,10 @@ struct SettingsView: View {
         .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
         .onAppear {
             do {
-                let prefs = try Vault.load()
+                let context = try Vault.captureContext()
+                let prefs = try context.withCurrent { try Vault.load() }
+                settingsOwner = context
+                automaticSelections = prefs.automaticSelections == true
                 automatic = prefs.suggestsRepliesAutomatically
                 automaticScreens = prefs.automaticScreenshotsSince != nil
                 loaded = true
@@ -57,6 +68,19 @@ struct SettingsView: View {
 
     private func row(_ title: String, _ symbol: String, _ route: CompanionRoute) -> some View {
         NavigationLink(value: route) { Label(title, systemImage: symbol) }
+    }
+
+    private func setSelections(_ enabled: Bool) {
+        guard let settingsOwner else { return }
+        do {
+            try settingsOwner.withCurrent {
+                var prefs = try Vault.load()
+                prefs.automaticSelections = enabled
+                try Vault.save(prefs)
+            }
+            automaticSelections = enabled
+            error = nil
+        } catch { self.error = error.localizedDescription }
     }
 
     private func setScreens(_ enabled: Bool) {
@@ -75,6 +99,7 @@ struct SettingsView: View {
             current.setAutomaticReplies(enabled, pasteboardVersion: UIPasteboard.general.changeCount)
             try Vault.save(current)
             automatic = enabled
+            automaticSelections = current.automaticSelections == true
             automaticScreens = current.automaticScreenshotsSince != nil
             error = nil
         } catch { self.error = error.localizedDescription }

@@ -140,13 +140,17 @@ struct CoreChecks {
         check(oldClipboard.automaticScreenshotsSince == nil,
               "Clipboard consent never grants permission to use screenshots automatically")
         let optIn = Date(timeIntervalSinceReferenceDate: 12345)
+        check(oldClipboard.automaticSelections != true, "Clipboard opt-in does not share selections")
+        oldClipboard.automaticSelections = true
         oldClipboard.automaticScreenshotsSince = optIn
         oldClipboard.setAutomaticReplies(true, pasteboardVersion: 35)
         let autoReply = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(oldClipboard))
         check(autoReply.suggestsRepliesAutomatically && autoReply.clipboardOptInChangeCount == 32,
               "Opt-in stores the clipboard baseline without moving it during later setup visits")
         check(autoReply.automaticScreenshotsSince == optIn, "Separate screenshot opt-in survives a settings round trip")
+        check(autoReply.automaticSelections == true, "Selection opt-in survives a settings round trip")
         oldClipboard.setAutomaticReplies(false, pasteboardVersion: 35)
+        check(oldClipboard.automaticSelections != true, "Tap-only resets selection sharing")
         check(oldClipboard.automaticScreenshotsSince == nil, "Tap-only mode revokes automatic screenshot use")
         check(!oldClipboard.suggestsRepliesAutomatically && !oldClipboard.translatesAutomatically &&
               oldClipboard.clipboardOptInChangeCount == nil, "Tap-only mode disables background clipboard use")

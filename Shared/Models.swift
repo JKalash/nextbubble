@@ -125,6 +125,8 @@ struct Preferences: Codable, Equatable {
     var automaticReplies: Bool?
     /// A separate opt-in. Screens shared before this date always require a tap.
     var automaticScreenshotsSince: Date?
+    // Selecting text and copying it are separate authorizations.
+    var automaticSelections: Bool?
     var previewDrafts: Bool?
     var model = Preferences.defaultModel
     var plannerModel = Preferences.defaultPlannerModel
@@ -163,6 +165,7 @@ struct Preferences: Codable, Equatable {
         clipboardOptInChangeCount = (try? c.decodeIfPresent(Int.self, forKey: .clipboardOptInChangeCount)) ?? nil
         automaticTranslation = (try? c.decodeIfPresent(Bool.self, forKey: .automaticTranslation)) ?? nil
         automaticReplies = (try? c.decodeIfPresent(Bool.self, forKey: .automaticReplies)) ?? nil
+        automaticSelections = try? c.decodeIfPresent(Bool.self, forKey: .automaticSelections)
         automaticScreenshotsSince = try? c.decodeIfPresent(Date.self, forKey: .automaticScreenshotsSince)
         previewDrafts = (try? c.decodeIfPresent(Bool.self, forKey: .previewDrafts)) ?? nil
         model = (try? c.decodeIfPresent(String.self, forKey: .model)) ?? base.model
@@ -206,6 +209,7 @@ struct Preferences: Codable, Equatable {
         } else if !enabled {
             clipboardOptInChangeCount = nil
             automaticScreenshotsSince = nil
+            automaticSelections = nil
         }
         automaticReplies = enabled
         automaticTranslation = enabled
