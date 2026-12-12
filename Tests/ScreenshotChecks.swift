@@ -5,7 +5,7 @@ import AppKit
 private struct Screen {
     enum Layout: String {
         case chat, online, group, twoNames, twoTitles, unknownSender
-        case namedRow, centeredRow, crop, clipped, outgoing, protectedText
+        case namedRow, centeredRow, crop, clipped, outgoing, protectedText, timeAnswer, composerInBubble
     }
     let layout: Layout
     let width: Int
@@ -85,6 +85,11 @@ private struct Screen {
         if layout == .clipped { draw("Wait until eight", .clipped, 0.40, bubble: true) }
         if layout == .protectedText { draw("Code 312841", .left, 0.40, bubble: true) }
         draw(theirs, .left, 0.49, bubble: true)
+        if layout == .timeAnswer { draw("7:15", .left, 0.59, bubble: true) }
+        if layout == .composerInBubble {
+            draw("Type a message", .left, 0.60, bubble: true)
+            draw("Actually cancel", .left, 0.71, bubble: true)
+        }
         if layout == .outgoing { draw("Let me check", .right, 0.62, bubble: true) }
         draw(spanish ? "Escribe un mensaje" : "Type a message", .left, 0.92)
 
@@ -117,6 +122,10 @@ private struct Screen {
                   result.thread.turns.map(\.text) == [mine, theirs] else { throw Failure.attribution }
         case .outgoing:
             guard result.lines.last?.speaker == .me else { throw Failure.attribution }
+        case .timeAnswer:
+            guard result.lines.last?.text == "7:15", result.lines.last?.speaker == .them else { throw Failure.transcript }
+        case .composerInBubble:
+            guard result.lines.suffix(2).map(\.text) == ["Type a message", "Actually cancel"] else { throw Failure.transcript }
         case .protectedText:
             guard result.lines.contains(where: { $0.text.contains("312841") }) else { throw Failure.transcript }
         }
@@ -132,7 +141,8 @@ struct ScreenshotChecks {
             .init(.online), .init(.group), .init(.group, spanish: true, dark: true),
             .init(.twoNames), .init(.twoTitles, dark: true), .init(.unknownSender),
             .init(.unknownSender, spanish: true), .init(.namedRow), .init(.centeredRow, dark: true),
-            .init(.crop, spanish: true), .init(.clipped), .init(.outgoing, dark: true), .init(.protectedText)
+            .init(.crop, spanish: true), .init(.clipped), .init(.outgoing, dark: true), .init(.protectedText),
+            .init(.timeAnswer), .init(.composerInBubble, dark: true)
         ]
         var failures = 0
         for screen in fixtures {

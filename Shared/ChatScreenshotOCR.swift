@@ -154,7 +154,8 @@ enum ChatScreenshotOCR {
         var previousBottom: CGFloat = 0
         for row in visible {
             let box = row.bounds
-            guard row.confidence >= 0.9, box.minY >= previousBottom, box.height >= 0.01,
+            guard !isComposerLabel(row), !isTime(row),
+                  row.confidence >= 0.9, box.minY >= previousBottom, box.height >= 0.01,
                   // Validate other scripts separately before inferring sides from this layout.
                   row.text.range(of: #"[\p{L}&&[^\p{Latin}]]|[\u200E\u200F\u202A-\u202E\u2066-\u2069]"#,
                                  options: .regularExpression) == nil else { return false }
@@ -186,9 +187,6 @@ enum ChatScreenshotOCR {
         for row in lowerRows {
             let label = row.normalized
             let y = row.bounds.midY
-            if composerLabels.contains(label) || (label == "message" && row.bounds.minX < 0.29 && y > 0.83) {
-                limit = min(limit, row.bounds.minY - 0.008)
-            }
             let keyCenters = lowerRows.filter { abs($0.bounds.midY - y) < 0.013 && $0.text.count == 1 }
                 .map(\.bounds.midX)
             if keyCenters.count >= 6, let left = keyCenters.min(), let right = keyCenters.max(), right - left >= 0.46 {
@@ -204,7 +202,19 @@ enum ChatScreenshotOCR {
                 limit = min(limit, row.bounds.minY - 0.045)
             }
         }
+        // A placeholder is a boundary only at the end of the chat. Matching
+        // text inside a bubble must not conceal a later correction or refusal.
+        let hasKeyboard = limit < (fullScreen ? 0.955 : 1)
+        if let last = lowerRows.last(where: { $0.bounds.maxY <= limit && !isChrome($0) }),
+           isComposerLabel(last), last.bounds.minX < 0.35,
+           hasKeyboard || (fullScreen && last.bounds.midY > 0.83) {
+            limit = min(limit, last.bounds.minY - 0.008)
+        }
         return limit
+    }
+
+    private static func isComposerLabel(_ row: TextRow) -> Bool {
+        composerLabels.contains(row.normalized) || row.normalized == "message"
     }
 
     private static let composerLabels: Set<String> = [
@@ -212,10 +222,14 @@ enum ChatScreenshotOCR {
         "escribe un mensaje", "enviar mensaje", "ecrire un message", "digite uma mensagem"
     ]
 
+    private static func isTime(_ row: TextRow) -> Bool {
+        row.normalized.range(of: #"^\d{1,2}:\d{2}\s*(?:am|pm)?$"#, options: .regularExpression) != nil
+    }
+
     private static func isChrome(_ row: TextRow) -> Bool {
         let text = row.normalized
-        if composerLabels.contains(text) { return true }
-        if text.range(of: #"^\d{1,2}:\d{2}\s*(?:am|pm)?$"#, options: .regularExpression) != nil { return true }
+        // A normal-sized, side-aligned time can itself be the answer.
+        if isTime(row) { return row.bounds.height < 0.014 || (0.38...0.62).contains(row.bounds.midX) }
         if row.bounds.height < 0.014 && ["delivered", "read", "sent", "entregado", "enviado"].contains(text) {
             return true
         }

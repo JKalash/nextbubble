@@ -774,6 +774,25 @@ struct CoreChecks {
         check(try !read([title, theirs, composer]).canSuggestAutomatically, "One-sided chats require review")
         check(try !read([mine, theirs, composer]).canSuggestAutomatically, "An unidentified screen requires review")
         check(try !read([title, mine, theirs]).canSuggestAutomatically, "A missing composer requires review")
+        let correction = try read(clear + [row("7:15", 0.08, 0.66, width: 0.12)])
+        check(correction.lines.last?.text == "7:15" && correction.lines.last?.speaker == .them &&
+              !correction.canSuggestAutomatically, "Preserve a standalone time answer for review")
+        var stamp = row("7:15", 0.74, 0.37, width: 0.1)
+        stamp.bounds.size.height = 0.009
+        let decorated = try read(clear + [stamp, row("7:15 PM", 0.43, 0.54, width: 0.14)])
+        check(decorated.lines.map(\.text) == good.lines.map(\.text),
+              "Tiny timestamps and centered time separators stay out of conversations")
+        let correctionAfterLabel = try read(clear + [row("Type a message", 0.09, 0.60), row("make it eight", 0.11, 0.70)])
+        check(correctionAfterLabel.lines.suffix(2).map(\.text) == ["Type a message", "make it eight"] &&
+              !correctionAfterLabel.canSuggestAutomatically, "A phrase matching a composer cannot hide later corrections")
+        let falseComposer = try read([title, mine, theirs, row("Type a message", 0.11, 0.805),
+                                      row("actually, cancel", 0.10, 0.865)])
+        check(falseComposer.lines.last?.text == "actually, cancel" && !falseComposer.canSuggestAutomatically,
+              "Text after a possible composer must be reviewed, never answer a stale invitation")
+        let near = try read([title, mine, theirs, row("Type a message", 0.12, 0.57),
+                             row("qwerty", 0.24, 0.70, width: 0.5)])
+        check(near.lines.map(\.text) == good.lines.map(\.text) && !near.canSuggestAutomatically,
+              "A composer above the keyboard stays out of the transcript")
         let withStatus = try read(clear + [row("En línea", 0.40, 0.115, width: 0.20)])
         check(withStatus.title == "Sam" && withStatus.canSuggestAutomatically, "A presence label is not a second contact")
         let group = try read(clear + [row("3 participantes", 0.34, 0.115)])
