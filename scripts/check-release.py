@@ -104,6 +104,11 @@ def validate(app, fixture=False, team=None, service_host=None):
         require(any(row.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
                     and "CA92.1" in row.get("NSPrivacyAccessedAPITypeReasons",[])
                     for row in manifest.get("NSPrivacyAccessedAPITypes",[])), "Missing UserDefaults declaration")
+    if not fixture or (app / "Metadata.appintents").exists():
+        actions = app / "Metadata.appintents" / "extract.actionsdata"
+        payload = actions.read_bytes() if actions.is_file() else b""
+        require(b"CaptureConversationIntent" in payload and b"CaptureGrindrChatIntent" not in payload,
+                "Missing universal capture action or unexpected personal shortcut")
     for path in app.rglob("*"):
         require(path.name not in {"VoiceBank.json","PrivateData",".env"} and
                 path.suffix not in {".p8",".key",".pem",".jsonl",".p12"}, "Unexpected private resource")

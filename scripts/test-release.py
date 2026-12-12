@@ -41,6 +41,10 @@ class ArchiveTests(unittest.TestCase):
             (bundle/"PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest))
             (bundle/"Executable").write_bytes(b"fixture")
 
+        actions = self.app / "Metadata.appintents"
+        actions.mkdir()
+        (actions / "extract.actionsdata").write_bytes(b"CaptureConversationIntent")
+
     def check(self, endpoint=host):
         with patch.dict(validate.__globals__, signed_entitlements=self.signatures.__getitem__):
             return validate(self.app, team=team, service_host=endpoint)
