@@ -281,8 +281,15 @@ extension KeyboardSetupCheck {
     func nextStep(for preferences: Preferences) -> String? {
         if preferences.automaticReplies == nil { return "Choose when NextBubble can suggest replies" }
         if !isVerified { return "Add NextBubble and check Full Access" }
-        if preferences.suggestsRepliesAutomatically && automaticPasteAt == nil { return "Check automatic paste with a sample" }
+        if !checkedSample(automatic: preferences.suggestsRepliesAutomatically) {
+            return preferences.suggestsRepliesAutomatically ? "Check automatic paste with a sample" : "Try Paste with a sample"
+        }
+        #if NEXTBUBBLE_HOSTED
+        if LiveSession.current() == nil { return "Sign in for live replies" }
+        if !preferences.liveRepliesAvailable { return "Choose what to share for live replies" }
+        #else
         if !preferences.liveRepliesAvailable { return "Connect live replies" }
+        #endif
         return nil
     }
 }
@@ -297,6 +304,9 @@ struct QuickSetupView: View {
     @State private var connected = false
     @State private var error: String?
     @State private var showPractice = false
+    #if NEXTBUBBLE_HOSTED
+    @State private var signedIn = false
+    #endif
 
     var body: some View {
         CompanionPage {
@@ -312,7 +322,12 @@ struct QuickSetupView: View {
             if let automatic {
                 VStack(alignment: .leading, spacing: 11) {
                     step(2, "Add NextBubble", done: verified.isVerified)
-                    Text("In Settings, go to General → Keyboard → Keyboards → Add New Keyboard. Choose NextBubble, then tap it and turn on Allow Full Access.")
+                    if let seen = verified.keyboardAvailableAt {
+                        Text("Full Access last checked \(seen.formatted(date: .abbreviated, time: .shortened)).")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("In Settings, go to General → Keyboard → Keyboards → Add New Keyboard. Choose NextBubble, then tap it and turn on Allow Full Access.")
+                    }
                     Text("Full Access lets the keyboard reach OpenAI and read what you copy.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Open iOS Settings", systemImage: "arrow.up.right") {
@@ -323,15 +338,22 @@ struct QuickSetupView: View {
                 .font(.subheadline)
                 Divider()
                 VStack(alignment: .leading, spacing: 9) {
-                    step(3, "Try it here", done: verified.isVerified && (!automatic || verified.automaticPasteAt != nil))
-                    Text("Try two offline messages with the real keyboard. These practice replies stay on your phone.")
+                    step(3, automatic ? "Check automatic paste" : "Try Paste", done: verified.checkedSample(automatic: automatic))
+                    Text(verified.checkedSample(automatic: automatic)
+                         ? (automatic ? "The keyboard picked up a sample automatically." : "You pasted a sample in the keyboard.")
+                         : "Copy an offline sample here. You can try a reply without sharing anything with AI.")
                         .font(.subheadline).foregroundStyle(.secondary)
                     Button("Try the keyboard") { showPractice = true }
                         .buttonStyle(CompanionPrimaryButtonStyle())
                     #if NEXTBUBBLE_HOSTED
                     Divider()
-                    step(4, "Connect live replies", done: connected)
-                    NavigationLink(connected ? "Account and allowance" : "Choose what to share", value: CompanionRoute.connection)
+                    step(4, "Sign in with Apple", done: signedIn)
+                    step(5, "Allow live replies", done: connected)
+                    if !connected {
+                        Text("Signing in alone doesn’t share messages. Turn on live replies separately to use AI.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    NavigationLink(connected ? "Account and allowance" : (signedIn ? "Choose what to share" : "Continue to sign-in"), value: CompanionRoute.connection)
                         .buttonStyle(CompanionPrimaryButtonStyle())
                     #else
                     if !connected {
@@ -396,11 +418,17 @@ struct QuickSetupView: View {
             setupOwner = owner
             automatic = current.automaticReplies
             connected = current.liveRepliesAvailable
+            #if NEXTBUBBLE_HOSTED
+            signedIn = try Vault.activeSession() != nil
+            #endif
             error = nil
         } catch {
             setupOwner = nil
             automatic = nil
             connected = false
+            #if NEXTBUBBLE_HOSTED
+            signedIn = false
+            #endif
             self.error = error.localizedDescription
         }
         verified = KeyboardSetupCheck.load()
@@ -414,6 +442,7 @@ struct KeyboardPracticeView: View {
     @State private var draft = ""
     @FocusState private var focused: Bool
     @State private var copiedVersion: Int?
+    @State private var copiedAt: Date?
     @State private var checked = KeyboardSetupCheck()
     @State private var connected = false
 
@@ -464,10 +493,8 @@ struct KeyboardPracticeView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            if checked.isVerified {
-                Label(automatic && checked.automaticPasteAt != nil
-                      ? "Full Access and automatic paste checked" : "Full Access checked",
-                      systemImage: "checkmark.circle.fill")
+            if let receipt {
+                Label(receipt, systemImage: "checkmark.circle.fill")
                     .font(.footnote).foregroundStyle(Style.accent)
             }
             if !connected {
@@ -497,6 +524,7 @@ struct KeyboardPracticeView: View {
 
     private func copySample() {
         let board = UIPasteboard.general
+        copiedAt = Date()
         board.setItems([[UTType.utf8PlainText.identifier: sample.message,
                          KeyboardPracticeSample.marker: Data(sample.rawValue.utf8)]],
                        options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
@@ -504,10 +532,22 @@ struct KeyboardPracticeView: View {
         focused = true
     }
 
+    // An earlier success cannot confirm a new attempt. A manual fallback
+    // can succeed even though automatic paste still needs attention.
+    private var receipt: String? {
+        guard copiedVersion != nil, let copiedAt, checked.isVerified else { return nil }
+        if let date = checked.automaticPasteAt, date >= copiedAt { return "Sample picked up automatically" }
+        if let date = checked.manualPasteAt, date >= copiedAt {
+            return automatic ? "Paste worked. Copy another sample to check automatic paste." : "Sample pasted"
+        }
+        return nil
+    }
+
     private var guidance: String {
         if !draft.isEmpty { return "Try the smiley next to Space for emoji. Nothing here gets sent to a contact." }
+        if receipt != nil { return "Tap a suggestion to try it in the practice draft." }
         if copiedVersion == nil {
-            return "Copy a message to try prewritten replies. Both samples work without an API key."
+            return "Copy a sample to try prewritten replies. Both examples work offline."
         }
         return automatic
             ? "Hold the globe and choose NextBubble. Allow paste if asked. Look above the keys for a reply."

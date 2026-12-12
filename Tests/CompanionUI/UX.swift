@@ -44,6 +44,48 @@ import XCTest
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
     }
 
+    func testPracticeAndLiveChecksAreSeparate() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "setupcheck-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(true)
+        tap("Finish keyboard setup")
+        let manual = app.staticTexts["Try Paste"]
+        XCTAssertTrue(manual.waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["Add NextBubble"].value as? String,"Checked")
+        XCTAssertEqual(manual.value as? String,"Step 3")
+        XCTAssertEqual(app.staticTexts["Sign in with Apple"].value as? String,"Step 4")
+        XCTAssertEqual(app.staticTexts["Allow live replies"].value as? String,"Step 5")
+        shot("ManualSetup")
+        tap("When I copy")
+        XCTAssertEqual(app.staticTexts["Check automatic paste"].value as? String,"Checked")
+        XCTAssertTrue(app.staticTexts["The keyboard picked up a sample automatically."].exists)
+        tap("Only when I tap")
+        XCTAssertEqual(manual.value as? String,"Step 3")
+        tap("Try the keyboard")
+        XCTAssertTrue(app.staticTexts["Offline samples"].waitForExistence(timeout:4))
+        XCTAssertFalse(app.staticTexts["Sample pasted"].exists)
+        XCTAssertFalse(app.staticTexts["Sample picked up automatically"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Continue to sign-in")
+        tap("Simulate sign-in")
+        let consent = app.switches["Allow live replies"].firstMatch
+        XCTAssertTrue(consent.waitForExistence(timeout:5))
+        XCTAssertEqual(consent.value as? String,"0")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Only when I tap")
+        XCTAssertEqual(app.staticTexts["Sign in with Apple"].value as? String,"Checked")
+        XCTAssertEqual(app.staticTexts["Allow live replies"].value as? String,"Step 5")
+        tap("Choose what to share")
+        XCTAssertTrue(consent.waitForExistence(timeout:4))
+        consent.coordinate(withNormalizedOffset:CGVector(dx:0.92,dy:0.5)).tap()
+        let enabled = XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == '1'"),object:consent)
+        XCTAssertEqual(XCTWaiter.wait(for:[enabled],timeout:4),.completed)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Account and allowance"].waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["Allow live replies"].value as? String,"Checked")
+        XCTAssertEqual(manual.value as? String,"Step 3")
+        shot("LiveSetup")
+    }
+
     func testNewStories() {
         launch(false)
         tap("In Spanish")

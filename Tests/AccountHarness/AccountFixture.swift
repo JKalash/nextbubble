@@ -7,6 +7,19 @@ import Foundation
 // that test while other tests see no account. Never contact an external service.
 final class AccountFixture: URLProtocol {
     static func prepareFirstShare() {
+        if host.hasPrefix("setupcheck-") {
+            // Previous automatic practice succeeded. Tap-only is new on this device.
+            let service = "NextBubble Setup Check"
+            for key in try! Vault.accounts(service:service) {
+                try! Vault.remove(account:key,service:service)
+            }
+            KeyboardSetupCheck.recordKeyboardAvailable()
+            KeyboardSetupCheck.recordSamplePaste(automatic:true)
+            var prefs = Preferences()
+            prefs.setAutomaticReplies(false,pasteboardVersion:0)
+            try! Vault.save(prefs)
+            return
+        }
         guard host.hasPrefix("firstshare-") else { return }
         precondition(LiveSession.current() == nil)
         let sample = ChatCapture(title: "Private contact", lines: [
