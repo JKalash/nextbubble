@@ -189,6 +189,8 @@ Resources:
           Image: !Ref Image
           Essential: true
           ReadonlyRootFilesystem: true
+          # Let the 35-second provider deadline and final usage writes finish.
+          StopTimeout: 75
           PortMappings: [{ContainerPort: 8080}]
           Environment:
             - {Name: NB_STAGE, Value: eu-staging}
