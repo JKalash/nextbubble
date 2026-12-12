@@ -86,20 +86,25 @@ export function store(pool, master, limits) {
   }
 
   async function allowance(db, user) {
-    const {rows:[counts]} = await db.query(`SELECT
-      count(*) FILTER(WHERE kind='reply' AND billable)::int AS reply,
-      count(*) FILTER(WHERE kind='guidance' AND billable)::int AS guidance,
-      count(*) FILTER(WHERE kind='translation' AND billable)::int AS translation,
-      count(*) FILTER(WHERE started>now()-interval '1 minute')::int AS burst
-      FROM usage WHERE account=$1 AND started >= date_trunc('day',now(),'UTC')`,[user.id])
-    const paid = limits.salesEnabled === true && user.paid_until > new Date() && user.checked_at > Date.now()-86400000
+    // Take one database timestamp after waiting for the account lock. A
+    // transaction can start yesterday, and the burst window crosses midnight.
+    const {rows:[counts]} = await db.query(`SELECT statement_timestamp() AS observed,
+      count(*) FILTER(WHERE kind='reply' AND charged)::int AS reply,
+      count(*) FILTER(WHERE kind='guidance' AND charged)::int AS guidance,
+      count(*) FILTER(WHERE kind='translation' AND charged)::int AS translation,
+      count(*) FILTER(WHERE started>statement_timestamp()-interval '1 minute')::int AS burst
+      FROM (SELECT kind,started,billable AND started>=date_trunc('day',statement_timestamp(),'UTC') AS charged
+        FROM usage WHERE account=$1 AND started>=least(date_trunc('day',statement_timestamp(),'UTC'),
+          statement_timestamp()-interval '1 minute')) recent`,[user.id])
+    const now = counts.observed.getTime()
+    const paid = limits.salesEnabled === true && user.paid_until > now && user.checked_at > now-86400000
     const cap = paid ? limits.plus : limits.free
     const remaining = Object.fromEntries(Object.keys(cap).map(k=>[k,Math.max(0,cap[k]-counts[k])]))
     // The device profile survives repeat sign-ins but ends at deletion.
     // Only the purchase token may link a new account to an old transaction.
-    return {accountID:user.incarnation,appAccountToken:limits.salesEnabled === true ? user.id : undefined,
+    return {observed:counts.observed,accountID:user.incarnation,appAccountToken:limits.salesEnabled === true ? user.id : undefined,
       paid,remaining,cap,burst:counts.burst,expires:user.expires,
-      reset:new Date((Math.floor(Date.now()/86400000)+1)*86400000)}
+      reset:new Date((Math.floor(now/86400000)+1)*86400000)}
   }
   return {
     // A changed key would split one Apple user into two accounts, make the
@@ -170,7 +175,10 @@ export function store(pool, master, limits) {
       if (latest.due) throw new Failure(503,'temporarily_unavailable')
       return latest
     },
-    async status(token) { return allowance(pool,await account(pool,token)) },
+    async status(token) {
+      const {observed,...info} = await allowance(pool,await account(pool,token))
+      return info
+    },
     async logout(token) { await pool.query('DELETE FROM sessions WHERE digest=$1',[digest(token)]) },
     async remove(token,revoke) {
       await transaction(pool,async db => {
@@ -194,15 +202,15 @@ export function store(pool, master, limits) {
     async reserve(token, request, kind, signal) {
       return transaction(pool,async db => {
         const user = await account(db,token,true)
-        const info = await allowance(db,user)
-        if (info.burst >= 24) throw new Failure(429,'slow_down')
-        const {rowCount} = await db.query(`INSERT INTO usage(account,request,kind)
-          VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,[user.id,request,kind])
+        const {observed,...info} = await allowance(db,user)
+        const {rowCount} = await db.query(`INSERT INTO usage(account,request,kind,started)
+          VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[user.id,request,kind,observed])
         if (!rowCount) throw new Failure(409,'duplicate')
+        if (info.burst >= 24) throw new Failure(429,'slow_down')
         if (!info.remaining[kind]) throw new Failure(429,'daily_limit')
         const result = await db.query(`INSERT INTO daily_budget(day,requests)
-          VALUES ((now() AT TIME ZONE 'UTC')::date,1) ON CONFLICT(day) DO UPDATE
-          SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$1`,[limits.global])
+          VALUES (($2::timestamptz AT TIME ZONE 'UTC')::date,1) ON CONFLICT(day) DO UPDATE
+          SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$1`,[limits.global,observed])
         if (!result.rowCount) throw new Failure(503,'capacity')
         // A logout while waiting for the global budget rolls back both counters.
         await lockSession(db,token,user.id)
