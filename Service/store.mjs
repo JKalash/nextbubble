@@ -161,13 +161,17 @@ export function store(pool, master, limits) {
         FROM accounts a JOIN sessions s ON a.id=s.account LIMIT 0`)
       await pool.query('SELECT pending FROM usage LIMIT 0')
       await pool.query('SELECT subject,encrypted_refresh,queued_at,retry_at,attempt FROM pending_revocations LIMIT 0')
-      // Verify all three writes before accepting deletions. A SELECT-only
-      // migration would otherwise look ready until the first real request.
+      await pool.query('SELECT minute,source_tag,attempts FROM login_windows LIMIT 0')
+      // Both background cleanup and the request paths need write privileges.
       const {rows:[grants]} = await pool.query(`SELECT
         has_table_privilege('pending_revocations','INSERT') AND
         has_table_privilege('pending_revocations','UPDATE') AND
-        has_table_privilege('pending_revocations','DELETE') AS complete`)
-      if (!grants.complete) throw new Error('Incomplete revocation grants')
+        has_table_privilege('pending_revocations','DELETE') AND
+        (SELECT relpersistence='u' FROM pg_class WHERE oid='login_windows'::regclass) AND
+        has_table_privilege('login_windows','INSERT') AND
+        has_table_privilege('login_windows','UPDATE') AND
+        has_table_privilege('login_windows','DELETE') AS complete`)
+      if (!grants.complete) throw new Error('Incomplete runtime grants')
       const expected = keyed('service-binding:v1:', JSON.stringify([stage,team,bundle]))
       // A unique row serializes competing first launches. Read in a new
       // statement so a concurrent winner is visible after ON CONFLICT.
@@ -176,6 +180,17 @@ export function store(pool, master, limits) {
         ON CONFLICT DO NOTHING`,[expected])
       const {rows:[row]} = await pool.query('SELECT tag FROM service_binding WHERE singleton')
       if (!row?.tag.equals(expected)) throw new Error('Database binding mismatch')
+    },
+    async admitLogin(address,limit) {
+      // The writer supplies one UTC minute for all replicas. Keep raw addresses
+      // out of SQL parameters and rotate the stored tag on every boundary.
+      const {rowCount} = await pool.query(`WITH tick AS (
+        SELECT floor(extract(epoch FROM statement_timestamp())/60)::bigint AS minute
+      ) INSERT INTO login_windows(minute,source_tag,attempts)
+        SELECT minute,sha256($1::bytea || int8send(minute)),1 FROM tick
+        ON CONFLICT (minute,source_tag) DO UPDATE SET attempts=login_windows.attempts+1
+        WHERE login_windows.attempts<$2`,[keyed('login-source:v1:',address),limit])
+      if (!rowCount) throw new Failure(429,'slow_down')
     },
     async challenge() {
       const nonce = secret()
@@ -334,6 +349,7 @@ export function store(pool, master, limits) {
     },
     async clean() {
       await pool.query(`DELETE FROM challenges WHERE expires<=now();
+        DELETE FROM login_windows WHERE minute<floor(extract(epoch FROM statement_timestamp())/60)::bigint;
         DELETE FROM sessions WHERE expires<=now();
         UPDATE usage SET pending=false,billable=false WHERE pending AND started<=now()-interval '2 minutes';
         DELETE FROM usage WHERE started<now()-interval '48 hours';

@@ -74,22 +74,23 @@ for (const name of ['MASTER_KEY','DATABASE_URL','APPLE_SIGN_IN_KEY_BASE64']) {
 console.log('Production startup refused the wrong master key before listening')
 JS
 
-# SELECT alone lets startup inspect columns but cannot queue, lease or
-# acknowledge a revocation. Test each permission in this disposable database.
-for permission in INSERT UPDATE DELETE; do
-  psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 \
-    -c "REVOKE $permission ON pending_revocations FROM nb_runtime" >/dev/null
-  node --input-type=module <<'JS'
+# Check the actual runtime role with each required grant removed in turn.
+for relation in pending_revocations login_windows; do
+  for permission in SELECT INSERT UPDATE DELETE; do
+    psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 \
+      -c "REVOKE $permission ON $relation FROM nb_runtime" >/dev/null
+    node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 const attempt = spawnSync(process.execPath,['server.mjs'],{timeout:4000,encoding:'utf8'})
-assert.equal(attempt.status,1,'incomplete revocation grants must refuse startup')
+assert.equal(attempt.status,1,'incomplete runtime grants must refuse startup')
 assert.ok(attempt.stderr.includes('Check database binding'))
 JS
-  psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 \
-    -c "GRANT $permission ON pending_revocations TO nb_runtime" >/dev/null
+    psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 \
+      -c "GRANT $permission ON $relation TO nb_runtime" >/dev/null
+  done
+  echo "Production startup refused incomplete grants on $relation"
 done
-echo 'Production startup refused incomplete revocation grants'
 
 # A task may stop long before the first minute report. Check the last
 # interval after shutdown without printing anything from the raw log.

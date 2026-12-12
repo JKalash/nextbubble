@@ -69,7 +69,8 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
   const priority = new Set(['POST /v1/logout','DELETE /v1/account','POST /v1/apple-events'])
   const overflow = new Set()
   let readiness
-  const loginLimit = minuteLimit(300)
+  const loginCap = 300
+  const loginLimit = minuteLimit(loginCap)
   const notificationLimit = minuteLimit(300)
   const accountLimit = minuteLimit(90)
   const purchaseLimit = minuteLimit(8)
@@ -146,7 +147,11 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       return json(res,{ok:true})
     }
     if (path === 'POST /v1/challenge' || path === 'POST /v1/sign-in') {
-      loginLimit(source(req,privateALB))
+      const peer = source(req,privateALB)
+      loginLimit(peer)
+      // During a rolling update the new task has an empty local table.
+      // Charge the shared budget before issuing or consuming a challenge.
+      await db.admitLogin(peer,loginCap)
       if (path.endsWith('challenge')) return json(res,{nonce:await db.challenge()})
       const {code,nonce} = await read(req)
       requireInput(typeof code === 'string' && code.length>0 && code.length<=4096 &&

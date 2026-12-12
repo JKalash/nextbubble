@@ -28,6 +28,7 @@ async function loginTest(t,privateALB) {
   t.mock.timers.enable({apis:['Date'],now:120000})
   let challenges = 0
   const server = api({privateALB,db:{
+    admitLogin:async()=>{},
     challenge:async()=>{challenges++;return 'n'.repeat(43)},
     consume:async()=>{},signIn:async()=> 't'.repeat(43),status:async()=>({}),
     account:async()=>({id:'person'})

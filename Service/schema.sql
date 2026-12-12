@@ -22,6 +22,14 @@ CREATE TABLE IF NOT EXISTS pending_revocations (
   attempt integer NOT NULL DEFAULT 1 CHECK (attempt > 0)
 );
 CREATE INDEX IF NOT EXISTS revocation_due ON pending_revocations(retry_at);
+-- Short-lived, shared across tasks on the same writer. Never link to an
+-- account, challenge or session. A database crash may reset the current minute.
+CREATE UNLOGGED TABLE IF NOT EXISTS login_windows (
+  minute bigint NOT NULL,
+  source_tag bytea NOT NULL CHECK (octet_length(source_tag)=32),
+  attempts integer NOT NULL CHECK (attempts>0),
+  PRIMARY KEY (minute,source_tag)
+);
 CREATE TABLE IF NOT EXISTS challenges (
   digest bytea PRIMARY KEY,
   expires timestamptz NOT NULL DEFAULT now() + interval '5 minutes'
