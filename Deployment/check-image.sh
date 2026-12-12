@@ -189,16 +189,28 @@ echo 'PASS  Deletion during outage, blocked sign-in, restart, successful revocat
 docker run --rm -i "${runtime[@]}" "$image" node --input-type=module -e '
   import assert from "node:assert/strict"
   import {readFileSync} from "node:fs"
+  import {timingBounds} from "./http.mjs"
+  // This fixture sends only replies and translations. Limit the allowed
+  // counters to those operations and the fixed buckets in this image.
+  const timings = ["reply","translation","translation_first"].map(operation=>
+    [...timingBounds,"over"].map(bound=>"timing_"+operation+"_ms_"+bound))
+  const allowedTiming = new Set([...timings.flat(),"timing_reply_failed","timing_translation_failed"])
   const rows = readFileSync(0,"utf8").trim().split("\n").filter(Boolean).map(line=>{
     let row
     try { row=JSON.parse(line) } catch { assert.fail("unexpected service output") }
+    assert.ok(row && typeof row==="object" && !Array.isArray(row))
     assert.ok(Object.entries(row).every(([key,n])=>
-      /^(active|peak_active|http_[0-9]{3}|under_1s|under_2_5s|under_5s|over_5s|assist_incomplete|translation_interrupted|apple_revocation_(deferred|completed|expired))$/.test(key) &&
+      (allowedTiming.has(key) || /^(active|peak_active|http_[0-9]{3}|under_1s|under_2_5s|under_5s|over_5s|assist_incomplete|translation_interrupted|apple_revocation_(deferred|completed|expired))$/.test(key)) &&
       Number.isSafeInteger(n) && n>=0))
     return row
   })
   const total = field=>rows.reduce((sum,row)=>sum+(row[field]??0),0)
   assert.equal(rows.at(-1)?.active,0)
+  // One reply succeeded, one was refunded and one hit the daily limit.
+  // Only the completed translation contributes first and final timings.
+  for (const fields of timings) assert.equal(fields.reduce((n,key)=>n+total(key),0),1)
+  assert.equal(total("timing_reply_failed"),2)
+  assert.equal(total("timing_translation_failed"),1)
   assert.equal(total("translation_interrupted"),1)
   assert.equal(total("assist_incomplete"),2)
   assert.equal(total("http_429"),1)
