@@ -235,7 +235,19 @@ if (process.env.PAIRED === '1') {
       })).concat(message.history)}
       const generate = async body=>{
         const input = JSON.parse(body.messages[1].content)
-        const delay = body.stream ? 600 : input.kind==='guidance' ? 3200 :
+        if (body.stream) {
+          // Keep the 600 ms budget, but exercise separate delivery checks
+          // while replies, translations and account writes share the pool.
+          await pause(300)
+          const parts = ['Does',' tomorrow',' work','?',undefined]
+          return new Response(new ReadableStream({async pull(controller) {
+            if (parts.length<5) await pause(75)
+            const text = parts.shift()
+            controller.enqueue(translationFrame(text,!parts.length))
+            if (!parts.length) controller.close()
+          }}))
+        }
+        const delay = input.kind==='guidance' ? 3200 :
           input.history.length===48 ? 3300 : 2200
         await pause(delay)
         return synthetic(body)
@@ -299,8 +311,13 @@ if (process.env.PAIRED === '1') {
               return null
             }
             assert.equal(status,200)
-            if (input.kind==='translation') assert.match(text,/Does tomorrow work\?.*\[DONE\]/s)
-            else assert.equal(JSON.parse(JSON.parse(text).choices[0].message.content).replies.length,3)
+            if (input.kind==='translation') {
+              const frames = text.trim().split('\n\n')
+              assert.equal(frames.pop(),'data: [DONE]')
+              const choices = frames.map(frame=>JSON.parse(frame.slice(6)).choices[0])
+              assert.equal(choices.pop().finish_reason,'stop')
+              assert.deepEqual(choices.map(choice=>choice.delta.content),['Does',' tomorrow',' work','?'])
+            } else assert.equal(JSON.parse(JSON.parse(text).choices[0].message.content).replies.length,3)
             latencies[input.kind].push(done-began)
             return done
           }
