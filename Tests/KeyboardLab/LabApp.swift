@@ -80,6 +80,14 @@ private final class Fixture: URLProtocol {
         let body = try! JSONSerialization.jsonObject(with:data!) as! [String:Any]
         let scenario = ProcessInfo.processInfo.environment["LAB_SCENARIO"] ?? ""
         if simulateFailure(scenario, body) { return }
+        if scenario.hasPrefix("arabizi") {
+            let kind = body["kind"] as! String
+            let count = Self.lock.withLock {
+                Self.calls[kind,default:0] += 1
+                return Self.calls[kind]!
+            }
+            precondition(count == 1 && (kind == "translation" || (kind == "reply" && scenario == "arabizi")))
+        }
         if scenario.hasPrefix("longReply") {
             let kind = body["kind"] as! String
             let count = Self.lock.withLock {
@@ -92,6 +100,12 @@ private final class Fixture: URLProtocol {
             let text = body["text"] as! String
             let result: String
             switch text {
+            case "ma ra7 2e2dar abel l 8, dont wait 3layye":
+                precondition(body["language"] as? String == "en" && body["examples"] == nil)
+                result = "I can’t make it before 8, don’t wait for me"
+            case "ma ra7 2e2dar abel l 8, commencez sans moi":
+                precondition(body["language"] as? String == "fr" && body["examples"] == nil)
+                result = "Pas avant 8 h, commencez sans moi"
             case "Can we meet tomorrow?", "Can we meet tomorrow":
                 precondition(body["language"] as? String == "es")
                 result = "¿Quedamos mañana?"
@@ -170,7 +184,14 @@ private final class Fixture: URLProtocol {
             precondition(messages.map { $0["speaker"] } == ["me","them"])
         }
         let content: Coaching
-        if texts.last == "Which entrance?" {
+        if scenario == "arabizi" {
+            precondition(body["mixed"] as? Bool == true && body["language"] as? String == "en")
+            precondition(texts == ["ma ra7 2e2dar abel l 8, dont wait 3layye"])
+            content = Coaching(read:"They can’t make it before eight.",nextMove:"Acknowledge the change.",replies:[
+                Suggestion(style:"Confirm",reply:"ok we’ll start",meaning:"We’ll go ahead."),
+                Suggestion(style:"Check",reply:"text me when you’re close?",meaning:"Ask for an update."),
+                Suggestion(style:"Offer",reply:"want me to save you a seat?",meaning:"Offer to keep a seat.")])
+        } else if texts.last == "Which entrance?" {
             let saved = texts.contains("only the west entrance is open")
             content = Coaching(read:"They’re asking where to meet.",nextMove:"Confirm the entrance.",replies:[
                 Suggestion(style:"Check",reply:saved ? "west, the others are closed" : "let me check",meaning:""),
@@ -225,10 +246,13 @@ private final class Fixture: URLProtocol {
         var prefs = Preferences()
         prefs.primary = .en
         prefs.setAutomaticReplies(true,pasteboardVersion:board.changeCount)
-        if let message = ["highlight":"Can we meet tomorrow?", "dictated":"um can we can we meet?",
+        if scenario == "arabiziOnly" { prefs.primary = .fr }
+        if let message = ["arabizi":"ma ra7 2e2dar abel l 8, dont wait 3layye",
+                          "arabiziOnly":"ma ra7 2e2dar abel l 8, commencez sans moi",
+                          "highlight":"Can we meet tomorrow?", "dictated":"um can we can we meet?",
                           "foreign":"¿Estás libre mañana?", "partialStream":"¿Estás libre mañana?",
                           "longReplySelection":"¿Estás libre mañana?"][scenario] {
-            prefs.automaticSelections = ["foreign", "partialStream", "longReplySelection"].contains(scenario)
+            prefs.automaticSelections = ["foreign", "partialStream", "longReplySelection","arabizi","arabiziOnly"].contains(scenario)
             host.field.text = message
             host.field.highlighted = true
         }

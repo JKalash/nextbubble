@@ -39,6 +39,9 @@ struct KeyboardSurface: View {
                     } else if reviewedReply != nil {
                         Button("All replies", systemImage: "chevron.left") { inspectingReply = false }
                             .font(.subheadline.weight(.semibold))
+                    } else if state.pasteReview?.selectionID != nil {
+                        Label("Check your selection",systemImage:"lock.shield")
+                            .font(.subheadline.weight(.semibold))
                     } else {
                         Text(state.owner?.hasFullAccess == false ? "Reply setup" :
                              state.captureReview != nil ? "Check who said what" : "Conversation")
@@ -46,8 +49,12 @@ struct KeyboardSurface: View {
                     }
                     Spacer()
                     if state.needsKeyboardSwitch { globe }
-                    Button("Back to keyboard", systemImage: "xmark", action: state.backToKeys)
-                        .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle)
+                    if state.pasteReview?.selectionID != nil {
+                        Button("Cancel",action:state.close).font(.subheadline.weight(.medium))
+                    } else {
+                        Button("Back to keyboard", systemImage: "xmark", action: state.backToKeys)
+                            .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle)
+                    }
                 }
                 .padding(.horizontal, 6).frame(height: 36)
                 Group {
@@ -128,12 +135,20 @@ struct KeyboardSurface: View {
     }
 
     @ViewBuilder private func highlightStrip(_ item: KeyboardState.Highlight) -> some View {
-        if !item.allowed {
+        if item.needsReview {
+            Label("Selected text",systemImage:"text.quote")
+                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                .lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
+            Button("Review selection") { state.reviewSelection(item) }
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.borderedProminent).tint(Style.action).buttonBorderShape(.capsule)
+                .accessibilityHint("Check the text before asking for a translation or replies")
+        } else if !item.allowed {
             Text("Select just the message, without codes or links.")
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth:.infinity, alignment:.leading)
         } else {
-            let other = item.detected.map { $0 != state.preferences.primary } == true
+            let other = item.mixed || item.detected.map { $0 != state.preferences.primary } == true
             HStack(spacing: 5) {
                 Button("Translate · \(item.target.code)") { state.prepareHighlight(item) }
                     .buttonStyle(.borderedProminent).tint(Style.action)
@@ -724,6 +739,31 @@ private struct ReplyPanel: View {
     var body: some View {
         if let placement = state.placement {
             ReplyPlacementPanel(state: state, choice: placement)
+        } else if let review = state.pasteReview, review.selectionID != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                ScrollView {
+                    VStack(alignment:.leading,spacing:10) {
+                        Text(review.text)
+                            .font(.body).frame(maxWidth:.infinity,alignment:.leading)
+                            .padding(12).background(Style.accentWash,in:RoundedRectangle(cornerRadius:14))
+                        Text("Check for private codes before sharing this text with AI. You’ll get a translation in \(state.preferences.primary.name). Replies may also use your writing examples.")
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.footnote)
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                }
+                HStack(spacing:8) {
+                    Button { state.confirmSelection(review.id,includeReplies:false) } label: {
+                        Text("Translate only").frame(maxWidth:.infinity,minHeight:30)
+                    }.buttonStyle(.bordered)
+                    Button { state.confirmSelection(review.id,includeReplies:true) } label: {
+                        Text("Translate + reply").frame(maxWidth:.infinity,minHeight:30)
+                    }.buttonStyle(.borderedProminent).tint(Style.action)
+                }
+                .font(.footnote.weight(.semibold)).buttonBorderShape(.capsule)
+                .frame(maxWidth:.infinity)
+            }
+            .padding(12)
         } else if let review = state.pasteReview {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Check before sharing", systemImage: "lock.shield")

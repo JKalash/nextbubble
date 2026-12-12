@@ -670,6 +670,49 @@ import XCTest
         tap("Replace selection")
         XCTAssertEqual(app.staticTexts["composer"].label,"can we meet?")
     }
+    func testMixedSelectionReviewAndReply() {
+        launch("arabizi")
+        let original = "ma ra7 2e2dar abel l 8, dont wait 3layye"
+        let review = app.buttons["Review selection"]
+        XCTAssertTrue(review.waitForExistence(timeout:4))
+        let composerY = app.staticTexts["composer"].frame.maxY
+        shot("MixedSelected")
+        review.tap()
+        XCTAssertTrue(app.buttons["Translate only"].waitForExistence(timeout:3))
+        XCTAssertEqual(app.staticTexts["composer"].frame.maxY,composerY,accuracy:1)
+        shot("MixedReview")
+        app.buttons["Cancel"].tap()
+        XCTAssertEqual(app.staticTexts["composer"].label,original)
+        tap("Review selection")
+        app.buttons["Translate + reply"].tap()
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'ok we’ll start'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:5))
+        XCTAssertEqual(app.staticTexts["composer"].label,original)
+        shot("MixedReplies")
+        tap("See replies and guidance")
+        XCTAssertTrue(app.staticTexts["I can’t make it before 8, don’t wait for me"].waitForExistence(timeout:4))
+        shot("MixedMeaning")
+        tap("Replace selection with translation")
+        XCTAssertEqual(app.staticTexts["composer"].label,"I can’t make it before 8, don’t wait for me")
+        tap("Undo last insertion")
+        XCTAssertEqual(app.staticTexts["composer"].label,original)
+    }
+
+    func testMixedSelectionTranslationOnly() {
+        launch("arabiziOnly")
+        tap("Review selection")
+        app.buttons["Translate only"].tap()
+        let result = "Pas avant 8 h, commencez sans moi"
+        if !app.buttons["Replace selection"].waitForExistence(timeout:3) {
+            tap("Review draft")
+        }
+        XCTAssertTrue(app.buttons["Replace selection"].waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["composer"].label,"ma ra7 2e2dar abel l 8, commencez sans moi")
+        shot("MixedFrench")
+        tap("Replace selection")
+        XCTAssertEqual(app.staticTexts["composer"].label,result)
+    }
+
     func testForeignSelection() {
         launch("foreign")
         let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS '¿A qué hora?'")).firstMatch
