@@ -28,6 +28,7 @@ private struct ScreenshotShareView: View {
     let finish: () -> Void
     @State private var error: String?
     @State private var preview: ChatCapture?
+    @State private var context: Vault.CaptureContext?
     @State private var closing = false
 
     var body: some View {
@@ -51,7 +52,8 @@ private struct ScreenshotShareView: View {
                 }
                 Button(preview.canSuggestAutomatically ? "Use in keyboard" : "Review in keyboard") {
                     do {
-                        try ChatCaptureInbox.publish(preview)
+                        guard let context else { throw TranslateIssue("Share this screenshot again.") }
+                        try context.withCurrent { try ChatCaptureInbox.publish(preview) }
                         close()
                     } catch { self.error = error.localizedDescription }
                 }
@@ -80,9 +82,15 @@ private struct ScreenshotShareView: View {
             guard images.count == 1, let image = images.first else {
                 throw TranslateIssue("Share one screenshot that shows the conversation.")
             }
+            let owner = try Vault.captureContext()
             let capture = try await ChatScreenshotOCR.capture(from: image, shared: true)
             try Task.checkCancellation()
-            if !closing { preview = capture }
+            try owner.withCurrent {
+                if !closing {
+                    context = owner
+                    preview = capture
+                }
+            }
         } catch is CancellationError {
             return
         } catch { self.error = error.localizedDescription }

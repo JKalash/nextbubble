@@ -10,6 +10,7 @@ final class AccountFixture: URLProtocol {
     static let host = ProcessInfo.processInfo.environment["ACCOUNT_FIXTURE_HOST"] ?? ""
     private static let token = "test-token"
     private static var reads = 0
+    private static var deletionAttempts = 0
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -30,7 +31,10 @@ final class AccountFixture: URLProtocol {
         case ("POST", "/v1/challenge"):
             send(["nonce": Self.challenge])
         case ("POST", "/v1/sign-in"):
-            if Self.host.hasPrefix("group-") {
+            Self.reads = 0
+            send(["token": Self.token, "account": Self.account(3)])
+        case ("GET", "/v1/account") where authorized:
+            if Self.host.hasPrefix("group-"), LiveSession.current()?.consent == false, try! ChatCaptureInbox.latest() == nil {
                 var prefs = try! Vault.load()
                 prefs.myTexts = "private example"
                 try! Vault.save(prefs)
@@ -43,9 +47,6 @@ final class AccountFixture: URLProtocol {
                 ])
                 try! ChatCaptureInbox.publish(capture)
             }
-            Self.reads = 0
-            send(["token": Self.token, "account": Self.account(3)])
-        case ("GET", "/v1/account") where authorized:
             Self.reads += 1
             if Self.host.hasPrefix("revoke-") && Self.reads > 1 {
                 send(["error":"sign_in"], status:401)
@@ -81,7 +82,11 @@ final class AccountFixture: URLProtocol {
         case ("POST", "/v1/logout") where authorized && Self.host.hasPrefix("low-"):
             send(["ok":true])
         case ("DELETE", "/v1/account") where authorized && Self.host.hasPrefix("free-"):
-            send(["ok":true])
+            precondition(LiveSession.current()?.consent == false)
+            precondition((try! Vault.load()).automaticReplies == nil)
+            Self.deletionAttempts += 1
+            if Self.deletionAttempts == 1 { send(["error":"not_available"],status:503) }
+            else { send(["ok":true]) }
         default:
             fatalError("Unexpected account request")
         }

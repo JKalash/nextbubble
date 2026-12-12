@@ -35,8 +35,13 @@ import XCTest
 
     private var consent: XCUIElement { app.switches["Allow live replies"].firstMatch }
 
-    private func toggleConsent(_ enabled: Bool) {
+    private func toggleConsent(_ enabled: Bool, choice: String? = "Only when I tap") {
         consent.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        if enabled, let choice {
+            XCTAssertTrue(app.alerts.buttons[choice].waitForExistence(timeout: 4))
+            shot("ConsentChoice")
+            tap(choice)
+        }
         let expected = enabled ? "1" : "0"
         let changed = NSPredicate(format: "value == %@", expected)
         let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: consent)], timeout: 4)
@@ -70,14 +75,17 @@ import XCTest
         XCTAssertTrue(app.buttons["Sign out"].exists)
         tap("Delete account")
         tap("Permanently delete account")
+        XCTAssertTrue(app.alerts.buttons["Retry deletion"].waitForExistence(timeout: 5))
+        shot("DeleteRetry")
+        tap("Retry deletion")
         XCTAssertTrue(app.buttons["Simulate sign-in"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Account deleted. Chats and wording stay on this iPhone."].exists)
+        XCTAssertTrue(app.staticTexts["Account deleted. This account’s data was erased from this iPhone."].exists)
         shot("Deleted")
     }
 
     func testPersistedConsentAndSignOut() {
         openAccount("low")
-        toggleConsent(true)
+        toggleConsent(true, choice: "When I copy")
         app.terminate()
         app.launch()
         let low = app.buttons.matching(NSPredicate(format: "label CONTAINS '1 reply request left today'")).firstMatch
@@ -93,6 +101,7 @@ import XCTest
         tap("Simulate sign-in")
         XCTAssertTrue(consent.waitForExistence(timeout: 5))
         XCTAssertEqual(consent.value as? String, "0")
+        toggleConsent(true, choice:nil)
     }
 
     func testGroupDraftFromPrivateExchange() {

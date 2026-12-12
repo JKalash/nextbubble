@@ -1,51 +1,46 @@
 import Foundation
 
-struct Allowance: Codable {
-    let reply: Int
-    let guidance: Int
-    let translation: Int
-}
-
-struct LiveAccount: Codable {
-    let accountID: UUID
-    let paid: Bool
-    let productID: String?
-    let remaining: Allowance
-    let cap: Allowance
-    let plus: Allowance
-    let expires: Date
-    let reset: Date
-}
-
-struct LiveSession: Codable {
-    let token: String
-    var account: LiveAccount
-    let host: String
-    var consent = false
-
-    private static let service = "NextBubble Hosted"
-    private static let key = "session-v1"
-
+extension LiveSession {
     static func current() -> Self? {
-        guard let item = try? Vault.load(Self.self, account: key, service: service),
-              item.host == LiveService.host, item.account.expires > Date() else { return nil }
-        return item
+        try? Vault.activeSession()
     }
 
-    static var approvedToken: String? {
+    struct Approval: Equatable {
+        let token: String
+        let consentID: UUID?
+    }
+
+    static var approvedToken: Approval? {
         guard let session = current(), session.consent else { return nil }
-        return session.token
+        return Approval(token:session.token, consentID:session.consentID)
     }
 
-    func save() throws { try Vault.save(self, account: Self.key, service: Self.service) }
+    /// Only a new sign-in may replace a different login. Refresh and consent
+    /// changes must still match the active token at the moment of writing.
+    func save() throws { try Vault.putSession(self, replacing: nil) }
+    func update() throws { try Vault.putSession(self, replacing: self) }
+    func remove() throws { try Vault.removeSession(token: token) }
 
-    func remove() throws {
-        if Self.current()?.token == token { try Vault.remove(account: Self.key, service: Self.service) }
+    func settingConsent(_ enabled: Bool, pasteboardVersion: Int, automatic: Bool? = nil,
+                        now: Date = Date()) throws -> Self {
+        guard var current = Self.current(), current.token == token else { throw TranslateIssue(LiveService.signIn) }
+        if enabled {
+            guard current.consentID == consentID else {
+                throw TranslateIssue("Your permissions changed. Check them and try again.")
+            }
+            try Vault.resetAutomaticBaseline(for: current, version: pasteboardVersion, now: now, automatic: automatic)
+        }
+        // Withdrawal must never depend on successfully loading unrelated settings.
+        let previous = current
+        if current.consent != enabled { current.consentID = UUID() }
+        current.consent = enabled
+        try Vault.putSession(current, replacing: previous)
+        return current
     }
 }
 
 enum LiveService {
-    static let host = Bundle.main.object(forInfoDictionaryKey: "NBSERVICE_HOST") as? String ?? ""
+    static let host = Vault.host
     static var privacy: URL? {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: "NBPRIVACY_URL") as? String,
               let url = URL(string: raw), url.scheme == "https", url.host != nil else { return nil }
@@ -70,9 +65,9 @@ enum LiveService {
         return request
     }
 
-    fileprivate static func assist(_ data: [String: Any], using approved: String?) throws -> URLRequest {
+    fileprivate static func assist(_ data: [String: Any], using approved: LiveSession.Approval?) throws -> URLRequest {
         guard let approved, approved == LiveSession.approvedToken else { throw TranslateIssue(signIn) }
-        var result = try request("assist", data: data, token: approved)
+        var result = try request("assist", data: data, token: approved.token)
         result.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
         return result
     }
@@ -176,20 +171,18 @@ extension AIClient {
     }
 }
 
-/// Device content and the hosted account have independent lifetimes.
+/// Signed-out and signed-in profiles have separate device-only storage.
 enum LocalConversationData {
-    static func erase() throws {
-        var settings = try Vault.load()
-        settings.myTexts = ""
-        settings.aboutMe = ""
-        settings.mode = .conversation
-        settings.setAutomaticReplies(false, pasteboardVersion: 0)
-        try Vault.save(settings)
-        try LocalMetrics.setEnabled(false)
-        try VoiceLearning.forgetLegacyData()
-        try SavedChatStore.keychain.removeAll()
-        if let latest = try ChatCaptureInbox.latest(), try !ChatCaptureInbox.consume(latest) {
-            throw TranslateIssue("A newer screenshot arrived. Review or discard it from Home.")
+    static func erase(expected: LiveSession? = LiveSession.current()) throws {
+        let active = LiveSession.current()
+        guard active?.token == expected?.token else {
+            throw TranslateIssue("Your account changed. Check the current account and try again.")
+        }
+        if let session = active {
+            _ = try session.settingConsent(false, pasteboardVersion: 0)
+            try Vault.eraseAccountData(host: session.host, id: session.account.accountID)
+        } else {
+            try Vault.eraseOfflineData()
         }
     }
 }

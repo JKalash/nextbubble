@@ -1,4 +1,5 @@
 import XCTest
+import Security
 @testable import KeyboardHost
 
 final class HostedAccountTests: XCTestCase {
@@ -48,6 +49,25 @@ final class HostedAccountTests: XCTestCase {
         let unapproved = AIClient(settings:Preferences())
         try second.save()
         XCTAssertThrowsError(try unapproved.approvedRequest(["kind":"translation"]))
+    }
+
+    func testOldReplyCannotResumeAfterRegrantingTheSameLogin() throws {
+        let user = fixture()
+        try user.save()
+        defer {
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? user.remove()
+        }
+        let first = try user.settingConsent(true,pasteboardVersion:1,automatic:false)
+        let stale = AIClient(settings:Preferences())
+        let denied = try first.settingConsent(false,pasteboardVersion:2)
+        let renewed = try denied.settingConsent(true,pasteboardVersion:3)
+        XCTAssertEqual(first.token,renewed.token)
+        XCTAssertNotEqual(first.consentID,renewed.consentID)
+        XCTAssertThrowsError(try stale.approvedRequest(["kind":"reply"]))
+        XCTAssertThrowsError(try stale.verifySession())
+        let request = try AIClient(settings:Preferences()).approvedRequest(["kind":"reply"])
+        XCTAssertEqual(request.value(forHTTPHeaderField:"Authorization"), "Bearer " + user.token)
     }
 
     func testExpiredOrDifferentDeploymentRequiresNewSignIn() throws {
@@ -124,6 +144,211 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
         XCTAssertEqual(LiveSession.current()?.token,session.token)
         try LocalConversationData.erase()
+    }
+
+    func testSignedOutDataAndAccountMemoryDoNotMix() throws {
+        let first = fixture(consent:true)
+        let second = fixture(consent:true)
+        let store = SavedChatStore.keychain
+        try first.save()
+        defer {
+            try? Vault.eraseAccountData(host: first.host, id: first.account.accountID)
+            try? Vault.eraseAccountData(host: second.host, id: second.account.accountID)
+            try? Vault.eraseOfflineData()
+            try? first.remove()
+            try? second.remove()
+        }
+        try Vault.eraseOfflineData()
+        var preferences = Preferences()
+        preferences.myTexts = "first user's example"
+        preferences.setAutomaticReplies(true, pasteboardVersion:123)
+        try Vault.save(preferences)
+        let capture = ChatCapture(title:"First",lines:[.init(speaker:.them,text:"Coffee?")])
+        try ChatCaptureInbox.publish(capture)
+        let chat = try XCTUnwrap(capture.conversationToKeep())
+        try store.save(chat)
+        try store.remember(.init(id:UUID(), text:"first wording"),in:chat.id)
+        try LocalMetrics.setEnabled(true)
+        try first.remove()
+        XCTAssertTrue(try store.list().isEmpty)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertNil(try LocalMetrics.load())
+        XCTAssertTrue(try Vault.load().myTexts.isEmpty)
+        var guest = Preferences()
+        guest.myTexts = "guest example"
+        try Vault.save(guest)
+        try second.save()
+        XCTAssertTrue(try Vault.load().myTexts.isEmpty)
+        XCTAssertFalse(try Vault.load().suggestsRepliesAutomatically)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertNil(try LocalMetrics.load())
+        XCTAssertTrue(try store.list().isEmpty)
+        XCTAssertThrowsError(try store.append(id:chat.id,speaker:.me,text:"wrong chat",language:.en))
+        let other = SavedChat(name:"Second")
+        try store.save(other)
+        XCTAssertThrowsError(try LocalConversationData.erase(expected:first))
+        XCTAssertEqual(try store.list(), [other])
+        try second.remove()
+        XCTAssertEqual(try Vault.load().myTexts,"guest example")
+        let signedBackIn = LiveSession(token:UUID().uuidString, account:first.account, host:first.host)
+        try signedBackIn.save()
+        defer { try? signedBackIn.remove() }
+        XCTAssertNil(LiveSession.approvedToken)
+        XCTAssertNotNil(try LocalMetrics.load())
+        XCTAssertEqual(try Vault.load().myTexts, "first user's example")
+        XCTAssertEqual(try ChatCaptureInbox.latest(),capture)
+        XCTAssertEqual(try store.list().first?.wording?.first?.text,"first wording")
+        try Vault.eraseAccountData(host:second.host,id:second.account.accountID)
+        XCTAssertNotNil(try store.load(id:chat.id))
+        try second.save()
+        XCTAssertTrue(try store.list().isEmpty)
+    }
+
+    func testFirstGrantRequiresAnExplicitChoiceAndIgnoresGuestClipboardConsent() throws {
+        let user = fixture()
+        try? LiveSession.current()?.remove()
+        var guest = Preferences()
+        guest.myTexts = "offline voice"
+        guest.setAutomaticReplies(true, pasteboardVersion: 1)
+        try Vault.save(guest)
+        try user.save()
+        defer {
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? user.remove()
+            try? Vault.eraseOfflineData()
+        }
+        XCTAssertThrowsError(try user.settingConsent(true,pasteboardVersion:3))
+        XCTAssertNil(LiveSession.approvedToken)
+        _ = try user.settingConsent(true,pasteboardVersion:3,automatic:false)
+        XCTAssertEqual(try Vault.load().automaticReplies, false)
+        XCTAssertEqual(try Vault.load().myTexts, "")
+        XCTAssertNil(try Vault.load().clipboardOptInChangeCount)
+    }
+
+    func testCaptureHandoffRejectsAccountSwitchConsentChangeAndErasure() throws {
+        let first = fixture(consent:true)
+        let second = fixture()
+        let item = ChatCapture(title:"Example",lines:[.init(speaker:.them,text:"Coffee?")])
+        try first.save()
+        defer {
+            try? Vault.eraseAccountData(host:first.host,id:first.account.accountID)
+            try? Vault.eraseAccountData(host:second.host,id:second.account.accountID)
+            try? first.remove()
+            try? second.remove()
+        }
+        let started = try Vault.captureContext()
+        try started.withCurrent { try ChatCaptureInbox.publish(item) }
+        XCTAssertEqual(try ChatCaptureInbox.latest(),item)
+        let paused = try first.settingConsent(false,pasteboardVersion:0)
+        XCTAssertThrowsError(try started.withCurrent { try ChatCaptureInbox.latest() })
+        XCTAssertThrowsError(try first.update())
+        XCTAssertNil(LiveSession.approvedToken)
+        XCTAssertThrowsError(try first.settingConsent(true,pasteboardVersion:0,automatic:false))
+        _ = try paused.settingConsent(true,pasteboardVersion:0,automatic:false)
+        XCTAssertThrowsError(try started.withCurrent { try ChatCaptureInbox.latest() })
+        XCTAssertNotNil(try ChatCaptureInbox.latest())
+        let beforeErase = try Vault.captureContext()
+        try LocalConversationData.erase()
+        XCTAssertThrowsError(try beforeErase.withCurrent { try ChatCaptureInbox.publish(item) })
+        let beforeSwitch = try Vault.captureContext()
+        XCTAssertThrowsError(try beforeSwitch.withCurrent {
+            try second.save()
+            try ChatCaptureInbox.publish(item)
+        })
+        XCTAssertThrowsError(try beforeSwitch.withCurrent { try ChatCaptureInbox.publish(item) })
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        try first.save()
+        XCTAssertNil(try ChatCaptureInbox.latest())
+    }
+
+    func testAutomaticSuggestionsStartAfterEachGrantAndNeverCarryAcrossLogins() throws {
+        let first = fixture()
+        try first.save()
+        defer {
+            try? Vault.eraseAccountData(host:first.host,id:first.account.accountID)
+            try? first.remove()
+        }
+        var original = Preferences()
+        original.setAutomaticReplies(true,pasteboardVersion:1)
+        original.automaticScreenshotsSince = .distantPast
+        try Vault.save(original)
+        let now = Date()
+        let enabled = try first.settingConsent(true,pasteboardVersion:4,now:now)
+        XCTAssertEqual(try Vault.load().clipboardOptInChangeCount,4)
+        XCTAssertEqual(try Vault.load().automaticScreenshotsSince,now)
+        XCTAssertEqual(LiveSession.approvedToken?.token,enabled.token)
+        try enabled.remove()
+        let returning = LiveSession(token:UUID().uuidString,account:first.account,host:first.host)
+        try returning.save()
+        defer { try? returning.remove() }
+        XCTAssertNil(LiveSession.approvedToken)
+        XCTAssertThrowsError(try enabled.settingConsent(true,pasteboardVersion:7))
+        let later = now.addingTimeInterval(60)
+        let resumed = try returning.settingConsent(true,pasteboardVersion:10,now:later)
+        XCTAssertEqual(try Vault.load().clipboardOptInChangeCount,10)
+        XCTAssertEqual(try Vault.load().automaticScreenshotsSince,later)
+        try Vault.save("damaged",account:"configuration")
+        _ = try resumed.settingConsent(false,pasteboardVersion:0)
+        XCTAssertNil(LiveSession.approvedToken)
+    }
+
+    func testOldSessionCannotRefreshOrDeleteNewLogin() throws {
+        let first = fixture(consent:true)
+        let second = fixture()
+        try first.save()
+        try second.save()
+        defer { try? second.remove() }
+        XCTAssertThrowsError(try first.update())
+        try first.remove()
+        XCTAssertEqual(LiveSession.current()?.token, second.token)
+        XCTAssertNil(LiveSession.approvedToken)
+        try second.remove()
+        XCTAssertThrowsError(try second.update())
+        XCTAssertNil(LiveSession.current())
+    }
+
+    func testEraseDoesNotRequireDecodingCorruptRecords() throws {
+        let session = fixture(consent:true)
+        try session.save()
+        defer { try? session.remove() }
+        try Vault.save("damaged",account:"configuration")
+        try Vault.save("damaged",account:"latest-chat-screen-v1",service:"Smart Translate Captures")
+        try Vault.save("damaged",account:"aggregate-v1",service:"NextBubble Local Diagnostics")
+        try Vault.save("damaged",account:UUID().uuidString,service:"Smart Translate Saved Chats")
+        XCTAssertThrowsError(try Vault.load())
+        XCTAssertThrowsError(try ChatCaptureInbox.latest())
+        try LocalConversationData.erase()
+        XCTAssertTrue(try Vault.load().myTexts.isEmpty)
+        XCTAssertFalse(try Vault.load().suggestsRepliesAutomatically)
+        XCTAssertNil(try LocalMetrics.load())
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
+        XCTAssertNil(LiveSession.approvedToken)
+        XCTAssertEqual(LiveSession.current()?.token,session.token)
+    }
+
+    func testOlderUnassignedRecordsStayQuarantinedAndCanBeErased() throws {
+        let group = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey:"TranslateAccessGroup") as? String)
+        XCTAssertTrue(group.contains("hosted-keyboard-tests"))
+        try Vault.eraseUnassignedData()
+        var original = Preferences()
+        original.myTexts = "unattributed example"
+        let old: [String:Any] = [
+            kSecClass as String:kSecClassGenericPassword, kSecAttrAccessGroup as String:group,
+            kSecAttrService as String:"Smart Translate", kSecAttrAccount as String:"configuration",
+            kSecValueData as String:try JSONEncoder().encode(original)
+        ]
+        XCTAssertEqual(SecItemAdd(old as CFDictionary,nil), errSecSuccess)
+        XCTAssertTrue(try Vault.hasUnassignedData())
+        let session = fixture()
+        try session.save()
+        defer { try? session.remove() }
+        XCTAssertTrue(try Vault.load().myTexts.isEmpty)
+        try Vault.eraseUnassignedData()
+        XCTAssertFalse(try Vault.hasUnassignedData())
+        XCTAssertEqual(LiveSession.current()?.token,session.token)
+        try session.remove()
+        XCTAssertNotEqual(try Vault.load().myTexts,original.myTexts)
     }
 
     func testDailyLimitUsesConsumerWording() throws {

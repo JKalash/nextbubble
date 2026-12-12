@@ -1,5 +1,8 @@
 import Foundation
 import Security
+#if NEXTBUBBLE_HOSTED
+import CryptoKit
+#endif
 
 /// Device-only receipts from keyboard setup. Neither receipt contains message text.
 struct KeyboardSetupCheck: Equatable {
@@ -31,6 +34,16 @@ enum Vault {
     private static let defaultService = "Smart Translate"
 
     private static func query(service: String, account: String? = nil) throws -> [String: Any] {
+        #if NEXTBUBBLE_HOSTED
+        if personalServices.contains(service) {
+            let scope = try currentScope()
+            return try rawQuery(service: scope + service, account: account)
+        }
+        #endif
+        return try rawQuery(service: service, account: account)
+    }
+
+    private static func rawQuery(service: String, account: String? = nil) throws -> [String: Any] {
         guard let group = Bundle.main.object(forInfoDictionaryKey: "TranslateAccessGroup") as? String,
               !group.isEmpty else { throw TranslateIssue("Missing shared Keychain configuration.") }
         var attributes: [String: Any] = [
@@ -120,7 +133,11 @@ enum Vault {
     }
 
     static func accounts(service: String) throws -> [String] {
-        var request = try query(service: service)
+        try accounts(matching: query(service: service))
+    }
+
+    private static func accounts(matching attributes: [String: Any]) throws -> [String] {
+        var request = attributes
         request[kSecMatchLimit as String] = kSecMatchLimitAll
         request[kSecReturnAttributes as String] = true
         var items: CFTypeRef?
@@ -140,3 +157,201 @@ enum Vault {
         TranslateIssue("Couldn’t open shared settings (\(status)). Unlock the device and check the signing team and Keychain Sharing on both targets.")
     }
 }
+
+
+#if NEXTBUBBLE_HOSTED
+// The app, keyboard and Share extension interpret exactly the same item. A
+// damaged credential can never silently select a previous user's storage.
+struct Allowance: Codable {
+    let reply: Int
+    let guidance: Int
+    let translation: Int
+}
+
+struct LiveAccount: Codable {
+    let accountID: UUID
+    let paid: Bool
+    let productID: String?
+    let remaining: Allowance
+    let cap: Allowance
+    let plus: Allowance
+    let expires: Date
+    let reset: Date
+}
+
+struct LiveSession: Codable {
+    let token: String
+    var account: LiveAccount
+    let host: String
+    var consent = false
+    var consentID: UUID?
+}
+
+extension Vault {
+    static let sessionService = "NextBubble Hosted"
+    static let sessionAccount = "session-v2"
+    static let host = Bundle.main.object(forInfoDictionaryKey: "NBSERVICE_HOST") as? String ?? ""
+    private static let offlineScope = "NextBubble v2 offline "
+    private static let epochAccount = "capture-epoch"
+    @TaskLocal private static var pinned: CaptureContext?
+    private static let personalServices = [
+        defaultService, "Smart Translate Saved Chats", "Smart Translate Captures",
+        "Smart Translate Voice", "NextBubble Local Diagnostics"
+    ]
+
+    private static func digest(_ text: String) -> Data {
+        Data(SHA256.hash(data: Data(text.utf8)))
+    }
+
+    private static func scope(host: String, id: UUID) -> String {
+        let owner = digest(host + "/" + id.uuidString).base64EncodedString()
+        return "NextBubble v2 " + owner + " "
+    }
+
+    static func activeSession() throws -> LiveSession? {
+        guard let session = try load(LiveSession.self, account: sessionAccount, service: sessionService),
+              session.account.expires > Date(), !host.isEmpty, session.host == host else { return nil }
+        return session
+    }
+
+    private static func currentScope() throws -> String {
+        if let pinned {
+            try pinned.validate()
+            return pinned.owner
+        }
+        guard let active = try activeSession() else { return offlineScope }
+        return scope(host: active.host, id: active.account.accountID)
+    }
+
+    // Snapshot before loading a photo or running OCR. Recheck at handoff and
+    // bind every synchronous read/write to the original profile, even if the
+    // app or extension switches users during a multi-step Keychain operation.
+    struct CaptureContext: Equatable, Sendable {
+        fileprivate let owner: String
+        fileprivate let fingerprint: Data?
+        fileprivate let epoch: UUID?
+        let consent: Bool
+        fileprivate let consentID: UUID?
+
+        fileprivate func validate() throws {
+            guard self == (try Vault.captureContext()) else {
+                throw TranslateIssue("Your account changed. Choose the conversation again.")
+            }
+        }
+
+        func withCurrent<Result>(_ action: () throws -> Result) throws -> Result {
+            try validate()
+            let result = try Vault.$pinned.withValue(self, operation: action)
+            try validate()
+            return result
+        }
+    }
+
+    static func captureContext() throws -> CaptureContext {
+        let session = try activeSession()
+        let owner = session.map { scope(host: $0.host, id: $0.account.accountID) } ?? offlineScope
+        let epoch = try load(UUID.self, account: epochAccount, service: sessionService)
+        return CaptureContext(owner:owner, fingerprint:session.map { digest($0.token) },
+                              epoch:epoch, consent:session?.consent == true, consentID:session?.consentID)
+    }
+
+    private static func invalidatePendingCaptures() throws {
+        try save(UUID(), account: epochAccount, service: sessionService)
+    }
+
+    // Match the exact grant as well as the login. A delayed allowance refresh
+    // must not restore withdrawn permission, even if the account is unchanged.
+    private static func sessionMark(_ session: LiveSession) -> Data {
+        digest(session.token + "/" + (session.consentID?.uuidString ?? "initial"))
+    }
+
+    static func putSession(_ value: LiveSession, replacing previous: LiveSession?) throws {
+        var request = try rawQuery(service: sessionService, account: sessionAccount)
+        let mark = sessionMark(value)
+        if let previous { request[kSecAttrGeneric as String] = sessionMark(previous) }
+        else { try invalidatePendingCaptures() }
+        let changes: [String:Any] = [
+            kSecValueData as String: try JSONEncoder().encode(value),
+            kSecAttrGeneric as String: mark,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let status = SecItemUpdate(request as CFDictionary, changes as CFDictionary)
+        if status == errSecItemNotFound && previous == nil {
+            let item = request.merging(changes) { _, value in value }
+            let added = SecItemAdd(item as CFDictionary, nil)
+            guard added == errSecSuccess else { throw issue(added) }
+        } else if status == errSecItemNotFound {
+            throw TranslateIssue("Your session changed. Sign in again.")
+        } else if status != errSecSuccess { throw issue(status) }
+    }
+
+    static func removeSession(token: String) throws {
+        var request = try rawQuery(service: sessionService, account: sessionAccount)
+        guard let current = try load(LiveSession.self, account: sessionAccount, service: sessionService),
+              current.token == token else { return }
+        request[kSecAttrGeneric as String] = sessionMark(current)
+        try removeItems(request)
+        if try load(LiveSession.self, account: sessionAccount, service: sessionService)?.token == token {
+            throw TranslateIssue("Your session changed. Try signing out again.")
+        }
+    }
+
+    // Pin both the read and write to the authorizing account, even if a different
+    // process changes the active profile before the write reaches the Keychain.
+    static func resetAutomaticBaseline(for session: LiveSession, version: Int, now: Date, automatic: Bool?) throws {
+        let name = scope(host: session.host, id: session.account.accountID) + defaultService
+        var settings = try load(Preferences.self, account: settingsAccount, service: name) ?? Preferences()
+        if settings.automaticReplies == nil {
+            guard let automatic else { throw TranslateIssue("Choose when to suggest replies for this account.") }
+            settings.setAutomaticReplies(automatic, pasteboardVersion: version)
+        }
+        if settings.suggestsRepliesAutomatically { settings.clipboardOptInChangeCount = version }
+        if settings.automaticScreenshotsSince != nil { settings.automaticScreenshotsSince = now }
+        try save(settings, account: settingsAccount, service: name)
+    }
+
+    private static func removeItems(_ request: [String:Any]) throws {
+        let status = SecItemDelete(request as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw issue(status) }
+    }
+
+    // Pin the owner before the first deletion. Never look up the active user
+    // midway through a multi-item cleanup. Corrupt records are removable too.
+    static func eraseOfflineData() throws { try erase(scope: offlineScope) }
+
+    static func eraseAccountData(host: String, id: UUID) throws {
+        try erase(scope: scope(host: host, id: id))
+    }
+
+    private static func erase(scope: String) throws {
+        try invalidatePendingCaptures()
+        let requests = try personalServices.map { try rawQuery(service: scope + $0) }
+        for request in requests { try removeItems(request) }
+        for request in requests where !(try accounts(matching: request)).isEmpty {
+            throw TranslateIssue("New data arrived during cleanup. Try erasing again.")
+        }
+    }
+
+    // Earlier hosted builds mixed every user's records. Their owner cannot be
+    // established, so never expose or migrate these rows into any profile.
+    static func hasUnassignedData() throws -> Bool {
+        for name in personalServices where !(try accounts(matching: rawQuery(service: name))).isEmpty {
+            return true
+        }
+        return try accounts(service: sessionService).contains("session-v1")
+    }
+
+    static func eraseUnassignedData() throws {
+        try erase(scope: "")
+        try remove(account: "session-v1", service: sessionService)
+    }
+}
+#else
+extension Vault {
+    struct CaptureContext: Equatable, Sendable {
+        func withCurrent<Result>(_ action: () throws -> Result) throws -> Result { try action() }
+    }
+
+    static func captureContext() throws -> CaptureContext { CaptureContext() }
+}
+#endif

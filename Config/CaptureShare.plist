@@ -20,6 +20,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NBSERVICE_HOST</key>
+	<string>$(NEXTBUBBLE_SERVICE_HOST)</string>
 	<key>TranslateAccessGroup</key>
 	<string>$(AppIdentifierPrefix)$(TRANSLATE_BUNDLE_BASE).shared</string>
 	<key>NSExtension</key>

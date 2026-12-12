@@ -15,7 +15,7 @@ enum StoreAccess {
         guard var current = LiveSession.current(), current.token == session.token,
               current.account.accountID == account.accountID else { throw TranslateIssue(LiveService.signIn) }
         current.account = account
-        try current.save()
+        try current.update()
         return current
     }
 
@@ -77,8 +77,12 @@ struct AccountView: View {
     @State private var nonce: String?
     @State private var message: String?
     @State private var busy = false
+    @State private var chooseMode = false
     @State private var confirmDelete = false
+    @State private var deletionUnconfirmed = false
     @State private var confirmErase = false
+    @State private var unassignedData = false
+    @State private var confirmOlderErase = false
     #if NEXTBUBBLE_SALES
     @State private var product: Product?
     @State private var manage = false
@@ -89,8 +93,15 @@ struct AccountView: View {
         Form {
             if let current = session {
                 Section {
-                    Toggle("Allow live replies", isOn: Binding(get:{ session?.consent == true }, set:setConsent))
+                    Toggle("Allow live replies", isOn: Binding(get:{ session?.consent == true }, set:{ setConsent($0) }))
                         .disabled(busy && !current.consent)
+                        .alert("When should this account suggest replies?", isPresented:$chooseMode) {
+                            Button("Only when I tap") { setConsent(true, automatic:false) }
+                            Button("When I copy") { setConsent(true, automatic:true) }
+                            Button("Cancel", role:.cancel) {}
+                        } message: {
+                            Text("“When I copy” lets the keyboard send new copies and paused drafts in other languages to OpenAI while it’s open. Screenshots have a separate switch.")
+                        }
                     disclosure
                 } header: {
                     Text("Signed in")
@@ -106,7 +117,7 @@ struct AccountView: View {
                 Section {
                     if LiveService.ready {
                         Text("Get replies in your voice").font(.title2.bold())
-                        Text("Sign in for a free daily allowance. Then choose whether to share chat text. You can always type and try the samples offline.")
+                        Text("Sign in for a free daily allowance. Live replies stay off until you allow them. Each account has its own chats, wording and settings on this iPhone.")
                         if let challenge = nonce {
                             SignInWithAppleButton(.continue) { request in
                                 request.nonce = challenge
@@ -138,32 +149,58 @@ struct AccountView: View {
                     .alert("Erase conversation data on this iPhone?", isPresented:$confirmErase) {
                         Button("Erase from this iPhone", role:.destructive) {
                             do {
-                                try LocalConversationData.erase()
+                                defer { session = LiveSession.current() }
+                                try LocalConversationData.erase(expected: session)
                                 message = "Chats, captures, wording and local counts erased."
                             } catch { message = error.localizedDescription }
                         }
                         Button("Cancel", role:.cancel) {}
                     } message: {
-                        Text("Removes saved chats, writing examples, the pending capture and local counts. Automatic suggestions turn off. This cannot be undone.")
+                        Text(session == nil
+                             ? "Removes chats, examples, captures, counts and preferences saved while signed out. This cannot be undone."
+                             : "Removes this account’s chats, examples, captures, counts and preferences. Live replies turn off. This cannot be undone.")
                     }
             } footer: {
                 Text(session == nil
-                     ? "Photos and messages in other apps are unchanged."
+                     ? "Anyone using this app while signed out can see chats saved while signed out. Account chats stay separate."
                      : "You stay signed in. Your allowance, photos and messages in other apps are unchanged.")
+            }
+            if unassignedData {
+                Section {
+                    Button("Erase earlier data",role:.destructive) { confirmOlderErase = true }
+                        .disabled(busy)
+                        .alert("Erase data from earlier builds?",isPresented:$confirmOlderErase) {
+                            Button("Erase earlier data",role:.destructive) {
+                                do {
+                                    try Vault.eraseUnassignedData()
+                                    unassignedData = false
+                                    message = "Earlier data erased."
+                                } catch { message = error.localizedDescription }
+                            }
+                            Button("Cancel",role:.cancel) {}
+                        } message: {
+                            Text("This permanently removes earlier data that has no verified owner. Current accounts and signed-out data are unchanged.")
+                        }
+                } footer: {
+                    Text("Earlier builds saved data without identifying its owner. It remains hidden and can’t be used for replies.")
+                }
             }
             if let current = session {
                 Section {
                     Button("Sign out") { run { try await disconnect(current, delete:false) } }
                     Button("Delete account", role:.destructive) { confirmDelete = true }
                 } footer: {
-                    Text("Saved chats and wording stay on this iPhone. Use Erase chats and wording to remove them.")
+                    Text("Sign out to hide your chats and wording. Sign back in with the same account on this iPhone to use them again.")
                     if showsBilling { Text("Deleting your account doesn’t cancel an Apple subscription.") }
                 }.disabled(busy)
             }
         }
         .scrollContentBackground(.hidden).background(Style.paper)
         .navigationTitle("Live replies").navigationBarTitleDisplayMode(.inline)
-        .task { if LiveService.ready { await perform { try await load() } } }
+        .task {
+            unassignedData = (try? Vault.hasUnassignedData()) == true
+            if LiveService.ready { await perform { try await load() } }
+        }
         #if NEXTBUBBLE_SALES
         .manageSubscriptionsSheet(isPresented:$manage)
         #endif
@@ -173,9 +210,20 @@ struct AccountView: View {
             }
             Button("Cancel",role:.cancel) {}
         } message: {
-            Text(showsBilling
-                 ? "This signs you out on all devices. Chats and wording stay on this iPhone. Cancel subscriptions separately in the App Store."
-                 : "This signs you out on all devices. Chats and wording stay on this iPhone.")
+            Text("First, this permanently erases this account’s chats, wording and settings on this iPhone, even if you’re offline. Deleting your account and signing you out on all devices requires a connection."
+                 + (showsBilling ? " Cancel subscriptions separately in the App Store." : ""))
+        }
+        .alert("Couldn’t confirm account deletion", isPresented:$deletionUnconfirmed) {
+            if let current = session {
+                Button("Retry deletion",role:.destructive) { run { try await disconnect(current, delete:true) } }
+                Button("Later",role:.cancel) {}
+            } else {
+                Button("OK",role:.cancel) {}
+            }
+        } message: {
+            Text(session == nil
+                 ? "This account’s data was erased from this iPhone. Your session ended. Sign in again to check the account."
+                 : "This account’s data was erased from this iPhone. Live replies are off. Check your connection and try again.")
         }
     }
 
@@ -299,34 +347,56 @@ struct AccountView: View {
         try await load()
     }
 
-    private func setConsent(_ enabled: Bool) {
-        guard var current = LiveSession.current(), current.token == session?.token else {
-            run { try await load() }
-            return
-        }
+    private func setConsent(_ enabled: Bool, automatic: Bool? = nil) {
+        guard let current = session else { return }
         do {
-            // Withdrawing permission must never depend on reading or writing unrelated preferences.
-            if enabled {
-                var prefs = try Vault.load()
-                if prefs.suggestsRepliesAutomatically { prefs.clipboardOptInChangeCount = UIPasteboard.general.changeCount }
-                if prefs.automaticScreenshotsSince != nil { prefs.automaticScreenshotsSince = Date() }
-                try Vault.save(prefs)
+            if enabled, automatic == nil, try Vault.load().automaticReplies == nil {
+                chooseMode = true
+                return
             }
-            current.consent = enabled
-            try current.save()
-            session = current
-        } catch { message = error.localizedDescription }
+            session = try current.settingConsent(enabled,
+                pasteboardVersion: enabled ? UIPasteboard.general.changeCount : 0,
+                automatic: automatic)
+        } catch {
+            session = LiveSession.current()
+            message = error.localizedDescription
+        }
     }
 
     private func disconnect(_ current: LiveSession, delete: Bool) async throws {
-        let _: [String:Bool] = try await LiveService.call(delete ? "account" : "logout",
-            method:delete ? "DELETE" : "POST",token:current.token)
-        try current.remove()
+        // Stop sharing immediately, even when the network is unavailable.
+        let paused = try current.settingConsent(false, pasteboardVersion: 0)
+        session = paused
+        if delete {
+            // Deleting remotely first can strand the only copy of the account
+            // identifier needed to finish local cleanup after an interruption.
+            try Vault.eraseAccountData(host:paused.host, id:paused.account.accountID)
+            do {
+                let result: [String:Bool] = try await LiveService.call("account", method:"DELETE", token:paused.token)
+                guard result["ok"] == true else { throw TranslateIssue("Couldn’t confirm deletion.") }
+            } catch {
+                // A network failure keeps the login and revoked consent intact.
+                // A rejected credential cannot be used to retry this request.
+                session = LiveSession.current().flatMap { $0.token == paused.token ? $0 : nil }
+                message = "Account deletion wasn’t confirmed. This iPhone was cleared for this account."
+                deletionUnconfirmed = true
+                return
+            }
+        }
+        try paused.remove()
         session = nil
         #if NEXTBUBBLE_SALES
         product = nil
         #endif
-        message = delete ? "Account deleted. Chats and wording stay on this iPhone." : "You’re signed out."
+        if !delete {
+            do {
+                let _: [String:Bool] = try await LiveService.call("logout", token:paused.token)
+            } catch {
+                message = "Signed out on this iPhone. Couldn’t confirm sign-out with the service."
+                return
+            }
+        }
+        message = delete ? "Account deleted. This account’s data was erased from this iPhone." : "You’re signed out."
         try await load()
     }
 }
