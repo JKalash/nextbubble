@@ -111,21 +111,45 @@ enum LanguageDetector {
     }
 }
 
-/// Decides whether copied text looks like a chat message worth auto-translating.
+/// Local screening before automatic requests. A match can still be reviewed
+/// on manual paste. Never replace the user's actual text with the scan copy.
 enum ClipboardFilter {
+    private static let privateValues = [
+        #"(?i)\b(?:otp|passcode|password|passphrase|contrase[nñ]a|senha|passwort|mot\s+de\s+passe|verification\s+code|security\s+code|one.time\s+code|c[oó]digo\s+de\s+(?:acceso|seguridad|verificaci[oó]n))\b"#,
+        #"(?i)\b(?:sk-(?:proj-)?[a-z0-9_-]{6,}|(?:code|c[oó]digo|pin|token|secret|api[ _-]?key|access[ _-]?token)\s*[:=]\s*\S+)"#,
+        #"(?i)\bbearer\s+[a-z0-9._~+/-]{8,}"#,
+        #"\b\d(?:[\s\p{Pd}]*\d){3,}\b"#,
+        #"(?m)^\h*(?:[A-Z]{5,12}|[A-Za-z0-9_+/=-]{24,})\h*$"#
+    ].map { try! NSRegularExpression(pattern: $0) }
+
+    // Digit-heavy chat spellings can resemble codes. Keep them out of automatic
+    // capture without rejecting them as explicitly chosen style examples.
+    private static let ambiguous = [
+        #"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.|[\w-]+(?:\.[\w-]+)+\b)"#,
+        #"(?i)\b(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]{4,16}\b"#,
+        #"(?im)^\h*[a-z0-9_-]*\d[a-z0-9_-]*\h*$"#
+    ].map { try! NSRegularExpression(pattern: $0) }
+
+    private static func scanText(_ text: String) -> String {
+        // Copies and OCR may contain nonbreaking spaces, fullwidth characters,
+        // zero-width separators or directional marks in the middle of a label.
+        let normalized = text.precomposedStringWithCompatibilityMapping
+        return String(normalized.unicodeScalars.filter { $0.properties.generalCategory != .format })
+    }
+
+    private static func matches(_ patterns: [NSRegularExpression], _ text: String) -> Bool {
+        let range = NSRange(text.startIndex..., in: text)
+        return patterns.contains { $0.firstMatch(in: text, range: range) != nil }
+    }
+
+    static func containsPrivateValue(_ text: String) -> Bool {
+        matches(privateValues, scanText(text))
+    }
+
     static func allows(_ text: String) -> Bool {
         let plain = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...6000).contains(plain.count), plain.rangeOfCharacter(from: .letters) != nil else { return false }
-        let patterns = [
-            #"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.|[\w-]+(?:\.[\w-]+)+\b)"#,
-            #"(?i)\b(?:otp|passcode|verification code|security code|one.time code|código de (?:acceso|seguridad|verificación))\b"#,
-            #"\b\d(?:[ -]?\d){3,}\b"#,
-            #"(?i)\b(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]{4,16}\b"#,
-            #"(?i)^[a-z0-9_-]*\d[a-z0-9_-]*$"#,
-            #"^[A-Z]{5,12}$"#,
-            #"(?i)\b(?:sk-(?:proj-)?[a-z0-9_-]{6,}|(?:code|código)\s*[:=]\s*\S+)"#,
-            #"^[A-Za-z0-9_+/=-]{24,}$"#
-        ]
-        return patterns.allSatisfy { plain.range(of: $0, options: .regularExpression) == nil }
+        guard (1...6000).contains(plain.unicodeScalars.count), plain.rangeOfCharacter(from: .letters) != nil else { return false }
+        let scan = scanText(plain)
+        return !matches(privateValues, scan) && !matches(ambiguous, scan)
     }
 }

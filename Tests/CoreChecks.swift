@@ -238,7 +238,22 @@ struct CoreChecks {
         for blocked in ["123 456", "mira https://example.com/a", "example.com", "AB12CD", "use code AB12CD", "OTP: Secret"] {
             check(!ClipboardFilter.allows(blocked), "Skip link or code on automatic paste")
         }
-        check(ClipboardFilter.allows("¿Te apetece tomar algo?"), "Permit ordinary conversation")
+        for secret in ["password: mint canoe", "La contraseña es canela", "le mot de passe : bonjour",
+                       "Use the code 12\n34", "Code 1 2 3 4", "pin: abc", "Here's mine\nABCDEFGHI",
+                       "ABCDEF\nwhat do you think?", "Contrase\u{200B}ña: galleta",
+                       "here is the token\nexamplelongsyntheticcredential", "API_KEY＝pretend",
+                       "il codice OTP è qui", "Verifi\u{2060}cation\ncode", "código de acceso",
+                       "Here are the numbers ١٢–٣٤", "yalla kifak token: invented",
+                       "Bearer purelyfictional", "dein Passwort ist erfunden", "a senha: exemplo"] {
+            check(!ClipboardFilter.allows(secret), "Skip a sensitive value even across line breaks or formatting")
+        }
+        check(!ClipboardFilter.allows(String(repeating: "a\u{301}", count: 3001)),
+              "Avoid sending text beyond the provider’s Unicode scalar limit")
+        for ordinary in ["¿Te apetece tomar algo?", "let’s meet at 7:15", "ma3 mum",
+                         "meet at gate 8\nbring a friend", "can you pin the place?", "secret santa!",
+                         "Yalla, on se voit demain bas mesh abel l 6", "see you at 3pm"] {
+            check(ClipboardFilter.allows(ordinary), "Permit ordinary conversation")
+        }
 
         let id = UUID()
         let draft = DraftExcerpt(document: id, before: "previous line\nhola", selected: nil, after: "!")
@@ -845,6 +860,14 @@ struct CoreChecks {
               "A keyboard in the screenshot can hide the composer and needs review")
         check(try !read(clear + [row("pin 349101", 0.10, 0.47)]).canSuggestAutomatically,
               "Sensitive text anywhere on screen blocks automatic use")
+        for secret in ["password: mint canoe", "token: invented", "code 12\n34", "La contraseña es canela"] {
+            let unsafe = ChatCapture(title: "Sam", lines: [
+                .init(speaker: .me, text: secret), .init(speaker: .them, text: "Coffee at six?")
+            ], clearSharedScreen: true)
+            let reviewed = try unsafe.reviewedForKeyboard()
+            check(!unsafe.canSuggestAutomatically && !reviewed.canSuggestAutomatically,
+                  "A reviewed screenshot cannot bypass sensitive text screening")
+        }
         let encoded = try JSONEncoder().encode(good)
         let roundTrip = try JSONDecoder().decode(ChatCapture.self, from: encoded)
         check(roundTrip.canSuggestAutomatically, "Recognition eligibility survives the handoff")
