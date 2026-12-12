@@ -256,6 +256,28 @@ import XCTest
         answer.tap()
         XCTAssertEqual(app.staticTexts["composer"].label,"coffee after 5?")
     }
+    func testRememberStaysWithTheOriginalConversation() {
+        launch("rememberSwitch")
+        tap("Review screenshot")
+        let keep = app.switches["Keep as Mira on this device"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout:4))
+        keep.coordinate(withNormalizedOffset:CGVector(dx:0.93, dy:0.5)).tap()
+        tap("Keep and reply")
+        tap("coffee after 5?")
+        for key in ["space","h","b","b"] { app.buttons[key].tap() }
+        XCTAssertTrue(app.buttons["Remember"].waitForExistence(timeout:3))
+        shot("BeforeSwitch")
+        tap("Next conversation")
+        XCTAssertTrue(app.staticTexts["Ari"].waitForExistence(timeout:3))
+        app.buttons["k"].tap()
+        XCTAssertEqual(app.staticTexts["composer"].label,"I can bring the book")
+        XCTAssertFalse(app.buttons["Remember"].exists)
+        XCTAssertFalse(app.buttons["Remember my wording"].exists)
+        XCTAssertFalse(app.buttons["Undo last insertion"].exists)
+        XCTAssertFalse(app.staticTexts["Mira"].exists)
+        shot("AfterSwitch")
+    }
+
     func testRememberEditedReply() {
         launch("remember")
         tap("Review screenshot")

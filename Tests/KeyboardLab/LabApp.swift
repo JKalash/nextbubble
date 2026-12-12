@@ -145,7 +145,7 @@ private final class Fixture: URLProtocol {
             }
             precondition(body["personal"] as? [String] == (useHistory ? ["after five works for me"] : []))
         }
-        if scenario == "remember" {
+        if scenario == "remember" || scenario == "rememberSwitch" {
             let count = Self.lock.withLock {
                 Self.calls["reply",default:0] += 1
                 return Self.calls["reply"]!
@@ -275,7 +275,7 @@ private final class Fixture: URLProtocol {
             prefs.automaticScreenshotsSince = Date()
         }
         try! Vault.save(prefs)
-        if ["screen","screenDraft","remember"].contains(scenario) {
+        if ["screen","screenDraft","remember","rememberSwitch"].contains(scenario) {
             let item = ChatCapture(title:"Mira",lines:[
                 .init(speaker:.them,text:"still around this afternoon?"),
                 .init(speaker:.me,text:scenario == "screen" ? "i finish work at 3" : "i finish work at 5"),
@@ -362,16 +362,27 @@ struct LabScene: View {
     let scenario: String
     var copyNext: ((String) -> Void)?
     @State private var followUpCopied = false
+    @State private var switchedChat = false
     typealias H = KeyboardViewController.Heights
     var reservesSystemBar: Bool { ["grid","search","draftIncoming"].contains(scenario) || scenario.hasPrefix("matched") }
     var body: some View {
         VStack(spacing:0) {
             // Keep the host title distinct from the hidden OCR title in privacy checks.
-            Text(scenario == "shareSignedOut" || scenario == "share" ? "Test chat" : scenario == "spanish" ? "Lucía" : "Mira")
+            Text(switchedChat ? "Ari" : scenario == "shareSignedOut" || scenario == "share" ? "Test chat" : scenario == "spanish" ? "Lucía" : "Mira")
                 .font(.headline).padding(.top)
             Text("SIMULATOR  ·  OFFLINE").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(.secondary)
             Spacer()
-            if ["screen","screenDraft","remember"].contains(scenario) || scenario.hasPrefix("matched") {
+            if switchedChat {
+                bubble("Do you still have my book?")
+            } else if ["screen","screenDraft","remember","rememberSwitch"].contains(scenario) || scenario.hasPrefix("matched") {
+                if scenario == "rememberSwitch", field.hasText {
+                    Button("Next conversation") {
+                        // Same document, different person and restored draft.
+                        switchedChat = true
+                        field.text = "I can bring the boo"
+                        keyboard.sync()
+                    }
+                }
                 bubble("still around this afternoon?")
                 bubble("i finish work at 5",mine:true)
                 bubble("coffee at 3 by the station?")
