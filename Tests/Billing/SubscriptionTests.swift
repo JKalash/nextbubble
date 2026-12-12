@@ -31,11 +31,16 @@ import XCTest
         let simulated = try await store.buyProduct(identifier:productID,options:[.appAccountToken(owner)])
         XCTAssertEqual(simulated.environment,.xcode)
         XCTAssertEqual(simulated.appAccountToken,owner)
-        let result = await StoreKit.Transaction.latest(for:productID)
-        let receipt = try XCTUnwrap(result)
-        let item = try receipt.payloadValue
-        XCTAssertEqual(simulated.id,item.id)
-        return receipt
+        // SKTestSession can return before StoreKit 2 publishes this purchase.
+        // Never accept the previous test's receipt or repeat the purchase.
+        for _ in 0..<50 {
+            if let receipt = await StoreKit.Transaction.latest(for:productID) {
+                let item = try receipt.payloadValue
+                if item.id == simulated.id && item.appAccountToken == owner { return receipt }
+            }
+            try await Task.sleep(for:.milliseconds(100))
+        }
+        throw TranslateIssue("Missing StoreKit receipt for the simulated purchase.")
     }
 
     private func expect(_ issue: StoreAccess.Issue, action: () async throws -> Void) async {
@@ -140,6 +145,37 @@ import XCTest
             let pending = await unfinished()
             XCTAssertEqual(pending,action != "manual restore",action)
         }
+    }
+
+    func testUnconfirmedDeletionPausesDeliveryUntilReviewed() async throws {
+        let store = try storeKit()
+        let owner = UUID()
+        let user = try profile(owner:owner)
+        defer { store.clearTransactions(); try? user.remove() }
+        let receipt = try await syntheticReceipt(store,owner:owner)
+
+        // Interrupt delivery after the request but before its response.
+        BillingTransport.prepare(user,paid:true) {
+            _ = try! user.markingDeletionPending(true)
+        }
+        await expect(.unavailable) { _ = try await StoreAccess.verify(receipt,for:user) }
+        let pending = try XCTUnwrap(LiveSession.current())
+        XCTAssertTrue(pending.pendingDeletion == true)
+        XCTAssertFalse(pending.account.paid)
+        BillingTransport.prepare(pending,paid:true)
+        await StoreAccess.recover()
+        await expect(.unavailable) { _ = try await StoreAccess.restoreCurrent(pending) }
+        XCTAssertEqual(BillingTransport.count,0)
+        let retained = await unfinished()
+        XCTAssertTrue(retained)
+
+        _ = try pending.markingDeletionPending(false)
+        await StoreAccess.recover()
+        XCTAssertEqual(BillingTransport.count,1)
+        XCTAssertTrue(try XCTUnwrap(LiveSession.current()).account.paid)
+        XCTAssertNil(LiveSession.approvedToken)
+        let remaining = await unfinished()
+        XCTAssertFalse(remaining)
     }
 
     func testDifferentOwnerAndLoginChangeCannotGrantAccess() async throws {

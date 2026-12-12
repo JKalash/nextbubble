@@ -35,7 +35,10 @@ extension StoreAccess {
 
     private static func owner(_ session: LiveSession, productID: String) throws -> UUID {
         let active = try current(session)
-        guard let owner = active.account.appAccountToken, session.account.appAccountToken == owner,
+        // A foreground recovery or delayed response can arrive while a
+        // deletion is unresolved. Leave the purchase unfinished for review.
+        guard active.pendingDeletion != true, session.pendingDeletion != true,
+              let owner = active.account.appAccountToken, session.account.appAccountToken == owner,
               productID == session.account.productID, productID == active.account.productID else {
             throw Issue.unavailable
         }
