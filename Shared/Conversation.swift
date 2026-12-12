@@ -20,7 +20,13 @@ final class Conversation: ObservableObject {
     private var job: Task<Void, Never>?
     // Reuse only the approved context for this result, never re-read the clipboard or append history.
     private var request: ((Bool) async throws -> Coaching)?
-    init(makeClient: @escaping (Preferences) -> AIClient = { AIClient(settings: $0) }) {
+    private let metrics: LocalMetrics.Store
+    private var eligibleForMetrics = false
+    private var offered: LocalMetrics.Ticket?
+    private var insertion: LocalMetrics.Ticket?
+
+    init(metrics: LocalMetrics.Store = .keychain, makeClient: @escaping (Preferences) -> AIClient = { AIClient(settings: $0) }) {
+        self.metrics = metrics
         self.makeClient = makeClient
     }
 
@@ -31,6 +37,8 @@ final class Conversation: ObservableObject {
         job?.cancel()
         job = nil
         request = nil
+        eligibleForMetrics = false
+        offered = nil
         source = ""
         origin = .writing
         direction = nil
@@ -55,6 +63,10 @@ final class Conversation: ObservableObject {
         client.voiceChat = chatName
         job = Task {
             do {
+                try Task.checkCancellation()
+                if prefs.liveRepliesAvailable, text.count <= 6000, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    _ = LocalMetrics.Ticket(.translation, store: metrics)
+                }
                 let result = try await client.translate(text, direction: chosen) { partial in
                     await MainActor.run { if !Task.isCancelled { self.translation = partial } }
                 }
@@ -73,6 +85,7 @@ final class Conversation: ObservableObject {
     /// Use the latest pasted message, a deliberately selected history, or both.
     func reply(to incoming: String?, using history: ChatThread? = nil, with prefs: Preferences,
                unstitchedScreenTurns: Int? = nil, thinkFirst: Bool? = nil, savedChat: SavedChat? = nil) {
+        let started = ContinuousClock.now
         reset()
         origin = .incoming
         let trimmed = incoming?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -98,7 +111,8 @@ final class Conversation: ObservableObject {
                                       unstitchedScreenTurns: unstitchedScreenTurns, thinkFirst: thinkFirst,
                                       guidance: guidance)
         }
-        runReply(guidance: false)
+        eligibleForMetrics = prefs.liveRepliesAvailable
+        runReply(guidance: false, started: started)
     }
 
     func rehearse(_ sample: KeyboardPracticeSample) {
@@ -115,15 +129,45 @@ final class Conversation: ObservableObject {
         runReply(guidance: true)
     }
 
-    private func runReply(guidance: Bool) {
+    /// Called only when the keyboard inserts a live reply. A cleared field
+    /// tells us nothing about whether the user sent it.
+    func recordInsertion() {
+        guard var ticket = offered else { return }
+        ticket.append(.insertion)
+        insertion = ticket
+        offered = nil
+    }
+
+    /// Only call for a deliberate key edit in the same compose field.
+    func recordEdit() {
+        insertion?.append(.edit)
+        discardInsertion()
+    }
+
+    func discardInsertion() { insertion = nil }
+
+    func recordDismissal() {
+        offered?.append(.dismissal)
+        offered = nil
+    }
+
+    private func runReply(guidance: Bool, started: ContinuousClock.Instant = .now) {
         guard !thinking, let request else { return }
         thinking = true
         coachError = nil
         job = Task {
             do {
+                try Task.checkCancellation()
+                var ticket = eligibleForMetrics ? LocalMetrics.Ticket(guidance ? .guidance : .reply, store: metrics) : nil
                 let result = try await request(guidance)
                 try Task.checkCancellation()
                 coaching = result
+                if result.replies.isEmpty {
+                    offered = nil
+                } else if !guidance {
+                    ticket?.append(.ready(started.duration(to: .now)))
+                    offered = ticket
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 coachError = error.localizedDescription
@@ -140,5 +184,127 @@ extension ChatThread {
             if let language = turn.language ?? LanguageDetector.confidentLanguage(in: turn.text) { return language }
         }
         return nil
+    }
+}
+
+/// A single opt-in record in this device's shared Keychain. No event log,
+/// message content, contact information, language, model IDs or timestamps.
+/// Counts are logical attempts, including failed network calls. A custom
+/// planner + writer still represents one attempt to get reply suggestions.
+struct LocalMetrics: Codable, Sendable {
+    // Invalidate in-flight work on reset or a new opt-in. Never sent anywhere.
+    private let generation: UUID
+    private(set) var replyRequests = 0
+    private(set) var guidanceRequests = 0
+    private(set) var translationRequests = 0
+    private(set) var usableReplies = 0
+    private(set) var inserted = 0
+    private(set) var edited = 0
+    private(set) var dismissed = 0
+    private var totalSeconds = 0.0
+
+    init() { generation = UUID() }
+
+    /// Initial reply request to first available suggestions. This excludes the
+    /// host app’s clipboard delay, guidance requests and no-reply decisions.
+    var averageReplySeconds: Double? {
+        usableReplies == 0 ? nil : totalSeconds / Double(usableReplies)
+    }
+
+    var requestsPerInsertion: Double? {
+        inserted == 0 ? nil : (Double(replyRequests) + Double(guidanceRequests) + Double(translationRequests)) / Double(inserted)
+    }
+
+    /// Supply measured average costs per operation. This is a scenario estimate,
+    /// since requests vary in length and some fail before any provider charge.
+    func estimatedCostPerInsertion(reply: Double, guidance: Double, translation: Double) -> Double? {
+        guard inserted > 0, [reply, guidance, translation].allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
+        let cost = Double(replyRequests) * reply + Double(guidanceRequests) * guidance + Double(translationRequests) * translation
+        return cost / Double(inserted)
+    }
+
+    static func load() throws -> Self? { try Store.keychain.read()?.value }
+    static func setEnabled(_ enabled: Bool) throws { try Store.keychain.setEnabled(enabled) }
+    static func reset() throws { try Store.keychain.reset() }
+
+    enum Event: Sendable {
+        case reply, guidance, translation, ready(Duration), insertion, edit, dismissal
+    }
+
+    private mutating func record(_ event: Event) {
+        switch event {
+        case .reply: replyRequests += 1
+        case .guidance: guidanceRequests += 1
+        case .translation: translationRequests += 1
+        case .ready(let elapsed):
+            let time = elapsed.components
+            totalSeconds += Double(time.seconds) + Double(time.attoseconds) / 1e18
+            usableReplies += 1
+        case .insertion: inserted += 1
+        case .edit: edited += 1
+        case .dismissal: dismissed += 1
+        }
+    }
+
+    struct Store: Sendable {
+        var read: @Sendable () throws -> (value: LocalMetrics, revision: Data)?
+        var insert: @Sendable (LocalMetrics) throws -> Void
+        var replace: @Sendable (LocalMetrics, Data) throws -> Bool
+        var remove: @Sendable () throws -> Void
+
+        private static let service = "NextBubble Local Diagnostics"
+        private static let account = "aggregate-v1"
+        static let keychain = Store(
+            read: { try Vault.loadRevisioned(LocalMetrics.self, account: account, service: service) },
+            insert: { _ = try Vault.insertRevisioned($0, account: account, service: service) },
+            replace: { try Vault.replaceRevisioned($0, account: account, service: service, revision: $1) },
+            remove: { try Vault.remove(account: account, service: service) }
+        )
+
+        func setEnabled(_ enabled: Bool) throws {
+            if enabled { try insert(LocalMetrics()) }
+            else { try remove() }
+        }
+
+        func reset() throws {
+            _ = try update { _ in LocalMetrics() }
+        }
+
+        /// Only an explicit opt-in can create a record. Every other write checks
+        /// the revision so a concurrent keyboard cannot undo a deletion or reset.
+        fileprivate func update(_ change: (LocalMetrics) -> LocalMetrics?) throws -> Bool {
+            for _ in 0..<8 {
+                guard let current = try read(), let updated = change(current.value) else { return false }
+                if try replace(updated, current.revision) { return true }
+            }
+            throw TranslateIssue("Diagnostics changed. Please try again.")
+        }
+    }
+
+    /// Check consent up front. Queue writes off the keyboard's main thread in
+    /// order, and stop on a storage failure without affecting the conversation.
+    struct Ticket: Sendable {
+        private let store: Store
+        private let generation: UUID
+        private(set) var saved: Task<Bool, Never>?
+
+        init?(_ event: Event, store: Store) {
+            guard let snapshot = try? store.read()?.value else { return nil }
+            self.store = store
+            generation = snapshot.generation
+            append(event)
+        }
+
+        mutating func append(_ event: Event) {
+            saved = Task.detached(priority: .utility) { [saved, generation, store] in
+                if let saved, !(await saved.value) { return false }
+                return (try? store.update { current in
+                    guard current.generation == generation else { return nil }
+                    var result = current
+                    result.record(event)
+                    return result
+                }) ?? false
+            }
+        }
     }
 }

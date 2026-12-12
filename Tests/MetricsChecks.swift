@@ -1,0 +1,143 @@
+import Foundation
+
+/// Revision semantics of the shared Keychain, in memory. No real user defaults,
+/// device credentials, or provider requests are used in these checks.
+private final class FakeMetricsStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private var item: (LocalMetrics, Data)?
+    private var conflict = true
+
+    var store: LocalMetrics.Store {
+        LocalMetrics.Store(
+            read: { self.lock.withLock { self.item } },
+            insert: { value in self.lock.withLock {
+                if self.item == nil { self.item = (value, Data()) }
+            } },
+            replace: { value, revision in self.lock.withLock {
+                if self.conflict { self.conflict = false; return false }
+                guard self.item?.1 == revision else { return false }
+                self.item = (value, Data(UUID().uuidString.utf8))
+                return true
+            } },
+            remove: { self.lock.withLock { self.item = nil } }
+        )
+    }
+}
+
+private final class MetricsHTTP: URLProtocol {
+    static var answer: Data = Data()
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.answer)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    static func respond(with coaching: Coaching) throws {
+        let payload = String(decoding: try JSONEncoder().encode(coaching), as: UTF8.self)
+        answer = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": payload]]]])
+    }
+}
+
+@main enum MetricsChecks {
+    @MainActor static func main() async throws {
+        var count = 0
+        func check(_ condition: Bool, _ why: String) {
+            precondition(condition, why)
+            count += 1
+        }
+        let store = FakeMetricsStore().store
+        func snapshot() throws -> LocalMetrics { try store.read()!.value }
+        func wait(_ done: () throws -> Bool) async throws {
+            for _ in 0..<200 {
+                if try done() { return }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            throw TranslateIssue("Metrics check timed out")
+        }
+
+        check(try store.read() == nil, "off by default")
+        check(LocalMetrics.Ticket(.reply, store: store) == nil, "no automatic enrollment")
+        try store.reset()
+        check(try store.read() == nil, "reset cannot opt in")
+        try store.setEnabled(true)
+        let empty = try snapshot()
+        check(empty.requestsPerInsertion == nil && empty.averageReplySeconds == nil, "no division by zero")
+        check(empty.estimatedCostPerInsertion(reply: 1, guidance: 2, translation: 3) == nil, "no cost before use")
+        var ticket = LocalMetrics.Ticket(.reply, store: store)!
+        ticket.append(.ready(.milliseconds(1500)))
+        ticket.append(.insertion)
+        check(await ticket.saved?.value == true, "retry a stale revision")
+        try store.setEnabled(true)
+        check(try snapshot().averageReplySeconds == 1.5, "retoggling on preserves earlier timings")
+        try store.reset()
+        ticket.append(.edit)
+        check(await ticket.saved?.value == false, "stale edits ignored after reset")
+        check(try snapshot().edited == 0, "clear counters")
+        var late = LocalMetrics.Ticket(.reply, store: store)!
+        try store.setEnabled(false)
+        try store.setEnabled(true)
+        late.append(.ready(.seconds(2)))
+        check(await late.saved?.value == false, "new consent cannot authorize an old response")
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MetricsHTTP.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        var prefs = Preferences()
+        prefs.primary = .en
+        prefs.apiKey = "fixture"
+        let chat = Conversation(metrics: store) { AIClient(settings: $0, session: session, voice: nil) }
+        chat.rehearse(.plans)
+        chat.recordInsertion()
+        chat.recordEdit()
+        chat.reply(to: "", with: prefs)
+        chat.reply(to: "cancel immediately", with: prefs)
+        chat.reset()
+        try MetricsHTTP.respond(with: KeyboardPracticeSample.plans.coaching)
+        chat.reply(to: "Are we on for tomorrow?", with: prefs)
+        try await wait { !chat.isBusy }
+        check(chat.coaching?.replies.count == 3, "live route stubbed")
+        chat.requestGuidance()
+        try await wait { !chat.isBusy }
+        chat.recordInsertion()
+        chat.recordInsertion()
+        chat.reset()
+        chat.recordEdit()
+        chat.recordEdit()
+        try await wait { try snapshot().edited == 1 }
+        check(try snapshot().replyRequests == 1, "exclude local practice, cancellation before start and invalid input")
+        check(try snapshot().guidanceRequests == 1, "separate guidance")
+        check(try snapshot().usableReplies == 1, "only the first result is timed")
+        check(try snapshot().inserted == 1 && snapshot().edited == 1, "count first edit once across panel close")
+
+        chat.reply(to: "What time?", with: prefs)
+        try await wait { !chat.isBusy }
+        chat.recordDismissal()
+        chat.recordDismissal()
+        try await wait { try snapshot().dismissed == 1 }
+        try MetricsHTTP.respond(with: Coaching(read: "Stop", nextMove: "Do not reply", replies: []))
+        chat.reply(to: "Stop contacting me", with: prefs)
+        try await wait { !chat.isBusy }
+        check(chat.coaching?.replies.isEmpty == true, "boundary recognized")
+        chat.recordInsertion()
+        MetricsHTTP.answer = Data("data: {\"choices\":[{\"delta\":{\"content\":\"hello\"},\"finish_reason\":\"stop\"}]}\n\n".utf8)
+        chat.translateOnly("hola", origin: .incoming, with: prefs)
+        try await wait { try !chat.isBusy && snapshot().translationRequests == 1 && snapshot().replyRequests == 3 }
+        let total = try snapshot()
+        check(total.replyRequests == 3 && total.usableReplies == 2, "boundary has no suggestion to time")
+        check(total.dismissed == 1 && total.inserted == 1 && total.edited == 1, "dismissal is explicit and distinct from insertion")
+        check(total.requestsPerInsertion == 5, "all logical operations per insertion")
+        check(total.estimatedCostPerInsertion(reply: 3, guidance: 4, translation: 1) == 14, "cost includes all operations")
+        let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(total)) as! [String: Any]
+        check(Set(object.keys) == ["generation", "replyRequests", "guidanceRequests", "translationRequests",
+                                   "usableReplies", "inserted", "edited", "dismissed", "totalSeconds"], "aggregate fields only")
+        check(object.values.compactMap { $0 as? String }.allSatisfy { UUID(uuidString: $0) != nil }, "no stored free text")
+        try store.setEnabled(false)
+        check(try store.read() == nil, "opting out deletes diagnostics")
+        print("Passed \(count) local diagnostics checks")
+    }
+}
