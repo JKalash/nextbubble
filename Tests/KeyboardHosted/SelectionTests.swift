@@ -123,6 +123,72 @@ private final class SelectionAI: URLProtocol {
 }
 
 final class SelectionTests: XCTestCase {
+    @MainActor private func startSpanishChat() async throws -> HighlightFixture {
+        let f = try HighlightFixture()
+        f.state.pasteAndSuggest("¿Estás libre mañana?")
+        do {
+            try await f.settle { f.state.incoming.finished && f.state.chat.coaching != nil }
+            return f
+        } catch {
+            f.close()
+            throw error
+        }
+    }
+
+    @MainActor func testRevokingAutomaticRepliesStopsPendingDraft() async throws {
+        let f = try await startSpanishChat()
+        defer { f.close() }
+        let count = f.requests.count
+        f.state.type("Can we meet tomorrow?")
+        var prefs = try Vault.load()
+        prefs.setAutomaticReplies(false, pasteboardVersion:f.board.changeCount)
+        try Vault.save(prefs)
+        try await Task.sleep(for:.milliseconds(800))
+        XCTAssertEqual(f.requests.count, count)
+        XCTAssertTrue(f.state.outgoing.source.isEmpty)
+    }
+
+    @MainActor func testNewShareSupersedesPendingDraft() async throws {
+        let f = try await startSpanishChat()
+        let item = ChatCapture(title:"Example", lines:[.init(speaker:.them,text:"Coffee at five?")])
+        defer { _ = try? ChatCaptureInbox.consume(item); f.close() }
+        let count = f.requests.count
+        f.state.type("Can we meet tomorrow?")
+        try ChatCaptureInbox.publish(item)
+        try await Task.sleep(for:.milliseconds(800))
+        XCTAssertEqual(f.requests.count, count)
+        XCTAssertEqual(f.state.waitingCapture, item)
+        XCTAssertTrue(f.state.outgoing.source.isEmpty)
+    }
+
+    @MainActor func testNewCopySupersedesPendingDraftBeforeNextPoll() async throws {
+        let f = try await startSpanishChat()
+        defer { f.close() }
+        let count = f.requests.count
+        f.state.type("Can we meet tomorrow?")
+        f.board.string = "Coffee at five?"
+        try await Task.sleep(for:.milliseconds(800))
+        XCTAssertEqual(f.requests.count, count)
+        XCTAssertTrue(f.state.outgoing.source.isEmpty)
+        f.state.openClipboardIfEnabled()
+        XCTAssertEqual(f.state.latestIncoming, "Coffee at five?")
+        XCTAssertEqual(f.host.proxy.field.text, "Can we meet tomorrow?")
+    }
+
+    @MainActor func testHostTextChangeDoesNotAuthorizeDraft() async throws {
+        let f = try await startSpanishChat()
+        defer { f.close() }
+        let count = f.requests.count
+        f.host.proxy.insertText("Can we meet tomorrow?")
+        f.state.sync()
+        try await Task.sleep(for:.milliseconds(800))
+        XCTAssertEqual(f.requests.count, count)
+        XCTAssertTrue(f.state.outgoing.source.isEmpty)
+        f.state.type("!")
+        try await f.settle { f.state.outgoing.finished }
+        XCTAssertEqual(f.requests.count, count + 1)
+    }
+
     @MainActor func testSwitchingIntoAnExistingDraftPolishesOnlyTheLastLine() async throws {
         let f = try HighlightFixture()
         defer { f.close() }

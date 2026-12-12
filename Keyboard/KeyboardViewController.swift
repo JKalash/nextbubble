@@ -286,7 +286,7 @@ final class KeyboardState: ObservableObject {
             sync()
             return
         }
-        sync()
+        sync(afterKeyEdit: true)
         while !editing && !pendingKeys.isEmpty {
             guard capture()?.document == field.document else { pendingKeys.removeAll(); return }
             switch pendingKeys.removeFirst() {
@@ -312,7 +312,7 @@ final class KeyboardState: ObservableObject {
             return
         }
         proxy.insertText(text)
-        sync()
+        sync(afterKeyEdit: true)
         if text.count == 1 && text.first?.isLetter == true { suggestWords() }
     }
 
@@ -325,7 +325,7 @@ final class KeyboardState: ObservableObject {
             return
         }
         proxy.deleteBackward()
-        sync()
+        sync(afterKeyEdit: true)
         suggestWords()
     }
 
@@ -354,7 +354,7 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    func sync() {
+    func sync(afterKeyEdit: Bool = false) {
         if reviewing || showsInlineReplies || hasWaitingCapture || highlight != nil {
             guard profileIsCurrent() else { return }
         }
@@ -414,7 +414,7 @@ final class KeyboardState: ObservableObject {
         if !editable && !context.hasSelection && (manualDraftPreview || outgoing.translating || outgoing.finished) {
             cancelHighlightPreview()
         }
-        scheduleDraft(for: context)
+        if !editing { scheduleDraft(for: context, afterKeyEdit: afterKeyEdit) }
     }
 
     /// Captures the current insertion point before an AI request.
@@ -664,7 +664,7 @@ final class KeyboardState: ObservableObject {
                                direction:Direction(from:guess.from, to:language), polish:polish)
     }
 
-    private func scheduleDraft(for context: DraftExcerpt) {
+    private func scheduleDraft(for context: DraftExcerpt, afterKeyEdit: Bool) {
         guard draftAnchor != context else { return }
         let previous = draftAnchor
         manualDraftPreview = false
@@ -677,9 +677,9 @@ final class KeyboardState: ObservableObject {
             trackHighlight(context)
             return
         }
-        // Opening a keyboard, moving the cursor and lifting selection
-        // handles do not authorize a new automatic draft request.
-        guard let previous, previous.document == context.document,
+        // A host can replace text or shift its visible window on cursor movement.
+        // Only a key edit here can start an automatic draft translation.
+        guard afterKeyEdit, let previous, previous.document == context.document,
               (previous.before ?? "") + (previous.selected ?? "") + (previous.after ?? "") !=
                 (context.before ?? "") + (context.after ?? "") else { return }
         guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, selectionFieldAllowed(),
@@ -688,16 +688,39 @@ final class KeyboardState: ObservableObject {
               !context.hasSelection, (context.after ?? "").isEmpty else { return }
         let draft = context.source
         guard draft.contains(where: \.isLetter), ClipboardFilter.allows(draft) else { return }
+        let expected = preferences
         draftJob = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(550))
-            guard let self, !Task.isCancelled, self.profileIsCurrent(), self.capture() == context, !self.reviewing, !self.showsInlineReplies,
-                  self.chatLanguage == target, !self.hasWaitingCapture, self.owner?.hasFullAccess == true,
-                  self.selectionFieldAllowed(),
-                  self.preferences.suggestsRepliesAutomatically,
-                  self.preferences.automaticDraftDirection(for: draft, chatLanguage: target) != nil else { return }
-            self.outgoing.translateOnly(draft, origin: .writing, with: self.preferences, theirs: target,
-                                        chatName: self.preferredChat?.name)
+            guard let self, !Task.isCancelled, self.profileIsCurrent(), !self.editing,
+                  !self.reviewing, !self.showsInlineReplies, !self.hasWaitingCapture,
+                  self.owner?.hasFullAccess == true, self.selectionFieldAllowed(),
+                  self.capture() == context, self.draftAnchor == context, self.chatLanguage == target,
+                  !self.expireContext(verifySaved: true) else { return }
+            // The clipboard and screenshot timers can lag behind a new conversation.
+            // Never send a pending draft if consent or its context changed meanwhile.
+            do {
+                if let share = try ChatCaptureInbox.latest() {
+                    self.updateCaptureAvailability(share)
+                    return
+                }
+                let settings = try Vault.load()
+                guard settings == expected, settings.suggestsRepliesAutomatically, settings.liveRepliesAvailable,
+                      !self.readingClipboard, !self.hasUnprocessedCopy,
+                      let direction = settings.automaticDraftDirection(for: draft, chatLanguage: target) else { return }
+                self.outgoing.translateOnly(draft, origin: .writing, with: settings,
+                                            chatName: self.preferredChat?.name, direction: direction)
+            } catch {
+                // Storage unavailable. Leave the text local until the next edit.
+                return
+            }
         }
+    }
+
+    private var hasUnprocessedCopy: Bool {
+        let version = clipboard.changeCount
+        return version != preferences.clipboardOptInChangeCount &&
+            version != (UserDefaults.standard.object(forKey: Self.clipboardVersionKey) as? Int) &&
+            clipboard.hasStrings
     }
 
     func useDraftTranslation() {
