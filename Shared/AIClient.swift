@@ -60,7 +60,7 @@ struct AIClient {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             var body = Data()
             for try await byte in bytes where body.count < 4096 { body.append(byte) }
-            try check(response, body: body)
+            try check(response, body: body, request: request)
         }
         try check(response)
         var output = ""
@@ -259,6 +259,9 @@ struct AIClient {
     }
 
     func makeRequest(system: String, user: String, options: Object, model: String? = nil) throws -> URLRequest {
+        #if NEXTBUBBLE_HOSTED
+        throw TranslateIssue("Use the conversation service for this request.")
+        #else
         var request = URLRequest(url: URL(string: "https://api.openai.com/v1/chat/completions")!)
         request.httpMethod = "POST"
         request.setValue("Bearer " + settings.apiKey, forHTTPHeaderField: "Authorization")
@@ -272,12 +275,13 @@ struct AIClient {
         body["messages"] = [["role": "system", "content": system], ["role": "user", "content": user]]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return request
+        #endif
     }
 
     /// Turns an HTTP failure into a message a person can act on, using OpenAI's own error code when it sends one.
-    func check(_ response: URLResponse, body: Data = Data()) throws {
+    func check(_ response: URLResponse, body: Data = Data(), request: URLRequest? = nil) throws {
         #if NEXTBUBBLE_HOSTED
-        try LiveService.check(response, body)
+        try LiveService.check(response, body, request: request)
         #else
         guard let http = response as? HTTPURLResponse else { throw TranslateIssue("No response from OpenAI. Try again.") }
         if (200..<300).contains(http.statusCode) { return }

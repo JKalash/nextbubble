@@ -131,7 +131,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       }
     })
     res.setHeader('cache-control','no-store')
-    if (active >= concurrency && req.url !== '/health') return json(res,{error:'capacity'},503)
+    if (active >= concurrency && !['/health','/ready'].includes(req.url)) return json(res,{error:'capacity'},503)
     active++
     try { await route(req,res) }
     catch (error) {

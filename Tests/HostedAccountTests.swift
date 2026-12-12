@@ -58,6 +58,22 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertFalse(String(decoding:data,as:UTF8.self).contains("excluded"))
     }
 
+    func testRevocationStopsFurtherRequestsButIgnoresEarlierSessions() throws {
+        let old = fixture(consent:true)
+        try old.save()
+        let stale = try LiveService.assist(["text":"hello"])
+        let current = fixture(consent:true)
+        try current.save()
+        let request = try LiveService.assist(["text":"hello"])
+        let denied = HTTPURLResponse(url:request.url!,statusCode:401,httpVersion:nil,headerFields:nil)!
+        XCTAssertThrowsError(try LiveService.check(denied, Data(), request:stale))
+        XCTAssertEqual(LiveSession.current()?.token, current.token)
+        XCTAssertThrowsError(try LiveService.check(denied, Data(), request:request))
+        XCTAssertThrowsError(try LiveService.assist(["text":"hello"]))
+        let client = AIClient(settings: Preferences())
+        XCTAssertThrowsError(try client.makeRequest(system:"ignored",user:"ignored",options:[:]))
+    }
+
     func testDailyLimitUsesConsumerWording() throws {
         let response = HTTPURLResponse(url:URL(string:"https://synthetic.invalid")!,statusCode:429,
                                       httpVersion:nil,headerFields:nil)!

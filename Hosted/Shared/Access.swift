@@ -72,7 +72,7 @@ enum LiveService {
         return result
     }
 
-    static func check(_ response: URLResponse, _ body: Data) throws {
+    static func check(_ response: URLResponse, _ body: Data, request: URLRequest? = nil) throws {
         guard let http = response as? HTTPURLResponse else { throw TranslateIssue("Check your connection.") }
         if (200..<300).contains(http.statusCode) { return }
         let error = try? JSONDecoder().decode([String:String].self, from: body)["error"]
@@ -83,7 +83,13 @@ enum LiveService {
             throw TranslateIssue("Couldn’t confirm this purchase for this account. Check your Apple Account and restore purchases.")
         case (_, "apple_sign_in"), (_, "invalid_challenge"):
             throw TranslateIssue("Sign in again with Apple to continue.")
-        case (401, _): throw TranslateIssue(signIn)
+        case (401, _):
+            // A late rejection must never log out a newer session.
+            if let current = LiveSession.current(),
+               request?.value(forHTTPHeaderField: "Authorization") == "Bearer " + current.token {
+                try? current.remove()
+            }
+            throw TranslateIssue(signIn)
         case (429, _): throw TranslateIssue("Give it a few seconds, then try again.")
         case (400, _), (413, _): throw TranslateIssue("Try a shorter message or fewer examples.")
         default: throw TranslateIssue("NextBubble couldn’t finish. Try again shortly.")
@@ -94,7 +100,7 @@ enum LiveService {
                                    token: String? = nil) async throws -> T {
         let request = try request(path, method: method, data: data, token: token)
         let (body, response) = try await AIClient.defaultSession.data(for: request)
-        try check(response,body)
+        try check(response,body,request:request)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { input in
             let raw = try input.singleValueContainer().decode(String.self)
@@ -133,7 +139,7 @@ extension AIClient {
         let request = try LiveService.assist(input)
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
-        try LiveService.check(response,data)
+        try LiveService.check(response,data,request:request)
         struct Envelope: Decodable {
             struct Choice: Decodable {
                 struct Message: Decodable { let content: String }
