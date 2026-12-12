@@ -145,3 +145,49 @@ test('Leading whitespace cannot trigger authorization or count as delivered text
   assert.equal(res.body,'')
   assert.equal(started,0)
 })
+
+test('Invisible inputs and malformed Unicode never reach inference',()=>{
+  for (const text of ['\u200B','\u200d\u2060','\u1160','\u2800','\u0301','\ud800']) {
+    assert.throws(()=>completion({kind:'translation',primary:'en',language:'es',text}),/empty_text|invalid_input/)
+    assert.throws(()=>completion({...input,history:[{speaker:'them',text}]}),/empty_text|invalid_input/)
+  }
+})
+
+test('Unusable coaching fields cannot authorize a delivery or a blank insertion',async()=>{
+  const base = {read:'Check the time',next_move:'Ask',replies:['sí','no','¿cuándo?'].map(reply=>({style:'',reply,meaning:'OK'}))}
+  let started = 0
+  async function send(content, language='es') {
+    const res = sink()
+    await forward(Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(content)}}]}),
+      res,{...input,language},undefined,()=>started++)
+    return JSON.parse(JSON.parse(res.body).choices[0].message.content)
+  }
+  for (const text of ['\u200D','\u2067\u2069','\u0301','\u3164','\u2800','bad\ud800']) {
+    for (const key of ['read','next_move']) await assert.rejects(send({...base,[key]:text}),/incomplete/)
+    for (const key of ['reply','meaning']) {
+      const bad = structuredClone(base)
+      bad.replies[1][key] = text
+      await assert.rejects(send(bad),/incomplete/)
+    }
+  }
+  assert.equal(started,0)
+  base.replies[0].meaning = '\u200D'
+  assert.equal((await send(base,'en')).replies[0].meaning,'')
+})
+
+test('Only visible translation content starts a stream and line separators survive transport',async()=>{
+  const frame = (content,finish_reason=null)=>'data: '+JSON.stringify({choices:[{delta:{content},finish_reason}]})+'\n\n'
+  let starts = 0
+  for (const unusable of ['\u200D','\u2067\u2069','\u0301','\u3164','\u2800','bad\ud800']) {
+    const res = sink()
+    await assert.rejects(forward(new Response(frame(' ')+frame(unusable,'stop')),res,{kind:'translation'},undefined,()=>starts++),/incomplete/)
+    assert.equal(res.body,'')
+  }
+  assert.equal(starts,0)
+  const res = sink()
+  const message = 'أهلا\u0085cafe\u0301\u2028👨‍👧‍👦\u2029ma3 mum'
+  await forward(new Response(frame('\u200f')+frame(message,'stop')),res,{kind:'translation'},undefined,()=>starts++)
+  assert.equal(starts,1)
+  assert.doesNotMatch(res.body,/[\u0085\u2028\u2029]/u)
+  assert.equal(JSON.parse(res.body.split('\n')[0].slice(6)).choices[0].delta.content,'\u200f'+message)
+})

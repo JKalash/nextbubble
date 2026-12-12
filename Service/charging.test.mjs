@@ -79,6 +79,29 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
     assert.equal((await send(replica,token,key)).status,409)
     assert.equal(await total(),before+1)
   })
+  for (const kind of ['reply','translation']) {
+    await t.test('invisible '+kind+' output leaves the user allowance available',async()=>{
+      const token = await login('empty-'+kind)
+      const key = randomUUID()
+      const before = await total()
+      const replica = await listen(async()=>{
+        if (kind === 'translation') {
+          return new Response('data: {"choices":[{"delta":{"content":"\\u200d\\u2060"},"finish_reason":"stop"}]}\n\n')
+        }
+        const content = JSON.stringify({read:'\u200d\u2060',next_move:'Wait',replies:[]})
+        return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
+      })
+      const response = await send(replica,token,key,kind)
+      await response.text()
+      await idle(replica)
+      const after = await db.status(token)
+      assert.deepEqual({status:response.status,remaining:after.remaining[kind]}, {status:502,remaining:2})
+      assert.equal((await send(replica,token,key,kind)).status,409)
+      const {rows} = await pool.query('SELECT pending,billable FROM usage WHERE request=$1',[key])
+      assert.deepEqual(rows,[{pending:false,billable:false}])
+      assert.equal(await total(),before+1)
+    })
+  }
   for (const disconnect of [false,true]) {
     await t.test(disconnect ? 'closing after visible output cannot bypass the allowance' :
       'a provider interruption after partial output returns the allowance',async()=>{

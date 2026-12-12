@@ -24,8 +24,16 @@ const format = { type:'json_schema', json_schema: {
     replies:{ type:'array', items:record({style:field, reply:field, meaning:field}) }
   })
 } }
+// Check for a visible base character without stripping direction marks,
+// combining accents or joiners from real words and emoji. A lone surrogate
+// can survive JSON.parse but cannot be decoded by the Swift client.
+const wellFormed = value => typeof value === 'string' && !/\p{Cs}/u.test(value)
+const present = value => wellFormed(value) &&
+  /[^\p{C}\p{M}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/u.test(value)
+
 function checkText(text, max) {
-  requireInput(typeof text === 'string' && text.trim() && Array.from(text).length <= max)
+  requireInput(wellFormed(text) && Array.from(text).length <= max)
+  if (!present(text)) throw new Failure(400,'empty_text')
 }
 
 export function completion(input) {
@@ -115,7 +123,6 @@ const incomplete = () => new Failure(502,'incomplete')
 function parse(raw) {
   try { return JSON.parse(raw) } catch { throw incomplete() }
 }
-const present = value => typeof value === 'string' && value.trim()
 
 // Compare what the user can actually insert. Keep the original spelling, emoji,
 // accents, time separators and numbers in the message shown above the keys.
@@ -142,14 +149,14 @@ function coaching(response, input) {
   const meaningRequired = input.primary !== input.language || input.mixed
   const seen = new Set()
   const replies = value.replies.map(item=>{
-    if (!present(item?.reply) || typeof item.style !== 'string' || typeof item.meaning !== 'string' ||
+    if (!present(item?.reply) || !wellFormed(item.style) || !wellFormed(item.meaning) ||
         (meaningRequired && !present(item.meaning))) throw incomplete()
     const reply = bubble(item.reply)
     const key = choiceKey(reply)
-    if (!key || !/[^\p{C}\p{M}\s]/u.test(key)) throw incomplete()
+    if (!present(key)) throw incomplete()
     if (seen.has(key)) throw new Failure(502,'repeated_choices')
     seen.add(key)
-    return {style:item.style,reply,meaning:item.meaning}
+    return {style:item.style,reply,meaning:present(item.meaning) ? item.meaning : ''}
   })
   return JSON.stringify({read:value.read,next_move:value.next_move,replies})
 }
@@ -175,10 +182,10 @@ async function translation(upstream, res, signal, beforeDelivery) {
       const choice = frame.choices[0]
       const text = choice?.delta?.content
       const reason = choice?.finish_reason
-      if (!choice?.delta || choice.delta.refusal || (text != null && typeof text !== 'string') ||
+      if (!choice?.delta || choice.delta.refusal || (text != null && !wellFormed(text)) ||
           (reason != null && reason !== 'stop')) throw incomplete()
-      if (!visible && text && !text.trim()) {
-        // Do not open the stream or authorize delivery for whitespace alone.
+      if (!visible && text && !present(text)) {
+        // Buffer invisible prefixes until the first usable content.
         prefix += text
         if (prefix.length > 65536) throw incomplete()
       } else if (text) {
@@ -187,7 +194,10 @@ async function translation(upstream, res, signal, beforeDelivery) {
           beforeDelivery = null
         }
         visible = true
+        // Swift's async line reader can treat these separators as frame
+        // boundaries. Escape on the wire and let JSON restore the exact text.
         const data = JSON.stringify({choices:[{delta:{content:prefix+text}}]})
+          .replace(/[\u0085\u2028\u2029]/gu,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))
         prefix = ''
         if (!res.write('data: '+data+'\n\n')) await once(res,'drain',{signal})
       }
