@@ -60,7 +60,26 @@ struct ScreenshotShareView: View {
                 }
                 .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let preview {
-                transcript(preview)
+                Group {
+                    if preview.isPracticeShare {
+                        VStack(spacing: 18) {
+                            Image(systemName: "text.viewfinder").font(.largeTitle).foregroundStyle(accent)
+                            Text("A practice chat").font(.title2.bold())
+                            Text("4 messages read on your iPhone. Nothing is sent to AI or saved in your chats.")
+                                .multilineTextAlignment(.center)
+                            Button("Finish practice") {
+                                do {
+                                    guard let context, !inactive, !closing, preview.isFresh() else {
+                                        throw TranslateIssue("Share the practice screenshot again.")
+                                    }
+                                    try context.withCurrent { try KeyboardSetupCheck.recordPracticeShare() }
+                                    close()
+                                } catch { expire(error.localizedDescription) }
+                            }
+                            .buttonStyle(.borderedProminent).controlSize(.large)
+                        }.padding(24).frame(maxHeight:.infinity)
+                    } else { transcript(preview) }
+                }
                     .task(id: preview.id) {
                         let expiry = preview.capturedAt.addingTimeInterval(ChatCapture.lifetime)
                         do { try await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow))) }

@@ -231,7 +231,7 @@ final class Conversation: ObservableObject {
         practice = sample
         origin = .incoming
         source = sample.message
-        replyLanguage = sample == .spanish ? .es : .en
+        replyLanguage = sample == .plans ? .en : .es
         coaching = sample.coaching
     }
 

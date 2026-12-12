@@ -1254,6 +1254,14 @@ struct CoreChecks {
 
     @MainActor
     static func checkFlow(session: URLSession, prefs: Preferences) async throws {
+        let practice = ["A PRACTICE CHAT"] + ChatCapture.practiceMessages
+        check(ChatCapture.isPracticeScreen(practice), "The Share extension recognizes the complete setup exercise")
+        for i in practice.indices {
+            var partial = practice
+            partial.remove(at: i)
+            check(!ChatCapture.isPracticeScreen(partial), "A partial conversation cannot complete setup")
+        }
+        check(!ChatCapture.isPracticeScreen(Array(practice.reversed())), "The exercise must arrive in order")
         let offline = Conversation { _ in preconditionFailure("An offline rehearsal must not create an AI client") }
         for sample in KeyboardPracticeSample.allCases {
             offline.rehearse(sample)

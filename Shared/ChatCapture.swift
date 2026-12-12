@@ -20,6 +20,19 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    // A real Share extension round trip, never an app-side timer or a filename.
+    // OCR may wrap a line, omit punctuation or misread the winking emoji.
+    static let practiceMessages = ["are we still on for 7?", "yes! where again?",
+                                   "the place near the station", "bring the thing 😉"]
+    static func isPracticeScreen(_ rows: [String]) -> Bool {
+        func words(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        return words(rows.joined()).contains(words("A practice chat" + practiceMessages.joined()))
+    }
+
+    var isPracticeShare: Bool {
+        title == "A practice chat" && lines.map(\.text) == Self.practiceMessages
+    }
+
     static let lifetime: TimeInterval = 10 * 60
     static let maxLines = 24
     static let maxLineLength = 600

@@ -271,13 +271,14 @@ struct Direction: Equatable {
 
 /// Only copies marked by the companion app and matching a fixed sample can enter practice.
 enum KeyboardPracticeSample: String, CaseIterable, Identifiable {
-    case plans, spanish
+    case plans, spanish, cinema
 
     static let marker = "com.jkalash.nextbubble.practice"
     static let draftMarker = "com.jkalash.nextbubble.outgoing-draft"
     var id: String { rawValue }
     var message: String {
         switch self {
+        case .cinema: "¿Te vienes al cine esta noche? 🎬"
         case .plans: "Still up for coffee tomorrow?"
         case .spanish: "¿te apetece quedar luego? sin compromiso"
         }
@@ -292,6 +293,14 @@ enum KeyboardPracticeSample: String, CaseIterable, Identifiable {
                         Suggestion(style: "Check", reply: "let me check, what time?", meaning: ""),
                         Suggestion(style: "Interested", reply: "yeah would love to", meaning: ""),
                         Suggestion(style: "Decline", reply: "gonna pass this time, thanks tho", meaning: "")
+                     ])
+        case .cinema:
+            Coaching(read: "Are you coming to the movies tonight?",
+                     nextMove: "Check the time before deciding.",
+                     replies: [
+                        Suggestion(style: "Interested", reply: "¡Me apunto! ¿A qué hora? 🍿", meaning: "I’m in! What time?"),
+                        Suggestion(style: "Ask", reply: "¿Qué peli vais a ver?", meaning: "What movie are you seeing?"),
+                        Suggestion(style: "Decline", reply: "Hoy no puedo, ¡otra vez!", meaning: "I can’t today, another time!")
                      ])
         case .spanish:
             Coaching(read: "Want to meet up later? No pressure.",

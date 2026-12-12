@@ -11,6 +11,8 @@ struct KeyboardSetupCheck: Equatable {
     private static let pasteAccount = "automatic-sample-paste"
     private static let manualAccount = "manual-sample-paste"
 
+    private static let shareAccount = "practice-share"
+    var practiceShareAt: Date?
     var keyboardAvailableAt: Date?
     var automaticPasteAt: Date?
     var manualPasteAt: Date?
@@ -21,9 +23,14 @@ struct KeyboardSetupCheck: Equatable {
     }
 
     static func load() -> Self {
-        Self(keyboardAvailableAt: try? Vault.load(Date.self, account: keyboardAccount, service: service),
+        Self(practiceShareAt: try? Vault.load(Date.self, account: shareAccount, service: service),
+             keyboardAvailableAt: try? Vault.load(Date.self, account: keyboardAccount, service: service),
              automaticPasteAt: try? Vault.load(Date.self, account: pasteAccount, service: service),
              manualPasteAt: try? Vault.load(Date.self, account: manualAccount, service: service))
+    }
+
+    static func recordPracticeShare() throws {
+        try Vault.save(Date(), account: shareAccount, service: service)
     }
 
     static func recordKeyboardAvailable() {
