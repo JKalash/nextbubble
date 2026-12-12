@@ -20,6 +20,7 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir "$out/Host"
 cp Shared/*.swift CaptureShare/*.swift Hosted/Shared/Access.swift Keyboard/*.swift Tests/KeyboardLab/*.swift "$out/Host/"
+cp Tests/InstalledKeyboard/Field/SampleChat.swift "$out/Host/"
 cp -R Tests/KeyboardUI "$out/"
 cp Config/Shared.entitlements "$out/"
 cd "$out"

@@ -233,30 +233,7 @@ private final class Fixture: URLProtocol {
     }
 
     private static func example() -> NSItemProvider {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let size = CGSize(width: 1170, height: 2532)
-        let bytes = UIGraphicsImageRenderer(size: size, format: format).pngData { ctx in
-            UIColor.white.setFill()
-            ctx.fill(CGRect(origin: .zero, size: size))
-            func draw(_ line: String, _ x: CGFloat, _ y: CGFloat, bubble: Bool = false) {
-                let text = NSAttributedString(string: line,
-                    attributes: [.font: UIFont.systemFont(ofSize: 50), .foregroundColor: UIColor.black])
-                let width = text.size().width
-                let left = x < 0.5 ? x * size.width : x * size.width - (x == 0.5 ? width / 2 : width)
-                let rect = CGRect(origin: CGPoint(x: left, y: y * size.height), size: text.size())
-                if bubble {
-                    UIColor(white: 0.9, alpha: 1).setFill()
-                    UIBezierPath(roundedRect: rect.insetBy(dx: -26, dy: -18), cornerRadius: 28).fill()
-                }
-                text.draw(in: rect)
-            }
-            draw("Mira", 0.5, 0.07)
-            draw("Private appointment", 0.09, 0.25, bubble: true)
-            draw("I finish at five", 0.91, 0.36, bubble: true)
-            draw("Coffee at six?", 0.09, 0.48, bubble: true)
-            draw("Type a message", 0.09, 0.90)
-        }
+        let bytes = SampleChat.image().pngData()
         let item = NSItemProvider()
         item.registerDataRepresentation(forTypeIdentifier: "public.png", visibility: .all) { completion in
             completion(bytes, nil)
