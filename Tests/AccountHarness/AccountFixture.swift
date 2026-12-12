@@ -58,7 +58,12 @@ final class AccountFixture: URLProtocol {
                 try! ChatCaptureInbox.publish(capture)
             }
             Self.reads += 1
-            if Self.host.hasPrefix("revoke-") && Self.reads > 1 {
+            let heldReads = Self.host.hasPrefix("held-") ? 2 : Self.host.hasPrefix("released-") ? 1 : 0
+            if Self.reads <= heldReads, LiveSession.current()?.consent == true {
+                var account = Self.account(0)
+                account["held"] = ["reply":1, "translation":1, "guidance":0]
+                send(account)
+            } else if Self.host.hasPrefix("revoke-") && Self.reads > 1 {
                 send(["error":"sign_in"], status:401)
             } else {
                 let resumed = Self.host.hasPrefix("low-") && LiveSession.current()?.consent == true

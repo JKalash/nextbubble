@@ -84,6 +84,42 @@ import XCTest
         shot("Deleted")
     }
 
+    func testPendingAllowanceDoesNotClaimDailyLimit() {
+        openAccount("held")
+        toggleConsent(true)
+        app.terminate()
+        app.launch()
+        let pending = app.buttons.matching(NSPredicate(format:"label CONTAINS 'Reply request in progress'")).firstMatch
+        XCTAssertTrue(pending.waitForExistence(timeout:8))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Daily reply limit reached'")).firstMatch.exists)
+        shot("PendingHome")
+        pending.tap()
+        let row = app.staticTexts["Reply requests, 0 left · 1 pending"]
+        XCTAssertTrue(row.waitForExistence(timeout:5))
+        XCTAssertTrue(app.staticTexts["Language previews, 20 left · 1 pending"].exists)
+        XCTAssertTrue(app.staticTexts["Think it through, 1 of 2 left"].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'A pending use'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Resets at'")).firstMatch.exists)
+        assertNoSales()
+        shot("PendingAllowance")
+        tap("Refresh allowance")
+        XCTAssertTrue(app.staticTexts["Reply requests, 1 of 10 left"].waitForExistence(timeout:5))
+        XCTAssertFalse(row.exists)
+    }
+
+    func testPendingHomeRefreshesWhenReplyReturns() {
+        openAccount("released")
+        toggleConsent(true)
+        app.terminate()
+        app.launch()
+        let pending = app.buttons.matching(NSPredicate(format:"label CONTAINS 'Reply request in progress'")).firstMatch
+        XCTAssertTrue(pending.waitForExistence(timeout:8))
+        let available = app.buttons.matching(NSPredicate(format:"label CONTAINS '1 reply request left today'")).firstMatch
+        XCTAssertTrue(available.waitForExistence(timeout:8))
+        XCTAssertFalse(pending.exists)
+        assertNoSales()
+    }
+
     func testPersistedConsentAndSignOut() {
         openAccount("low")
         toggleConsent(true, choice: "When I copy")

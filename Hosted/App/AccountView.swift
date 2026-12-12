@@ -33,22 +33,42 @@ enum StoreAccess {
 }
 
 struct AllowanceNotice: View {
-    @State private var left: Int?
+    @State private var balance: LiveAccount?
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         Group {
-            if let left, left <= 5 {
+            if let balance, balance.remaining.reply <= 5 {
+                let left = balance.remaining.reply
+                let pending = left == 0 && (balance.held?.reply ?? 0) > 0
                 NavigationLink(value: CompanionRoute.connection) {
-                    CompanionRow(left == 0 ? "Daily reply limit reached" :
+                    CompanionRow(pending ? "Reply request in progress" :
+                                  left == 0 ? "Daily reply limit reached" :
                                   left == 1 ? "1 reply request left today" : "\(left) reply requests left today",
-                                 icon:"clock", detail:"View your allowance and reset time")
+                                 icon:"clock", detail:pending ? "Checking your allowance…" : "View your allowance and reset time")
                 }.buttonStyle(.plain).cardSurface()
             } else { Color.clear.frame(height: 0).accessibilityHidden(true) }
         }
         .task(id: phase) {
-            guard phase == .active, let current = LiveSession.current(), current.consent else { left = nil; return }
-            left = (try? await StoreAccess.refresh(current))?.account.remaining.reply
+            balance = nil
+            guard phase == .active, let current = LiveSession.current(), current.consent else { return }
+            // Only recheck a temporarily empty allowance. Stop on dismissal,
+            // consent change, settlement or the server's two-minute expiry.
+            for delay in [0, 3, 7, 12, 16, 85] {
+                if delay > 0 { try? await Task.sleep(for:.seconds(delay)) }
+                guard !Task.isCancelled else { return }
+                guard let active = try? StoreAccess.current(current), active.consent,
+                      active.consentID == current.consentID else { balance = nil; return }
+                let refreshed = try? await StoreAccess.refresh(active)
+                guard !Task.isCancelled else { return }
+                guard let refreshed, refreshed.consent, refreshed.consentID == current.consentID else {
+                    balance = nil
+                    return
+                }
+                balance = refreshed.account
+                guard refreshed.account.remaining.reply == 0, (refreshed.account.held?.reply ?? 0) > 0 else { return }
+            }
+            balance = nil
         }
     }
 }
@@ -251,13 +271,26 @@ struct AccountView: View {
     }
 
     private func allowance(_ account: LiveAccount) -> some View {
-        Section {
-            LabeledContent("Reply requests",value:"\(account.remaining.reply) of \(account.cap.reply) left")
-            LabeledContent("Think it through",value:"\(account.remaining.guidance) of \(account.cap.guidance) left")
-            LabeledContent("Language previews",value:"\(account.remaining.translation) of \(account.cap.translation) left")
+        func count(_ kind: KeyPath<Allowance,Int>) -> String {
+            let left = account.remaining[keyPath:kind]
+            let held = account.held?[keyPath:kind] ?? 0
+            return held > 0 ? "\(left) left · \(held) pending" : "\(left) of \(account.cap[keyPath:kind]) left"
+        }
+        return Section {
+            LabeledContent("Reply requests",value:count(\.reply))
+            LabeledContent("Think it through",value:count(\.guidance))
+            LabeledContent("Language previews",value:count(\.translation))
             Button("Refresh allowance") { run { try await load() } }
         } header: { Text(showsBilling && account.paid ? "NextBubble Plus" : "Free daily allowance") }
-        footer: { Text("Resets at \(account.reset.formatted(date:.omitted,time:.shortened)). Swiping through the same options costs nothing extra.") }
+        footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                if let held = account.held, held.reply > 0 || held.translation > 0 || held.guidance > 0 {
+                    Text("A pending use is returned if the service receives your cancellation before sending any text back.")
+                }
+                Text("Resets at \(account.reset.formatted(date:.omitted,time:.shortened)). Swiping through the same options costs nothing extra.")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     #if NEXTBUBBLE_SALES
