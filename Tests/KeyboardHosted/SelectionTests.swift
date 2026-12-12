@@ -1068,6 +1068,79 @@ final class SelectionTests: XCTestCase {
         return (mira,shot)
     }
 
+    @MainActor func testRecheckAfterUsingHistoryOnceRequiresANewChoice() async throws {
+        let f = try HighlightFixture()
+        let (mira,shot) = try matchedScreen(f)
+        defer { try? SavedChatStore.keychain.remove(id:mira.id); f.close() }
+        let offer = try XCTUnwrap(f.state.historyOffer)
+        f.state.useOfferedHistory(id:offer.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.captureHistoryName,mira.name)
+        XCTAssertTrue(f.requests.first?.contains("west entrance") == true)
+        f.state.openReply()
+        let token = try XCTUnwrap(f.state.recheckID)
+        f.state.recheckScreenshot(id:token)
+        let reopened = try XCTUnwrap(f.state.captureReview)
+        XCTAssertEqual(reopened.lines,shot.lines)
+        XCTAssertEqual(reopened.capturedAt,shot.capturedAt)
+        XCTAssertFalse(reopened.canSuggestAutomatically)
+        XCTAssertNil(f.state.captureAttachment)
+        XCTAssertNil(f.state.captureHistoryName)
+        XCTAssertNil(f.state.preferredChat)
+        XCTAssertNil(f.state.historyOffer)
+        XCTAssertNil(f.state.chat.replyContext)
+        let last = try XCTUnwrap(reopened.lines.last)
+        XCTAssertTrue(f.state.editLine(in:reopened,lineID:last.id,text:"Coffee by the library?"))
+        XCTAssertEqual(f.requests.count,1)
+        f.state.replyToCapture(id:shot.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.requests.count,2)
+        XCTAssertTrue(f.requests[1].contains("Coffee by the library?"))
+        XCTAssertFalse(f.requests[1].contains("west entrance"))
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:mira.id),mira)
+        XCTAssertTrue(f.host.proxy.field.text.isEmpty)
+    }
+
+    @MainActor func testConcurrentKeepLeavesScreenshotAvailableWithoutSharing() async throws {
+        let f = try HighlightFixture()
+        let shot = ChatCapture(title:"Mira",lines:[
+            .init(speaker:.unknown,text:"Private appointment"),
+            .init(speaker:.them,text:"Coffee at five?")
+        ])
+        defer {
+            if let pending = try? ChatCaptureInbox.latest() { _ = try? ChatCaptureInbox.consume(pending) }
+            try? SavedChatStore.keychain.remove(id:shot.id)
+            f.close()
+        }
+        try ChatCaptureInbox.publish(shot)
+        f.state.refreshCapture(force:true)
+        f.state.openCaptureReview()
+        f.state.loadSavedChats()
+        // The companion keeps a different edit between showing the toggle and tapping it.
+        var existing = SavedChat(id:shot.id,name:"Mira",thread:ChatThread())
+        existing.add(.them,"Only in the saved copy",language:.en)
+        XCTAssertTrue(try SavedChatStore.keychain.save(existing))
+        f.state.replyToCapture(id:shot.id,keep:true)
+        XCTAssertFalse(f.state.chat.thinking)
+        XCTAssertTrue(f.requests.isEmpty)
+        let review = try XCTUnwrap(f.state.captureReview)
+        XCTAssertEqual(try ChatCaptureInbox.latest(),review)
+        XCTAssertEqual(review.lines.map(\.text),["Coffee at five?"])
+        XCTAssertEqual(review.capturedAt,shot.capturedAt)
+        XCTAssertFalse(review.canSuggestAutomatically)
+        XCTAssertTrue(f.state.savedChats.contains(existing))
+        XCTAssertNil(f.state.captureAttachment)
+        XCTAssertNotNil(f.state.captureNotice)
+        f.state.replyToCapture(id:review.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.requests.count,1)
+        XCTAssertTrue(f.requests[0].contains("Coffee at five?"))
+        XCTAssertFalse(f.requests[0].contains("Only in the saved copy"))
+        XCTAssertFalse(f.requests[0].contains("Private appointment"))
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:shot.id),existing)
+        XCTAssertTrue(f.host.proxy.field.text.isEmpty)
+    }
+
     @MainActor func testMatchedHistoryKeepsEveryKeyInPlace() async throws {
         let f = try HighlightFixture()
         let (mira,_) = try matchedScreen(f)

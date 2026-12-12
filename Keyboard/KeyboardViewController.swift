@@ -1468,6 +1468,7 @@ final class KeyboardState: ObservableObject {
             return
         }
         var selected: SavedChat?
+        var recovery: ChatCaptureInbox.Recheck?
         do {
             if let archiveID {
                 guard let attachment = captureAttachment, attachment.chat.id == archiveID,
@@ -1478,22 +1479,17 @@ final class KeyboardState: ObservableObject {
                 selected = attachment.chat
             }
             let newChat = keep && selected == nil ? review.conversationToKeep() : nil
-            let correction: ChatCaptureInbox.Recheck?
-            let consumed: Bool
-            if !keep && selected == nil {
-                correction = try ChatCaptureInbox.consumeForReply(original, now: now)
-                consumed = correction != nil
-            } else {
-                correction = nil
-                consumed = try ChatCaptureInbox.consume(original)
-            }
-            guard consumed else {
+            // Keep a revision-bound copy of the included screenshot lines only.
+            // A failed save can restore it, and using history once can be undone
+            // without putting that person's history or examples in the inbox.
+            guard let correction = try ChatCaptureInbox.consumeForReply(original, now: now) else {
                 captureReview = nil
                 captureAttachment = nil
                 captureNotice = "This screenshot changed or expired. Review a fresh capture."
                 refreshCapture(force: true)
                 return
             }
+            recovery = correction
             captureReview = nil
             captureAttachment = nil
             waitingCapture = nil
@@ -1502,7 +1498,7 @@ final class KeyboardState: ObservableObject {
             incoming.reset()
             if let newChat {
                 guard try savedChatStore.save(newChat) else {
-                    throw TranslateIssue("This screenshot is already saved. Check it in Saved conversations.")
+                    throw TranslateIssue("This screenshot was already saved. Your saved copy hasn’t changed.")
                 }
                 selected = newChat
                 captureHistoryName = newChat.name
@@ -1539,7 +1535,7 @@ final class KeyboardState: ObservableObject {
             savedChatID = selected?.id
             var receipt = review
             receipt.lines.removeAll()
-            recheck = correction
+            recheck = keep ? nil : correction
             captureReply = receipt
             chatLanguage = LanguageDetector.containsArabizi(incomingLine.text) ? nil : history.languageForReply
             chat.reply(to: nil, using: history, with: preferences, unstitchedScreenTurns: unstitchedScreenTurns,
@@ -1548,8 +1544,23 @@ final class KeyboardState: ObservableObject {
             showsInlineReplies = true
             reviewing = chat.coachError == Self.missingQuestion
         } catch {
-            let hint = captureReview == nil ? " Capture the screen again to try another reply." : ""
-            captureNotice = error.localizedDescription + hint
+            guard let recovery else {
+                captureNotice = error.localizedDescription
+                return
+            }
+            // Do not retry the write or request a reply on the user's behalf.
+            // The empty slot must still be ours, even if a newer share was discarded.
+            guard profileIsCurrent(), owner?.hasFullAccess == true else { return }
+            let restored = (try? recovery.reopen()) == true
+            refreshCapture(force: true)
+            if restored, waitingCapture?.id == id {
+                openCaptureReview()
+                guard captureReview?.id == id else { return }
+                loadSavedChats()
+                captureNotice = error.localizedDescription + " You can still use the screenshot once."
+            } else if waitingCapture == nil {
+                captureNotice = "Couldn’t save this screenshot. Share it again to try another reply."
+            }
         }
     }
 

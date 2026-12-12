@@ -926,7 +926,9 @@ private struct ReplyPanel: View {
                             .frame(minHeight: 36).contentShape(Rectangle())
                     }
                     .layoutPriority(1)
-                    .accessibilityHint("Correct the text or speakers before asking for a new reply")
+                    .accessibilityHint(state.captureHistoryName == nil
+                        ? "Correct the text or speakers before asking for a new reply"
+                        : "Review the screenshot without saved history. You can add the chat again.")
                 }
             }
             if let input = state.replyAnchorText ?? state.replyInput {
@@ -992,7 +994,7 @@ private struct ReplyPanel: View {
             }
             if chat.practice != nil {
                 Label("Offline practice", systemImage: "checkmark.shield").font(.caption.weight(.medium))
-            } else if let title = state.capturedReplyTitle, state.recheckID == nil {
+            } else if let title = state.capturedReplyTitle, state.recheckID == nil || state.captureHistoryName != nil {
                 let context = state.captureHistoryName.map { "Using \($0)’s history and screenshot" } ?? "From \(title)"
                 Label(context, systemImage: "text.viewfinder").lineLimit(1)
                     .font(.caption.weight(.semibold))
