@@ -129,9 +129,29 @@ struct TypingCorrection {
         let insert: String
     }
 
+    /// Some hosts slide the visible excerpt by one character on every tap.
+    /// Accept only the complete predicted text or the exact suffix remaining
+    /// after the insertion displaced its own length. Never match just a word.
+    private struct ExpectedText {
+        let full: Int
+        let shifted: Int?
+
+        init(_ text: String, growth: Int) {
+            full = text.hashValue
+            // Require enough preceding context even for an 18-letter word.
+            shifted = growth > 0 && text.dropFirst(growth).prefix(32).count == 32
+                ? text.dropFirst(growth).hashValue : nil
+        }
+
+        func matches(_ text: String) -> Bool {
+            let hash = text.hashValue
+            return hash == full || hash == shifted
+        }
+    }
+
     private struct Receipt {
         let document: UUID
-        let expectedHash: Int
+        let expected: ExpectedText
         let undo: Change
     }
 
@@ -139,7 +159,7 @@ struct TypingCorrection {
     private struct Word {
         let document: UUID
         let count: Int
-        let expectedHash: Int
+        let expected: ExpectedText
     }
     private var receipt: Receipt?
     private var word: Word?
@@ -153,7 +173,7 @@ struct TypingCorrection {
         guard let draft, !draft.hasSelection, (draft.after ?? "").isEmpty, key.count == 1 else { return nil }
         let before = draft.before ?? ""
         let count = previous.flatMap {
-            $0.document == draft.document && $0.expectedHash == before.hashValue ? $0.count : nil
+            $0.document == draft.document && $0.expected.matches(before) ? $0.count : nil
         } ?? 0
         if count == 0, let last = before.last, !last.isWhitespace, !"¿¡(".contains(last) { return nil }
         if " ,!?;:…".contains(key) {
@@ -168,7 +188,7 @@ struct TypingCorrection {
         }
         guard count < 18, !before.hasSuffix("."),
               "abcdefghijklmnopqrstuvwxyzáéíóúüñ".contains(key) || (count > 0 && key == ".") else { return nil }
-        word = Word(document: draft.document, count: count + 1, expectedHash: (before + key).hashValue)
+        word = Word(document: draft.document, count: count + 1, expected: ExpectedText(before + key, growth:1))
         return nil
     }
 
@@ -193,7 +213,7 @@ struct TypingCorrection {
         let insert = String(corrected.dropFirst(common)) + separator
         if original != corrected {
             let expected = String(before.dropLast(remove.count)) + insert
-            receipt = Receipt(document: document, expectedHash: expected.hashValue,
+            receipt = Receipt(document: document, expected: ExpectedText(expected, growth: insert.count - remove.count),
                               undo: Change(remove: insert, insert: remove))
         }
         return Change(remove: remove, insert: insert)
@@ -205,7 +225,7 @@ struct TypingCorrection {
         defer { self = Self() }
         guard let receipt, let draft, receipt.document == draft.document,
               !draft.hasSelection, (draft.after ?? "").isEmpty,
-              let before = draft.before, before.hashValue == receipt.expectedHash,
+              let before = draft.before, receipt.expected.matches(before),
               before.hasSuffix(receipt.undo.remove) else { return nil }
         return receipt.undo
     }

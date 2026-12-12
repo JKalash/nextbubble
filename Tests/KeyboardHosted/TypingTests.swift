@@ -8,7 +8,12 @@ import XCTest
     var text: String { input.text ?? "" }
     var documentIdentifier = UUID()
     var beforeReads = 0
-    var documentContextBeforeInput: String? { beforeReads += 1; return text }
+    var window: Int?
+    var documentContextBeforeInput: String? {
+        beforeReads += 1
+        if let window { return String(text.suffix(window)) }
+        return text
+    }
     var documentContextAfterInput: String? { "" }
     var documentInputMode: UITextInputMode? { nil }
     var selectedText: String?
@@ -71,6 +76,31 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(translationChanges,0)
         XCTAssertLessThanOrEqual(toolbarChanges,message.count + 2)
         XCTAssertFalse(state.outgoing.isBusy)
+    }
+
+    @MainActor func testCorrectionsAndUndoWhenTheHostMovesItsTextWindow() async throws {
+        let host = TypingHost()
+        let state = KeyboardState()
+        state.owner = host
+        let key = TypingCorrection.preferenceKey
+        let prior = UserDefaults.standard.object(forKey:key)
+        UserDefaults.standard.set(true,forKey:key)
+        defer { restorePreference(prior); state.disappear() }
+        host.field.window = 48
+        var expected = String(repeating:"the plan for tomorrow is ",count:5)
+        host.field.insertText(expected)
+        state.sync()
+        for (word, fixed) in [("teh","the"),("graicas","gracias"),("messagge","message"),("tomorow","tomorrow")] {
+            for letter in word + " " { state.type(String(letter)) }
+            try await settle(state)
+            XCTAssertEqual(host.field.text,expected + fixed + " ")
+            state.deleteCharacter()
+            try await settle(state)
+            XCTAssertEqual(host.field.text,expected + word)
+            state.type(" ")
+            expected += word + " "
+            XCTAssertEqual(host.field.text,expected)
+        }
     }
 
     @MainActor func testRapidKeysDuringCorrectionsStayInOrder() async throws {

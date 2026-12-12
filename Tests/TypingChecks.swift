@@ -125,6 +125,35 @@ import CoreGraphics
             var manual = TypingCorrection()
             check(manual.accept(bad, replacing: "teh", at: field("teh")) == nil, "reject invalid manual suggestion")
         }
+        // A host may expose a fixed-length suffix of the draft at the caret.
+        let longPrefix = String(repeating:"the plan for tomorrow is ",count:5)
+        func clipped(_ before:String, width:Int = 48) -> DraftExcerpt {
+            field(String(before.suffix(width)))
+        }
+        for (typo, fixed) in [("teh","the"),("graicas","gracias"),("messagge","message"),("tomorow","tomorrow")] {
+            var input = TypingCorrection()
+            var full = longPrefix
+            for letter in typo {
+                _ = input.key(String(letter),at:clipped(full))
+                full.append(letter)
+            }
+            guard let edit = input.key(" ",at:clipped(full)) else { fatalError("missed clipped \(typo)") }
+            let corrected = String(full.dropLast(edit.remove.count)) + edit.insert
+            check(corrected == longPrefix + fixed + " ","correct a full word across moving windows")
+            let undo = input.backspace(at:clipped(corrected))
+            check(undo.map { String(corrected.dropLast($0.remove.count)) + $0.insert } == full,
+                  "undo a correction across moving windows")
+        }
+        for width in [6, 32, 48, 80] {
+            var stale = TypingCorrection()
+            var full = longPrefix
+            for letter in "teh" {
+                _ = stale.key(String(letter),at:clipped(full,width:width))
+                full.append(letter)
+            }
+            let other = String(repeating:"x",count:width-4) + " teh"
+            check(stale.key(" ",at:field(other)) == nil,"never accept an unrelated prefix of the same length")
+        }
         let now = ContinuousClock.now
         var shift = ShiftState()
         shift.tap(at: now)
