@@ -218,7 +218,7 @@ private struct InlineReplyStrip: View {
                 Spacer(minLength: 0)
                 if problem == KeyboardState.missingQuestion {
                     Button("Add context", action: state.openReply).font(.caption).controlSize(.small)
-                } else if state.guidanceRequested || state.captureReply == nil {
+                } else if chat.canRetry || state.guidanceRequested || state.captureReply == nil {
                     Button("Try again", action: state.retry).font(.caption).controlSize(.small)
                 } else {
                     Button("Details", action: state.openReply).font(.caption).controlSize(.small)
@@ -320,8 +320,10 @@ private struct ReplyContextStrip: View {
                         .tint(Style.action)
                 }
             } else {
-                Text(state.preferences.suggestsRepliesAutomatically ? "Copy a message or share a screenshot" : "Paste a message or share a screenshot")
-                    .foregroundStyle(.secondary).font(.footnote)
+                Text(state.clipboardNotice ?? (state.preferences.suggestsRepliesAutomatically
+                     ? "Copy a message or share a screenshot" : "Paste a message or share a screenshot"))
+                    .foregroundStyle(.secondary).font(state.clipboardNotice == nil ? .footnote : .caption)
+                    .lineLimit(2).minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5)
                 PasteButton(payloadType: String.self) { items in
                     if let text = items.first { state.pasteAndSuggest(text) }
@@ -338,10 +340,35 @@ private struct ReplyPanel: View {
     @ObservedObject var chat: Conversation
     @ObservedObject var incoming: Conversation
     @State private var choosingSavedChat = false
+    @State private var draftingDirection = false
+    @State private var direction = ""
 
     var body: some View {
         if let capture = state.captureReview {
             CaptureReviewPanel(state: state, chat: chat, capture: capture)
+        } else if draftingDirection, chat.coaching?.replies.isEmpty == false, chat.practice == nil {
+            VStack(spacing: 5) {
+                HStack {
+                    Button("Cancel") { direction = ""; draftingDirection = false }
+                    Spacer()
+                    Button("Update replies") {
+                        state.refineReply(direction)
+                        direction = ""
+                        draftingDirection = false
+                    }.disabled(direction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.font(.footnote.weight(.semibold))
+                Text(direction.isEmpty ? "Interested, but not tonight…" : direction)
+                    .foregroundStyle(direction.isEmpty ? .secondary : .primary)
+                    .font(.subheadline).lineLimit(state.isCompact ? 1 : 3).truncationMode(.head)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !state.isCompact {
+                    Text("This goes to the AI with this exchange only. It won’t appear in your draft.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                TypingKeys(compact: true, type: { key in
+                    if direction.count + key.count <= 600 { direction += key }
+                }, delete: { if !direction.isEmpty { direction.removeLast() } }) { EmptyView() }
+            }.padding(7)
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
@@ -518,7 +545,9 @@ private struct ReplyPanel: View {
             Text(problem).font(.callout).foregroundStyle(.red)
             if state.guidanceRequested && !chat.isBusy {
                 Button("Try guidance again", action: state.retry).font(.subheadline)
-            } else if state.captureReply != nil {
+            } else if problem == KeyboardState.missingQuestion {
+                Text("Share a screenshot or choose a saved chat below.").font(.caption).foregroundStyle(.secondary)
+            } else if !chat.canRetry && state.captureReply != nil {
                 Text("Capture the chat again to request another reply.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if !chat.isBusy {
@@ -545,6 +574,15 @@ private struct ReplyPanel: View {
                 }
                 .font(.footnote.weight(.semibold))
                 .frame(minHeight: 34)
+            }
+            if chat.practice == nil, !coaching.replies.isEmpty, !chat.thinking {
+                Button {
+                    direction = chat.replyIntent ?? ""
+                    draftingDirection = true
+                } label: {
+                    Label(chat.replyIntent ?? "Tell it what you want to say", systemImage: "pencil.line")
+                        .lineLimit(2).multilineTextAlignment(.leading)
+                }.font(.subheadline.weight(.semibold))
             }
             let captureID = state.captureReply?.id
             let recipient = state.captureHistoryName ?? state.captureReply?.title ?? state.savedChatName
@@ -595,6 +633,8 @@ private struct CaptureReviewPanel: View {
     @ObservedObject var chat: Conversation
     let capture: ChatCapture
     @State private var choosingSavedChat = false
+    @State private var draftingDirection = false
+    @State private var direction = ""
     @State private var keep = false
 
     private var canKeep: Bool {

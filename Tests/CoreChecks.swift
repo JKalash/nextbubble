@@ -496,7 +496,17 @@ struct CoreChecks {
         chat.requestGuidance()
         while chat.thinking { try await Task.sleep(for: .milliseconds(5)) }
         check(chat.coachError != nil && chat.coaching?.replies.count == 3, "Guidance failure preserves useful drafts")
+        StubHTTP.respond = { req in
+            let text = try messages(req)[1]["content"]!
+            check(text.contains("interested but not tonight") && text.contains("Me: i work till 5"),
+                  "An explicit direction reuses the approved context")
+            return (200, try envelope(coachPayload))
+        }
+        chat.refine("interested but not tonight")
+        while chat.thinking { try await Task.sleep(for: .milliseconds(5)) }
+        check(chat.replyIntent != nil && chat.coaching?.replies.count == 3, "Direction revises the current choices")
         chat.reset()
+        check(chat.replyIntent == nil, "A new exchange cannot inherit a private direction")
         chat.requestGuidance()
         check(!chat.thinking && chat.coaching == nil, "Closing a conversation discards its guidance context")
         StubHTTP.respond = { req in

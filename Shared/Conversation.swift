@@ -19,7 +19,9 @@ final class Conversation: ObservableObject {
     private let makeClient: (Preferences) -> AIClient
     private var job: Task<Void, Never>?
     // Reuse only the approved context for this result, never re-read the clipboard or append history.
-    private var request: ((Bool) async throws -> Coaching)?
+    private var request: ((Bool, String?) async throws -> Coaching)?
+    @Published private(set) var replyIntent: String?
+    var canRetry: Bool { request != nil && !thinking && coaching == nil }
     private let metrics: LocalMetrics.Store
     private var eligibleForMetrics = false
     private var offered: LocalMetrics.Ticket?
@@ -37,6 +39,7 @@ final class Conversation: ObservableObject {
         job?.cancel()
         job = nil
         request = nil
+        replyIntent = nil
         eligibleForMetrics = false
         offered = nil
         source = ""
@@ -106,8 +109,10 @@ final class Conversation: ObservableObject {
         var client = makeClient(prefs)
         client.voiceChat = savedChat?.name
         client.learned = savedChat?.wording ?? []
-        request = { [client] guidance in
-            try await client.coaching(for: thread, language: language, latest: trimmed.isEmpty ? nil : trimmed,
+        request = { [client] guidance, intent in
+            var client = client
+            client.replyIntent = intent
+            return try await client.coaching(for: thread, language: language, latest: trimmed.isEmpty ? nil : trimmed,
                                       unstitchedScreenTurns: unstitchedScreenTurns, thinkFirst: thinkFirst,
                                       guidance: guidance)
         }
@@ -122,6 +127,21 @@ final class Conversation: ObservableObject {
         source = sample.message
         replyLanguage = sample == .spanish ? .es : .en
         coaching = sample.coaching
+    }
+
+    func refine(_ direction: String) {
+        let cleaned = direction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !thinking, request != nil, coaching?.replies.isEmpty == false,
+              (1...600).contains(cleaned.count) else { return }
+        replyIntent = cleaned
+        coaching = nil
+        offered = nil
+        runReply(guidance: false)
+    }
+
+    func retryApprovedContext() {
+        guard canRetry else { return }
+        runReply(guidance: false)
     }
 
     func requestGuidance() {
@@ -159,7 +179,7 @@ final class Conversation: ObservableObject {
             do {
                 try Task.checkCancellation()
                 var ticket = eligibleForMetrics ? LocalMetrics.Ticket(guidance ? .guidance : .reply, store: metrics) : nil
-                let result = try await request(guidance)
+                let result = try await request(guidance, replyIntent)
                 try Task.checkCancellation()
                 coaching = result
                 if result.replies.isEmpty {

@@ -51,6 +51,9 @@ final class KeyboardState: ObservableObject {
     }
 
     @Published private(set) var latestIncoming: String?
+    @Published private(set) var clipboardNotice: String?
+    private var readingClipboard = false
+    private var automaticPastePaused = false
     @Published private(set) var needsKeyboardSwitch = false
     private var draftJob: Task<Void, Never>?
     private var draftAnchor: DraftExcerpt?
@@ -217,15 +220,16 @@ final class KeyboardState: ObservableObject {
     }
 
     func pasteAndSuggest(_ text: String) {
-        receiveIncoming(text, automatically: false)
+        receiveIncoming(text)
     }
 
-    private func receiveIncoming(_ text: String, automatically: Bool) {
+    private func receiveIncoming(_ text: String, automaticVersion: Int? = nil) {
+        let automatically = automaticVersion != nil
         sync()
         guard !editing, let current = capture() else { return }
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...6_000).contains(message.count) else { return }
-        markClipboardHandled()
+        markClipboardHandled(version: automaticVersion)
         clearReplyEdit()
         close()
         document = current.document
@@ -662,7 +666,7 @@ final class KeyboardState: ObservableObject {
         captureNotice = nil
         if let text {
             if clipboard.contains(pasteboardTypes: [KeyboardPracticeSample.marker]) {
-                receiveIncoming(text, automatically: false)
+                receiveIncoming(text)
                 return
             }
             let latest = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -713,8 +717,21 @@ final class KeyboardState: ObservableObject {
         } catch { chat.coachError = error.localizedDescription }
     }
 
+    func refineReply(_ direction: String) {
+        sync()
+        refreshCapture(force: true)
+        guard reviewing, replying, !editing, owner?.hasFullAccess == true, !hasWaitingCapture,
+              let anchor, anchor == capture(), chat.practice == nil, !chat.thinking else { return }
+        guidanceRequested = false
+        chat.refine(direction)
+    }
+
     func retry() {
+        sync()
+        refreshCapture(force: true)
+        guard !editing, owner?.hasFullAccess == true, !hasWaitingCapture, let anchor, anchor == capture() else { return }
         if guidanceRequested { requestGuidance(); return }
+        if chat.canRetry { chat.retryApprovedContext(); return }
         if capturedReplyTitle != nil { return }
         if reviewing && replying { reply(savedChat: savedChatID) }
         else { suggestReply() }
@@ -826,7 +843,7 @@ final class KeyboardState: ObservableObject {
 
     func appear() {
         close()
-        if let settings = try? Vault.load() { preferences = settings }
+        refreshPreferences()
         if owner?.hasFullAccess == true { KeyboardSetupCheck.recordKeyboardAvailable() }
         sync()
         refreshCapture(force: true)
@@ -834,6 +851,8 @@ final class KeyboardState: ObservableObject {
 
     func disappear() {
         chat.discardInsertion()
+        automaticPastePaused = false
+        clipboardNotice = nil
         correction = .init()
         editTask?.cancel()
         undoEdit = nil
@@ -847,27 +866,75 @@ final class KeyboardState: ObservableObject {
         preferences = Preferences()
     }
 
-    /// Offer replies for newly copied messages after the user enables automatic suggestions.
-    func openClipboardIfEnabled() {
-        guard !editing, !hasWaitingCapture, captureReview == nil, preferences.suggestsRepliesAutomatically,
-              let baseline = preferences.clipboardOptInChangeCount, owner?.hasFullAccess == true else { return }
+    func refreshPreferences() {
+        let current = (try? Vault.load()) ?? Preferences()
+        if current != preferences { preferences = current }
+        if !current.suggestsRepliesAutomatically {
+            clipboardNotice = nil
+            automaticPastePaused = false
+        }
+    }
+
+    /// Only read once the host has an insertion point. It can be missing while the
+    /// keyboard animates in or the user dismisses a message's Copy menu.
+    func openClipboardIfEnabled(read: (UIPasteboard) -> String? = { $0.string }) {
+        guard !readingClipboard, !editing, !hasWaitingCapture, captureReview == nil,
+              preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true else { return }
         let board = clipboard
         let version = board.changeCount
-        let key = Self.clipboardVersionKey
-        guard version != baseline, UserDefaults.standard.object(forKey: key) as? Int != version,
-              board.hasStrings,
-              preferences.liveRepliesAvailable || board.contains(pasteboardTypes: [KeyboardPracticeSample.marker]) else { return }
-        UserDefaults.standard.set(version, forKey: key)
-        guard let value = board.string, board.changeCount == version, ClipboardFilter.allows(value),
-              value != latestIncoming else { return }
-        receiveIncoming(value, automatically: true)
+        guard version != preferences.clipboardOptInChangeCount,
+              UserDefaults.standard.object(forKey: Self.clipboardVersionKey) as? Int != version,
+              board.hasStrings, let field = capture() else { return }
+        refreshPreferences()
+        guard preferences.suggestsRepliesAutomatically, let baseline = preferences.clipboardOptInChangeCount,
+              version != baseline else { return }
+        let practice = board.contains(pasteboardTypes: [KeyboardPracticeSample.marker])
+        guard practice || preferences.liveRepliesAvailable else {
+            skipCopy(version, notice: AIClient.connectionHint)
+            return
+        }
+        guard practice || !automaticPastePaused else { return }
+        // The system paste prompt can run the event loop and re-enter the timer.
+        readingClipboard = true
+        defer { readingClipboard = false }
+        let value = read(board)
+        guard board.changeCount == version, !hasWaitingCapture, captureReview == nil,
+              owner?.hasFullAccess == true else { return }
+        refreshPreferences()
+        guard preferences.suggestsRepliesAutomatically, preferences.clipboardOptInChangeCount == baseline,
+              practice || preferences.liveRepliesAvailable else { return }
+        guard let value else {
+            skipCopy(version, notice: "Can’t read this copy. Tap Paste or allow paste in Settings.")
+            automaticPastePaused = true
+            return
+        }
+        guard ClipboardFilter.allows(value) else {
+            skipCopy(version, notice: "Skipped for privacy. Check the text before pasting.")
+            return
+        }
+        guard !editing, capture()?.document == field.document else {
+            skipCopy(version, notice: "Text field changed. Tap Paste to use this copy.")
+            return
+        }
+        receiveIncoming(value, automaticVersion: version)
     }
 
     private static let clipboardVersionKey = "lastAutomaticPasteboardVersion"
 
-    private func markClipboardHandled() {
+    private func skipCopy(_ version: Int, notice: String) {
+        markClipboardHandled(version: version)
+        if !reviewing {
+            close()
+            clearAssist()
+        }
+        clipboardNotice = notice
+    }
+
+    private func markClipboardHandled(version: Int? = nil) {
+        clipboardNotice = nil
+        if version == nil { automaticPastePaused = false }
         guard preferences.clipboardOptInChangeCount != nil else { return }
-        UserDefaults.standard.set(clipboard.changeCount, forKey: Self.clipboardVersionKey)
+        UserDefaults.standard.set(version ?? clipboard.changeCount, forKey: Self.clipboardVersionKey)
     }
 }
 
@@ -876,6 +943,7 @@ final class KeyboardViewController: UIInputViewController {
     private var height: NSLayoutConstraint?
     private var keyboardTimer: Timer?
     private var panelWatch: AnyCancellable?
+    private var hostWatch: AnyCancellable?
 
     /// Keep a normal typing height and leave the chat visible when the conversation panel opens.
     enum Heights {
@@ -933,6 +1001,9 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        hostWatch = NotificationCenter.default.publisher(for: .NSExtensionHostDidBecomeActive)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.state.refreshPreferences() }
         state.openClipboardIfEnabled()
         keyboardTimer?.invalidate()
         keyboardTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
@@ -955,6 +1026,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        hostWatch = nil
         keyboardTimer?.invalidate()
         keyboardTimer = nil
         state.disappear()

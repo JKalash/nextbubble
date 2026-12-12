@@ -127,6 +127,7 @@ extension AIClient {
     func hostedCoaching(_ history: [Turn], language: ChatLanguage, screenTurns: Int?,
                         guidance: Bool) async throws -> Coaching {
         var input = hostedInput(kind: guidance ? "guidance" : "reply", language: language)
+        if let replyIntent { input["intent"] = replyIntent }
         input["history"] = history.map { ["speaker":$0.speaker.rawValue,"text":$0.text] }
         if let screenTurns, screenTurns < history.count { input["screenTurns"] = screenTurns }
         let request = try LiveService.assist(input)

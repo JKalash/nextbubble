@@ -28,6 +28,8 @@ struct AIClient {
     var voiceChat: String? = nil
     /// Edits explicitly remembered for this saved conversation.
     var learned: [SavedChat.Wording] = []
+    /// One explicit instruction for this exchange. Never persisted as voice or history.
+    var replyIntent: String? = nil
     typealias Object = [String: Any]
 
     private struct Chunk: Decodable {
@@ -217,14 +219,17 @@ struct AIClient {
     }
 
     func coachingInput(_ history: [Turn], unstitchedScreenTurns: Int?) -> String {
+        let direction = replyIntent.map {
+            "My private direction for this reply (honor in every option, never quote as part of the chat, respect requests for no contact): " + $0 + "\n\n"
+        } ?? ""
         if let count = unstitchedScreenTurns, count > 0, count < history.count {
             let saved = ChatThread.transcript(Array(history.dropLast(count)))
             let screen = ChatThread.transcript(Array(history.suffix(count)))
-            return "Them = the other person. Me = me. Each section is oldest first. "
+            return direction + "Them = the other person. Me = me. Each section is oldest first. "
                 + "The join is unverified and turns may be missing. Reply to the reviewed screen.\n\n"
                 + "Saved history\n" + saved + "\n\nReviewed screen\n" + screen
         }
-        return "Conversation so far, oldest first (Them = the other person, Me = me):\n"
+        return direction + "Conversation so far, oldest first (Them = the other person, Me = me):\n"
             + ChatThread.transcript(history)
     }
 
