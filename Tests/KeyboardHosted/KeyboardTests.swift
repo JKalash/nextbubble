@@ -207,6 +207,25 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(f.host.field.text, "I need to check first")
     }
 
+    @MainActor func testManualPracticeDoesNotContactConfiguredProvider() async throws {
+        let f = try Fixture(automatic: false)
+        defer { f.close() }
+        let sample = KeyboardPracticeSample.plans
+        f.board.setItems([[UTType.utf8PlainText.identifier: sample.message,
+                           KeyboardPracticeSample.marker: Data(sample.rawValue.utf8)]])
+        f.state.openClipboardIfEnabled()
+        XCTAssertNil(f.state.chat.practice)
+        f.state.pasteAndSuggest(sample.message)
+        XCTAssertEqual(f.state.chat.practice, .plans)
+        f.state.requestGuidance()
+        let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(choice, captureID: nil)
+        try await f.waitFor { !f.state.editing }
+        XCTAssertEqual(f.host.field.text, choice.reply)
+        XCTAssertNil(f.state.chat.practice)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
     @MainActor func testPracticeWithoutAPIKey() async throws {
         let f = try Fixture(automatic: true, connected: false)
         defer { f.close() }
@@ -222,6 +241,12 @@ final class KeyboardTests: XCTestCase {
         f.state.requestGuidance()
         try await f.waitFor { !f.state.chat.thinking }
         XCTAssertTrue(f.state.guidanceRequested)
+        f.state.applyInline(options[0], captureID: nil)
+        try await f.waitFor { !f.state.editing }
+        XCTAssertEqual(f.host.field.text, options[0].reply)
+        f.state.undo()
+        try await f.waitFor { !f.state.editing }
+        XCTAssertEqual(f.host.field.text, "")
         XCTAssertTrue(f.requests.isEmpty)
     }
 }

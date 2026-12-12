@@ -28,7 +28,7 @@ You can replay the sample from Home. **Capture a conversation** is also on Home,
 2. In the app, choose when to suggest. **When I copy** enables automatic suggestions for new copies and previews of drafts in other languages. **Only when I tap** waits for an explicit request. You can change this immediately in Settings.
 3. In iOS Settings, go to **General → Keyboard → Keyboards → Add New Keyboard**. Choose **NextBubble**, then turn on **Allow Full Access** for it. Ordinary typing works without Full Access.
 4. For live suggestions in this development build, add an OpenAI API key in **Settings → AI connection**. Hosted sign-in, allowances and subscriptions are still future work.
-5. In keyboard practice, copy the sample message and switch to NextBubble with the globe key. In tap-only mode, use Paste. The app records successful keyboard and sample paste checks locally.
+5. On Home, tap **Try the keyboard** after choosing when to suggest. Pick English or Spanish, copy the sample and switch to NextBubble with the globe key. In tap-only mode, use **Paste**. Try the lightbulb, swipe for another option, insert one and undo it. These two examples have prewritten replies and work without an API key. The app records successful keyboard and automatic sample paste checks locally. The sample copy stays on this device and expires after five minutes.
 
 ## Use it in a chat
 
@@ -59,5 +59,7 @@ For Back Tap on iOS 18 or later, create a shortcut with **Take Screenshot** foll
 ## Verification
 
 Run `./scripts/check.sh` on macOS with Xcode installed. The Core and Voice suites use simulated responses and need no API key or chat exports. CI also builds the app and both extensions for the simulator without signing.
+
+To exercise keyboard behavior in a UIKit text field, run \`./scripts/check-keyboard.sh <simulator-UDID>\` with XcodeGen installed. It builds an isolated test host with a private pasteboard and simulated responses. It leaves keyboard permissions alone. Verify the globe switch and paste permission separately on an iPhone.
 
 See the [code map and manual checks](CONTRIBUTING.md) and [security reporting guide](SECURITY.md). Public builds include no personal voice bank.
