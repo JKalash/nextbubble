@@ -459,6 +459,108 @@ final class SelectionTests: XCTestCase {
         XCTAssertTrue(f.requests.isEmpty)
     }
 
+    @MainActor private func expandedScreenshot(_ f: HighlightFixture, keep: Bool = false) async throws -> ChatCapture {
+        let shot = ChatCapture(title:"Example", lines:[
+            .init(speaker:.unknown,text:"Private appointment"),
+            .init(speaker:.me,text:"I finish work at three"),
+            .init(speaker:.them,text:"Coffee at five?")
+        ])
+        try ChatCaptureInbox.publish(shot)
+        f.state.refreshCapture(force:true)
+        f.state.openCaptureReview()
+        f.state.replyToCapture(id:shot.id, keep:keep)
+        try await f.settle { f.state.chat.coaching != nil }
+        f.state.openReply()
+        XCTAssertTrue(f.state.reviewing)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertEqual(f.state.captureReply?.lines, [])
+        return shot
+    }
+
+    @MainActor func testRecheckOnlyRestoresIncludedLinesAndWaitsForAnotherTap() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.state.type("keep this")
+        let shot = try await expandedScreenshot(f)
+        let token = try XCTUnwrap(f.state.recheckID)
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        let count = f.requests.count
+        f.state.recheckScreenshot(id:token)
+        let restored = try XCTUnwrap(f.state.captureReview)
+        XCTAssertEqual(restored, try ChatCaptureInbox.latest())
+        XCTAssertEqual(restored.lines, Array(shot.lines.dropFirst()))
+        XCTAssertEqual(restored.capturedAt,shot.capturedAt)
+        XCTAssertEqual(restored.id,shot.id)
+        XCTAssertFalse(restored.canSuggestAutomatically)
+        XCTAssertNil(f.state.recheckID)
+        XCTAssertNil(f.state.chat.coaching)
+        f.state.applyInline(suggestion,captureID:shot.id)
+        XCTAssertNil(f.state.placement)
+        let last = try XCTUnwrap(restored.lines.last)
+        XCTAssertTrue(f.state.editLine(in:restored,lineID:last.id,text:"Coffee at seven?"))
+        XCTAssertEqual(f.requests.count,count)
+        f.state.replyToCapture(id:restored.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.replyAnchorText,"Coffee at seven?")
+        XCTAssertTrue(f.requests.dropFirst(count).contains { $0.contains("Coffee at seven?") })
+        XCTAssertFalse(f.requests.contains { $0.contains("Private appointment") })
+        f.state.openReply()
+        let next = try XCTUnwrap(f.state.recheckID)
+        XCTAssertNotEqual(next,token)
+        f.state.recheckScreenshot(id:token)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        f.state.recheckScreenshot(id:next)
+        f.state.discardCapture(id:shot.id)
+        f.state.recheckScreenshot(id:next)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertEqual(f.host.proxy.field.text,"keep this")
+    }
+
+    @MainActor func testRecheckYieldsToNewShareEvenAfterItWasConsumed() async throws {
+        for consumed in [false,true] {
+            let f = try HighlightFixture()
+            defer { f.close() }
+            _ = try await expandedScreenshot(f)
+            let token = try XCTUnwrap(f.state.recheckID)
+            let newer = ChatCapture(title:nil,lines:[.init(speaker:.them,text:"Meet at the station?")])
+            defer { _ = try? ChatCaptureInbox.consume(newer) }
+            try ChatCaptureInbox.publish(newer)
+            if consumed { XCTAssertTrue(try ChatCaptureInbox.consume(newer)) }
+            f.state.recheckScreenshot(id:token)
+            XCTAssertNil(f.state.captureReview)
+            XCTAssertNil(f.state.recheckID)
+            XCTAssertEqual(try ChatCaptureInbox.latest(),consumed ? nil : newer)
+            XCTAssertEqual(f.state.waitingCapture,consumed ? nil : newer)
+        }
+    }
+
+    @MainActor func testRecheckClearsWithFieldAccessOrSession() async throws {
+        for change in ["field","access","timeout","secure"] {
+            let f = try HighlightFixture()
+            defer { f.close() }
+            _ = try await expandedScreenshot(f)
+            let token = try XCTUnwrap(f.state.recheckID)
+            switch change {
+            case "field": f.host.proxy.documentIdentifier = UUID()
+            case "access": f.host.access = false
+            case "timeout": XCTAssertTrue(f.state.expireContext(now:Date().addingTimeInterval(301)))
+            default: f.host.proxy.isSecureTextEntry = true
+            }
+            f.state.recheckScreenshot(id:token)
+            XCTAssertNil(f.state.recheckID,change)
+            XCTAssertNil(try ChatCaptureInbox.latest(),change)
+        }
+    }
+
+    @MainActor func testKeptScreenshotDoesNotOfferTemporaryRecheck() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        let shot = try await expandedScreenshot(f,keep:true)
+        defer { try? SavedChatStore.keychain.remove(id:shot.id) }
+        XCTAssertNil(f.state.recheckID)
+        XCTAssertNotNil(try SavedChatStore.keychain.load(id:shot.id))
+    }
+
     @MainActor func testPendingPasteYieldsToScreenshotBeforePoll() throws {
         let f = try HighlightFixture()
         let share = ChatCapture(title:"Example", lines:[.init(speaker:.them,text:"Coffee at five?")])

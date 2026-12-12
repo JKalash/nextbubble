@@ -70,7 +70,11 @@ final class KeyboardState: ObservableObject {
     }
     @Published private(set) var captureAttachment: CaptureAttachment?
     @Published private(set) var captureNotice: String?
-    @Published private(set) var captureReply: ChatCapture?
+    @Published private(set) var captureReply: ChatCapture? {
+        didSet { if captureReply == nil { recheck = nil } }
+    }
+    private var recheck: ChatCaptureInbox.Recheck?
+    var recheckID: UUID? { recheck?.id }
     @Published private(set) var captureHistoryName: String?
     let chat: Conversation
     let incoming: Conversation
@@ -1158,7 +1162,16 @@ final class KeyboardState: ObservableObject {
                 selected = attachment.chat
             }
             let newChat = keep && selected == nil ? review.conversationToKeep() : nil
-            guard try ChatCaptureInbox.consume(original) else {
+            let correction: ChatCaptureInbox.Recheck?
+            let consumed: Bool
+            if !keep && selected == nil {
+                correction = try ChatCaptureInbox.consumeForReply(original, now: now)
+                consumed = correction != nil
+            } else {
+                correction = nil
+                consumed = try ChatCaptureInbox.consume(original)
+            }
+            guard consumed else {
                 captureReview = nil
                 captureAttachment = nil
                 captureNotice = "This screenshot changed or expired. Review a fresh capture."
@@ -1208,6 +1221,7 @@ final class KeyboardState: ObservableObject {
             savedChatID = selected?.id
             var receipt = review
             receipt.lines.removeAll()
+            recheck = correction
             captureReply = receipt
             chatLanguage = LanguageDetector.containsArabizi(incomingLine.text) ? nil : history.languageForReply
             chat.reply(to: nil, using: history, with: preferences, unstitchedScreenTurns: unstitchedScreenTurns,
@@ -1218,6 +1232,27 @@ final class KeyboardState: ObservableObject {
         } catch {
             let hint = captureReview == nil ? " Capture the screen again to try another reply." : ""
             captureNotice = error.localizedDescription + hint
+        }
+    }
+
+    func recheckScreenshot(id: UUID) {
+        sync()
+        refreshCapture(force: true)
+        guard reviewing, replying, !editing, placement == nil, !hasWaitingCapture,
+              owner?.hasFullAccess == true, let anchor, anchor == capture(),
+              let recheck, recheck.id == id, let originalID = captureReply?.id else { return }
+        do {
+            guard try recheck.reopen() else {
+                clearCapturedResult("This screenshot is no longer available. Share it again to review it.")
+                refreshCapture(force: true)
+                return
+            }
+            // Use the ordinary manual review path, including cancellation of
+            // pending replies and translation. A newer handoff takes priority.
+            refreshCapture(force: true)
+            if waitingCapture?.id == originalID { openCaptureReview() }
+        } catch {
+            if profileIsCurrent() { captureNotice = error.localizedDescription }
         }
     }
 
