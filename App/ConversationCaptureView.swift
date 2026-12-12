@@ -38,7 +38,7 @@ struct CaptureConversationView: View {
                     if !Task.isCancelled { refresh() }
                 }
             } else {
-                Text("For one message, just copy it in your chat. For the whole exchange, share a screenshot.")
+                Text("Copy one message, or share a screenshot to include the messages you can see.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 14) {
