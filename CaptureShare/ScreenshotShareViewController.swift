@@ -196,7 +196,13 @@ struct ScreenshotShareView: View {
         let speaker = line.shortened == true ? "Cut short · Check in keyboard" :
             line.speaker == .them ? "Them" : line.speaker == .me ? "Me" : "Check speaker"
         return Button {
-            if included { omit.insert(line.id) } else { omit.remove(line.id) }
+            // Change the checkbox, speaker label and reply target together.
+            // A crossfade can leave a check and two labels over an excluded line.
+            var change = Transaction(animation: nil)
+            change.disablesAnimations = true
+            withTransaction(change) {
+                if included { omit.insert(line.id) } else { omit.remove(line.id) }
+            }
         } label: {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: included ? "checkmark.circle.fill" : "circle")
@@ -211,6 +217,7 @@ struct ScreenshotShareView: View {
                 Spacer(minLength: 0)
             }
             .padding(14).contentShape(Rectangle())
+            .transaction { $0.animation = nil }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(speaker), \(line.text)")
