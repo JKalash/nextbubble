@@ -76,7 +76,16 @@ private final class Fixture: URLProtocol {
             data = try! JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with:stream))
         }
         let body = try! JSONSerialization.jsonObject(with:data!) as! [String:Any]
-        if simulateFailure(ProcessInfo.processInfo.environment["LAB_SCENARIO"] ?? "", body) { return }
+        let scenario = ProcessInfo.processInfo.environment["LAB_SCENARIO"] ?? ""
+        if simulateFailure(scenario, body) { return }
+        if scenario.hasPrefix("longReply") {
+            let kind = body["kind"] as! String
+            let count = Self.lock.withLock {
+                Self.calls[kind, default: 0] += 1
+                return Self.calls[kind]!
+            }
+            precondition(count == 1 && (kind == "translation" || kind == "reply"))
+        }
         if body["kind"] as? String == "translation" {
             let text = body["text"] as! String
             let result: String
@@ -100,7 +109,6 @@ private final class Fixture: URLProtocol {
         }
         let messages = body["history"] as! [[String:String]]
         let texts = messages.map { $0["text"]! }
-        let scenario = ProcessInfo.processInfo.environment["LAB_SCENARIO"] ?? ""
         if scenario == "remember" {
             let count = Self.lock.withLock {
                 Self.calls["reply",default:0] += 1
@@ -141,16 +149,26 @@ private final class Fixture: URLProtocol {
             precondition(texts == ["tea", "yeah"])
             precondition(messages.map { $0["speaker"] } == ["me","them"])
         }
-        let content = texts == ["¿Estás libre mañana?"] ?
-            Coaching(read:"They’re asking about tomorrow.",nextMove:"Check the time.",replies:[
+        let content: Coaching
+        if scenario.hasPrefix("longReply") {
+            precondition(texts == ["¿Estás libre mañana?"])
+            content = Coaching(read:"They’re asking about tomorrow.",nextMove:"Check the time.",replies:[
+                Suggestion(style:"Check",reply:"¿A qué hora?",meaning:"What time?"),
+                Suggestion(style:"Maybe",reply:"Según cómo vaya el día",meaning:"It depends on how the day goes. I can’t give you a definite answer yet, so please don’t take this as a promise that I can make it tomorrow."),
+                Suggestion(style:"Decline",reply:"Mañana no puedo, pero si quieres lo dejamos para otro día y te escribo cuando sepa cómo tengo la semana.",
+                           meaning:"I can’t tomorrow, but we can try another day if you like. I’ll text you when I know my schedule.")])
+        } else if texts == ["¿Estás libre mañana?"] {
+            content = Coaching(read:"They’re asking about tomorrow.",nextMove:"Check the time.",replies:[
                 Suggestion(style:"Check",reply:"¿A qué hora?",meaning:"What time?"),
                 Suggestion(style:"Maybe",reply:"Te confirmo luego",meaning:"I’ll confirm later"),
-                Suggestion(style:"Decline",reply:"Mañana no puedo",meaning:"I can’t tomorrow")]) :
-            Coaching(read:short ? "Mira agreed to tea." : "Mira is asking about coffee.",
-            nextMove:"Check what time works for both of you.",
+                Suggestion(style:"Decline",reply:"Mañana no puedo",meaning:"I can’t tomorrow")])
+        } else {
+            content = Coaching(read:short ? "Mira agreed to tea." : "Mira is asking about coffee.",
+                               nextMove:"Check what time works for both of you.",
             replies:[Suggestion(style:"Check", reply:short ? "what kind of tea?" : "coffee after \(when)?", meaning:""),
                      Suggestion(style:"Maybe", reply:"can i confirm later?", meaning:""),
                      Suggestion(style:"Decline", reply:"another day?", meaning:"")])
+        }
         let json = String(decoding:try! JSONEncoder().encode(content),as:UTF8.self)
         let result = try! JSONSerialization.data(withJSONObject:["choices":[["message":["content":json]]]])
         let response = HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:nil,headerFields:nil)!
@@ -182,8 +200,9 @@ private final class Fixture: URLProtocol {
         prefs.primary = .en
         prefs.setAutomaticReplies(true,pasteboardVersion:board.changeCount)
         if let message = ["highlight":"Can we meet tomorrow?", "dictated":"um can we can we meet?",
-                          "foreign":"¿Estás libre mañana?", "partialStream":"¿Estás libre mañana?"][scenario] {
-            prefs.automaticSelections = scenario == "foreign" || scenario == "partialStream"
+                          "foreign":"¿Estás libre mañana?", "partialStream":"¿Estás libre mañana?",
+                          "longReplySelection":"¿Estás libre mañana?"][scenario] {
+            prefs.automaticSelections = ["foreign", "partialStream", "longReplySelection"].contains(scenario)
             host.field.text = message
             host.field.highlighted = true
         }
@@ -191,7 +210,7 @@ private final class Fixture: URLProtocol {
             prefs.setAutomaticReplies(false,pasteboardVersion:board.changeCount)
             host.field.text = scenario == "draft" ? "Can we meet tomorrow?" : "um can we can we meet?"
         }
-        if scenario == "screenDraft" { host.field.text = "running a little late" }
+        if scenario == "screenDraft" || scenario == "longReplyDraft" { host.field.text = "running a little late" }
         if scenario == "draftIncoming" || scenario == "partialDraft" { host.field.text = "Can we meet tomorrow?" }
         if scenario == "search" {
             host.field.returnKeyType = .search
@@ -215,6 +234,8 @@ private final class Fixture: URLProtocol {
         if scenario == "draftIncoming" || (scenario.hasPrefix("partial") && scenario != "partialStream") {
             board.string = "¿Estás libre mañana?"
             keyboard.openClipboardIfEnabled()
+        } else if ["longReply", "longReplyDraft"].contains(scenario) {
+            keyboard.pasteAndSuggest("¿Estás libre mañana?")
         } else if scenario == "spanish" {
             let sample = KeyboardPracticeSample.spanish
             board.setItems([["public.utf8-plain-text":sample.message, KeyboardPracticeSample.marker:Data([1])]])
@@ -272,7 +293,7 @@ struct LabScene: View {
                 bubble("i finish work at 5",mine:true)
                 bubble("coffee at 3 by the station?")
             } else if scenario == "spanish" { bubble(KeyboardPracticeSample.spanish.message) }
-            else if scenario == "draftIncoming" || scenario.hasPrefix("partial") { bubble("¿Estás libre mañana?") }
+            else if scenario == "draftIncoming" || scenario.hasPrefix("partial") || scenario.hasPrefix("longReply") { bubble("¿Estás libre mañana?") }
             else if scenario == "failedUpdate" { bubble("Coffee at three?") }
             else if scenario == "short" || scenario == "shortScreen" { bubble("yeah") }
             else if scenario == "draft" || scenario == "rewrite" {

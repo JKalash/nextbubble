@@ -274,6 +274,85 @@ import XCTest
         XCTAssertEqual(app.staticTexts["composer"].label, "coffee after 3?")
     }
 
+    func testClippedReplyReview() {
+        launch("longReply")
+        let composer = app.staticTexts["composer"]
+        let next = app.buttons["Next suggestion"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        next.tap()
+        let maybe = button(containing: "Según cómo")
+        XCTAssertTrue(maybe.waitForExistence(timeout: 3))
+        shot("MeaningStrip")
+        maybe.tap()
+        XCTAssertEqual(composer.label, "Message")
+        let meaning = "It depends on how the day goes. I can’t give you a definite answer yet, so please don’t take this as a promise that I can make it tomorrow."
+        XCTAssertTrue(app.buttons["Use reply"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", meaning)).firstMatch.exists)
+        XCTAssertFalse(button(containing: "¿A qué hora?").exists)
+        shot("ReviewMeaning")
+        tap("Back to keyboard")
+        XCTAssertEqual(next.value as? String, "2 of 3")
+        next.tap()
+        XCTAssertTrue(button(containing: "Mañana no puedo").waitForExistence(timeout: 3))
+        XCTAssertEqual(next.value as? String, "3 of 3")
+        shot("LongReplyStrip")
+        let reply = "Mañana no puedo, pero si quieres lo dejamos para otro día y te escribo cuando sepa cómo tengo la semana."
+        tap("Mañana no puedo")
+        XCTAssertTrue(app.staticTexts[reply].waitForExistence(timeout: 3))
+        XCTAssertEqual(composer.label, "Message")
+        XCTAssertTrue(app.staticTexts["Are you free tomorrow?"].exists)
+        shot("ReviewLongReply")
+        tap("All replies")
+        XCTAssertTrue(button(containing: "¿A qué hora?").waitForExistence(timeout: 3))
+        tap("Back to keyboard")
+        XCTAssertEqual(next.value as? String, "3 of 3")
+        tap("Mañana no puedo")
+        tap("Use reply")
+        XCTAssertEqual(composer.label, reply)
+        tap("Undo last insertion")
+        XCTAssertEqual(composer.label, "Message")
+    }
+
+    func testReviewedReplyWithDraft() {
+        launch("longReplyDraft")
+        let composer = app.staticTexts["composer"]
+        let draft = "running a little late"
+        XCTAssertTrue(app.buttons["Next suggestion"].waitForExistence(timeout: 5))
+        tap("Next suggestion")
+        tap("Según cómo")
+        XCTAssertEqual(composer.label, draft)
+        shot("ReviewWithDraft")
+        tap("Use reply")
+        shot("ReviewPlacement")
+        tap("Back to replies")
+        XCTAssertEqual(composer.label, draft)
+        tap("Use reply")
+        tap("Add to end")
+        XCTAssertEqual(composer.label, draft + " Según cómo vaya el día")
+        tap("Undo last insertion")
+        XCTAssertEqual(composer.label, draft)
+    }
+
+    func testReviewedReplyWithSelection() {
+        launch("longReplySelection")
+        let composer = app.staticTexts["composer"]
+        let original = "¿Estás libre mañana?"
+        XCTAssertTrue(app.buttons["Next suggestion"].waitForExistence(timeout: 5))
+        tap("Next suggestion")
+        tap("Según cómo")
+        XCTAssertTrue(app.buttons["Replace selection"].waitForExistence(timeout: 3))
+        XCTAssertEqual(composer.label, original)
+        shot("ReviewSelection")
+        tap("Back to keyboard")
+        XCTAssertEqual(composer.label, original)
+        tap("Según cómo")
+        tap("Replace selection")
+        XCTAssertEqual(composer.label, "Según cómo vaya el día")
+        shot("ReviewReplaced")
+        tap("Undo last insertion")
+        XCTAssertEqual(composer.label, original)
+    }
+
     func testSpanish() {
         launch("spanish")
         shot("SpanishKeys")
