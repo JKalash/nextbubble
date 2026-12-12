@@ -54,10 +54,9 @@ struct AllowanceNotice: View {
 }
 
 struct AccountView: View {
-    private struct Challenge: Decodable { let nonce: String }
-    private struct SignIn: Decodable { let token: String; let account: LiveAccount }
     @State private var session = LiveSession.current()
-    @State private var nonce: String?
+    @State private var attempt: AccountSignIn?
+    @State private var sources: AutomaticSources?
     @State private var message: String?
     @State private var busy = false
     @State private var chooseMode = false
@@ -85,7 +84,7 @@ struct AccountView: View {
                             Button("When I copy") { setConsent(true, automatic:true) }
                             Button("Cancel", role:.cancel) {}
                         } message: {
-                            Text("“When I copy” lets the keyboard send new copies and paused drafts in other languages to OpenAI while it’s open. Screenshots have a separate switch.")
+                            Text("“When I copy” lets the keyboard send new copies and paused drafts in other languages to OpenAI while it’s open. Screenshots and highlighted text have separate switches.")
                         }
                     disclosure
                 } header: {
@@ -103,9 +102,9 @@ struct AccountView: View {
                     if LiveService.ready {
                         Text("Get replies in your voice").font(.title2.bold())
                         Text("Sign in for a free daily allowance. Live replies stay off until you allow them. Each account has its own chats, wording and settings on this iPhone.")
-                        if let challenge = nonce {
+                        if let challenge = attempt {
                             SignInWithAppleButton(.continue) { request in
-                                request.nonce = challenge
+                                request.nonce = challenge.nonce
                             } onCompletion: { result in
                                 run { try await signIn(result, challenge) }
                             }
@@ -136,6 +135,7 @@ struct AccountView: View {
                             do {
                                 defer { session = LiveSession.current() }
                                 try LocalConversationData.erase(expected: session)
+                                sources = try? automaticSources()
                                 message = "Chats, captures, wording and local counts erased."
                             } catch { message = error.localizedDescription }
                         }
@@ -182,6 +182,10 @@ struct AccountView: View {
         }
         .scrollContentBackground(.hidden).background(Style.paper)
         .navigationTitle("Live replies").navigationBarTitleDisplayMode(.inline)
+        .onChange(of:session?.token, initial:true) { _, _ in
+            sources = try? automaticSources()
+        }
+        .onDisappear { attempt = nil }
         .task {
             unassignedData = (try? Vault.hasUnassignedData()) == true
             if LiveService.ready { await perform { try await load() } }
@@ -228,10 +232,20 @@ struct AccountView: View {
         #endif
     }
 
+    private func automaticSources() throws -> AutomaticSources? {
+        guard let session else { return nil }
+        let context = try Vault.captureContext()
+        return try context.withCurrent {
+            _ = try StoreAccess.current(session)
+            return try AutomaticSources(Vault.load())
+        }
+    }
+
     private var disclosure: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("NextBubble sends selected text and writing examples through our service to OpenAI. Screenshots are read on your iPhone. Only the extracted text can be sent.")
-            Text("Automatic suggestions can also send new copies and paused drafts. Share only what you have permission to use.")
+            Text(sources?.description ?? "Check automatic sharing in Settings before allowing live replies.")
+            Text("Share only what you have permission to use.")
         }
         .font(.subheadline)
     }
@@ -353,26 +367,25 @@ struct AccountView: View {
             #endif
         } else {
             session = nil
-            let challenge: Challenge = try await LiveService.call("challenge")
-            nonce = challenge.nonce
+            attempt = nil
+            attempt = try await AccountSignIn.prepare()
         }
     }
 
-    private func signIn(_ result: Result<ASAuthorization,Error>, _ challenge: String) async throws {
-        nonce = nil
+    private func signIn(_ result: Result<ASAuthorization,Error>, _ challenge: AccountSignIn) async throws {
+        guard challenge == attempt else { return }
         guard case .success(let auth) = result, let item = auth.credential as? ASAuthorizationAppleIDCredential,
               let data = item.authorizationCode, let code = String(data:data,encoding:.utf8) else {
             try await load()
             return
         }
-        let login: SignIn = try await LiveService.call("sign-in",data:["code":code,"nonce":challenge])
-        let current = LiveSession(token:login.token,account:login.account,host:LiveService.host)
+        defer { if attempt == challenge { attempt = nil } }
+        let current = try await challenge.exchange(code:code) { attempt == challenge }
         #if NEXTBUBBLE_SALES
         product = nil
         storeMessage = nil
         awaitingDelivery = false
         #endif
-        try current.save()
         session = current
         try await load()
     }
@@ -380,13 +393,22 @@ struct AccountView: View {
     private func setConsent(_ enabled: Bool, automatic: Bool? = nil) {
         guard let current = session else { return }
         do {
-            if enabled, automatic == nil, try Vault.load().automaticReplies == nil {
-                chooseMode = true
-                return
+            if enabled {
+                let latest = try automaticSources()
+                guard latest == sources else {
+                    sources = latest
+                    throw TranslateIssue("Automatic sharing changed. Check the settings above and try again.")
+                }
+                if automatic == nil, latest?.copies == nil {
+                    chooseMode = true
+                    return
+                }
             }
             session = try current.settingConsent(enabled,
                 pasteboardVersion: enabled ? UIPasteboard.general.changeCount : 0,
                 automatic: automatic)
+            sources = try? automaticSources()
+            message = nil
         } catch {
             session = LiveSession.current()
             message = error.localizedDescription
@@ -427,7 +449,10 @@ struct AccountView: View {
                 return
             }
         }
-        message = delete ? "Account deleted. This account’s data was erased from this iPhone." : "You’re signed out."
-        try await load()
+        let confirmation = delete ? "Account deleted. This account’s data was erased from this iPhone." : "You’re signed out."
+        message = confirmation
+        // Failure to fetch the next sign-in challenge cannot undo deletion.
+        do { try await load() }
+        catch { message = confirmation + " Reconnect to sign in again." }
     }
 }

@@ -174,7 +174,8 @@ extension AIClient {
 /// Signed-out and signed-in profiles have separate device-only storage.
 enum LocalConversationData {
     static func erase(expected: LiveSession? = LiveSession.current()) throws {
-        let active = LiveSession.current()
+        // A locked or unreadable credential does not mean this is a guest.
+        let active = try Vault.activeSession()
         guard active?.token == expected?.token else {
             throw TranslateIssue("Your account changed. Check the current account and try again.")
         }

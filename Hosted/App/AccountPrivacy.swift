@@ -1,0 +1,79 @@
+import Foundation
+
+/// A login may only replace the same signed-out state that requested it.
+/// In particular, signing in and back out rotates the guest capture epoch.
+@MainActor
+struct AccountSignIn: Equatable {
+    private struct Challenge: Decodable { let nonce: String }
+    private struct Grant: Decodable { let token: String; let account: LiveAccount }
+    let nonce: String
+    private let guest: Vault.CaptureContext
+
+    private static func signedOutContext() throws -> Vault.CaptureContext {
+        try Task.checkCancellation()
+        guard try Vault.activeSession() == nil else {
+            throw TranslateIssue("Your account changed. Check who’s signed in before continuing.")
+        }
+        return try Vault.captureContext()
+    }
+
+    static func prepare() async throws -> Self {
+        let guest = try signedOutContext()
+        let challenge: Challenge = try await LiveService.call("challenge")
+        let attempt = Self(nonce:challenge.nonce, guest:guest)
+        try attempt.validate()
+        return attempt
+    }
+
+    private func validate() throws {
+        guard try Self.signedOutContext() == guest else {
+            throw TranslateIssue("Your account changed. Start sign-in again.")
+        }
+    }
+
+    func exchange(code: String, isPresented: () -> Bool) async throws -> LiveSession {
+        guard isPresented() else { throw CancellationError() }
+        try validate()
+        let grant: Grant = try await LiveService.call("sign-in", data:["code":code,"nonce":nonce])
+        let session = LiveSession(token:grant.token,account:grant.account,host:LiveService.host)
+        do {
+            // No suspension between validating the profile and installing this login.
+            guard isPresented() else { throw CancellationError() }
+            try validate()
+            try session.save()
+            return session
+        } catch {
+            // Discard the unused remote token without signing out any newer login.
+            if let active = try? Vault.activeSession(), active.token == grant.token { throw error }
+            let _: [String:Bool]? = try? await LiveService.call("logout",token:grant.token)
+            throw error
+        }
+    }
+}
+
+/// Highlighted text is an independent opt-in, even on a tap-only clipboard.
+struct AutomaticSources: Equatable {
+    let copies: Bool?
+    let screenshots: Bool
+    let selections: Bool
+
+    init(_ preferences: Preferences) {
+        copies = preferences.automaticReplies
+        screenshots = copies == true && preferences.automaticScreenshotsSince != nil
+        selections = preferences.automaticSelections == true
+    }
+
+    var description: String {
+        var sources: [String] = []
+        if copies == true { sources += ["new copies", "paused drafts in another language"] }
+        if screenshots { sources.append("text from clear screenshots you share") }
+        if selections { sources.append("highlighted text in another language") }
+        if sources.isEmpty {
+            return copies == nil
+                ? "You’ll choose when to get suggestions before live replies turn on."
+                : "Only text you ask the keyboard to use goes to OpenAI."
+        }
+        return "With live replies on, the keyboard can automatically send " +
+            sources.formatted(.list(type:.and)) + " to OpenAI. Change these options in Settings."
+    }
+}
