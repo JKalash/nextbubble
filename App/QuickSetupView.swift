@@ -13,9 +13,31 @@ enum DemoAvailability {
     var replies: [String] {
         switch self {
         case .freeAfterTwo:
-            ["yeah 3 works, see you there", "perfect, can’t wait ☕️", "sure, which café?"]
+            ["which café were u thinking?", "yeah 3 works, see you there", "can i let u know later?"]
         case .workingUntilFive:
-            ["can we do after 5? still at work", "would love to, free after 5?", "can’t do 3, how about later?"]
+            ["can we do after 5? still at work", "still working at 3, another day?", "can’t make it today, sorry"]
+        }
+    }
+}
+
+private enum SampleStory: String, CaseIterable {
+    case plans = "Plans"
+    case spanish = "In Spanish"
+    case mixedSignals = "Mixed signals"
+
+    var name: String {
+        switch self {
+        case .plans: "Sam"
+        case .spanish: "Lucía"
+        case .mixedSignals: "Alex"
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .plans: "Change your finish time and see how one earlier message changes the reply."
+        case .spanish: "Read both sides in English. Tap a reply to put just the Spanish in your draft."
+        case .mixedSignals: "Ask for a second opinion, then decide what feels right to you."
         }
     }
 }
@@ -25,12 +47,75 @@ struct ConversationDemoView: View {
     var firstRun = false
     var onFinish: (() -> Void)? = nil
     var reviewedSample: ChatThread? = nil
+    @State private var story = SampleStory.plans
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("What do I say back?")
+                        .font(.title.bold()).tracking(-0.9).accessibilityAddTraits(.isHeader)
+                    Text(reviewedSample == nil ? story.hint : "Try replying with just the messages you kept.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }.padding(.horizontal, 6)
+                if reviewedSample == nil {
+                    Picker("Sample chat", selection: $story) {
+                        ForEach(SampleStory.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.segmented)
+                }
+                SampleExchange(story: story, reviewedSample: reviewedSample)
+                    .id(story) // Keep drafts and guidance scoped to the current chat.
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(maxWidth: 500).frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let onFinish {
+                Button(firstRun ? "Set up my keyboard" : "Done", action: onFinish)
+                    .buttonStyle(CompanionPrimaryButtonStyle())
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .frame(maxWidth: 500).frame(maxWidth: .infinity)
+                    .background(Style.paper)
+            }
+        }
+        .background(Style.paper.ignoresSafeArea())
+        .navigationTitle(firstRun ? "NextBubble" : "Sample chats").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct SampleExchange: View {
+    let story: SampleStory
+    let reviewedSample: ChatThread?
+    @State private var guidance = false
     @State private var context = DemoAvailability.freeAfterTwo
     @State private var draft = ""
     @State private var sent: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var replies: [String] {
+    private var choices: [Suggestion] {
+        func option(_ text: String, _ meaning: String = "") -> Suggestion {
+            Suggestion(style: "", reply: text, meaning: meaning)
+        }
+        switch story {
+        case .plans:
+            return coffeeReplies.map { option($0) }
+        case .spanish:
+            return [
+                option("¿a qué hora?", "What time?"),
+                option("me apetece, te confirmo luego", "I’d like to. I’ll confirm later."),
+                option("hoy no, gracias", "Not today, thanks.")
+            ]
+        case .mixedSignals:
+            return [
+                option("has anything changed since we talked?"),
+                option("can we talk about what we both want first?"),
+                option("i’m gonna pass tonight")
+            ]
+        }
+    }
+
+    private var coffeeReplies: [String] {
         guard let reviewedSample else { return context.replies }
         let incoming = reviewedSample.turns.last { $0.speaker == .them }?.text
         if incoming == DemoAvailability.incoming {
@@ -41,86 +126,106 @@ struct ConversationDemoView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("Your next message,\nin your voice.")
-                        .font(.largeTitle.bold()).tracking(-1).accessibilityAddTraits(.isHeader)
-                    Text(reviewedSample == nil
-                         ? "Change your finish time and watch the keyboard suggest a different reply."
-                         : "Try replying with just the messages you kept.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }.padding(.horizontal, 6)
-                VStack(spacing: 0) {
-                    VStack(spacing: 11) {
-                        HStack(spacing: 8) {
-                            Text("S").font(.subheadline.weight(.bold)).foregroundStyle(Style.onInsight)
-                                .frame(width: 30, height: 30).background(Style.insight, in: Circle())
-                                .accessibilityHidden(true)
-                            Text("Sam").font(.headline)
-                            Spacer()
-                            Text("Sample chat").font(.caption).foregroundStyle(.secondary)
-                        }
-                        if let reviewedSample {
-                            ForEach(Array(reviewedSample.turns.enumerated()), id: \.offset) { _, turn in
-                                bubble(turn.text, mine: turn.speaker == .me)
-                            }
-                        } else {
-                            HStack(spacing: 8) {
-                                Spacer(minLength: 0)
-                                Button(context == .freeAfterTwo ? "Try 5 pm" : "Try 2 pm", systemImage: "arrow.triangle.2.circlepath") {
-                                    animate {
-                                        context = context == .freeAfterTwo ? .workingUntilFive : .freeAfterTwo
-                                        reset()
-                                    }
-                                }
-                                .font(.footnote.weight(.semibold)).frame(minHeight: 44)
-                                .accessibilityHint("Change the earlier message and reset the practice draft")
-                                bubble(context.earlierMessage, mine: true).fixedSize(horizontal: false, vertical: true)
-                            }
-                            bubble(DemoAvailability.incoming, mine: false)
-                        }
-                        if let sent {
-                            bubble(sent, mine: true)
-                        } else {
-                            composer
-                        }
-                    }
-                    .padding(14)
-                    if sent == nil {
-                        VStack(spacing: 9) {
-                            Text(draft.isEmpty ? "Tap to insert or swipe for more" : "Edit your draft. Send only plays the demo.")
-                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                            if draft.isEmpty {
-                                ReplyPager(replies: replies) { index in draft = replies[index] }
-                                    .frame(height: 52)
-                            }
-                            TypingKeys(compact: true, type: { draft += $0 }, delete: {
-                                if !draft.isEmpty { draft.removeLast() }
-                            }) { EmptyView() }
-                            .frame(height: 176)
-                        }
-                        .padding(7).background(Style.keyboard)
-                    } else {
-                        HStack {
-                            Label("Practice only", systemImage: "checkmark.circle.fill")
-                                .font(.subheadline).foregroundStyle(Style.accent)
-                            Spacer()
-                            Button("Try again") { animate { reset() } }.buttonStyle(.bordered)
-                        }.padding(14).background(Style.keyboard)
-                    }
+        VStack(spacing: 0) {
+            VStack(spacing: 9) {
+                HStack(spacing: 8) {
+                    Text(String(story.name.prefix(1))).font(.subheadline.weight(.bold)).foregroundStyle(Style.onInsight)
+                        .frame(width: 30, height: 30).background(Style.insight, in: Circle())
+                        .accessibilityHidden(true)
+                    Text(story.name).font(.headline)
+                    Spacer()
+                    Text("Offline sample").font(.caption).foregroundStyle(.secondary)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 22)).cardSurface(radius: 22)
-                if let onFinish {
-                    Button(firstRun ? "Set up my keyboard" : "Done", action: onFinish)
-                        .buttonStyle(CompanionPrimaryButtonStyle())
-                }
+                transcript
+                if let sent { bubble(sent, mine: true) }
+                else { composer }
             }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .frame(maxWidth: 500).frame(maxWidth: .infinity)
+            .padding(12)
+            if sent == nil {
+                sampleKeyboard
+            } else {
+                HStack {
+                    Label("Practice only", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline).foregroundStyle(Style.accent)
+                    Spacer()
+                    Button("Try again") { animate { reset() } }.buttonStyle(.bordered)
+                }.padding(14).background(Style.keyboard)
+            }
         }
-        .background(Style.paper.ignoresSafeArea())
-        .navigationTitle(firstRun ? "NextBubble" : "Try a reply").navigationBarTitleDisplayMode(.inline)
+        .clipShape(RoundedRectangle(cornerRadius: 22)).cardSurface(radius: 22)
+    }
+
+    @ViewBuilder private var transcript: some View {
+        if let reviewedSample {
+            ForEach(Array(reviewedSample.turns.enumerated()), id: \.offset) { _, turn in
+                bubble(turn.text, mine: turn.speaker == .me)
+            }
+        } else {
+            switch story {
+            case .plans:
+                HStack(spacing: 8) {
+                    Button(context == .freeAfterTwo ? "Try 5 pm" : "Try 2 pm", systemImage: "arrow.triangle.2.circlepath") {
+                        animate {
+                            context = context == .freeAfterTwo ? .workingUntilFive : .freeAfterTwo
+                            reset()
+                        }
+                    }
+                    .font(.footnote.weight(.semibold)).frame(minHeight: 44)
+                    .accessibilityHint("Change the earlier message and reset the practice draft")
+                    bubble(context.earlierMessage, mine: true).fixedSize(horizontal: false, vertical: true)
+                }
+                bubble(DemoAvailability.incoming, mine: false)
+            case .spanish:
+                bubble("¿te apetece quedar luego? sin compromiso", mine: false)
+                Text("Want to meet up later? No pressure.")
+                    .font(.footnote).foregroundStyle(Style.insight)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            case .mixedSignals:
+                bubble("i like you but i’m not ready for anything serious", mine: false)
+                bubble("i want something more consistent", mine: true)
+                bubble("miss you. come over?", mine: false)
+            }
+        }
+    }
+
+    private var sampleKeyboard: some View {
+        VStack(spacing: 8) {
+            if draft.isEmpty {
+                if story == .mixedSignals {
+                    Button(guidance ? "Back to keys" : "Help me think it through",
+                           systemImage: guidance ? "keyboard" : "lightbulb") {
+                        animate { guidance.toggle() }
+                    }
+                    .font(.footnote.weight(.semibold)).frame(minHeight: 44)
+                    if guidance {
+                        CoachRead(coaching: Coaching(
+                            read: "Alex wants to see you. They haven’t said whether they want something more serious now.",
+                            nextMove: "You said consistency matters. You could ask what’s changed before making plans.",
+                            replies: choices))
+                        .padding(.horizontal, 8).padding(.bottom, 6)
+                    }
+                } else {
+                    Text("Tap to insert or swipe for more")
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                }
+                let options = choices
+                ReplyPager(replies: options.map(\.reply), meanings: options.map(\.meaning)) { index in
+                    guidance = false
+                    draft = options[index].reply
+                }
+                .frame(height: story == .spanish ? 72 : 52)
+            } else {
+                Text("Edit your draft. Send only plays the demo.")
+                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }
+            if !guidance {
+                TypingKeys(compact: true, type: { draft += $0 }, delete: {
+                    if !draft.isEmpty { draft.removeLast() }
+                }) { EmptyView() }
+                .frame(height: 176)
+            }
+        }
+        .padding(7).background(Style.keyboard)
     }
 
     private var composer: some View {
@@ -158,7 +263,7 @@ struct ConversationDemoView: View {
                         in: UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: mine ? 16 : 4,
                                                    bottomTrailingRadius: mine ? 4 : 16, topTrailingRadius: 16))
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
-            .accessibilityLabel(mine ? "Me: \(text)" : "Sam: \(text)")
+            .accessibilityLabel(mine ? "Me: \(text)" : "\(story.name): \(text)")
     }
 
     private func animate(_ changes: () -> Void) {
@@ -166,6 +271,7 @@ struct ConversationDemoView: View {
     }
 
     private func reset() {
+        guidance = false
         sent = nil
         draft = ""
     }
@@ -231,6 +337,9 @@ struct QuickSetupView: View {
         }
         .navigationDestination(isPresented: $showPractice) {
             KeyboardPracticeView(automatic: automatic == true, onFinish: onFinish)
+        }
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Finish later", action: onFinish) }
         }
         .navigationTitle("Keyboard setup").navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: refresh)

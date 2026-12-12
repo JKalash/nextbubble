@@ -56,6 +56,11 @@ struct HomeView: View {
                         .background(Style.accentWash, in: RoundedRectangle(cornerRadius: 16))
                 }.buttonStyle(.plain)
             }
+            NavigationLink(value: CompanionRoute.demo) {
+                CompanionRow("Try the sample chats", icon: "play.circle",
+                             detail: "Practice making plans, replying in Spanish or talking through mixed signals.")
+                    .cardSurface()
+            }.buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 9) {
                 Text("Make it yours").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
@@ -69,11 +74,6 @@ struct HomeView: View {
                     }
                 }
                 .buttonStyle(.plain).cardSurface()
-            }
-            NavigationLink(value: CompanionRoute.demo) {
-                Label("Replay the sample chat", systemImage: "arrow.counterclockwise")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
     }
