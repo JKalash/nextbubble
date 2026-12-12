@@ -844,7 +844,25 @@ struct CoreChecks {
               "A corrected name replaces the OCR guess")
         check(try draft.reviewedForKeyboard(titled: " ").title == nil,
               "The reviewer can remove the OCR name entirely")
+        let automatic = try good.forShare(excluding: [], allowAutomatic: true)
+        let manual = try good.forShare(excluding: [], allowAutomatic: false)
+        check(automatic == good && manual == good.requiringReview(), "Share can require review for one clear screen")
+        let anonymous = try good.forShare(excluding: [], allowAutomatic: true, includeTitle: false)
+        check(anonymous.title == nil && !anonymous.canSuggestAutomatically && anonymous.lines == good.lines,
+              "A shared chat can omit the name while preserving its messages for review")
+        let withPrivate = try read(clear + [row("private appointment", 0.08, 0.38)])
+        let filtered = try withPrivate.forShare(excluding: [withPrivate.lines[1].id], allowAutomatic: true)
+        let serialized = String(decoding: try JSONEncoder().encode(filtered), as: UTF8.self)
+        check(!serialized.contains("private appointment") && filtered.lines.map(\.text) == good.lines.map(\.text) &&
+              !filtered.canSuggestAutomatically && filtered.id == withPrivate.id && filtered.capturedAt == withPrivate.capturedAt,
+              "Share exclusion removes text before handoff, keeps expiry and requires review")
+        await rejected("Share needs at least one line", contains: "at least one") {
+            _ = try good.forShare(excluding: Set(good.lines.map(\.id)), allowAutomatic: false)
+        }
         let saved = SavedChat(name: "Sam", thread: good.thread)
+        check(CaptureContinuation.suggestedChat(for: filtered, among: [saved]) == nil &&
+              CaptureContinuation.build(archive: saved.thread, capture: filtered).outcome == .noReliableOverlap,
+              "Share exclusions cannot splice a private gap into a saved conversation")
         let again = try checked.requiringReview().reviewedForKeyboard()
         check(CaptureContinuation.suggestedChat(for: again, among: [saved]) == nil &&
               CaptureContinuation.build(archive: saved.thread, capture: again).outcome == .noReliableOverlap,

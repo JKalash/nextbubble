@@ -19,7 +19,7 @@ PY
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir "$out/Host"
-cp Shared/*.swift Hosted/Shared/Access.swift Keyboard/*.swift Tests/KeyboardLab/*.swift "$out/Host/"
+cp Shared/*.swift CaptureShare/*.swift Hosted/Shared/Access.swift Keyboard/*.swift Tests/KeyboardLab/*.swift "$out/Host/"
 cp -R Tests/KeyboardUI "$out/"
 cp Config/Shared.entitlements "$out/"
 cd "$out"
@@ -71,9 +71,16 @@ schemes:
 EOF
 xcodegen generate
 result=0
+# Optionally restrict a local run to one UI test or a group of related cases.
+shift
+targets=()
+for test_case in "$@"; do
+  [[ "$test_case" =~ ^test[A-Za-z0-9_]+$ ]] || exit 2
+  targets+=("-only-testing:KeyboardUITests/KeyboardUI/$test_case")
+done
 xcodebuild -project KeyboardLab.xcodeproj -scheme KeyboardLab -destination "id=$device" \
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
-    test > "$out/ui.log" 2>&1 || result=$?
+    ${targets[@]+"${targets[@]}"} test > "$out/ui.log" 2>&1 || result=$?
 grep -E 'error:|failed|Test Case|TEST SUCCEEDED' "$out/ui.log" | cut -c1-245 | tail -28 || true
 if [[ -n "${SCREENSHOT_DIR:-}" && -d "$out/UI.xcresult" ]]; then
   xcrun xcresulttool export attachments --path "$out/UI.xcresult" --output-path "$SCREENSHOT_DIR" >/dev/null

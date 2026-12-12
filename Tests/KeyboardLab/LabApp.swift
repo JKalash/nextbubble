@@ -66,7 +66,15 @@ private final class Fixture: URLProtocol {
         }
         let messages = body["history"] as! [[String:String]]
         let texts = messages.map { $0["text"]! }
-        let when = texts.contains("i finish work at 5") ? "5" : "3"
+        let scenario = ProcessInfo.processInfo.environment["LAB_SCENARIO"] ?? ""
+        let share = scenario.hasPrefix("share")
+        if share {
+            let all = scenario == "shareAutomatic"
+            precondition(texts == (all ? ["Private appointment", "I finish at five", "Coffee at six?"]
+                                         : ["I finish at five", "Coffee at six?"]))
+            precondition(messages.map { $0["speaker"] } == (all ? ["them","me","them"] : ["me","them"]))
+        }
+        let when = share || texts.contains("i finish work at 5") ? "5" : "3"
         let short = texts.last == "yeah"
         if short {
             precondition(texts == ["tea", "yeah"])
@@ -119,6 +127,7 @@ private final class Fixture: URLProtocol {
             prefs.setAutomaticReplies(false,pasteboardVersion:board.changeCount)
             host.field.text = scenario == "draft" ? "Can we meet tomorrow?" : "um can we can we meet?"
         }
+        if scenario.hasPrefix("share") { prefs.automaticScreenshotsSince = Date() }
         try! Vault.save(prefs)
         if scenario == "screen" {
             let item = ChatCapture(title:"Mira",lines:[
@@ -135,6 +144,58 @@ private final class Fixture: URLProtocol {
         } else if scenario == "short" {
             keyboard.pasteAndSuggest("yeah")
         }
+    }
+}
+
+/// Exercise the production Share view with an actual image provider. Only
+/// the iOS share-sheet container and return to the conversation are simulated.
+@MainActor private struct ShareLab: View {
+    @ObservedObject var lab: Lab
+    @State private var visible = true
+    @State private var image = example()
+
+    var body: some View {
+        if visible {
+            ScreenshotShareView(providers: [image]) {
+                visible = false
+                lab.keyboard.appear()
+            }
+        } else {
+            LabScene(keyboard: lab.keyboard, field: lab.host.field, scenario: lab.scenario)
+        }
+    }
+
+    private static func example() -> NSItemProvider {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: 1170, height: 2532)
+        let bytes = UIGraphicsImageRenderer(size: size, format: format).pngData { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            func draw(_ line: String, _ x: CGFloat, _ y: CGFloat, bubble: Bool = false) {
+                let text = NSAttributedString(string: line,
+                    attributes: [.font: UIFont.systemFont(ofSize: 50), .foregroundColor: UIColor.black])
+                let width = text.size().width
+                let left = x < 0.5 ? x * size.width : x * size.width - (x == 0.5 ? width / 2 : width)
+                let rect = CGRect(origin: CGPoint(x: left, y: y * size.height), size: text.size())
+                if bubble {
+                    UIColor(white: 0.9, alpha: 1).setFill()
+                    UIBezierPath(roundedRect: rect.insetBy(dx: -26, dy: -18), cornerRadius: 28).fill()
+                }
+                text.draw(in: rect)
+            }
+            draw("Mira", 0.5, 0.07)
+            draw("Private appointment", 0.09, 0.25, bubble: true)
+            draw("I finish at five", 0.91, 0.36, bubble: true)
+            draw("Coffee at six?", 0.09, 0.48, bubble: true)
+            draw("Type a message", 0.09, 0.90)
+        }
+        let item = NSItemProvider()
+        item.registerDataRepresentation(forTypeIdentifier: "public.png", visibility: .all) { completion in
+            completion(bytes, nil)
+            return nil
+        }
+        return item
     }
 }
 
@@ -181,8 +242,13 @@ struct LabScene: View {
     @StateObject private var lab = Lab()
     var body: some Scene {
         WindowGroup {
-            LabScene(keyboard:lab.keyboard,field:lab.host.field,scenario:lab.scenario)
-                .preferredColorScheme(["screen","grid"].contains(lab.scenario) ? .dark : .light)
+            if lab.scenario.hasPrefix("share") {
+                ShareLab(lab: lab)
+                    .preferredColorScheme(lab.scenario == "shareAutomatic" ? .light : .dark)
+            } else {
+                LabScene(keyboard:lab.keyboard,field:lab.host.field,scenario:lab.scenario)
+                    .preferredColorScheme(["screen","grid"].contains(lab.scenario) ? .dark : .light)
+            }
         }
     }
 }

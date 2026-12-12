@@ -23,51 +23,197 @@ final class ScreenshotShareViewController: UIViewController {
     }
 }
 
-private struct ScreenshotShareView: View {
+struct ScreenshotShareView: View {
     let providers: [NSItemProvider]
     let finish: () -> Void
     @State private var error: String?
     @State private var preview: ChatCapture?
     @State private var context: Vault.CaptureContext?
+    @State private var omit: Set<UUID> = []
+    @State private var maySuggest = false
     @State private var closing = false
+    @State private var includeTitle = true
+    @State private var inactive = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var accent: Color {
+        scheme == .dark ? Color(red: 0.43, green: 0.91, blue: 0.77) : Color(red: 0, green: 0.36, blue: 0.33)
+    }
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 0) {
+            HStack {
+                Label("NextBubble", systemImage: "bubble.left.fill").font(.headline).foregroundStyle(accent)
+                Spacer()
+                Button(error == nil ? "Cancel" : "Close", action: close)
+                    .frame(minHeight: 44)
+            }
+            .padding(.horizontal, 20).padding(.top, 8)
+            Divider()
             if let error {
-                Label("Couldn’t read this screenshot", systemImage: "exclamationmark.circle").font(.headline)
-                Text(error).font(.subheadline).foregroundStyle(.secondary)
-                Button("Close", action: close).buttonStyle(.bordered)
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.circle").font(.largeTitle)
+                    Text(error).multilineTextAlignment(.center)
+                }
+                .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let preview {
-                Label(preview.title ?? "Conversation", systemImage: "text.viewfinder")
-                    .font(.headline).lineLimit(1)
-                Text(preview.lines.count == 1 ? "Read 1 line on this device" : "Read \(preview.lines.count) lines on this device")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                if preview.canSuggestAutomatically, let target = preview.lines.last {
-                    Text("Reply to “\(target.text)”").font(.body).lineLimit(4)
-                    Text("If automatic screenshot replies are on, the keyboard can send this text to AI for suggestions.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    Text("Check the text and speakers in the keyboard before asking for a reply.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                Button(preview.canSuggestAutomatically ? "Use in keyboard" : "Review in keyboard") {
-                    do {
-                        guard let context else { throw TranslateIssue("Share this screenshot again.") }
-                        try context.withCurrent { try ChatCaptureInbox.publish(preview) }
-                        close()
-                    } catch { self.error = error.localizedDescription }
-                }
-                .buttonStyle(.borderedProminent)
-                Button("Cancel", role: .cancel, action: close)
+                transcript(preview)
+                    .task(id: preview.id) {
+                        let expiry = preview.capturedAt.addingTimeInterval(ChatCapture.lifetime)
+                        do { try await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow))) }
+                        catch { return }
+                        expire("This preview expired. Share the screenshot again.")
+                    }
             } else {
-                ProgressView("Reading screenshot…")
-                Button("Cancel", role: .cancel, action: close)
+                ProgressView("Reading on this device…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .disabled(closing)
-        .multilineTextAlignment(.center).padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(.regularMaterial)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemGroupedBackground))
+        .tint(accent)
+        .accessibilityHidden(inactive)
+        .overlay {
+            if inactive { Color(uiColor: .systemGroupedBackground).ignoresSafeArea() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostWillResignActive)) { _ in
+            inactive = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostDidBecomeActive)) { _ in
+            if let context, context != (try? Vault.captureContext()) {
+                expire("Your account changed. Share the screenshot again.")
+            } else if let preview, !preview.isFresh() {
+                expire("This preview expired. Share the screenshot again.")
+            }
+            inactive = false
+        }
         .task { await prepare() }
+    }
+
+    private func transcript(_ capture: ChatCapture) -> some View {
+        let count = capture.lines.count - omit.count
+        let automatic = maySuggest && omit.isEmpty && includeTitle
+        let scrollActions = verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(includeTitle ? capture.title ?? "Conversation" : "Conversation")
+                        .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 4)
+                    if capture.title != nil {
+                        Button(includeTitle ? "Hide name" : "Include name") { includeTitle.toggle() }
+                            .font(.subheadline).frame(minHeight: 44)
+                    }
+                }
+                Text("Uncheck messages to leave them out.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    ForEach(capture.lines) { line in
+                        if line.id != capture.lines.first?.id { Divider().padding(.leading, 50) }
+                        message(line)
+                    }
+                }
+                .background(Color(uiColor: .secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 18))
+                Label(includeTitle && capture.title != nil
+                      ? "The keyboard gets the name and checked messages for up to 10 minutes. The image stays on this device."
+                      : "The keyboard gets the checked messages for up to 10 minutes. The image stays on this device.",
+                      systemImage: "lock")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            if scrollActions { actions(capture, count: count, automatic: automatic) }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !scrollActions { actions(capture, count: count, automatic: automatic) }
+        }
+    }
+
+    private func actions(_ capture: ChatCapture, count: Int, automatic: Bool) -> some View {
+        VStack(spacing: 10) {
+            Divider()
+            if automatic, let last = capture.lines.last {
+                Text("Reply to “\(last.text)”").font(.subheadline.weight(.medium)).lineLimit(2)
+                Text("Automatic replies are on. The keyboard may send these messages to OpenAI when you return.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Text(count == 0 ? "Choose at least one message." :
+                     "In your chat, switch to the NextBubble keyboard and tap Review screenshot.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Button { publish(capture, automatic: automatic) } label: {
+                Label(automatic ? "Use in keyboard" : "Review in keyboard", systemImage: "keyboard")
+                    .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
+                    .foregroundStyle(scheme == .dark ? .black : .white)
+                    .background(accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(count == 0)
+            .opacity(count == 0 ? 0.4 : 1)
+            if automatic {
+                Button("Review first") { publish(capture, automatic: false) }
+                    .frame(minHeight: 44)
+            }
+        }
+        .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 12)
+        .frame(maxWidth: .infinity).background(.regularMaterial)
+    }
+
+    private func message(_ line: ChatCapture.Line) -> some View {
+        let included = !omit.contains(line.id)
+        let speaker = line.speaker == .them ? "Them" : line.speaker == .me ? "Me" : "Check speaker"
+        return Button {
+            if included { omit.insert(line.id) } else { omit.remove(line.id) }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: included ? "checkmark.circle.fill" : "circle")
+                    .font(.title3).foregroundStyle(included ? accent : Color.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(speaker).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(line.text).font(.body).strikethrough(!included)
+                        .foregroundStyle(included ? .primary : .secondary)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(speaker), \(line.text)")
+        .accessibilityValue(included ? "Included" : "Left out")
+        .accessibilityHint(included ? "Double tap to leave out" : "Double tap to include")
+    }
+
+    private func publish(_ capture: ChatCapture, automatic: Bool) {
+        do {
+            guard let context, !inactive, !closing, preview == capture else { return }
+            try context.withCurrent {
+                let approved = automatic && maySuggest && Self.canSuggest(capture)
+                let handoff = try capture.forShare(excluding: omit, allowAutomatic: approved, includeTitle: includeTitle)
+                try ChatCaptureInbox.publish(handoff)
+            }
+            close()
+        } catch { expire(error.localizedDescription) }
+    }
+
+    private static func canSuggest(_ capture: ChatCapture) -> Bool {
+        #if NEXTBUBBLE_HOSTED
+        guard (try? Vault.captureContext().consent) == true else { return false }
+        #endif
+        guard capture.canSuggestAutomatically, let prefs = try? Vault.load(),
+              prefs.suggestsRepliesAutomatically, let since = prefs.automaticScreenshotsSince,
+              capture.capturedAt >= since else { return false }
+        return true
+    }
+
+    private func expire(_ message: String) {
+        context = nil
+        preview = nil
+        omit.removeAll()
+        error = message
     }
 
     private func close() {
@@ -88,11 +234,12 @@ private struct ScreenshotShareView: View {
             try owner.withCurrent {
                 if !closing {
                     context = owner
+                    maySuggest = Self.canSuggest(capture)
                     preview = capture
                 }
             }
         } catch is CancellationError {
             return
-        } catch { self.error = error.localizedDescription }
+        } catch { expire(error.localizedDescription) }
     }
 }

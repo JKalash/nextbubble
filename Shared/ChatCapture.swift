@@ -82,6 +82,19 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         return checked
     }
 
+    /// Never put removed text in the inbox. Gaps prevent the remaining
+    /// messages from establishing a false match with saved history.
+    func forShare(excluding ids: Set<UUID>, allowAutomatic: Bool, includeTitle: Bool = true) throws -> Self {
+        var copy = self
+        if !ids.isEmpty {
+            copy.lines.removeAll { ids.contains($0.id) }
+            guard !copy.lines.isEmpty else { throw TranslateIssue("Choose at least one message.") }
+            copy.review = Review(eligible: false, excludedLines: true)
+        }
+        if !includeTitle { copy.title = nil }
+        return allowAutomatic && includeTitle && copy.canSuggestAutomatically ? copy : copy.requiringReview()
+    }
+
     /// Opening a text field in the companion can invoke our own keyboard.
     /// Suspend automatic use of the original while the user corrects it.
     func requiringReview() -> Self {

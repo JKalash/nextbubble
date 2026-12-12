@@ -17,6 +17,70 @@ import XCTest
         guard button.exists || button.waitForExistence(timeout:4) else { shot("Missing"+text); XCTFail("Missing "+text); return }
         button.tap()
     }
+    func testShareLeavesPrivateLineOut() {
+        launch("share")
+        let privateLine = app.buttons["Them, Private appointment"]
+        guard privateLine.waitForExistence(timeout: 20) else {
+            shot("ShareFailure")
+            XCTFail("Vision did not read the generated screenshot")
+            return
+        }
+        shot("SharePreview")
+        tap("Hide name")
+        XCTAssertFalse(app.staticTexts["Mira"].exists)
+        privateLine.tap()
+        XCTAssertTrue(app.buttons["Review in keyboard"].exists)
+        XCTAssertFalse(app.buttons["Use in keyboard"].exists)
+        shot("ShareOmission")
+        tap("Review in keyboard")
+        tap("Review screenshot")
+        XCTAssertFalse(app.buttons["Edit message, Private appointment"].exists)
+        XCTAssertTrue(app.buttons["Edit message, Coffee at six?"].exists)
+        shot("ShareReview")
+        tap("Suggest reply")
+        let reply = app.buttons.matching(NSPredicate(format: "label CONTAINS 'coffee after 5?'")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 4))
+        shot("ShareReply")
+        reply.tap()
+        XCTAssertEqual(app.staticTexts["composer"].label, "coffee after 5?")
+    }
+
+    func testShareAutomatic() {
+        launch("shareAutomatic")
+        XCTAssertTrue(app.buttons["Use in keyboard"].waitForExistence(timeout: 20))
+        shot("ShareAutomatic")
+        tap("Use in keyboard")
+        let reply = app.buttons.matching(NSPredicate(format: "label CONTAINS 'coffee after 5?'")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Review screenshot"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label, "Message")
+    }
+
+    func testShareReviewOverride() {
+        launch("share")
+        XCTAssertTrue(app.buttons["Review first"].waitForExistence(timeout: 20))
+        tap("Review first")
+        tap("Review screenshot")
+        XCTAssertTrue(app.buttons["Edit message, Private appointment"].exists)
+        XCTAssertTrue(app.buttons["Suggest reply"].exists)
+        tap("Discard")
+        XCTAssertTrue(app.buttons["a"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Review screenshot"].exists)
+    }
+
+    func testShareCancel() {
+        launch("share")
+        XCTAssertTrue(app.buttons["Them, Private appointment"].waitForExistence(timeout: 20))
+        tap("Private appointment")
+        tap("I finish at five")
+        tap("Coffee at six?")
+        XCTAssertFalse(app.buttons["Review in keyboard"].isEnabled)
+        tap("Cancel")
+        XCTAssertTrue(app.buttons["a"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Review screenshot"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label, "Message")
+    }
+
     func testScreenshot() {
         launch("screen")
         shot("Handoff")
