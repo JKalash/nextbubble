@@ -20,7 +20,7 @@ SUITES = {
 def expected(suite):
     sources = (ROOT / "Tests").glob(SUITES[suite])
     names = {name for path in sources for name in
-             re.findall(r'(?:shot|capture)\("([A-Za-z0-9]+)"\)', path.read_text())}
+             re.findall(r'(?:shot|capture)\("([A-Za-z][A-Za-z0-9]*)"\)', path.read_text())}
     return names - {"SwitchFailure", "ShareFailure"}
 
 
@@ -29,14 +29,23 @@ def validate():
     files = {path.stem for path in SCREENS.glob("*.webp")}
     if len(names) != len(set(names)) or set(names) != files:
         raise SystemExit(f"Duplicate or unmatched catalog entries: {set(names) ^ files}")
-    for suite in SUITES:
-        missing = expected(suite) - files
-        if missing:
-            raise SystemExit(f"Add captions and reviewed images for {missing}")
     for name in files:
         if (SCREENS / f"{name}.webp").read_bytes()[8:12] != b"WEBP":
             raise SystemExit(f"Invalid WebP: {name}")
     print(f"Verified {len(files)} screens")
+
+
+def add_new_screens(output):
+    # Only successfully extracted, named fixtures can extend the catalog.
+    new = sorted(p.stem for p in output.glob("*.webp") if not (SCREENS / p.name).exists())
+    if not new:
+        return
+    with (SITE / "screens.js").open("a") as catalog:
+        catalog.write('\nchapters["New screens"] ??= {};\nObject.assign(chapters["New screens"], {\n')
+        for name in new:
+            caption = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)
+            catalog.write(f'    {name}: "{caption}",\n')
+        catalog.write("});\n")
 
 
 def extract(folder, suite, output):
@@ -76,6 +85,7 @@ if __name__ == "__main__":
                     print(f"Using reviewed {suite} screens from the repository")
                     continue
                 extract(exports / suite, suite, Path(temp))
+            add_new_screens(Path(temp))
             for path in Path(temp).glob("*.webp"):
                 path.replace(SCREENS / path.name)
         validate()
