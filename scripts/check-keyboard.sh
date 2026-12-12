@@ -12,6 +12,21 @@ if [[ "${2:-}" = hosted ]]; then
   cp Hosted/Shared/Access.swift "$out/Host/"
   mv "$out/KeyboardHosted/KeyboardTests.swift" "$out/"
   cp Tests/HostedAccountTests.swift "$out/KeyboardHosted/"
+  if [[ -n "${3:-}" ]]; then
+    [[ "$3" =~ ^[0-9]{1,5}$ ]] || exit 1
+    cp Tests/ServiceContractTests.swift "$out/KeyboardHosted/"
+    # Redirect only this disposable test copy. Production builds permit HTTPS exclusively.
+    python3 - "$out/Host/Access.swift" "$3" <<'PYBRIDGE'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+s = p.read_text()
+prefix = r'https://\(host)/v1/'
+assert s.count(prefix) == 1
+p.write_text(s.replace(prefix,'http://127.0.0.1:'+sys.argv[2]+'/v1/'))
+PYBRIDGE
+    sed -i '' "s|https://synthetic.invalid/v1/assist|http://127.0.0.1:$3/v1/assist|" "$out/KeyboardHosted/HostedAccountTests.swift"
+  fi
 fi
 cp Config/Shared.entitlements "$out/"
 cd "$out"

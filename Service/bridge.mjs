@@ -1,0 +1,43 @@
+// Loopback-only synthetic providers for a disposable iOS contract test. Excluded from the image.
+import { readFile,writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import pg from 'pg'
+import { store } from './store.mjs'
+import { api } from './http.mjs'
+
+const socket = process.env.NB_TEST_SOCKET
+if (!/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/.test(socket)) throw Error('Run via check.sh')
+const pool = new pg.Pool({host:socket,database:'postgres'})
+await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
+const free = {reply:2,guidance:1,translation:1}
+const db = store(pool,randomBytes(32),{free,plus:free,global:100})
+const identity = {
+  async signIn({code}) {
+    if (code !== 'synthetic-only') throw Error()
+    return {subject:'test-user',refreshToken:'test'}
+  },
+  async revoke() {}
+}
+async function generate(body) {
+  const input = JSON.parse(body.messages[1].content)
+  if (input.kind === 'translation') {
+    if (!body.stream || input.language !== 'en' || input.text !== '¿Un café?') throw Error()
+    const frame = value => 'data: '+JSON.stringify({choices:[value]})+'\n\n'
+    const bytes = frame({delta:{content:'Cof'}})+frame({delta:{content:'fee?'}})+frame({delta:{},finish_reason:'stop'})
+    return new Response(bytes+'data: [DONE]\n\n')
+  }
+  if (input.history[0].text !== 'working until five' || input.history.at(-1).speaker !== 'them' ||
+      input.personal[0] !== 'sure thing' || input.language !== 'es' || body.store !== false) throw Error()
+  const answers = ['¿Después de las cinco?','¿Otro día?','Hoy no, gracias']
+  const meaning = ['After five?','Another day?','Not today, thanks']
+  const value = { read:input.intent || 'They suggested coffee.',next_move:input.kind,
+    replies:answers.map((reply,i)=>({reply,meaning:meaning[i],style:'Option '+i})) }
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}]})
+}
+
+const server = api({identity,db,generate,plus:free})
+server.listen(0,'127.0.0.1')
+await once(server,'listening')
+await writeFile(socket+'/port',String(server.address().port))
+process.once('SIGTERM',()=>{ server.closeAllConnections();server.close(()=>pool.end()) })

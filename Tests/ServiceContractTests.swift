@@ -1,0 +1,54 @@
+import XCTest
+@testable import KeyboardHost
+
+final class ServiceContractTests: XCTestCase {
+    struct Challenge: Decodable { let nonce: String }
+    struct Login: Decodable { let account: LiveAccount; let token: String }
+
+    func testAccountToReplyToDeletion() async throws {
+        let challenge: Challenge = try await LiveService.call("challenge")
+        let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-only"])
+        XCTAssertNil(login.account.productID)
+        XCTAssertFalse(login.account.paid)
+        XCTAssertEqual(login.account.remaining.reply,2)
+        var current = LiveSession(token:login.token,account:login.account,host:LiveService.host)
+        try current.save()
+        defer { try? current.remove() }
+        XCTAssertThrowsError(try LiveService.assist(["kind":"reply"]))
+        current.consent = true
+        try current.save()
+        var settings = Preferences()
+        settings.primary = .en
+        var client = AIClient(settings:settings)
+        client.learned = [.init(id:UUID(),text:"sure thing")]
+        var thread = ChatThread()
+        thread.add(.me,"working until five",language:.en)
+        let message = "¿Un café?"
+        let response = try await client.coaching(for:thread,language:.es,latest:message)
+        XCTAssertEqual(response.replies.count,3)
+        XCTAssertEqual(response.replies.first?.meaning,"After five?")
+        var chunks: [String] = []
+        let translation = try await client.translate(message,direction:Direction(from:.es,to:.en)) { chunks.append($0) }
+        XCTAssertEqual(translation,"Coffee?")
+        XCTAssertEqual(chunks,["Cof","Coffee?"])
+        client.replyIntent = "after work"
+        let refined = try await client.coaching(for:thread,language:.es,latest:message)
+        XCTAssertEqual(refined.read,"after work")
+        let advice = try await client.coaching(for:thread,language:.es,latest:message,guidance:true)
+        XCTAssertEqual(advice.nextMove,"guidance")
+        do {
+            _ = try await client.coaching(for:thread,language:.es,latest:message)
+            XCTFail("No allowance remains")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("Daily limit")) }
+        let status: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
+        XCTAssertEqual(status.remaining.reply,0)
+        XCTAssertEqual(status.remaining.guidance,0)
+        XCTAssertEqual(status.remaining.translation,0)
+        let result: [String:Bool] = try await LiveService.call("account",method:"DELETE",token:login.token)
+        XCTAssertEqual(result["ok"],true)
+        do {
+            let _: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
+            XCTFail("Deleted account is still accessible")
+        } catch { XCTAssertNil(LiveSession.current()) }
+    }
+}

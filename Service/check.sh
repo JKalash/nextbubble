@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 unset PGHOST PGHOSTADDR PGDATABASE PGSERVICE PGPORT PGUSER PGOPTIONS PGSSLMODE PGPASSWORD
 work=$(mktemp -d /tmp/nextbubble-check.XXXXXXXX)
 cleanup() {
+  if [[ -n "${bridge:-}" ]]; then kill "$bridge" 2>/dev/null || true; wait "$bridge" || true; fi
   pg_ctl -D "$work/db" -m fast stop >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -12,3 +13,13 @@ initdb --no-locale -E UTF8 -D "$work/db" -A trust >/dev/null
 pg_ctl -D "$work/db" -o "-h '' -k $work" -l "$work/log" start >/dev/null
 export NB_TEST_SOCKET="$work"
 npm test
+if [[ -n "${1:-}" ]]; then
+  node bridge.mjs &
+  bridge=$!
+  for _ in {1..100}; do
+    if [[ -s "$work/port" ]]; then break; fi
+    sleep 0.1
+  done
+  test -s "$work/port"
+  ../scripts/check-keyboard.sh "$1" hosted "$(cat "$work/port")"
+fi
