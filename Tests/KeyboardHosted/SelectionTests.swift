@@ -1262,6 +1262,24 @@ final class SelectionTests: XCTestCase {
 
     private let mixedLine = "ma ra7 2e2dar abel l 8, dont wait 3layye"
 
+    @MainActor func testSelectedClosingRequestsStayLocalWithoutAReply() throws {
+        let f = try HighlightFixture(automatic:true)
+        defer { f.close() }
+        for message in ["I want this to end. I don’t want any more texts from you.",
+                        "Quiero cerrar esto. Te pido que no vuelvas a escribirme."] {
+            f.select(message)
+            f.state.answerHighlight(try XCTUnwrap(f.state.highlight))
+            f.state.requestGuidance()
+            XCTAssertTrue(f.state.showsInlineReplies)
+            XCTAssertEqual(f.state.chat.coaching?.replies.count,0)
+            XCTAssertFalse(f.state.chat.thinking)
+            XCTAssertFalse(f.state.incoming.translating)
+            XCTAssertEqual(f.host.proxy.selectedText,message)
+            XCTAssertTrue(f.requests.isEmpty)
+            f.state.dismissSuggestions()
+        }
+    }
+
     @MainActor func testMixedSelectionWaitsForReviewAndTranslatesOnlyTheSelection() async throws {
         for replies in [false,true] {
             let f = try HighlightFixture(automatic:true)

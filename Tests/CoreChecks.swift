@@ -561,6 +561,17 @@ struct CoreChecks {
         check(!["don't stop texting me", "no dejes de escribirme", "leave me alone?", "he said stop messaging me",
                 "stop texting me until 5", "“please stop messaging me”"].contains(where: LanguageDetector.explicitStop),
               "Negations, quotes and temporary boundaries still need interpretation")
+        check(["I want this to end. I don’t want any more texts from you.",
+               "Quiero cerrar esto. Te pido que no vuelvas a escribirme.",
+               "I do not want any more messages from you", "I want to end this!\nPlease don’t contact me anymore.",
+               "No quiero que me escribas más", "Te pido que no me contactes más.",
+               "No quiero recibir más mensajes tuyos."].allSatisfy(LanguageDetector.explicitStop),
+              "A direct request can follow an explicit closing sentence")
+        check(!["They said: I don’t want any more texts from you.", "If I say stop texting me, will you?",
+                "I want this to end. Don't stop texting me.", "He wrote\nStop messaging me",
+                "I don’t want any more texts from you tonight", "No quiero que me escribas más tarde.",
+                "Quiero cerrar esto. ¿Te pido que no vuelvas a escribirme?", "Me dijo que no me contactes más."]
+                .contains(where: LanguageDetector.explicitStop), "Keep attributed, negated and time-limited speech in context")
         let stop = try await api.coaching(for: ChatThread(), language: .en, latest: "please stop messaging me")
         check(stop.replies.isEmpty && !stop.nextMove.isEmpty, "A no-contact response has no insertable replies")
     }

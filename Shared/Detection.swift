@@ -27,8 +27,27 @@ enum LanguageDetector {
             .replacingOccurrences(of: "’", with: "'")
             .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".!¡…")))
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return plain.range(of: #"^(?:(?:please|pls|por favor),? )?(?:stop (?:messaging|contacting|texting) me|(?:do not|don'?t) (?:message|contact|text) me(?: again| anymore)?|leave me alone|no me (?:escribas|contactes) mas|no vuelvas a (?:escribirme|contactarme)|deja de (?:escribirme|contactarme)|dejame en paz)(?:,? (?:please|pls|por favor))?$"#, options: .regularExpression) != nil
+        return plain.range(of:stopRequest, options:.regularExpression) != nil
     }
+
+    private static let stopRequest: String = {
+        // Keep the introduction narrow. Dropping an arbitrary first sentence
+        // could turn reported speech into an instruction to the sender.
+        let closing = #"^(?:(?:i want (?:this to end|to end this)|quiero (?:cerrar|terminar) esto)[.!…]+ *)?"#
+        let polite = #"(?:(?:please|pls|por favor),? )?"#
+        let negative = #"(?:do not|don'?t)"#
+        let requests = [
+            #"stop (?:messaging|contacting|texting) me"#,
+            negative + #" (?:message|contact|text) me(?: again| anymore)?"#,
+            "i " + negative + #" want (?:any )?more (?:texts|messages) from you"#,
+            "leave me alone",
+            #"(?:te pido que )?(?:no me (?:escribas|contactes) mas|no vuelvas a (?:escribirme|contactarme))"#,
+            #"no quiero que me (?:escribas|contactes) mas"#,
+            "no quiero recibir mas mensajes tuyos",
+            #"deja de (?:escribirme|contactarme)"#, "dejame en paz"
+        ]
+        return closing + polite + "(?:" + requests.joined(separator:"|") + #")(?:,? (?:please|pls|por favor))?$"#
+    }()
 
     // Texting shorthand that the system recognizer often misreads.
     private static let shorthand: [ChatLanguage: Set<String>] = [
