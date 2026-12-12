@@ -87,6 +87,18 @@ bash scripts/check-keyboard-ui.sh "$DEVICE" testTranslationRetry testReplyRetry 
   testSelectionStreamRetry testExhaustedReplies testRetryMeaningBesideDraft testFailedUpdatePreservesEarlierChoices
 ```
 
+### Sharing a conversation from another app
+
+The system Share sheet can supply a UIKit image packaged as a binary archive under `public.image`. The original file reader rejected the test image before Vision ran. The extension now prefers a concrete file type. For the archived image it asks the provider for the image object and draws an upright thumbnail for recognition on the device. Both paths check the 15 MB input limit, the 6,000-pixel limit per side and the 18-megapixel limit. With an archived image the provider materializes the object before the dimension check. Measure peak memory on a phone with large real screenshots.
+
+The review shows the incoming message that suggestions will address. If your message is last, the preview says so. Swapping speakers or excluding a line updates that preview. The reader keeps the latest 24 messages and warns about earlier omissions. It marks messages longer than 600 characters as cut short and starts them excluded. A partial message cannot enable automatic suggestions or establish a saved chat match.
+
+A separate test app shared a fictional image through the iOS Share sheet on a simulator with NextBubble installed and Full Access already enabled. The packaged extension read the messages, the reviewer hid the name and unchecked one line, and the keyboard displayed only the two expected messages under a generic title. Discard returned to an unchanged text field. Five keyboard UI cases also passed with synthetic messages and a local test service, including speaker corrections, omission, the automatic path, a review override and a draft in progress.
+
+**Open check** — The fresh-install rehearsal has not passed start to finish. Separate runs missed the moving Share sheet, stayed in the system keyboard or timed out trying to enable Full Access in Settings. The revised test compiles and now waits for the sheet, selects the keyboard by name and targets the switch inside the Settings row. Rerun on a less loaded Mac, then verify sharing from Photos and a real messaging app on a phone. The optional command below enables Full Access only on a new temporary simulator, which the script removes afterward. The default grid check leaves it off.
+
+The unsigned hosted Release simulator build passed with the clipping safeguards. The offline checks passed, including 1,178 typing checks, 40 diagnostics checks and 20 Vision screenshots. The clipping edge cases were checked in Swift. The earlier simulator handoff and layout checks used ordinary-length messages.
+
 ### Portrait keyboard measurements
 
 The [installed keyboard check](../scripts/check-installed-keyboard.sh) creates an iPhone 18 Pro Max simulator with iOS 27.2 and adds the packaged extension through Settings. It opens a separate app with a search field and compares the system keyboard and NextBubble on that field with Full Access off. Both passed the same pixel checks against the supplied reference. The system controlled the space below the extension. A tap at the reference center of H entered h, the smiley opened the local palette and returning to letters produced h😂j in the host. A long press of the system globe showed Emoji. Four single taps in a separate run alternated English and NextBubble, skipping Emoji. The system controls that order. This test assumes an English simulator and creates and removes its own device.
@@ -119,6 +131,7 @@ python3 scripts/test-release.py
 bash scripts/check-companion.sh "$DEVICE"
 bash scripts/check-keyboard-ui.sh "$DEVICE"
 bash scripts/check-installed-keyboard.sh
+SHARE_HANDOFF=1 bash scripts/check-installed-keyboard.sh
 bash scripts/check-billing.sh "$DEVICE"
 docker build --platform linux/amd64 --tag nextbubble-check Service
 bash Deployment/check-image.sh nextbubble-check
