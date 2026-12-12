@@ -145,6 +145,17 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(f.requests,[Preferences.defaultModel])
     }
 
+    @MainActor func testCopiedGroupDraftNeverBecomesANewIncomingMessage() throws {
+        let f = try Fixture(automatic:true)
+        defer { f.close() }
+        f.board.setItems([["public.utf8-plain-text":"Can anyone cover Tuesday?",
+                           KeyboardPracticeSample.draftMarker:Data([1])]])
+        f.state.openClipboardIfEnabled { _ in XCTFail("Read our own outgoing draft"); return nil }
+        XCTAssertNil(f.state.latestIncoming)
+        XCTAssertNotNil(f.state.clipboardNotice)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
     @MainActor func testScreenshotContextIsTemporaryUnlessKept() async throws {
         for keep in [false,true] {
             let f = try Fixture(automatic:false)

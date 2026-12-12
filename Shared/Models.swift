@@ -252,6 +252,7 @@ enum KeyboardPracticeSample: String, CaseIterable, Identifiable {
     case plans, spanish
 
     static let marker = "com.jkalash.nextbubble.practice"
+    static let draftMarker = "com.jkalash.nextbubble.outgoing-draft"
     var id: String { rawValue }
     var message: String {
         switch self {

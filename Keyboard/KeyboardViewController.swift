@@ -995,6 +995,11 @@ final class KeyboardState: ObservableObject {
         refreshPreferences()
         guard preferences.suggestsRepliesAutomatically, let baseline = preferences.clipboardOptInChangeCount,
               version != baseline else { return }
+        // A group draft copied from the companion is outgoing text, never a new message.
+        if board.contains(pasteboardTypes: [KeyboardPracticeSample.draftMarker]) {
+            skipCopy(version, notice: "Group draft copied. Paste it in your chat.")
+            return
+        }
         let practice = board.contains(pasteboardTypes: [KeyboardPracticeSample.marker])
         guard practice || preferences.liveRepliesAvailable else {
             skipCopy(version, notice: AIClient.connectionHint)
