@@ -795,6 +795,23 @@ private struct ReplyPanel: View {
 
     private var replySource: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let id = state.recheckID {
+                HStack(spacing: 8) {
+                    if let title = state.captureReply?.title {
+                        Text(title).lineLimit(1).font(.subheadline.weight(.semibold))
+                        Spacer(minLength: 0)
+                    }
+                    Button {
+                        state.recheckScreenshot(id: id)
+                    } label: {
+                        Label("Check screenshot", systemImage: "text.viewfinder")
+                            .font(.footnote.weight(.semibold))
+                            .frame(minHeight: 36).contentShape(Rectangle())
+                    }
+                    .layoutPriority(1)
+                    .accessibilityHint("Correct the text or speakers before asking for a new reply")
+                }
+            }
             if let input = state.replyAnchorText ?? state.replyInput {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(input).foregroundStyle(.secondary)
@@ -858,7 +875,7 @@ private struct ReplyPanel: View {
             }
             if chat.practice != nil {
                 Label("Offline practice", systemImage: "checkmark.shield").font(.caption.weight(.medium))
-            } else if let title = state.capturedReplyTitle {
+            } else if let title = state.capturedReplyTitle, state.recheckID == nil {
                 let context = state.captureHistoryName.map { "Using \($0)’s history and screenshot" } ?? "From \(title)"
                 Label(context, systemImage: "text.viewfinder").lineLimit(1)
                     .font(.caption.weight(.semibold))

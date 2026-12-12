@@ -292,7 +292,7 @@ struct LabScene: View {
     var body: some View {
         VStack(spacing:0) {
             // Keep the host title distinct from the hidden OCR title in privacy checks.
-            Text(scenario == "shareSignedOut" ? "Test chat" : scenario == "spanish" ? "Lucía" : "Mira")
+            Text(scenario == "shareSignedOut" || scenario == "share" ? "Test chat" : scenario == "spanish" ? "Lucía" : "Mira")
                 .font(.headline).padding(.top)
             Text("SIMULATOR  ·  OFFLINE").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(.secondary)
             Spacer()

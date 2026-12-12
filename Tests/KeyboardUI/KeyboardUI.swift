@@ -66,6 +66,14 @@ import XCTest
         let reply = app.buttons.matching(NSPredicate(format: "label CONTAINS 'coffee after 5?'")).firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 4))
         shot("ShareReply")
+        tap("See replies and guidance")
+        tap("Check screenshot")
+        XCTAssertTrue(app.buttons["Edit message, Coffee at six?"].waitForExistence(timeout:4))
+        XCTAssertFalse(app.buttons["Edit message, Private appointment"].exists)
+        XCTAssertFalse(app.switches["Keep as Mira on this device"].exists)
+        XCTAssertFalse(app.staticTexts["Mira"].exists)
+        tap("Suggest reply")
+        XCTAssertTrue(reply.waitForExistence(timeout:4))
         reply.tap()
         XCTAssertEqual(app.staticTexts["composer"].label, "coffee after 5?")
     }
@@ -78,6 +86,27 @@ import XCTest
         let reply = app.buttons.matching(NSPredicate(format: "label CONTAINS 'coffee after 5?'")).firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label, "Message")
+    }
+
+    func testRecheckAutomaticScreenshot() {
+        launch("shareAutomatic")
+        XCTAssertTrue(app.buttons["Use in keyboard"].waitForExistence(timeout: 20))
+        tap("Use in keyboard")
+        let answer = app.buttons.matching(NSPredicate(format: "label CONTAINS 'coffee after 5?'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 4))
+        tap("See replies and guidance")
+        XCTAssertTrue(app.buttons["Check screenshot"].waitForExistence(timeout: 4))
+        shot("CheckReply")
+        tap("Check screenshot")
+        XCTAssertTrue(app.buttons["Edit message, Coffee at six?"].waitForExistence(timeout: 4))
+        tap("Swap speakers")
+        XCTAssertTrue(app.staticTexts["You wrote last. They said “I finish at five”"].exists)
+        shot("RecheckSpeakers")
+        XCTAssertFalse(answer.exists)
+        tap("Swap speakers")
+        tap("Suggest reply")
+        XCTAssertTrue(answer.waitForExistence(timeout: 4))
         XCTAssertEqual(app.staticTexts["composer"].label, "Message")
     }
 
