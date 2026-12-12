@@ -37,7 +37,8 @@ struct KeyboardSurface: View {
                     InlineReplyStrip(state: state, chat: state.chat)
                         .frame(height: (state.isCompact ? KeyboardViewController.Heights.repliesLandscape : KeyboardViewController.Heights.replies) - 5)
                 }
-                TypingKeys(compact: state.isCompact, type: state.type, delete: state.deleteCharacter) {
+                TypingKeys(compact: state.isCompact, type: state.type, delete: state.deleteCharacter,
+                           offersCorrections: true) {
                     if state.needsKeyboardSwitch { globe }
                 }
             }
