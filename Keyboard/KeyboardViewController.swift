@@ -227,13 +227,23 @@ final class KeyboardState: ObservableObject {
     }
 
     func sync() {
-        if reviewing || showsInlineReplies || hasWaitingCapture {
+        if reviewing || showsInlineReplies || hasWaitingCapture || highlight != nil {
             guard profileIsCurrent() else { return }
         }
         if let owner, needsKeyboardSwitch != owner.needsInputModeSwitchKey {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
-        guard let context = capture() else { return }
+        guard let context = capture() else {
+            if highlight != nil { close(); clearAssist() }
+            return
+        }
+        if !editing, let highlight, highlight.field != context || owner?.hasFullAccess != true || !selectionFieldAllowed() {
+            if showsInlineReplies || reviewing { close(); clearAssist() }
+            self.highlight = nil
+            polishing = false
+            draftJob?.cancel()
+            outgoing.reset()
+        }
         expireContext()
         if !editing, let edit = replyEdit {
             if !edit.isCurrent(context) { clearReplyEdit() }
@@ -369,11 +379,118 @@ final class KeyboardState: ObservableObject {
         }
     }
 
+    struct Highlight {
+        let field: DraftExcerpt
+        let detected: ChatLanguage?
+        let target: ChatLanguage
+        let allowed: Bool
+    }
+    @Published private(set) var highlight: Highlight?
+    @Published private(set) var polishing = false
+
+    private func selectionFieldAllowed() -> Bool {
+        guard let proxy = owner?.textDocumentProxy, proxy.isSecureTextEntry != true else { return false }
+        switch proxy.keyboardType ?? .default {
+        case .default, .asciiCapable, .twitter: return true
+        default: return false
+        }
+    }
+
+    // Only the editable selection is available to an extension. Never use the
+    // surrounding text for language detection or as implicit reply history.
+    private func trackHighlight(_ field: DraftExcerpt) {
+        guard field.hasSelection, !editing, !reviewing, !hasWaitingCapture,
+              selectionFieldAllowed(), owner?.hasFullAccess == true else { return }
+        let text = field.source
+        let allowed = text.unicodeScalars.count <= 6000 && ClipboardFilter.allows(text)
+        let language = allowed ? LanguageDetector.confidentLanguage(in:text) : nil
+        let other = chatLanguage.flatMap { $0 == preferences.primary ? nil : $0 } ?? preferences.partner
+        let target = language.map { $0 != preferences.primary } == true ? preferences.primary : other
+        let item = Highlight(field:field, detected:language, target:target, allowed:allowed)
+        highlight = item
+        guard allowed, let language, language != preferences.primary,
+              preferences.automaticSelections == true, preferences.liveRepliesAvailable else { return }
+        // Selection handles fire many intermediate updates. Wait for a stable selection.
+        draftJob = Task { [weak self] in
+            try? await Task.sleep(for:.milliseconds(650))
+            guard !Task.isCancelled else { return }
+            self?.answerHighlight(item, automatic:true)
+        }
+    }
+
+    private func checkHighlight(_ item: Highlight, automatic: Bool) -> Bool {
+        guard profileIsCurrent(), !editing, !reviewing, !hasWaitingCapture,
+              highlight?.field == item.field, capture() == item.field,
+              item.allowed, selectionFieldAllowed(), owner?.hasFullAccess == true else { return false }
+        refreshCapture(force:true)
+        guard !hasWaitingCapture, highlight?.field == item.field,
+              let settings = try? Vault.load(), settings.primary == preferences.primary,
+              !automatic || settings.automaticSelections == true else { return false }
+        preferences = settings
+        guard settings.liveRepliesAvailable else {
+            if !automatic { outgoing.error = AIClient.connectionHint }
+            return false
+        }
+        return true
+    }
+
+    func answerHighlight(_ item: Highlight, automatic: Bool = false) {
+        guard checkHighlight(item, automatic:automatic), !showsInlineReplies else { return }
+        let message = item.field.source.trimmingCharacters(in:.whitespacesAndNewlines)
+        draftJob?.cancel()
+        close()
+        clearReplyEdit()
+        preferredChat = nil
+        confirmedChat = nil
+        outgoing.reset()
+        incoming.reset()
+        latestIncoming = message
+        contextStarted = Date()
+        chatLanguage = item.detected
+        requestInlineReply(automatically:false)
+    }
+
+    func prepareHighlight(_ item: Highlight, to target: ChatLanguage? = nil, polish: Bool = false) {
+        guard checkHighlight(item, automatic:false) else { return }
+        draftJob?.cancel()
+        close()
+        clearReplyEdit()
+        incoming.reset()
+        latestIncoming = nil
+        polishing = polish
+        let from = item.detected ?? preferences.primary
+        let to = polish ? from : (target ?? item.target)
+        draftAnchor = item.field
+        outgoing.translateOnly(item.field.source, origin:.writing, with:preferences,
+                               direction:Direction(from:from, to:to), polish:polish)
+    }
+
+    func useHighlightedMeaning() {
+        guard let item = highlight, item.field == capture(), incoming.finished,
+              incoming.source == item.field.source.trimmingCharacters(in:.whitespacesAndNewlines),
+              owner?.hasFullAccess == true else { return }
+        let value = incoming.translation
+        close()
+        anchor = item.field
+        apply(value)
+    }
+
+    func cancelHighlightPreview() {
+        draftJob?.cancel()
+        outgoing.reset()
+        polishing = false
+    }
+
     private func scheduleDraft(for context: DraftExcerpt) {
         guard draftAnchor != context else { return }
         draftJob?.cancel()
         draftAnchor = context
         outgoing.reset()
+        if context.hasSelection {
+            if showsInlineReplies && !reviewing { close() }
+            trackHighlight(context)
+            return
+        }
         guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true,
               preferences.liveRepliesAvailable, let target = chatLanguage, target != preferences.primary,
               !context.hasSelection, (context.after ?? "").isEmpty else { return }
@@ -391,13 +508,16 @@ final class KeyboardState: ObservableObject {
     }
 
     func useDraftTranslation() {
-        guard let draftAnchor, draftAnchor == capture(), outgoing.finished else { return }
+        guard let draftAnchor, draftAnchor == capture(), outgoing.finished,
+              owner?.hasFullAccess == true, !draftAnchor.hasSelection || selectionFieldAllowed() else { return }
         anchor = draftAnchor
         pasted = false
         apply(outgoing.translation)
     }
 
     private func clearAssist() {
+        highlight = nil
+        polishing = false
         contextStarted = nil
         confirmedChat = nil
         latestIncoming = nil
@@ -976,6 +1096,7 @@ final class KeyboardState: ObservableObject {
                                                field: current, suggestion: value)
                 }
                 proxy.insertText(value)
+                if current.hasSelection { self.clearAssist() }
                 self.chat.discardInsertion()
                 if isReply {
                     self.chat.recordInsertion()
@@ -1098,7 +1219,7 @@ final class KeyboardState: ObservableObject {
         guard !readingClipboard, !editing, !hasWaitingCapture, captureReview == nil,
               preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true else { return }
         // A new copy must not replace a question, direction or selection mid-review.
-        guard !reviewing, pasteReview == nil else { return }
+        guard !reviewing, pasteReview == nil, capture()?.hasSelection != true else { return }
         let revision = profileRevision
         let board = clipboard
         let version = board.changeCount
@@ -1139,8 +1260,8 @@ final class KeyboardState: ObservableObject {
             skipCopy(version, notice: "Skipped for privacy. Check the text before pasting.")
             return
         }
-        // The user can also open review while the paste permission sheet is up.
-        guard !reviewing else { return }
+        // The user can also open review or select text during the paste prompt.
+        guard !reviewing, capture()?.hasSelection != true else { return }
         guard !editing, capture()?.document == field.document else {
             skipCopy(version, notice: "Text field changed. Tap Paste to use this copy.")
             return

@@ -79,13 +79,44 @@ struct KeyboardSurface: View {
         .padding(6)
     }
 
+    @ViewBuilder private func highlightStrip(_ item: KeyboardState.Highlight) -> some View {
+        if !item.allowed {
+            Text("Select just the message, without codes or links.")
+                .font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth:.infinity, alignment:.leading)
+        } else {
+            let other = item.detected.map { $0 != state.preferences.primary } == true
+            HStack(spacing: 5) {
+                Button("Translate · \(item.target.code)") { state.prepareHighlight(item) }
+                    .buttonStyle(.borderedProminent).tint(Style.action)
+                    .accessibilityLabel("Translate selection to \(item.target.name)")
+                Menu {
+                    ForEach(ChatLanguage.allCases.filter { $0 != item.detected }) { language in
+                        Button(language.name) { state.prepareHighlight(item, to:language) }
+                    }
+                } label: {
+                    Image(systemName:"chevron.down").frame(width:28, height:34)
+                }.accessibilityLabel("Choose translation language")
+                Spacer(minLength:0)
+                Button(other ? "Translate + reply" : "Polish") {
+                    if other { state.answerHighlight(item) }
+                    else { state.prepareHighlight(item, polish:true) }
+                }
+                .buttonStyle(.bordered).tint(Style.accent)
+                .accessibilityLabel(other ? "Translate and suggest replies" : "Polish selection")
+            }
+            .font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            .controlSize(.small).buttonBorderShape(.capsule)
+        }
+    }
+
     @ViewBuilder private var draftStrip: some View {
         if let error = outgoing.error {
             Text(error).font(.caption).lineLimit(2).foregroundStyle(Style.insight)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if outgoing.translating {
             ProgressView().controlSize(.mini)
-            Text(outgoing.translation.isEmpty ? "Preparing your draft…" : outgoing.translation)
+            Text(outgoing.translation.isEmpty ? (state.polishing ? "Polishing…" : "Translating…") : outgoing.translation)
                 .font(.footnote).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
@@ -94,8 +125,8 @@ struct KeyboardSurface: View {
                 HStack {
                     Text(outgoing.translation).font(.footnote.weight(.medium))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Use", action: state.useDraftTranslation)
-                        .accessibilityLabel("Replace draft with translation")
+                    Button(state.highlight == nil ? "Use" : "Replace", action: state.useDraftTranslation)
+                        .accessibilityLabel(state.highlight == nil ? "Replace draft with translation" : "Replace selection")
                         .buttonStyle(.borderedProminent).controlSize(.small).tint(Style.action)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -132,6 +163,11 @@ struct KeyboardSurface: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Check who said what before requesting a reply")
+                } else if state.owner?.hasFullAccess == true, let item = state.highlight {
+                    if hasDraft {
+                        draftStrip
+                        chromeButton("xmark", label: "Cancel preview", action: state.cancelHighlightPreview)
+                    } else { highlightStrip(item) }
                 } else if hasDraft {
                     draftStrip
                     if state.remembered != nil {
@@ -170,7 +206,7 @@ struct KeyboardSurface: View {
                 } else {
                     ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
                 }
-                if state.owner?.hasFullAccess != false {
+                if state.owner?.hasFullAccess != false && state.highlight == nil {
                     chromeButton("ellipsis", label: "Conversation context", action: state.openReply)
                 }
             }
@@ -288,6 +324,9 @@ private struct ReplyContextStrip: View {
                                 if let title = chat.practice != nil ? "Practice" : (state.capturedReplyTitle ?? state.savedChatName) {
                                     Text(title).font(.caption.weight(.bold)).foregroundStyle(Style.accent)
                                         .truncationMode(.middle)
+                                }
+                                if state.highlight != nil {
+                                    Text("Selected").font(.caption.weight(.bold)).foregroundStyle(Style.accent)
                                 }
                                 Text(original).font(.footnote)
                             }
@@ -521,6 +560,14 @@ private struct ReplyPanel: View {
                     }
                 }
                 .font(.caption)
+            }
+            if state.highlight != nil {
+                if incoming.finished {
+                    Button("Replace selection with translation", action:state.useHighlightedMeaning)
+                        .buttonStyle(.bordered).tint(Style.accent).controlSize(.small)
+                }
+                Text("Choosing a reply replaces the highlighted text.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if let context = chat.replyContext, context.turns.count > 1 || context.omitted > 0 {
                 DisclosureGroup("Messages in this reply (\(context.turns.count))") {
