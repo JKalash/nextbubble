@@ -1,0 +1,150 @@
+import AppKit
+
+/// End-to-end recognition probes. Rendering is deterministic, Vision results can change with macOS.
+/// All images are generated in memory. There is intentionally no file or photo-library input.
+private struct Screen {
+    enum Layout: String {
+        case chat, online, group, twoNames, twoTitles, unknownSender
+        case namedRow, centeredRow, crop, clipped, outgoing, protectedText
+    }
+    let layout: Layout
+    let width: Int
+    let height: Int
+    let spanish: Bool
+    let dark: Bool
+
+    init(_ layout: Layout = .chat, _ width: Int = 1170, _ height: Int = 2532,
+         spanish: Bool = false, dark: Bool = false) {
+        self.layout = layout
+        self.width = width
+        self.height = height
+        self.spanish = spanish
+        self.dark = dark
+    }
+
+    var description: String {
+        "\(layout.rawValue) \(spanish ? "es" : "en") \(dark ? "dark" : "light") \(width)×\(height)"
+    }
+
+    var mine: String { spanish ? "Trabajo hasta las cinco" : "I work until five" }
+    var theirs: String { spanish ? "¿Café a las seis?" : "Coffee at six?" }
+
+    func render() throws -> Data {
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let graphics = NSGraphicsContext(bitmapImageRep: bitmap) else { throw Failure.render }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = graphics
+        let w = CGFloat(width), h = CGFloat(height)
+        (dark ? NSColor.black : NSColor.white).setFill()
+        NSRect(x: 0, y: 0, width: w, height: h).fill()
+        enum Alignment { case left, right, center, clipped }
+        func draw(_ line: String, _ alignment: Alignment, _ y: CGFloat, bubble: Bool = false, size: CGFloat = 0.043) {
+            let text = NSAttributedString(string: line, attributes: [
+                .font: NSFont.systemFont(ofSize: size * w),
+                .foregroundColor: dark ? NSColor.white : NSColor.black
+            ])
+            let bounds = text.size()
+            let x: CGFloat = switch alignment {
+            case .left: 0.09 * w
+            case .right: 0.91 * w - bounds.width
+            case .center: (w - bounds.width) / 2
+            case .clipped: -0.07 * w
+            }
+            let frame = NSRect(origin: NSPoint(x: x, y: h * (1 - y) - bounds.height / 2), size: bounds)
+            if bubble {
+                NSColor(calibratedWhite: dark ? 0.18 : 0.91, alpha: 1).setFill()
+                let rect = frame.insetBy(dx: -0.024 * w, dy: -0.014 * w)
+                NSBezierPath(roundedRect: rect, xRadius: 0.03 * w, yRadius: 0.03 * w).fill()
+            }
+            text.draw(in: frame)
+        }
+
+        switch layout {
+        case .online:
+            draw("Sam", .center, 0.071)
+            draw("Online", .center, 0.111, size: 0.033)
+        case .group:
+            draw("Weekend", .center, 0.071)
+            draw(spanish ? "3 participantes" : "3 members", .center, 0.111, size: 0.033)
+        case .twoNames:
+            draw("Sam & Alex", .center, 0.08)
+        case .twoTitles:
+            draw("Sam", .center, 0.071)
+            draw("Jamie", .center, 0.111)
+        case .unknownSender:
+            draw(spanish ? "Desconocido" : "Unknown sender", .center, 0.08)
+        default:
+            draw("Sam", .center, 0.08)
+        }
+        draw(mine, .right, 0.30, bubble: true)
+        if layout == .namedRow { draw("Jamie:", .left, 0.415, size: 0.036) }
+        if layout == .centeredRow { draw("Maybe later", .center, 0.40) }
+        if layout == .clipped { draw("Wait until eight", .clipped, 0.40, bubble: true) }
+        if layout == .protectedText { draw("Code 312841", .left, 0.40, bubble: true) }
+        draw(theirs, .left, 0.49, bubble: true)
+        if layout == .outgoing { draw("Let me check", .right, 0.62, bubble: true) }
+        draw(spanish ? "Escribe un mensaje" : "Type a message", .left, 0.92)
+
+        var image = bitmap
+        if layout == .crop {
+            guard let crop = bitmap.cgImage?.cropping(to: CGRect(x: 0, y: h * 0.16, width: w, height: h * 0.47))
+            else { throw Failure.render }
+            image = NSBitmapImageRep(cgImage: crop)
+        }
+        guard let data = image.representation(using: .png, properties: [:]) else { throw Failure.render }
+        return data
+    }
+
+    enum Failure: Error { case render, transcript, unexpectedEligibility, attribution, ambiguousName }
+
+    func check() throws {
+        let result = try ChatScreenshotOCR.capture(data: render(), shared: true)
+        guard result.lines.contains(where: { $0.text == mine && $0.speaker == .me }),
+              result.lines.contains(where: { $0.text == theirs && $0.speaker == .them }) else { throw Failure.transcript }
+        let clear = layout == .chat || layout == .online
+        guard result.canSuggestAutomatically == clear else { throw Failure.unexpectedEligibility }
+        switch layout {
+        case .chat, .online, .crop:
+            guard result.lines.map(\.text) == [mine, theirs], result.title == (clear ? "Sam" : nil)
+            else { throw Failure.transcript }
+        case .unknownSender, .twoTitles, .group, .twoNames:
+            guard result.title == nil else { throw Failure.ambiguousName }
+        case .centeredRow, .namedRow, .clipped:
+            guard result.lines.contains(where: { $0.speaker == .unknown }),
+                  result.thread.turns.map(\.text) == [mine, theirs] else { throw Failure.attribution }
+        case .outgoing:
+            guard result.lines.last?.speaker == .me else { throw Failure.attribution }
+        case .protectedText:
+            guard result.lines.contains(where: { $0.text.contains("312841") }) else { throw Failure.transcript }
+        }
+    }
+}
+
+@main
+struct ScreenshotChecks {
+    static func main() {
+        let fixtures: [Screen] = [
+            .init(.chat, 750, 1334), .init(.chat, dark: true),
+            .init(.chat, 1125, 2436, spanish: true), .init(.chat, 1290, 2796, spanish: true, dark: true),
+            .init(.online), .init(.group), .init(.group, spanish: true, dark: true),
+            .init(.twoNames), .init(.twoTitles, dark: true), .init(.unknownSender),
+            .init(.unknownSender, spanish: true), .init(.namedRow), .init(.centeredRow, dark: true),
+            .init(.crop, spanish: true), .init(.clipped), .init(.outgoing, dark: true), .init(.protectedText)
+        ]
+        var failures = 0
+        for screen in fixtures {
+            do {
+                try autoreleasepool { try screen.check() }
+                print("PASS  \(screen.description)")
+            } catch {
+                failures += 1
+                print("FAIL  \(screen.description) — \(error)")
+            }
+        }
+        print("Vision screenshots passed \(fixtures.count - failures)/\(fixtures.count)")
+        if failures > 0 { exit(1) }
+    }
+}

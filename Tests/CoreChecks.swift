@@ -763,6 +763,18 @@ struct CoreChecks {
         check(try !read([title, theirs, composer]).canSuggestAutomatically, "One-sided chats require review")
         check(try !read([mine, theirs, composer]).canSuggestAutomatically, "An unidentified screen requires review")
         check(try !read([title, mine, theirs]).canSuggestAutomatically, "A missing composer requires review")
+        let withStatus = try read(clear + [row("En línea", 0.40, 0.115, width: 0.20)])
+        check(withStatus.title == "Sam" && withStatus.canSuggestAutomatically, "A presence label is not a second contact")
+        let group = try read(clear + [row("3 participantes", 0.34, 0.115)])
+        check(group.title == nil && !group.canSuggestAutomatically, "A group count precludes identifying one sender")
+        let unknownHeader = try read([row("Unknown sender", 0.35, 0.08), mine, theirs, composer])
+        check(unknownHeader.title == nil && !unknownHeader.canSuggestAutomatically, "An unknown sender is not a name")
+        let clipped = try read(clear + [row("not before...", 0.0, 0.36)])
+        check(clipped.lines[1].speaker == .unknown && !clipped.canSuggestAutomatically,
+              "Confident fragments at image edges are excluded until review")
+        let inlineName = try read(clear + [row("Alex: Wait", 0.08, 0.36)])
+        check(inlineName.lines[1].speaker == .unknown && !inlineName.canSuggestAutomatically,
+              "An inline sender prefix cannot silently make a group exchange a two-person chat")
         check(try !read(clear + [row("I'm coming", 0.57, 0.67)]).canSuggestAutomatically,
               "The last visible message must belong to them")
         check(try !read(clear + [row("maybe", 0.10, 0.67, score: 0.55)]).canSuggestAutomatically,

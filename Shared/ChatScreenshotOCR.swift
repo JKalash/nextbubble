@@ -89,7 +89,7 @@ enum ChatScreenshotOCR {
         }
         var bubbles: [(row: TextRow, speaker: ChatCapture.Speaker)] = []
         for row in visible {
-            let speaker: ChatCapture.Speaker = row.confidence >= 0.23 ? speaker(at: row.bounds) : .unknown
+            let speaker = speaker(for: row)
             if let previous = bubbles.last, previous.speaker == speaker, speaker != .unknown,
                row.text != previous.row.text,
                abs(row.bounds.minX - previous.row.bounds.minX) < 0.03,
@@ -104,15 +104,36 @@ enum ChatScreenshotOCR {
         let lines = bubbles.map { ChatCapture.Line(speaker: $0.speaker, text: $0.row.text) }
         guard looksLikeFullPhoneScreen else { return ChatCapture(title: nil, lines: lines, capturedAt: capturedAt) }
 
-        let title = rows.filter { row in
-            (0.057..<bodyTop).contains(row.bounds.midY) && row.bounds.minX > 0.10 && row.bounds.maxX < 0.84 &&
-                row.text.contains(where: \.isLetter) && !isChrome(row) &&
-                row.normalized.range(of: #"^\d.*\b(?:km|mi|ft|m|meters|metres|feet|away|metros)\b"#,
-                                     options: .regularExpression) == nil
-        }.max { $0.bounds.height < $1.bounds.height }
+        let title = conversationTitle(in: rows, bodyTop: bodyTop)
         let clear = shared && (title?.confidence ?? 0) >= 0.9 && lines.last?.speaker == .them &&
             lines.contains { $0.speaker == .me } && hasClearLayout(rows, visible: visible, bodyBottom: bodyBottom)
         return ChatCapture(title: title?.text, lines: lines, capturedAt: capturedAt, clearSharedScreen: clear)
+    }
+
+    /// Header names can suggest a saved chat, so don't guess between several names
+    /// or use a group label, member count or unknown-sender notice as a contact.
+    private static func conversationTitle(in rows: [TextRow], bodyTop: CGFloat) -> TextRow? {
+        let header = rows.filter {
+            (0.057..<bodyTop).contains($0.bounds.midY) && $0.text.contains(where: \.isLetter) && !isChrome($0)
+        }
+        let unknown: Set<String> = [
+            "unknown", "unknown sender", "unknown number", "unknown contact", "private number",
+            "desconocido", "remitente desconocido", "numero desconocido", "contacto desconocido",
+            "inconnu", "expediteur inconnu", "sconosciuto", "desconhecido", "unbekannt"
+        ]
+        for row in header {
+            let text = row.normalized
+            if unknown.contains(text) ||
+                text.range(of: #"[,;&+]|\b(?:group|grupo|groupe|gruppo|gruppe)\b|\b\d+\s*(?:members|participants|participantes|miembros|personas|membres|partecipanti|membros|mitglieder|teilnehmer)\b"#,
+                           options: .regularExpression) != nil { return nil }
+        }
+        let names = header.filter { row in
+            row.bounds.minX > 0.10 && row.bounds.maxX < 0.84 &&
+                !["online", "en linea", "typing", "escribiendo"].contains(row.normalized) &&
+                row.normalized.range(of: #"^\d.*\b(?:km|mi|ft|m|meters|metres|feet|away|metros)\b"#,
+                                     options: .regularExpression) == nil
+        }
+        return names.count == 1 ? names[0] : nil
     }
 
     /// Require an empty composer and a conventional exchange on both sides.
@@ -127,7 +148,6 @@ enum ChatScreenshotOCR {
         for row in visible {
             let box = row.bounds
             guard row.confidence >= 0.9, box.minY >= previousBottom, box.height >= 0.01,
-                  box.minX > 0.01, box.maxX < 0.99,
                   // Validate other scripts separately before inferring sides from this layout.
                   row.text.range(of: #"[\p{L}&&[^\p{Latin}]]|[\u200E\u200F\u202A-\u202E\u2066-\u2069]"#,
                                  options: .regularExpression) == nil else { return false }
@@ -139,7 +159,14 @@ enum ChatScreenshotOCR {
         return true
     }
 
-    private static func speaker(at box: CGRect) -> ChatCapture.Speaker {
+    private static func speaker(for row: TextRow) -> ChatCapture.Speaker {
+        let box = row.bounds
+        // At an image edge, Vision can read a fragment with near-perfect confidence.
+        // A sender prefix also breaks the assumption of a simple two-person layout.
+        guard row.confidence >= 0.23, box.minX > 0.01, box.maxX < 0.99,
+              box.minY > 0.003, box.maxY < 0.997,
+              row.text.range(of: #"^\p{L}[\p{L}\p{M} .’'-]{0,40}[:：]"#, options: .regularExpression) == nil
+        else { return .unknown }
         if box.minX <= 0.23 && box.maxX <= 0.82 { return .them }
         if box.maxX >= 0.77 && box.minX >= 0.25 { return .me }
         return .unknown
