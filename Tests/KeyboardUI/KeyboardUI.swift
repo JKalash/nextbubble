@@ -484,6 +484,7 @@ import XCTest
         tap("Next suggestion")
         tap("Según cómo")
         XCTAssertTrue(app.buttons["Use reply"].waitForExistence(timeout:3))
+        shot("BeforeNewCopy")
         tap("Copy next message")
         tap("Use reply")
         let composer = app.staticTexts["composer"]
