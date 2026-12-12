@@ -127,6 +127,82 @@ test('Six simultaneous bilingual copies leave room to end sessions before AI del
     assert.equal((await assist(people[6],message)).status,200)
   })
 
+function translationFrame(content,stop=false) {
+  const choice = {delta:{content},finish_reason:stop ? 'stop' : null}
+  return new TextEncoder().encode('data: '+JSON.stringify({choices:[choice]})+'\n\n')
+}
+
+for (const action of ['logout','delete','revoke','expire','terminal','sibling']) {
+  test('Translation checks across replicas after first visible text: '+action,
+    {skip:!socket,timeout:10000},async t=>{
+      let provider, calls = 0
+      const first = await setup(t,'stream_'+action,{
+        generate:async()=>new Response(new ReadableStream({start(controller) {
+          calls++
+          provider = controller
+          controller.enqueue(translationFrame('Does'))
+        }})),
+        identity:{revoke:async()=>{},verifyNotification:async()=>({
+          subject:'reader',occurredAt:new Date(Date.now()+1000)
+        })}
+      })
+      const second = await first.replica()
+      const token = await first.login('reader')
+      const sibling = await second.login('reader')
+      const response = await fetch('http://127.0.0.1:'+first.server.address().port+'/v1/assist',{
+        method:'POST',signal:AbortSignal.timeout(6000),
+        headers:{authorization:'Bearer '+token,'idempotency-key':randomUUID(),'content-type':'application/json'},
+        body:JSON.stringify(gloss)
+      })
+      assert.equal(response.status,200)
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let prefix = ''
+      while (!prefix.includes('\n\n')) {
+        const {value,done} = await reader.read()
+        assert.equal(done,false)
+        prefix += decoder.decode(value)
+      }
+      assert.match(prefix,/Does/)
+      if (action==='expire') {
+        await second.pool.query("UPDATE sessions SET expires=now()-interval '1 second'")
+      } else {
+        const result = action==='delete' ? await second.send('/v1/account',token,undefined,'DELETE') :
+          action==='revoke' ? await second.send('/v1/apple-events',undefined,{payload:'synthetic'}) :
+          await second.send('/v1/logout',action==='sibling' ? sibling : token)
+        assert.equal(result.status,200)
+      }
+      provider.enqueue(translationFrame(action==='terminal' ? undefined : ' tomorrow work?',true))
+      provider.close()
+      let tail = ''
+      async function finish() {
+        for (;;) {
+          const {value,done} = await reader.read()
+          if (done) return
+          tail += decoder.decode(value)
+        }
+      }
+      const valid = action==='sibling'
+      if (valid) {
+        await finish()
+        assert.match(tail,/tomorrow work.*stop.*\[DONE\]/s)
+      } else {
+        await assert.rejects(finish(),{name:'TypeError'})
+        assert.equal(tail,'')
+      }
+      await first.server.shutdown()
+      const stats = first.server.drainCounters()
+      assert.equal(stats.active,0)
+      assert.equal(stats.translation_interrupted??0,valid ? 0 : 1)
+      assert.equal(stats.assist_incomplete??0,valid ? 0 : 1)
+      assert.equal(calls,1)
+      const {rows} = await first.pool.query('SELECT pending,billable FROM usage')
+      assert.deepEqual(rows,['delete','revoke'].includes(action) ? [] : [{pending:false,billable:valid}])
+      assert.equal((await first.pool.query('SELECT requests FROM daily_budget')).rows[0].requests,1)
+      if (action==='logout') assert.deepEqual((await second.db.status(sibling)).remaining,free)
+    })
+}
+
 test('Overlapping readiness probes share a check and a failure never sticks',async t=>{
   const check = Promise.withResolvers(), arrived = Promise.withResolvers()
   let calls = 0, requests = 0

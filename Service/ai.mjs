@@ -173,6 +173,9 @@ async function translation(upstream, res, signal, beforeDelivery) {
     const lines = (pending+chunk).split('\n')
     pending = lines.pop()
     if (pending.length > 65536) throw incomplete()
+    // Frames delivered synchronously share one session check. A new read
+    // or a wait for a slow client can outlive that authorization.
+    let approved = false
     for (const line of lines) {
       if (!line.trim() || line.startsWith(':')) continue
       if (!line.startsWith('data:')) throw incomplete()
@@ -189,9 +192,9 @@ async function translation(upstream, res, signal, beforeDelivery) {
         prefix += text
         if (prefix.length > 65536) throw incomplete()
       } else if (text) {
-        if (beforeDelivery) {
-          await beforeDelivery()
-          beforeDelivery = null
+        if (!approved) {
+          await beforeDelivery?.()
+          approved = true
         }
         visible = true
         // Swift's async line reader can treat these separators as frame
@@ -199,10 +202,14 @@ async function translation(upstream, res, signal, beforeDelivery) {
         const data = JSON.stringify({choices:[{delta:{content:prefix+text}}]})
           .replace(/[\u0085\u2028\u2029]/gu,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))
         prefix = ''
-        if (!res.write('data: '+data+'\n\n')) await once(res,'drain',{signal})
+        if (!res.write('data: '+data+'\n\n')) {
+          await once(res,'drain',{signal})
+          approved = false
+        }
       }
       if (reason === 'stop') {
         if (!visible) throw incomplete()
+        if (!approved) await beforeDelivery?.()
         res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
         return
       }

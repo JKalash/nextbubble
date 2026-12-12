@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { EventEmitter } from 'node:events'
 import assert from 'node:assert/strict'
 import { completion, provider, forward } from './ai.mjs'
 
@@ -190,4 +191,29 @@ test('Only visible translation content starts a stream and line separators survi
   assert.equal(starts,1)
   assert.doesNotMatch(res.body,/[\u0085\u2028\u2029]/u)
   assert.equal(JSON.parse(res.body.split('\n')[0].slice(6)).choices[0].delta.content,'\u200f'+message)
+})
+
+test('Translation shares checks across synchronous frames and checks again after backpressure',async()=>{
+  const text = 'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'
+  const stop = 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
+  for (const blocked of [0,1,2]) {
+    let checks = 0, writes = 0, ended = false
+    const res = Object.assign(new EventEmitter(),{
+      setHeader(){},
+      write(){
+        if (++writes!==blocked) return true
+        queueMicrotask(()=>res.emit('drain'))
+        return false
+      },
+      end(){ended = true}
+    })
+    const pending = forward(new Response(text+text+stop),res,{kind:'translation'},undefined,()=>{
+      if (++checks>1) throw new Error('signed out')
+    })
+    if (blocked) await assert.rejects(pending,/signed out/)
+    else await pending
+    assert.equal(checks,blocked ? 2 : 1)
+    assert.equal(writes,blocked || 2)
+    assert.equal(ended,!blocked)
+  }
 })

@@ -202,11 +202,11 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       signal.throwIfAborted()
       const upstream = await generate(body,signal)
       await forward(upstream,res,input,signal,async()=>{
-        // A provider can return headers long before the first usable content.
-        // Confirm this session once at delivery, including across replicas.
+        // A different replica can end this session between translation chunks.
+        signal.throwIfAborted()
         await db.account(token,identity.refreshIdentity)
         signal.throwIfAborted()
-        res.setHeader('x-replies-left',info.remaining.reply)
+        if (!res.headersSent) res.setHeader('x-replies-left',info.remaining.reply)
       })
       charge = true
     } catch (error) {
