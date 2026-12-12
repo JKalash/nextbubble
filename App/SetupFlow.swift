@@ -234,19 +234,25 @@ struct SetupFlow: View {
                     .accessibilityElement(children: .combine)
                 }
             }.padding(.vertical, 8).clipShape(RoundedRectangle(cornerRadius: 22)).tourCard()
-            status(state.added ? "NextBubble is added" : requestedSettings ? "Waiting for you to add NextBubble…" : "Not added yet",
-                   checked: state.added, waiting: requestedSettings)
-            Spacer(minLength: 0)
+            // On some devices activeInputModes omits the extension even after
+            // installation. Let the user reach the real keyboard check without
+            // requiring another trip to Settings or claiming we detected it.
             if state.added {
+                status("NextBubble is added", checked: true)
+                Spacer(minLength: 0)
                 action("Continue", verified: true) { go(.access) }
                 note("Nice. Next, one switch that lets it help you.")
+            } else if requestedSettings {
+                status("We’ll confirm when you open NextBubble in the practice field.", checked: false)
+                Spacer(minLength: 0)
+                action("I added NextBubble") { go(.access) }
+                link("Open Settings again", settings)
             } else {
-                action(requestedSettings ? "Open Settings again" : "Open Settings", perform: settings)
-                if requestedSettings {
-                    link("Already added it? Check with the globe") { go(.access) }
-                } else {
-                    note("If Settings opens on NextBubble, tap Keyboards or go back to General.")
-                }
+                status("Keyboard not confirmed yet", checked: false)
+                Spacer(minLength: 0)
+                action("Open Settings", perform: settings)
+                note("If Settings opens on NextBubble, tap Keyboards or go back to General.")
+                link("Already added it? Check Full Access") { go(.access) }
             }
         }
     }

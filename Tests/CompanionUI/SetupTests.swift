@@ -37,10 +37,16 @@ import XCTest
     func testSettingsReturnAloneDoesNotVerifyInstallation() {
         start("missing")
         tap("Finish setup")
-        see("Not added yet")
+        see("Keyboard not confirmed yet")
         tap("Open Settings")
-        see("Waiting for you to add NextBubble…")
+        see("We’ll confirm when you open NextBubble in the practice field.")
         XCTAssertFalse(app.buttons["Continue"].exists)
+        shot("Setup1Return")
+        tap("I added NextBubble")
+        see("Turn on Full Access")
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        tap("Back")
+        see("Keyboard not confirmed yet")
         tap("Back")
     }
 
