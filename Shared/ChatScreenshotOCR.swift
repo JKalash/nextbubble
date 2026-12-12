@@ -3,6 +3,9 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 import Vision
+#if canImport(UIKit)
+import UIKit
+#endif
 
 enum ChatScreenshotOCR {
     static let maximumImageBytes = 15 * 1024 * 1024
@@ -21,20 +24,59 @@ enum ChatScreenshotOCR {
 
     static func capture(from provider: NSItemProvider, shared: Bool = false) async throws -> ChatCapture {
         let capturedAt = Date()
-        guard let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .image) == true }) else {
+        let types = provider.registeredTypeIdentifiers.filter { UTType($0)?.conforms(to: .image) == true }
+        guard let type = types.first(where: { $0 != UTType.image.identifier }) ?? types.first else {
             throw TranslateIssue("Choose one chat screenshot.")
         }
-        return try await withCheckedThrowingContinuation { continuation in
+        let data: Data = try await withCheckedThrowingContinuation { continuation in
             provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
                 do {
                     guard let url else { throw error ?? TranslateIssue("Couldn’t open that screenshot.") }
                     let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                     guard size <= maximumImageBytes else { throw TranslateIssue("Choose a screenshot under 15 MB.") }
-                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                    continuation.resume(returning: try capture(data: data, capturedAt: capturedAt, shared: shared))
+                    continuation.resume(returning: try Data(contentsOf: url, options: .mappedIfSafe))
                 } catch { continuation.resume(throwing: error) }
             }
         }
+        try Task.checkCancellation()
+        #if canImport(UIKit)
+        // The system share sheet can send a UIImage as a binary archive with
+        // only public.image. ImageIO and loadObject cannot read that file.
+        // Leave decoding to the provider and never unarchive foreign data here.
+        if type == UTType.image.identifier, data.count <= maximumImageBytes, data.starts(with: "bplist00".utf8) {
+            let thumbnail: CGImage = try await withCheckedThrowingContinuation { continuation in
+                provider.loadItem(forTypeIdentifier: type, options: nil) { object, _ in
+                    guard let image = object as? UIImage, let pixels = image.cgImage,
+                          accepts(width: pixels.width, height: pixels.height) else {
+                        continuation.resume(throwing: TranslateIssue("This screenshot couldn’t be opened."))
+                        return
+                    }
+                    // Draw upright at OCR resolution without encoding another full-size PNG.
+                    let scale = min(1, CGFloat(maximumImageDimension) / CGFloat(max(pixels.width, pixels.height)))
+                    let size = CGSize(width: max(1, (image.size.width * image.scale * scale).rounded()),
+                                      height: max(1, (image.size.height * image.scale * scale).rounded()))
+                    let format = UIGraphicsImageRendererFormat()
+                    format.scale = 1
+                    format.preferredRange = .standard
+                    let thumbnail = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                        image.draw(in: CGRect(origin: .zero, size: size))
+                    }
+                    guard let result = thumbnail.cgImage else {
+                        continuation.resume(throwing: TranslateIssue("This screenshot couldn’t be opened."))
+                        return
+                    }
+                    continuation.resume(returning: result)
+                }
+            }
+            try Task.checkCancellation()
+            return try recognize(thumbnail, capturedAt: capturedAt, shared: shared)
+        }
+        #endif
+        return try capture(data: data, capturedAt: capturedAt, shared: shared)
+    }
+
+    private static func accepts(width: Int, height: Int) -> Bool {
+        (1...6_000).contains(width) && (1...6_000).contains(height) && width * height <= 18_000_000
     }
 
     static func capture(data: Data, capturedAt: Date = Date(), shared: Bool = false) throws -> ChatCapture {
@@ -51,11 +93,14 @@ enum ChatScreenshotOCR {
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
               let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
               let height = properties[kCGImagePropertyPixelHeight as String] as? Int,
-              (1...6_000).contains(width), (1...6_000).contains(height),
-              width * height <= 18_000_000,
+              accepts(width: width, height: height),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions) else {
             throw TranslateIssue("This screenshot couldn’t be opened.")
         }
+        return try recognize(image, capturedAt: capturedAt, shared: shared)
+    }
+
+    private static func recognize(_ image: CGImage, capturedAt: Date, shared: Bool) throws -> ChatCapture {
         let aspect = Double(image.height) / Double(image.width)
 
         let recognition = VNRecognizeTextRequest()
