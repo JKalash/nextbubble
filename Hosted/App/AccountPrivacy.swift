@@ -9,6 +9,11 @@ struct AccountSignIn: Equatable {
     let nonce: String
     private let guest: Vault.CaptureContext
 
+    func proposedMode(from choice: (owner: Vault.CaptureContext, automatic: Bool)?) -> Bool? {
+        guard let choice, choice.owner == guest else { return nil }
+        return choice.automatic
+    }
+
     private static func signedOutContext() throws -> Vault.CaptureContext {
         try Task.checkCancellation()
         guard try Vault.activeSession() == nil else {
@@ -57,8 +62,14 @@ struct AutomaticSources: Equatable {
     let screenshots: Bool
     let selections: Bool
 
-    init(_ preferences: Preferences) {
-        copies = preferences.automaticReplies
+    // A proposed mode is shown in the disclosure, then saved only if the
+    // user allows live replies. Existing account settings always take priority.
+    let proposedMode: Bool?
+
+    init(_ preferences: Preferences, proposing mode: Bool? = nil) {
+        proposedMode = preferences.automaticReplies == nil &&
+            preferences.automaticScreenshotsSince == nil && preferences.automaticSelections != true ? mode : nil
+        copies = preferences.automaticReplies ?? proposedMode
         screenshots = copies == true && preferences.automaticScreenshotsSince != nil
         selections = preferences.automaticSelections == true
     }

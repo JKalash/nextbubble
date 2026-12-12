@@ -84,6 +84,8 @@ struct AllowanceNotice: View {
 }
 
 struct AccountView: View {
+    var setupChoice: (owner: Vault.CaptureContext, automatic: Bool)? = nil
+    @State private var proposedMode: Bool?
     @State private var session = LiveSession.current()
     @State private var attempt: AccountSignIn?
     @State private var sources: AutomaticSources?
@@ -165,6 +167,7 @@ struct AccountView: View {
                             do {
                                 defer { session = LiveSession.current() }
                                 try LocalConversationData.erase(expected: session)
+                                proposedMode = nil
                                 sources = try? automaticSources()
                                 message = "Chats, captures, wording and local counts erased."
                             } catch { message = error.localizedDescription }
@@ -212,7 +215,8 @@ struct AccountView: View {
         }
         .scrollContentBackground(.hidden).background(Style.paper)
         .navigationTitle("Live replies").navigationBarTitleDisplayMode(.inline)
-        .onChange(of:session?.token, initial:true) { _, _ in
+        .onChange(of:session?.token, initial:true) { previous, current in
+            if previous != nil && previous != current { proposedMode = nil }
             sources = try? automaticSources()
         }
         .onDisappear { attempt = nil }
@@ -267,13 +271,16 @@ struct AccountView: View {
         let context = try Vault.captureContext()
         return try context.withCurrent {
             _ = try StoreAccess.current(session)
-            return try AutomaticSources(Vault.load())
+            return try AutomaticSources(Vault.load(), proposing: proposedMode)
         }
     }
 
     private var disclosure: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("NextBubble sends selected text and writing examples through our service to OpenAI. Screenshots are read on your iPhone. Only the extracted text can be sent.")
+            if let mode = sources?.proposedMode {
+                Text(mode ? "When I copy" : "Only when I tap").font(.subheadline.bold())
+            }
             Text(sources?.description ?? "Check automatic sharing in Settings before allowing live replies.")
             Text("Share only what you have permission to use.")
         }
@@ -429,6 +436,7 @@ struct AccountView: View {
         storeMessage = nil
         awaitingDelivery = false
         #endif
+        proposedMode = challenge.proposedMode(from: setupChoice)
         session = current
         try await load()
     }
@@ -449,7 +457,8 @@ struct AccountView: View {
             }
             session = try current.settingConsent(enabled,
                 pasteboardVersion: enabled ? UIPasteboard.general.changeCount : 0,
-                automatic: automatic)
+                automatic: automatic ?? sources?.proposedMode)
+            proposedMode = nil
             sources = try? automaticSources()
             message = nil
         } catch {

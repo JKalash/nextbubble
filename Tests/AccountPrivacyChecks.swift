@@ -58,6 +58,10 @@ struct AccountPrivacyChecks {
             Vault.current = nil
             LiveService.discard = []
             let attempt = try await AccountSignIn.prepare()
+            precondition(attempt.proposedMode(from: nil) == nil)
+            precondition(attempt.proposedMode(from: (Vault.epoch, true)) == true)
+            precondition(attempt.proposedMode(from: (Vault.epoch, false)) == false)
+            precondition(attempt.proposedMode(from: (Vault.epoch - 1, true)) == nil)
             var visible = true
             LiveService.duringRequest = {
                 switch event {
@@ -80,9 +84,18 @@ struct AccountPrivacyChecks {
         var settings = Preferences()
         let undecided = AutomaticSources(settings)
         precondition(undecided.copies == nil)
+        let proposedCopy = AutomaticSources(settings, proposing: true)
+        let proposedTap = AutomaticSources(settings, proposing: false)
+        precondition(proposedCopy.copies == true && proposedCopy.description.contains("paused drafts"))
+        precondition(proposedTap.copies == false && !proposedTap.description.contains("new copies"))
+        precondition(!proposedCopy.screenshots && !proposedCopy.selections)
+        precondition(settings.automaticReplies == nil)
+        precondition(AutomaticSources(Preferences(automaticSelections: true), proposing: true).copies == nil)
+        precondition(AutomaticSources(Preferences(automaticScreenshotsSince: Date()), proposing: true).copies == nil)
         settings.automaticReplies = false
         let manual = AutomaticSources(settings)
-        precondition(manual != undecided)
+        precondition(manual != undecided && manual != proposedTap)
+        precondition(AutomaticSources(settings, proposing: true) == manual)
         settings.automaticSelections = true
         let highlights = AutomaticSources(settings)
         precondition(highlights != manual && highlights.description.contains("highlighted"))
@@ -94,6 +107,8 @@ struct AccountPrivacyChecks {
         settings.automaticScreenshotsSince = Date()
         let all = AutomaticSources(settings)
         precondition(all != copies && all.description.contains("screenshots"))
+        precondition(AutomaticSources(settings, proposing: false) == all)
+        print("PASS signed-out choice is scoped to its session and never overrides a saved mode")
         print("PASS independent automatic sharing disclosures")
     }
 }

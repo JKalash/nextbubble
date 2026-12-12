@@ -4,6 +4,7 @@ import SwiftUI
 struct SetupFlow: View {
     let onFinish: () -> Void
     let replay: () -> Void
+    let selectedMode: (Vault.CaptureContext, Bool) -> Void
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,7 +22,9 @@ struct SetupFlow: View {
     @State private var error: String?
     @State private var highlight = 0
 
-    init(onFinish: @escaping () -> Void, replay: @escaping () -> Void) {
+    init(onFinish: @escaping () -> Void, replay: @escaping () -> Void,
+         selectedMode: @escaping (Vault.CaptureContext, Bool) -> Void) {
+        self.selectedMode = selectedMode
         self.onFinish = onFinish
         self.replay = replay
         let now = SetupDetection.current()
@@ -485,6 +488,7 @@ struct SetupFlow: View {
                         $0.setAutomaticReplies(automatic, pasteboardVersion: UIPasteboard.general.changeCount)
                     }
                     refresh()
+                    if !state.signedIn { selectedMode(owner, automatic) }
                     go(state.live ? .done : .signIn)
                 } catch {
                     refresh()
@@ -534,7 +538,7 @@ struct SetupFlow: View {
             #endif
             VStack(alignment: .leading, spacing: 16) {
                 #if NEXTBUBBLE_HOSTED
-                bullet("Only what you copy, share or ask about is sent, through our service, to OpenAI to write replies.")
+                bullet("With your permission, our service sends text to OpenAI. Automatic mode can include new copies and paused drafts in another language.")
                 #else
                 bullet("This build sends your requests directly to OpenAI.")
                 #endif

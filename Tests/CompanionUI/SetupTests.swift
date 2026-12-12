@@ -22,7 +22,9 @@ import XCTest
     }
 
     private func see(_ text: String) {
-        XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 5), text)
+        // The identifier subscript rejects disclosures over 128 characters.
+        let match = app.staticTexts.matching(NSPredicate(format: "label == %@", text)).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 5), text)
     }
 
     private func shot(_ name: String) {
@@ -110,23 +112,65 @@ import XCTest
         tap("Continue")
         see("Turn on live replies")
         shot("SetupSignIn")
-        tap("Sign in with Apple")
-        tap("Simulate sign-in")
-        let consent = app.switches["Allow live replies"].firstMatch
-        XCTAssertTrue(consent.waitForExistence(timeout: 6))
-        XCTAssertEqual(consent.value as? String, "0")
-        consent.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        if app.alerts.buttons["Only when I tap"].waitForExistence(timeout: 2) {
-            app.alerts.buttons["Only when I tap"].tap()
-        }
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: consent)
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+        connect(automatic: false)
         app.navigationBars.buttons.firstMatch.tap()
         see("You’re ready.")
         shot("SetupReady")
         tap("Start chatting")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Replay the tour'")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Finish setup'")).firstMatch.exists)
+    }
+
+    func testAutomaticChoiceStillNeedsConsent() {
+        start("shared")
+        tap("Finish setup")
+        see("When should I help?")
+        tap("When I copy")
+        tap("Continue")
+        connect(automatic: true)
+        app.navigationBars.buttons.firstMatch.tap()
+        see("You’re ready.")
+        see("Open any chat, switch to NextBubble and copy a message. That’s all it takes.")
+    }
+
+    func testLeavingConsentDropsTheProposedMode() {
+        start("shared")
+        tap("Finish setup")
+        tap("When I copy")
+        tap("Continue")
+        tap("Sign in with Apple")
+        tap("Simulate sign-in")
+        let disclosure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'automatically send new copies'")).firstMatch
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Allow live replies")
+        see("You’ll choose when to get suggestions before live replies turn on.")
+        XCTAssertFalse(disclosure.exists)
+        let consent = app.switches["Allow live replies"].firstMatch
+        XCTAssertEqual(consent.value as? String, "0")
+        consent.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertTrue(app.alerts.buttons["Only when I tap"].waitForExistence(timeout: 4))
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertEqual(consent.value as? String, "0")
+    }
+
+    private func connect(automatic: Bool) {
+        see("With your permission, our service sends text to OpenAI. Automatic mode can include new copies and paused drafts in another language.")
+        tap("Sign in with Apple")
+        tap("Simulate sign-in")
+        let consent = app.switches["Allow live replies"].firstMatch
+        XCTAssertTrue(consent.waitForExistence(timeout: 6))
+        XCTAssertEqual(consent.value as? String, "0")
+        let copy = automatic ? "new copies" : "Only text you ask the keyboard to use"
+        let disclosure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", copy)).firstMatch
+        XCTAssertTrue(disclosure.waitForExistence(timeout: 4), "Show the chosen sharing mode before consent")
+        XCTAssertFalse(disclosure.label.contains("highlighted text"))
+        XCTAssertFalse(disclosure.label.contains("clear screenshots"))
+        consent.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: consent)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Do not repeat the setup choice")
+        XCTAssertTrue(disclosure.exists)
     }
 
     func testPracticeNeedsAnActualShare() {

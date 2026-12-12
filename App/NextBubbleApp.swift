@@ -41,6 +41,9 @@ struct HomeView: View {
     @AppStorage("onboardingSetupActive") private var setupActive = false
     @State private var didRestore = false
     @State private var setupComplete = false
+    // Scoped to the current walkthrough. A stored signed-out preference
+    // alone must never opt a new account into automatic sharing.
+    @State private var setupChoice: (owner: Vault.CaptureContext, automatic: Bool)?
     @State private var path: [CompanionRoute] = []
     @State private var profile: Vault.CaptureContext?
     @State private var pendingUntil: Date?
@@ -84,6 +87,9 @@ struct HomeView: View {
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
         .onChange(of: path) { old, routes in
             if old.contains(.setup) != routes.contains(.setup) { setupActive = routes.contains(.setup) }
+            if !routes.contains(.setup) || (old.contains(.connection) && !routes.contains(.connection)) {
+                setupChoice = nil
+            }
             if old.last == .connection { profile = try? Vault.captureContext() }
             if routes.isEmpty || old.last == .connection { refresh() }
             else { refreshShortcut() }
@@ -170,7 +176,9 @@ struct HomeView: View {
         case .demo:
             OnboardingTour(replay: true, exit: { path = [] }, setup: finishDemo)
         case .setup:
-            SetupFlow(onFinish: { path = [] }, replay: { path = [.demo] })
+            SetupFlow(onFinish: { path = [] }, replay: { path = [.demo] }) { owner, automatic in
+                setupChoice = (owner, automatic)
+            }
                 .safeAreaInset(edge: .top) { pendingShortcut }
         case .capture:
             CompanionPage { capturePage }
@@ -187,7 +195,7 @@ struct HomeView: View {
             SettingsView()
         case .connection:
             #if NEXTBUBBLE_HOSTED
-            AccountView()
+            AccountView(setupChoice: setupChoice)
             #else
             DeveloperConnectionView()
             #endif
