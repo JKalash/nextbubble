@@ -77,6 +77,18 @@ class ArchiveTests(unittest.TestCase):
             (self.share/"Executable").write_bytes(marker)
             self.assertTrue(self.check())
 
+    def test_no_billing_catalogue_or_test_transports_in_pilot(self):
+        for bundle in (self.app, self.keyboard, self.share):
+            catalog = bundle / "Products.storekit"
+            catalog.write_bytes(b"fixture")
+            self.assertIn("Unexpected test catalogue in the free pilot", self.check())
+            catalog.unlink()
+            executable = bundle / "Executable"
+            for marker in (b"billing.invalid", b"invalid.billing.test.plus", b"http://127.0.0.1:"):
+                executable.write_bytes(marker)
+                self.assertIn("Unexpected fixture, billing or developer API code", self.check())
+            executable.write_bytes(b"fixture")
+
     def test_capture_handoff_requires_same_profile_host(self):
         path = self.share / "Info.plist"
         fields = plistlib.loads(path.read_bytes())

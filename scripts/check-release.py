@@ -98,7 +98,8 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
         if exe.is_file() and exe.parent == item and not exe.is_symlink():
             binary = exe.read_bytes()
             markers = (b"LAB_SCENARIO", b"org.nextbubble.keyboard-lab", b"synthetic.invalid", b"OpenAI API key", b"ACCOUNT_FIXTURE_HOST", b"Simulate sign-in",
-                       b"StoreKit.framework/StoreKit", b"Restore purchases", b"api.openai.com/v1/")
+                       b"StoreKit.framework/StoreKit", b"Restore purchases", b"api.openai.com/v1/",
+                       b"billing.invalid", b"invalid.billing.test.plus", b"http://127.0.0.1:")
             require(not any(marker in binary for marker in markers), "Unexpected fixture, billing or developer API code")
         else:
             issues.append("Missing executable")
@@ -142,6 +143,7 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
         require(b"CaptureConversationIntent" in payload and b"CaptureGrindrChatIntent" not in payload,
                 "Missing universal capture action or unexpected personal shortcut")
     for path in app.rglob("*"):
+        require(path.suffix.lower() != ".storekit", "Unexpected test catalogue in the free pilot")
         require(path.name not in {"VoiceBank.json","PrivateData",".env"} and
                 path.suffix not in {".p8",".key",".pem",".jsonl",".p12"}, "Unexpected private resource")
     return sorted(set(issues))
