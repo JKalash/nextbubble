@@ -2,6 +2,20 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## What is left
+
+| Milestone | Work still needed | Evidence to close it |
+| --- | --- | --- |
+| First use | Finish the guided design separately. Verify adding the keyboard, Full Access, denied paste, a manual retry and screenshot handoff from a clean install. | An uninterrupted physical device run from first launch through the first editable reply in a chat app. |
+| Free hosted pilot | Review cost and authorize the private EU environment. Configure Apple identity, the provider project, network, secrets, database and signed distribution build. Keep sales disabled. | Sign in, consent, generate a reply, sign out and delete a test account from a physical phone using the deployed service. |
+| Real conversations | Test fast typing, switching, speaker corrections, personal wording, English and Spanish. Evaluate mixed-language results separately with fluent reviewers. | Record the build and outcomes of each story, including bad suggestions and cancellations. Use [operation timings](../Evaluation/README.md#find-slow-operations-in-the-private-pilot) alongside voluntary phone measurements. |
+| Public operation | Complete the privacy, support and store disclosures. Size the deployment against measured demand and provider limits. Exercise alerts, rollback and recovery. | Reviewed distribution archive, deployed load and incident results. Synthetic accounts and delayed responses only establish local behavior. |
+| Paid launch | Measure repeat use, cost per insertion and willingness to pay. Validate the actual subscription and recovery paths through Apple. | Matched pilot costs and usage, signed purchase lifecycle evidence and a separate decision to open sales. |
+
+**Latest local evidence at `220b9fb`.** The paired run passed 125 service tests with disposable PostgreSQL, including a check that each timed operation matched a verified client result. Eleven evaluation tests passed. At 30 bilingual copies per second for ten seconds, a single worker with 64 slots completed both requests for 136/300 copies. Two workers completed 241/300 with uneven routing and 300/300 with either even routing or least outstanding requests. Retiring one of three workers also completed 300/300. The least-outstanding run took 2.207 seconds at the median and 3.308 seconds at p95 for both results. The smaller pilot simulation handled 36/36 copies at three per second. These are local results with scripted provider delays and up to 10,000 synthetic accounts. They do not measure real model speed, phone latency or sustained capacity.
+
+See the [public release gates](#gates-for-a-public-release) for detailed checks. A personal device installation does not demonstrate hosted sign-in or paid access.
+
 ## What the product should do
 
 Help someone understand an exchange and find a next message in their own voice. Each suggestion is a single editable message. A decision to leave the exchange alone is a valid outcome. The app never sends the message.
