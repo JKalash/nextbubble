@@ -5,7 +5,7 @@ struct NextBubbleApp: App {
     var body: some Scene {
         WindowGroup {
             HomeView()
-                #if NEXTBUBBLE_HOSTED
+                #if NEXTBUBBLE_HOSTED && NEXTBUBBLE_SALES
                 .task { await StoreAccess.listen() }
                 .task { await StoreAccess.recover() }
                 #endif

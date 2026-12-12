@@ -1,5 +1,7 @@
 import AuthenticationServices
+#if NEXTBUBBLE_SALES
 import StoreKit
+#endif
 import SwiftUI
 
 @MainActor
@@ -17,6 +19,7 @@ enum StoreAccess {
         return current
     }
 
+    #if NEXTBUBBLE_SALES
     static func verify(_ result: VerificationResult<StoreKit.Transaction>) async throws -> LiveSession {
         guard case .verified(let transaction) = result, let session = LiveSession.current(),
               transaction.appAccountToken == session.account.accountID,
@@ -43,6 +46,7 @@ enum StoreAccess {
             _ = try? await verify(update)
         }
     }
+    #endif
 }
 
 struct AllowanceNotice: View {
@@ -75,8 +79,10 @@ struct AccountView: View {
     @State private var busy = false
     @State private var confirmDelete = false
     @State private var confirmErase = false
+    #if NEXTBUBBLE_SALES
     @State private var product: Product?
     @State private var manage = false
+    #endif
     @Environment(\.colorScheme) private var appearance
 
     var body: some View {
@@ -93,7 +99,9 @@ struct AccountView: View {
                          : "Live replies are off. Turn them on for suggestions in the keyboard.")
                 }
                 allowance(current.account).disabled(busy)
+                #if NEXTBUBBLE_SALES
                 if let id = current.account.productID { subscription(current.account, id:id).disabled(busy) }
+                #endif
             } else {
                 Section {
                     if LiveService.ready {
@@ -156,7 +164,9 @@ struct AccountView: View {
         .scrollContentBackground(.hidden).background(Style.paper)
         .navigationTitle("Live replies").navigationBarTitleDisplayMode(.inline)
         .task { if LiveService.ready { await perform { try await load() } } }
+        #if NEXTBUBBLE_SALES
         .manageSubscriptionsSheet(isPresented:$manage)
+        #endif
         .alert("Delete your NextBubble account and usage records?", isPresented:$confirmDelete) {
             Button("Permanently delete account",role:.destructive) {
                 if let current = session { run { try await disconnect(current, delete:true) } }
@@ -170,7 +180,11 @@ struct AccountView: View {
     }
 
     private var showsBilling: Bool {
+        #if NEXTBUBBLE_SALES
         session?.account.productID != nil || session?.account.paid == true
+        #else
+        false
+        #endif
     }
 
     private var disclosure: some View {
@@ -187,10 +201,11 @@ struct AccountView: View {
             LabeledContent("Think it through",value:"\(account.remaining.guidance) of \(account.cap.guidance) left")
             LabeledContent("Language previews",value:"\(account.remaining.translation) of \(account.cap.translation) left")
             Button("Refresh allowance") { run { try await load() } }
-        } header: { Text(account.paid ? "NextBubble Plus" : "Free daily allowance") }
+        } header: { Text(showsBilling && account.paid ? "NextBubble Plus" : "Free daily allowance") }
         footer: { Text("Resets at \(account.reset.formatted(date:.omitted,time:.shortened)). Swiping through the same options costs nothing extra.") }
     }
 
+    #if NEXTBUBBLE_SALES
     private func subscription(_ account: LiveAccount, id: String) -> some View {
         Section {
             if !account.paid {
@@ -227,6 +242,7 @@ struct AccountView: View {
         }
     }
 
+    #endif
     private func run(_ operation: @escaping @MainActor () async throws -> Void) {
         Task { await perform(operation) }
     }
@@ -243,7 +259,9 @@ struct AccountView: View {
 
     private func load() async throws {
         if let current = LiveSession.current() {
+            #if NEXTBUBBLE_SALES
             await StoreAccess.recover()
+            #endif
             do { session = try await StoreAccess.refresh(current) }
             catch {
                 if error.localizedDescription == LiveService.signIn {
@@ -255,9 +273,11 @@ struct AccountView: View {
                 }
                 throw error
             }
+            #if NEXTBUBBLE_SALES
             if let id = session?.account.productID, session?.account.paid == false {
                 product = try await Product.products(for:[id]).first
             }
+            #endif
         } else {
             session = nil
             let challenge: Challenge = try await LiveService.call("challenge")
@@ -303,7 +323,9 @@ struct AccountView: View {
             method:delete ? "DELETE" : "POST",token:current.token)
         try current.remove()
         session = nil
+        #if NEXTBUBBLE_SALES
         product = nil
+        #endif
         message = delete ? "Account deleted. Chats and wording stay on this iPhone." : "You’re signed out."
         try await load()
     }

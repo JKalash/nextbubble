@@ -53,7 +53,8 @@ final class AccountFixture: URLProtocol {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
         return [
-            "accountID":"01234567-1234-4567-89ab-cdef12345678", "paid":false,
+            // Even a misconfigured endpoint cannot activate StoreKit in a free build.
+            "accountID":"01234567-1234-4567-89ab-cdef12345678", "paid":false, "productID":"unexpected.test.plus",
             "cap":["reply":10, "guidance":2, "translation":40],
             "remaining":["reply":left, "guidance":1, "translation":20],
             "plus":["reply":100, "guidance":10, "translation":300],
