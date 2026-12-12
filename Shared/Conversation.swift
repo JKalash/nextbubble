@@ -130,9 +130,8 @@ final class Conversation: ObservableObject {
         }
     }
 
-    private func shouldLeaveHere(_ context: AIClient.ReplyContext, primary: ChatLanguage) -> Bool {
-        guard let last = context.turns.last(where: { $0.speaker == .them }),
-              LanguageDetector.explicitStop(last.text) else { return false }
+    private func shouldLeaveHere(_ incoming: String?, primary: ChatLanguage) -> Bool {
+        guard let incoming, LanguageDetector.explicitStop(incoming) else { return false }
         coaching = primary == .es
             ? Coaching(read: "Te pide que dejes de escribirle.", nextMove: "Respeta su petición. No hace falta responder.", replies: [])
             : Coaching(read: "They asked you to stop messaging.", nextMove: "Respect their request and leave it here.", replies: [])
@@ -163,13 +162,18 @@ final class Conversation: ObservableObject {
         replyLanguage = trimmed.isEmpty ? (theirs ?? prefs.primary)
             : prefs.direction(for: trimmed, origin: .incoming, theirs: theirs).from
         let language = replyLanguage
-        var client = makeClient(prefs)
-        client.voiceChat = savedChat?.name
-        client.learned = savedChat?.wording ?? []
-        let context = AIClient.ReplyContext(thread, language: language, latest: trimmed.isEmpty ? nil : trimmed,
+        let latest = trimmed.isEmpty ? nil : trimmed
+        let target = latest ?? thread.turns.last(where: { $0.speaker == .them })?.text
+        // Check the line shown above the keys before applying either history limit.
+        guard !shouldLeaveHere(target, primary: prefs.primary) else { return }
+        let context = AIClient.ReplyContext(thread, language: language, latest: latest,
                                             screenTurns: unstitchedScreenTurns)
+        if target != nil && !context.turns.contains(where: { $0.speaker == .them }) {
+            coachError = "Their message didn’t fit. Copy it or share a shorter exchange."
+            retryBlocked = true
+            return
+        }
         replyContext = context
-        guard !shouldLeaveHere(context, primary: prefs.primary) else { return }
         // Only the final approved turns count. Exclusions, trimming or
         // deduplicating a paste may have left just the acknowledgement.
         if context.turns.count == 1, let answer = context.turns.first,
@@ -177,6 +181,9 @@ final class Conversation: ObservableObject {
             coachError = Self.missingQuestion
             return
         }
+        var client = makeClient(prefs)
+        client.voiceChat = savedChat?.name
+        client.learned = savedChat?.wording ?? []
         request = { [client] guidance, intent in
             var client = client
             client.replyIntent = intent
@@ -203,7 +210,7 @@ final class Conversation: ObservableObject {
             return
         }
         replyContext = context
-        guard !shouldLeaveHere(context, primary: prefs.primary) else { return }
+        guard !shouldLeaveHere(context.turns.last(where: { $0.speaker == .them })?.text, primary: prefs.primary) else { return }
         var client = makeClient(neutral)
         client.voice = nil
         client.voiceChat = nil

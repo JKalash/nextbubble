@@ -1260,6 +1260,45 @@ struct CoreChecks {
         let lock = NSLock()
         var translations = 0
         var replies = 0
+        // Keep the message the keyboard labels as the source in the request.
+        // A series of follow-ups can consume either the turn or Unicode budget.
+        StubHTTP.respond = { _ in
+            lock.withLock { replies += 1 }
+            return (200, try envelope(coachPayload))
+        }
+        var overTurns = ChatThread()
+        overTurns.add(.them, "Are you still around?", language: .en)
+        for i in 0..<48 { overTurns.add(.me, "update \(i)", language: .en) }
+        var overText = ChatThread()
+        overText.add(.them, "Are you still around?", language: .en)
+        for i in 0..<20 {
+            overText.add(.me, "update \(i) " + String(repeating: "a", count: 1200), language: .en)
+        }
+        for thread in [overTurns, overText] {
+            chat.reply(to: nil, using: thread, with: prefs)
+            chat.retryApprovedContext()
+            for _ in 0..<300 where chat.thinking { try await Task.sleep(nanoseconds: 10_000_000) }
+            check(chat.coaching == nil && chat.coachError != nil && chat.retryBlocked && !chat.canRetry &&
+                  lock.withLock { replies == 0 }, "Do not answer only my own messages after their question falls outside the budget")
+        }
+        var boundary = ChatThread()
+        boundary.add(.them, "Please stop messaging me", language: .en)
+        for i in 0..<48 { boundary.add(.me, "update \(i)", language: .en) }
+        chat.reply(to: nil, using: boundary, with: prefs)
+        chat.requestGuidance()
+        check(chat.coaching?.replies.isEmpty == true && !chat.thinking && chat.coachError == nil &&
+              lock.withLock { replies == 0 }, "A missing no-contact line still stops suggestions locally")
+        let fits = overTurns.prefix(48)
+        chat.reply(to: nil, using: fits, with: prefs)
+        for _ in 0..<300 where chat.thinking { try await Task.sleep(nanoseconds: 10_000_000) }
+        check(chat.coaching?.replies.count == 3 && chat.replyContext?.turns == fits.turns &&
+              lock.withLock { replies == 1 }, "The oldest eligible question stays in all 48 approved turns")
+        chat.reply(to: "Can you call?", using: overTurns, with: prefs)
+        for _ in 0..<300 where chat.thinking { try await Task.sleep(nanoseconds: 10_000_000) }
+        check(chat.coaching?.replies.count == 3 && chat.replyContext?.turns.last?.text == "Can you call?" &&
+              lock.withLock { replies == 2 }, "A new incoming line restores the normal reply path")
+        lock.withLock { replies = 0 }
+        chat.reset()
         var neutral = prefs
         neutral.myTexts = "private example"
         var groupFacts = ChatThread()
