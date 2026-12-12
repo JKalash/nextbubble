@@ -786,7 +786,7 @@ import XCTest
         XCTAssertEqual(app.staticTexts["composer"].label,original)
         tap("Review selection")
         app.buttons["Translate + reply"].tap()
-        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'ok we’ll start'")).firstMatch
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'ok khalas mnebda'")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout:5))
         XCTAssertEqual(app.staticTexts["composer"].label,original)
         shot("MixedReplies")
@@ -795,6 +795,23 @@ import XCTest
         shot("MixedMeaning")
         tap("Replace selection with translation")
         XCTAssertEqual(app.staticTexts["composer"].label,"I can’t make it before 8, don’t wait for me")
+        tap("Undo last insertion")
+        XCTAssertEqual(app.staticTexts["composer"].label,original)
+    }
+
+    func testMixedReplyEnglishVersion() {
+        launch("arabizi")
+        let original = app.staticTexts["composer"].label
+        tap("Review selection")
+        tap("Translate + reply")
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'ok khalas mnebda'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:5))
+        tap("See replies and guidance")
+        let versions = app.buttons.matching(NSPredicate(format:"label == 'Insert the English version'"))
+        let english = versions.firstMatch
+        XCTAssertTrue(english.waitForExistence(timeout:4))
+        english.tap()
+        XCTAssertEqual(app.staticTexts["composer"].label,"OK, we’ll start.")
         tap("Undo last insertion")
         XCTAssertEqual(app.staticTexts["composer"].label,original)
     }

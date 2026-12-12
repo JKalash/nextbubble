@@ -193,10 +193,10 @@ private final class Fixture: URLProtocol {
         if scenario == "arabizi" {
             precondition(body["mixed"] as? Bool == true && body["language"] as? String == "en")
             precondition(texts == ["ma ra7 2e2dar abel l 8, dont wait 3layye"])
-            content = Coaching(read:"They can’t make it before eight.",nextMove:"Acknowledge the change.",replies:[
-                Suggestion(style:"Confirm",reply:"ok we’ll start",meaning:"We’ll go ahead."),
-                Suggestion(style:"Check",reply:"text me when you’re close?",meaning:"Ask for an update."),
-                Suggestion(style:"Offer",reply:"want me to save you a seat?",meaning:"Offer to keep a seat.")])
+            content = Coaching(read:"They can’t make it before 8 and don’t want you to wait.",nextMove:"Acknowledge the change.",replies:[
+                Suggestion(style:"Confirm",reply:"ok khalas mnebda",meaning:"OK, we’ll start."),
+                Suggestion(style:"Check",reply:"text me when you’re close?",meaning:"Text me when you’re close?"),
+                Suggestion(style:"Offer",reply:"want me to save you a seat?",meaning:"Want me to save you a seat?")])
         } else if texts.last == "Which entrance?" {
             let saved = texts.contains("only the west entrance is open")
             content = Coaching(read:"They’re asking where to meet.",nextMove:"Confirm the entrance.",replies:[
