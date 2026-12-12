@@ -174,8 +174,8 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       throw error
     } finally {
       try {
-        if (charge) await db.complete(user,request)
-        else await db.refund(user,request)
+        const result = charge ? await db.complete(user,request) : await db.refund(user,request)
+        if (result?.retried) count('assist_settlement_retried')
       } catch {
         // An interrupted write leaves only a bounded pending reservation.
         count('assist_settlement_failed')

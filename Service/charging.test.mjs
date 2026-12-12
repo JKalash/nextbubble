@@ -231,6 +231,53 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
       assert.deepEqual(rows,[{pending:false,billable:settlement==='complete'}])
     })
   }
+  for (const settlement of ['complete','refund']) {
+    for (const [mode,description] of Object.entries({
+      before:'a disconnect before the write', after:'lost acknowledgment after commit',
+      conflict:'a transaction conflict', driver:'a closed driver connection',
+      persistent:'a persistent outage', permanent:'a permissions error'
+    })) {
+      await t.test(settlement+' handles '+description+' without repeating inference',{timeout:5000},async()=>{
+        const token = await login(settlement+'-'+mode)
+        const key = randomUUID()
+        const before = await total()
+        let calls = 0, writes = 0
+        const faulty = store({query:async (...args)=>{
+          writes++
+          if (mode==='permanent') throw Object.assign(new Error('private database detail'),{code:'42501'})
+          if (writes===1 || mode==='persistent') {
+            if (mode==='after') await pool.query(...args)
+            if (mode==='conflict') return pool.query("DO $$ BEGIN RAISE SQLSTATE '40001'; END $$")
+            if (mode==='driver') throw new Error('Connection terminated unexpectedly')
+            throw Object.assign(new Error('private database detail'),{code:'ECONNRESET'})
+          }
+          return pool.query(...args)
+        }},master,limits)
+        const replica = await listen(async ()=>{
+          calls++
+          if (settlement==='refund') throw new Error('fictional provider failure')
+          const content = JSON.stringify({read:'Declined',next_move:'Wait',replies:[]})
+          return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
+        },{...db,[settlement]:faulty[settlement]})
+        const response = await send(replica,token,key)
+        assert.equal(response.status,settlement==='complete'?200:503)
+        assert.doesNotMatch(await response.text(),/private database detail/)
+        await replica.shutdown()
+        const pending = mode==='persistent' || mode==='permanent'
+        const {rows} = await pool.query('SELECT pending,billable FROM usage WHERE request=$1',[key])
+        assert.deepEqual(rows,[{pending,billable:pending || settlement==='complete'}])
+        assert.equal(writes,mode==='permanent'?1:2)
+        assert.equal(calls,1)
+        assert.equal(await total(),before+1)
+        assert.equal((await db.status(token)).remaining.reply,!pending && settlement==='refund'?2:1)
+        const stats = replica.drainCounters()
+        assert.equal(stats.assist_settlement_failed,pending?1:undefined)
+        assert.equal(stats.assist_settlement_retried,pending?undefined:1)
+        assert.equal(stats.active,0)
+        assert.doesNotMatch(JSON.stringify(stats),/private database detail/)
+      })
+    }
+  }
   await t.test('a crashed worker’s abandoned request stops consuming quota without allowing a replay',async()=>{
     const token = await login('crash')
     const user = await db.account(token)

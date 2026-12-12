@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
+import { setTimeout as pause } from 'node:timers/promises'
 import { Failure } from './ai.mjs'
 
 const secret = () => randomBytes(32).toString('base64url')
@@ -18,6 +19,24 @@ async function transaction(pool, fn) {
     await db.query('ROLLBACK')
     throw error
   } finally { db.release() }
+}
+
+// Only the two conditional usage updates are safe to repeat after a lost
+// acknowledgment. Don't retry a reservation, provider call or whole request.
+// Avoid adding more work on pool saturation, statement timeouts or bad grants.
+const transientWrite = new Set(['ECONNRESET','EPIPE','08003','08006','40001','40P01','57P01'])
+async function settle(pool, sql, args) {
+  try {
+    await pool.query(sql,args)
+    return {retried:false}
+  } catch (error) {
+    // pg also reports an unexpected socket close without an error code.
+    if (!transientWrite.has(error?.code) && !(error?.code == null &&
+        error?.message === 'Connection terminated unexpectedly')) throw error
+    await pause(75 + Math.floor(Math.random()*75))
+    await pool.query(sql,args)
+    return {retried:true}
+  }
 }
 
 export function store(pool, master, limits) {
@@ -251,13 +270,13 @@ export function store(pool, master, limits) {
     async complete({id,incarnation},request) {
       // Only a live reservation can settle. A delayed worker must not
       // reactivate a charge already released after a crash or deletion.
-      await pool.query(`UPDATE usage SET pending=false WHERE account=$1 AND request=$2
+      return settle(pool,`UPDATE usage SET pending=false WHERE account=$1 AND request=$2
         AND pending AND started>statement_timestamp()-interval '2 minutes'
         AND EXISTS(SELECT FROM accounts WHERE id=$1 AND incarnation=$3)`,[id,request,incarnation])
     },
     async refund({id,incarnation},request) {
       // Keep the duplicate and service-wide guards even when the provider failed.
-      await pool.query(`UPDATE usage SET pending=false,billable=false WHERE account=$1 AND request=$2 AND pending
+      return settle(pool,`UPDATE usage SET pending=false,billable=false WHERE account=$1 AND request=$2 AND pending
         AND EXISTS(SELECT FROM accounts WHERE id=$1 AND incarnation=$3)`,[id,request,incarnation])
     },
     async ready() {
