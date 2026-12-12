@@ -188,6 +188,22 @@ struct VoiceChecks {
         for i in 0..<30 { mum.remember(.init(id: UUID(), text: "saved-\(i)")) }
         check(mum.wording?.count == 24 && VoiceLearning.promptSection(mum.wording ?? []).count == 10,
               "Saved examples and prompt size are bounded")
+        let full = mum
+        let undo = mum.remember(.init(id:UUID(), text:"new example"))
+        mum.undoRemember(undo)
+        check(mum == full, "Undo at capacity restores the displaced wording and original order")
+        let olderUndo = mum.remember(.init(id:UUID(), text:"second example"))
+        let later = SavedChat.Wording(id:UUID(), text:"another edit")
+        mum.remember(later)
+        mum.undoRemember(olderUndo)
+        check(mum.wording?.count == 23 && mum.wording?.last == later &&
+              mum.wording?.first == full.wording?[2], "Undo after a newer write removes only its own example")
+        let changed = mum
+        mum.undoRemember(olderUndo)
+        check(mum == changed, "Undo is idempotent")
+        var other = someoneElse
+        other.undoRemember(undo)
+        check(other == someoneElse, "Undo is bound to the conversation ID, not its name")
         check(VoiceLearning.scrub("mail me a.b@x.com or +34 612 345 678 www.x.com/y") == "mail me [email] or [phone] [link]",
               "Emails, phone numbers and links are removed before saving")
         check((try? VoiceLearning.checkedWording("ma ra7 2e2dar abel l 8")) == "ma ra7 2e2dar abel l 8",

@@ -60,8 +60,31 @@ struct SavedChat: Codable, Equatable, Identifiable {
     }
     private(set) var wording: [Wording]?
 
-    mutating func remember(_ example: Wording) {
-        wording = Array(((wording ?? []) + [example]).suffix(24))
+    // Only the keyboard that made the edit holds this in memory. An undo
+    // must not resurrect wording removed independently in the companion.
+    struct WordingUndo {
+        fileprivate let chatID: UUID
+        fileprivate let inserted: UUID
+        fileprivate let displaced: Wording?
+        fileprivate let resultingIDs: [UUID]
+    }
+
+    @discardableResult
+    mutating func remember(_ example: Wording) -> WordingUndo {
+        let limit = 24
+        let previous = wording ?? []
+        let next = Array(previous.suffix(limit - 1)) + [example]
+        wording = next
+        return WordingUndo(chatID: id, inserted: example.id,
+                           displaced: previous.count == limit ? previous.first : nil,
+                           resultingIDs: next.map(\.id))
+    }
+
+    mutating func undoRemember(_ undo: WordingUndo) {
+        guard id == undo.chatID else { return }
+        let unchanged = wording?.map(\.id) == undo.resultingIDs
+        forget(undo.inserted)
+        if unchanged, let displaced = undo.displaced { wording?.insert(displaced, at: 0) }
     }
 
     mutating func forget(_ exampleID: UUID) {
@@ -184,6 +207,21 @@ struct SavedChatStore {
     @discardableResult
     func remember(_ example: SavedChat.Wording, in chatID: UUID) throws -> SavedChat {
         try mutate(id: chatID) { $0.remember(example) }.chat
+    }
+
+    func rememberEdit(_ example: SavedChat.Wording, in expected: SavedChat) throws
+        -> (chat: SavedChat, undo: SavedChat.WordingUndo) {
+        let saved = try mutate(id: expected.id) { chat in
+            guard chat == expected else {
+                throw TranslateIssue("Saved chat changed. Choose it again.")
+            }
+            return chat.remember(example)
+        }
+        return (saved.chat, saved.result)
+    }
+
+    func undoRemember(_ undo: SavedChat.WordingUndo) throws -> SavedChat {
+        try mutate(id: undo.chatID) { $0.undoRemember(undo) }.chat
     }
 
     @discardableResult
