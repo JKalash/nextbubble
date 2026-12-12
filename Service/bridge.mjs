@@ -62,4 +62,7 @@ const server = api({identity,db,generate,plus:free})
 server.listen(0,'127.0.0.1')
 await once(server,'listening')
 await writeFile(socket+'/port',String(server.address().port))
-process.once('SIGTERM',()=>{ server.closeAllConnections();server.close(()=>pool.end()) })
+process.once('SIGTERM',()=>{
+  server.shutdown().then(()=>pool.end())
+  server.closeAllConnections()
+})

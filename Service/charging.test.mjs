@@ -29,8 +29,8 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
       signal:signal ?? AbortSignal.timeout(5000),body:JSON.stringify({kind,primary:'en',language:'en',...fields}),
       headers:{authorization:'Bearer '+token,'idempotency-key':key,'content-type':'application/json'}})
   }
-  async function listen(generate) {
-    const server = api({db:store(pool,master,limits),identity:{},generate})
+  async function listen(generate, backend=store(pool,master,limits)) {
+    const server = api({db:backend,identity:{},generate})
     server.listen(0,'127.0.0.1')
     await once(server,'listening')
     t.after(()=>{server.close();server.closeAllConnections()})
@@ -182,6 +182,53 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
       const {rows} = await pool.query('SELECT pending,billable FROM usage WHERE request=$1',[key])
       assert.deepEqual(rows,[{pending:false,billable:disconnect}])
       assert.equal(await total(),before+1)
+    })
+  }
+  for (const settlement of ['complete','refund']) {
+    await t.test('shutdown waits for '+settlement+' after the client disconnects',{timeout:5000},async()=>{
+      const token = await login('shutdown-'+settlement)
+      const key = randomUUID()
+      const started = Promise.withResolvers(), release = Promise.withResolvers()
+      const settling = Promise.withResolvers()
+      const replica = await listen(async (_,signal)=>{
+        started.resolve()
+        if (settlement==='refund') {
+          await once(signal,'abort')
+          signal.throwIfAborted()
+        }
+        const content = JSON.stringify({read:'Declined',next_move:'Wait',replies:[]})
+        return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
+      },{...db,[settlement]:async (...args)=>{
+        settling.resolve()
+        await release.promise
+        await db[settlement](...args)
+      }})
+      const controller = new AbortController()
+      const result = send(replica,token,key,'reply',controller.signal)
+      await started.promise
+      if (settlement==='refund') {
+        controller.abort()
+        await assert.rejects(result,{name:'AbortError'})
+      } else {
+        const response = await result
+        assert.equal(response.status,200)
+        await response.text()
+      }
+      await settling.promise
+      let stopped = false
+      const closed = once(replica,'close')
+      const stopping = replica.shutdown()
+      assert.equal(replica.shutdown(),stopping)
+      const drain = stopping.then(()=>{ stopped = true })
+      await closed
+      await pause(0)
+      const early = stopped
+      release.resolve()
+      await drain
+      assert.equal(early,false,'the pool could close before '+settlement)
+      assert.equal(replica.drainCounters().active,0)
+      const {rows} = await pool.query('SELECT pending,billable FROM usage WHERE request=$1',[key])
+      assert.deepEqual(rows,[{pending:false,billable:settlement==='complete'}])
     })
   }
   await t.test('a crashed worker’s abandoned request stops consuming quota without allowing a replay',async()=>{

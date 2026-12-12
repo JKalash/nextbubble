@@ -44,7 +44,7 @@ const report = setInterval(()=>console.log(JSON.stringify(service.drainCounters(
 function stop() {
   clearInterval(report)
   clearInterval(timer)
-  service.close(()=>pool.end())
+  service.shutdown().then(()=>pool.end())
 }
 process.once('SIGTERM',stop)
 process.once('SIGINT',stop)

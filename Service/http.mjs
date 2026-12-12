@@ -23,6 +23,7 @@ function json(res, value, status=200) {
 
 export function api({db, identity, generate, productID, plus, concurrency=64}) {
   let active = 0, peak = 0
+  let routes = 0, drained, shutdown
   // A full inference window must not prevent an account from being closed
   // before delivery. Only these exact operations get one extra slot each.
   const priority = new Set(['POST /v1/logout','DELETE /v1/account','POST /v1/apple-events'])
@@ -202,6 +203,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       overflow.add(path)
     }
     if (!probe) peak = Math.max(peak,++active)
+    routes++
     try { await route(req,res) }
     catch (error) {
       if (res.headersSent || res.destroyed) return res.destroy()
@@ -210,7 +212,16 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
     } finally {
       if (!probe) active--
       if (extra) overflow.delete(path)
+      if (--routes === 0) drained?.()
     }
+  })
+  // Closing HTTP sockets may precede the final database write, particularly
+  // after a disconnect. Stop accepting requests, then wait for both barriers.
+  server.shutdown = () => shutdown ??= new Promise(resolve=>{
+    server.close(()=>{
+      if (routes === 0) resolve()
+      else drained = resolve
+    })
   })
   server.drainCounters = () => {
     const snapshot = {...outcomes,active,peak_active:peak}
