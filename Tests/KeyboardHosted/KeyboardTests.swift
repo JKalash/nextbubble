@@ -281,6 +281,27 @@ final class KeyboardTests: XCTestCase {
         XCTAssertNil(f.state.preferredChat)
     }
 
+    @MainActor func testAutomaticWaitIncludesPastePermissionOnlyForUsableSuggestions() async throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close(); try? LocalMetrics.setEnabled(false) }
+        try LocalMetrics.setEnabled(true)
+        try LocalMetrics.reset()
+        f.board.string = "Please stop messaging me"
+        f.state.openClipboardIfEnabled()
+        XCTAssertTrue(f.requests.isEmpty)
+        XCTAssertNil(try LocalMetrics.load()?.automaticTiming)
+        f.board.string = "Are you free tomorrow?"
+        f.state.openClipboardIfEnabled { board in
+            // Stand in for a synchronous permission prompt.
+            Thread.sleep(forTimeInterval: 0.55)
+            return board.string
+        }
+        try await f.waitFor { (try? LocalMetrics.load()?.automaticTiming?.count) == 1 }
+        let timing = try XCTUnwrap(LocalMetrics.load()?.automaticTiming)
+        XCTAssertEqual(timing.buckets.first, 0, "Wait must include the first half-second before the request")
+        XCTAssertEqual(timing.count, 1)
+    }
+
     @MainActor func testOptInInsertionAndEditCounters() async throws {
         let f = try Fixture(automatic:false)
         defer { f.close(); try? LocalMetrics.setEnabled(false) }
@@ -299,6 +320,7 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(values.replyRequests,1)
         XCTAssertEqual(values.usableReplies,1)
         XCTAssertEqual(values.edited,1)
+        XCTAssertNil(values.automaticTiming, "A manual paste has no automatic clipboard observation")
         try LocalMetrics.setEnabled(false)
         XCTAssertNil(try LocalMetrics.load())
     }

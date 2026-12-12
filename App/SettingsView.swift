@@ -243,7 +243,15 @@ struct CompanionPrivacyView: View {
                 }))
                 if let counts {
                     if let seconds = counts.averageReplySeconds {
-                        LabeledContent("Average reply time", value: String(format: "%.2f s", seconds))
+                        LabeledContent("Average request time", value: String(format: "%.2f s", seconds))
+                    }
+                    if let timing = counts.automaticTiming, timing.count > 0 {
+                        LabeledContent("Automatic suggestions", value: String(timing.count))
+                        LabeledContent("Ready within 2 seconds", value: "\(timing.withinTwoSeconds) of \(timing.count)")
+                        if let median = timing.percentile(50), let slow = timing.percentile(95) {
+                            LabeledContent("Median wait", value: median)
+                            LabeledContent("95th percentile", value: slow)
+                        }
                     }
                     LabeledContent("Reply requests", value: String(counts.replyRequests))
                     LabeledContent("Guidance requests", value: String(counts.guidanceRequests))
@@ -254,7 +262,7 @@ struct CompanionPrivacyView: View {
                     Button("Reset counts") { updateMetrics { try LocalMetrics.reset() } }
                 }
             } footer: {
-                Text("Counts and average time from request to suggestions stay here. No messages, names or send activity are recorded. Turning this off erases the counts.")
+                Text("Timings cover successful suggestions only. Automatic waits start when the keyboard notices a copy, including paste permission. They exclude switching keyboards. Counts and timings stay here. No messages, names or send activity are recorded. Turning this off erases the counts.")
             }
             if hasLegacyData {
                 Section {

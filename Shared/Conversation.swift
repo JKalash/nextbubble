@@ -99,7 +99,8 @@ final class Conversation: ObservableObject {
 
     /// Use the latest pasted message, a deliberately selected history, or both.
     func reply(to incoming: String?, using history: ChatThread? = nil, with prefs: Preferences,
-               unstitchedScreenTurns: Int? = nil, thinkFirst: Bool? = nil, savedChat: SavedChat? = nil) {
+               unstitchedScreenTurns: Int? = nil, thinkFirst: Bool? = nil, savedChat: SavedChat? = nil,
+               copyObserved: ContinuousClock.Instant? = nil) {
         let started = ContinuousClock.now
         reset()
         origin = .incoming
@@ -131,7 +132,7 @@ final class Conversation: ObservableObject {
             return try await client.coaching(context, language: language, thinkFirst: thinkFirst, guidance: guidance)
         }
         eligibleForMetrics = prefs.liveRepliesAvailable
-        runReply(guidance: false, started: started)
+        runReply(guidance: false, started: started, copyObserved: copyObserved)
     }
 
     /// Readdress only facts explicitly selected for another audience. No archive,
@@ -218,7 +219,8 @@ final class Conversation: ObservableObject {
         offered = nil
     }
 
-    private func runReply(guidance: Bool, started: ContinuousClock.Instant = .now) {
+    private func runReply(guidance: Bool, started: ContinuousClock.Instant = .now,
+                          copyObserved: ContinuousClock.Instant? = nil) {
         guard !thinking, let request else { return }
         thinking = true
         coachError = nil
@@ -232,7 +234,8 @@ final class Conversation: ObservableObject {
                 if result.replies.isEmpty {
                     offered = nil
                 } else if !guidance {
-                    ticket?.append(.ready(started.duration(to: .now)))
+                    let ready = ContinuousClock.now
+                    ticket?.append(.ready(started.duration(to: ready), automatic: copyObserved?.duration(to: ready)))
                     offered = ticket
                 }
             } catch {
@@ -269,6 +272,34 @@ struct LocalMetrics: Codable, Sendable {
     private(set) var edited = 0
     private(set) var dismissed = 0
     private var totalSeconds = 0.0
+    // Optional for existing aggregate-v1 records. No per-copy durations or timestamps.
+    private(set) var automaticTiming: AutomaticTiming?
+
+    struct AutomaticTiming: Codable, Sendable {
+        // Persist counts only. Keep the bucket order stable across releases.
+        private static let milliseconds = [500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000, 15000, 30000]
+        private(set) var buckets = Array(repeating: 0, count: milliseconds.count + 1)
+        var count: Int { buckets.reduce(0, +) }
+        var withinTwoSeconds: Int { buckets.prefix(4).reduce(0, +) }
+
+        mutating func record(_ delay: Duration) {
+            guard delay >= .zero, buckets.count == Self.milliseconds.count + 1 else { return }
+            let slot = Self.milliseconds.firstIndex { delay <= .milliseconds($0) } ?? Self.milliseconds.count
+            buckets[slot] += 1
+        }
+
+        // Nearest rank, rounded up to a known boundary. Do not imply exact percentiles.
+        func percentile(_ percent: Int) -> String? {
+            guard count >= 20, (1...100).contains(percent) else { return nil }
+            let rank = (count * percent + 99) / 100
+            var cumulative = 0
+            for (bound, n) in zip(Self.milliseconds, buckets) {
+                cumulative += n
+                if cumulative >= rank { return String(format: "≤ %g s", Double(bound) / 1000) }
+            }
+            return "> 30 s"
+        }
+    }
 
     init() { generation = UUID() }
 
@@ -295,7 +326,7 @@ struct LocalMetrics: Codable, Sendable {
     static func reset() throws { try Store.keychain.reset() }
 
     enum Event: Sendable {
-        case reply, guidance, translation, ready(Duration), insertion, edit, dismissal
+        case reply, guidance, translation, ready(Duration, automatic: Duration? = nil), insertion, edit, dismissal
     }
 
     private mutating func record(_ event: Event) {
@@ -303,7 +334,11 @@ struct LocalMetrics: Codable, Sendable {
         case .reply: replyRequests += 1
         case .guidance: guidanceRequests += 1
         case .translation: translationRequests += 1
-        case .ready(let elapsed):
+        case .ready(let elapsed, let automatic):
+            if let automatic {
+                if automaticTiming == nil { automaticTiming = AutomaticTiming() }
+                automaticTiming?.record(automatic)
+            }
             let time = elapsed.components
             totalSeconds += Double(time.seconds) + Double(time.attoseconds) / 1e18
             usableReplies += 1

@@ -290,7 +290,8 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    private func receiveIncoming(_ text: String, automaticVersion: Int? = nil) {
+    private func receiveIncoming(_ text: String, automaticVersion: Int? = nil,
+                                 copyObserved: ContinuousClock.Instant? = nil) {
         let automatically = automaticVersion != nil
         sync()
         guard !editing, let current = capture() else { return }
@@ -329,7 +330,7 @@ final class KeyboardState: ObservableObject {
             draftAnchor = current
             showMeaning(of: message)
         } else {
-            requestInlineReply(automatically: automatically)
+            requestInlineReply(automatically: automatically, copyObserved: copyObserved)
         }
     }
 
@@ -407,7 +408,7 @@ final class KeyboardState: ObservableObject {
     }
 
     static let missingQuestion = "What were they answering? Add the earlier exchange."
-    private func requestInlineReply(automatically: Bool) {
+    private func requestInlineReply(automatically: Bool, copyObserved: ContinuousClock.Instant? = nil) {
         sync()
         guard !editing, !chat.thinking, captureReview == nil, let message = latestIncoming else { return }
         showsInlineReplies = true
@@ -427,7 +428,7 @@ final class KeyboardState: ObservableObject {
             return
         }
         showMeaning(of: message)
-        chat.reply(to: message, with: preferences)
+        chat.reply(to: message, with: preferences, copyObserved: copyObserved)
     }
 
     private func showMeaning(of message: String) {
@@ -996,6 +997,8 @@ final class KeyboardState: ObservableObject {
         guard pasteReview == nil else { return }
         let board = clipboard
         let version = board.changeCount
+        // First observation, before paste permission. iOS supplies no copy timestamp.
+        let observed = ContinuousClock.now
         guard version != preferences.clipboardOptInChangeCount,
               UserDefaults.standard.object(forKey: Self.clipboardVersionKey) as? Int != version,
               board.hasStrings, let field = capture() else { return }
@@ -1035,7 +1038,7 @@ final class KeyboardState: ObservableObject {
             skipCopy(version, notice: "Text field changed. Tap Paste to use this copy.")
             return
         }
-        receiveIncoming(value, automaticVersion: version)
+        receiveIncoming(value, automaticVersion: version, copyObserved: observed)
     }
 
     private static let clipboardVersionKey = "lastAutomaticPasteboardVersion"
