@@ -1,5 +1,15 @@
 import XCTest
 
+@MainActor extension XCUIApplication {
+    func openAccountRow() {
+        // Automatic-sharing controls can move the row below the visible list.
+        let row = buttons["Account and allowance"].firstMatch
+        if !row.exists || !row.isHittable { swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+    }
+}
+
 @MainActor final class AccountTests: XCTestCase {
     let app = XCUIApplication()
 
@@ -22,7 +32,7 @@ import XCTest
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = scenario + "-" + UUID().uuidString.lowercased() + ".invalid"
         app.launch()
         tap("Settings")
-        tap("Account and allowance")
+        app.openAccountRow()
         XCTAssertTrue(app.buttons["Simulate sign-in"].waitForExistence(timeout: 5), app.debugDescription)
         shot("BeforeSignIn")
         tap("Simulate sign-in")
@@ -60,7 +70,7 @@ import XCTest
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "limited-" + UUID().uuidString.lowercased() + ".invalid"
         app.launch()
         tap("Settings")
-        tap("Account and allowance")
+        app.openAccountRow()
         let warning = app.staticTexts["Too many sign-in requests from this network. Try again in a minute."]
         XCTAssertTrue(warning.waitForExistence(timeout: 5))
         XCTAssertFalse(consent.exists)

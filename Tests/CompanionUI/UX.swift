@@ -58,7 +58,7 @@ import XCTest
     func testHostedAccountUnavailable() {
         launch(true)
         tap("Settings")
-        tap("Account and allowance")
+        app.openAccountRow()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'configured in this build'")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.secureTextFields.firstMatch.exists)
         XCTAssertFalse(app.buttons["Subscribe"].exists)
