@@ -43,6 +43,12 @@ Use a separate database, service and bundle configuration for subscription testi
 
 Use the server’s `appAccountToken` field as StoreKit’s [app account token](https://developer.apple.com/documentation/appstoreserverapi/appaccounttoken). Submit the signed transaction JWS to `POST /v1/subscription`. The service checks the certificate chain with online revocation checks, verifies the purchase and queries [current subscription status](https://developer.apple.com/documentation/appstoreserverapi/get-all-subscription-statuses). Both transactions must match the configured product, bundle, environment, account and original purchase. The [status](https://developer.apple.com/documentation/appstoreserverapi/status) must be active or within a signed billing grace period to grant access. Preserve the original transaction ID for server-side checks. An adapter failure grants no new time.
 
+## Overlapping verification
+
+A manual restore and an automatic status check can run on different workers for the same account. Each obtains a number from PostgreSQL before contacting Apple. The database connection is released during verification. The latest successfully applied number determines which results may update that account. The database timestamp at the start of the check sets the freshness of the cached grant. A failed check advances only the attempt number. Deletion invalidates all outstanding attempts.
+
+A poll applies only to the original purchase it checked. If a delayed restore reports active time after a different inactive purchase was recorded, the service verifies the proof again before granting time. A second conflict returns HTTP 503 so the app can retry the unfinished transaction later. This orders requests across service instances. It cannot detect a change that Apple has yet to report.
+
 ## Verification before release
 
 From `Service`, run `node --test apple.test.mjs` after installing the locked dependencies. Tests use synthetic signatures and mock Apple network responses and certificate trust. They do not prove that live signing, account configuration, server connectivity or App Review purchases work.

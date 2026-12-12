@@ -28,7 +28,9 @@ The pinned Node and PostgreSQL base images need regular updates and vulnerabilit
 
 ## Upgrades
 
-Apply `Service/schema.sql` as database owner before switching to a new image. Reapplying it preserves data. This version requires `usage.pending` for request accounting and `sessions.issued_at` for delayed Apple revocations. Existing usage records keep their prior charge status. A new request reserves one allowance unit while the provider runs. Failed requests and cancellations before output release that unit. An interrupted worker can leave a reservation for up to two minutes. Duplicate detection and the service-wide budget remain in force even on refund. Sessions created before the migration retain an unknown issue time. A delayed revocation retires those sessions and older grants while preserving a later sign-in. Startup checks the required columns using the runtime role before opening the HTTP listener.
+Apply `Service/schema.sql` as database owner before switching to a new image. Reapplying it preserves data. This version adds `accounts.subscription_attempt` and `accounts.subscription_applied`. Both default to zero and preserve existing grants. The free pilot keeps sales off. For a separate subscription environment, drain old workers before changing versions so no verifier can bypass the new ordering checks. See [purchase verification](../Service/Apple.md#overlapping-verification).
+
+The service also requires `usage.pending` for request accounting and `sessions.issued_at` for delayed Apple revocations. Existing usage records keep their prior charge status. A new request reserves one allowance unit while the provider runs. Failed requests and cancellations before output release that unit. An interrupted worker can leave a reservation for up to two minutes. Duplicate detection and the service-wide budget remain in force even on refund. Sessions created before the migration retain an unknown issue time. A delayed revocation retires those sessions and older grants while preserving a later sign-in. Startup checks the required columns using the runtime role before opening the HTTP listener.
 
 ## Prerequisites and rollout
 
