@@ -77,6 +77,50 @@ import XCTest
         XCTAssertTrue(app.staticTexts["tea"].exists)
         shot("QuestionContext")
     }
+    func testHighlightedDraft() {
+        launch("highlight")
+        shot("SelectionTools")
+        tap("Translate selection to Spanish")
+        XCTAssertTrue(app.buttons["Replace selection"].waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
+        shot("SelectionPreview")
+        tap("Replace selection")
+        XCTAssertEqual(app.staticTexts["composer"].label,"¿Quedamos mañana?")
+        tap("Undo last insertion")
+        XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
+        launch("dictated")
+        tap("Polish selection")
+        XCTAssertTrue(app.buttons["Replace selection"].waitForExistence(timeout:4))
+        shot("Polished")
+        tap("Replace selection")
+        XCTAssertEqual(app.staticTexts["composer"].label,"can we meet?")
+    }
+    func testForeignSelection() {
+        launch("foreign")
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS '¿A qué hora?'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:5))
+        XCTAssertEqual(app.staticTexts["composer"].label,"¿Estás libre mañana?")
+        shot("HighlightedReply")
+        tap("See replies and guidance")
+        XCTAssertTrue(app.buttons["Replace selection with translation"].waitForExistence(timeout:3))
+        shot("HighlightedMeaning")
+        tap("Replace selection with translation")
+        XCTAssertEqual(app.staticTexts["composer"].label,"Are you free tomorrow?")
+    }
+    func testEmoji() {
+        launch("restricted")
+        tap("Emoji")
+        shot("EmojiFaces")
+        app.buttons["emoji-Faces-0"].tap()
+        tap("Hearts")
+        app.buttons["emoji-Hearts-0"].tap()
+        XCTAssertEqual(app.staticTexts["composer"].label,"😂❤️")
+        shot("EmojiHearts")
+        app.buttons["Delete"].tap()
+        tap("Letters")
+        app.buttons["a"].tap()
+        XCTAssertEqual(app.staticTexts["composer"].label,"😂a")
+    }
     func testOfflineTyping() {
         launch("restricted")
         shot("RestrictedKeys")

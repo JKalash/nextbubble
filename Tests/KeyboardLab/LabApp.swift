@@ -7,12 +7,16 @@ import UIKit
 @MainActor final class Field: NSObject, UITextDocumentProxy, ObservableObject {
     @Published var text = ""
     var documentIdentifier = UUID()
-    var documentContextBeforeInput: String? { text }
+    var documentContextBeforeInput: String? { highlighted ? "" : text }
     var documentContextAfterInput: String? { "" }
     var documentInputMode: UITextInputMode? { nil }
-    var selectedText: String? { nil }
+    @Published var highlighted = false
+    var selectedText: String? { highlighted ? text : nil }
     var hasText: Bool { !text.isEmpty }
-    func insertText(_ value: String) { text += value }
+    func insertText(_ value: String) {
+        if highlighted { text = value; highlighted = false }
+        else { text += value }
+    }
     func deleteBackward() { if hasText { text.removeLast() } }
     func adjustTextPosition(byCharacterOffset offset: Int) { fatalError("Unexpected cursor move") }
     func setMarkedText(_ markedText: String, selectedRange: NSRange) { fatalError("Unexpected marked text") }
@@ -39,6 +43,27 @@ private final class Fixture: URLProtocol {
             data = try! JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with:stream))
         }
         let body = try! JSONSerialization.jsonObject(with:data!) as! [String:Any]
+        if body["kind"] as? String == "translation" {
+            let text = body["text"] as! String
+            let result: String
+            switch text {
+            case "Can we meet tomorrow?":
+                precondition(body["language"] as? String == "es")
+                result = "¿Quedamos mañana?"
+            case "¿Estás libre mañana?":
+                precondition(body["language"] as? String == "en")
+                result = "Are you free tomorrow?"
+            case "um can we can we meet?":
+                precondition(body["polish"] as? Bool == true)
+                result = "can we meet?"
+            default: preconditionFailure("Unexpected text")
+            }
+            let bytes = Data("data: {\"choices\":[{\"delta\":{\"content\":\"\(result)\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n".utf8)
+            client?.urlProtocol(self,didReceive:HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:nil,headerFields:nil)!,cacheStoragePolicy:.notAllowed)
+            client?.urlProtocol(self,didLoad:bytes)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let messages = body["history"] as! [[String:String]]
         let texts = messages.map { $0["text"]! }
         let when = texts.contains("i finish work at 5") ? "5" : "3"
@@ -47,7 +72,12 @@ private final class Fixture: URLProtocol {
             precondition(texts == ["tea", "yeah"])
             precondition(messages.map { $0["speaker"] } == ["me","them"])
         }
-        let content = Coaching(read:short ? "Mira agreed to tea." : "Mira is asking about coffee.",
+        let content = texts == ["¿Estás libre mañana?"] ?
+            Coaching(read:"They’re asking about tomorrow.",nextMove:"Check the time.",replies:[
+                Suggestion(style:"Check",reply:"¿A qué hora?",meaning:"What time?"),
+                Suggestion(style:"Maybe",reply:"Te confirmo luego",meaning:"I’ll confirm later"),
+                Suggestion(style:"Decline",reply:"Mañana no puedo",meaning:"I can’t tomorrow")]) :
+            Coaching(read:short ? "Mira agreed to tea." : "Mira is asking about coffee.",
             nextMove:"Check what time works for both of you.",
             replies:[Suggestion(style:"Check", reply:short ? "what kind of tea?" : "coffee after \(when)?", meaning:""),
                      Suggestion(style:"Maybe", reply:"can i confirm later?", meaning:""),
@@ -79,6 +109,12 @@ private final class Fixture: URLProtocol {
         var prefs = Preferences()
         prefs.primary = .en
         prefs.setAutomaticReplies(true,pasteboardVersion:board.changeCount)
+        if let message = ["highlight":"Can we meet tomorrow?", "dictated":"um can we can we meet?",
+                          "foreign":"¿Estás libre mañana?"][scenario] {
+            prefs.automaticSelections = scenario == "foreign"
+            host.field.text = message
+            host.field.highlighted = true
+        }
         try! Vault.save(prefs)
         if scenario == "screen" {
             let item = ChatCapture(title:"Mira",lines:[
@@ -117,7 +153,7 @@ struct LabScene: View {
             Text(field.hasText ? field.text : "Message")
                 .accessibilityIdentifier("composer")
                 .frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(field.hasText ? .primary : .secondary)
-                .padding(12).background(.quaternary,in:Capsule()).padding(12)
+                .padding(12).background(field.highlighted ? Color.blue.opacity(0.18) : Color.secondary.opacity(0.15),in:Capsule()).padding(12)
             KeyboardSurface(state:keyboard)
                 .frame(height:keyboard.reviewing ? H.panel : H.typing + (keyboard.showsInlineReplies ? H.replies : 0))
         }
