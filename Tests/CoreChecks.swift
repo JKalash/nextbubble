@@ -419,7 +419,9 @@ struct CoreChecks {
             check(body["model"] as? String == "test-model", "Model from settings")
             check(messages.count == 2 && messages[1]["content"] == inbound, "Only requested message translated")
             let system = messages[0]["content"]!
-            check(system.contains("from Spanish to English"), "Locally chosen direction sent to model")
+            check(system.contains("Identify the source language from the message and translate to English.")
+                  && system.contains("Keep text already in the target language unchanged."),
+                  "Use the chosen target and detect the source from the message")
             check(system.contains("match the other person's regional variety"), "Spanish variety instruction")
             check(system.contains("exact meaning") && !system.contains("dating app"), "Faithful translation without assuming a relationship")
             check(!system.contains("Recent messages") && !system.contains("Them: "), "Translation prompt carries no chat history")
