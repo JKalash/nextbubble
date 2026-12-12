@@ -3,10 +3,31 @@ import argparse
 from pathlib import Path
 import plistlib
 import re
+import subprocess
 from urllib.parse import urlparse
 
 
-def validate(app, fixture=False):
+def valid_host(host, fixture):
+    blocked = ("invalid", "test", "example", "local", "localhost", "example.com", "example.net", "example.org")
+    if not isinstance(host, str) or len(host) > 253:
+        return False
+    labels = host.lower().split(".")
+    return (len(labels) >= 2 and re.fullmatch(r"[a-z]{2,63}", labels[-1]) is not None
+            and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)
+            and (fixture or not any(host.lower() == d or host.lower().endswith("." + d) for d in blocked)))
+
+
+def signed_entitlements(bundle):
+    # Inspect the final exported signature, not just the Xcode configuration.
+    # https://developer.apple.com/library/archive/qa/qa1798/_index.html
+    def run(*args):
+        return subprocess.run(["/usr/bin/codesign", *args, str(bundle)], check=True,
+                              capture_output=True, timeout=30).stdout
+    run("--verify", "--strict")
+    return plistlib.loads(run("-d", "--entitlements", ":-"))
+
+
+def validate(app, fixture=False, team=None, service_host=None):
     issues = []
     def require(ok, what):
         if not ok:
@@ -24,6 +45,9 @@ def validate(app, fixture=False):
     require(identity, "Missing app identifier")
     if not fixture:
         require(identity != "org.example.nextbubble.staging", "Placeholder app identifier")
+        require(isinstance(team, str) and re.fullmatch(r"[A-Z0-9]{10}", team), "Specify the expected Apple team with --team")
+        require(valid_host(service_host, False) and service_host == main.get("NBSERVICE_HOST"),
+                "Specify the reviewed endpoint with --service-host")
     plugins = list((app / "PlugIns").glob("*.appex"))
     require(len(plugins) == 2, "Expected the keyboard and Share extensions")
     components = [(app, main)] + [(item, plist(item)) for item in plugins]
@@ -34,29 +58,52 @@ def validate(app, fixture=False):
     for item, fields in components:
         require(fields.get("CFBundleVersion") == main.get("CFBundleVersion"), "Inconsistent build versions")
         require(fields.get("TranslateAccessGroup") == group, "Inconsistent Keychain group")
-        if fields.get("CFBundleIdentifier") == identity+".capture":
-            continue
-        if item != app:
-            keyboard = fields.get("NSExtension", {}).get("NSExtensionAttributes", {})
-            require(keyboard.get("RequestsOpenAccess") is True, "Missing keyboard network entitlement request")
-        host = fields.get("NBSERVICE_HOST","")
-        privacy = urlparse(fields.get("NBPRIVACY_URL",""))
-        require(host == main.get("NBSERVICE_HOST") and re.fullmatch(r"[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}",host), "Invalid service hostname")
-        require(privacy.scheme == "https" and privacy.hostname and not privacy.username, "Missing HTTPS privacy policy")
+        identifier = fields.get("CFBundleIdentifier", "")
         if not fixture:
-            for domain in [host, privacy.hostname or ""]:
-                require(not domain.endswith((".invalid",".test",".local",".example","example.com","example.org")), "Placeholder endpoint")
+            try:
+                ent = signed_entitlements(item)
+                require(ent.get("com.apple.developer.team-identifier") == team, "Unexpected signing team")
+                require(ent.get("get-task-allow") is not True, "Debug signing is enabled")
+                app_id = ent.get("application-identifier", "")
+                prefix, _, suffix = app_id.partition(".")
+                require(re.fullmatch("[A-Z0-9]{10}", prefix) and suffix == identifier,
+                        "Signed app identifier mismatch")
+                require(group == prefix + "." + identity + ".shared" and group in ent.get("keychain-access-groups", []),
+                        "Signature does not grant the expected shared Keychain group")
+                if item == app:
+                    require("Default" in ent.get("com.apple.developer.applesignin", []), "Missing signed Apple login capability")
+            except (OSError, ValueError, plistlib.InvalidFileException, subprocess.SubprocessError):
+                issues.append(f"{item.name} signature or entitlements invalid")
+        if item != app:
+            ext = fields.get("NSExtension", {})
+            kind = "com.apple.share-services" if identifier == identity+".capture" else "com.apple.keyboard-service"
+            require(ext.get("NSExtensionPointIdentifier") == kind, "Extension point mismatch")
+            if kind == "com.apple.keyboard-service":
+                require(ext.get("NSExtensionAttributes", {}).get("RequestsOpenAccess") is True,
+                        "Missing keyboard network entitlement request")
+        exe = item / fields.get("CFBundleExecutable","")
+        if exe.is_file() and exe.parent == item and not exe.is_symlink():
+            binary = exe.read_bytes()
+            markers = (b"synthetic.invalid", b"OpenAI API key", b"ACCOUNT_FIXTURE_HOST", b"Simulate sign-in",
+                       b"StoreKit.framework/StoreKit", b"Restore purchases", b"api.openai.com/v1/")
+            require(not any(marker in binary for marker in markers), "Unexpected fixture, billing or developer API code")
+        else:
+            issues.append("Missing executable")
+        if identifier == identity+".capture":
+            continue
+        host = fields.get("NBSERVICE_HOST", "")
+        require(host == main.get("NBSERVICE_HOST") and valid_host(host, fixture), "Invalid service hostname")
+        try:
+            privacy = urlparse(fields.get("NBPRIVACY_URL",""))
+            require(privacy.scheme == "https" and valid_host(privacy.hostname, fixture)
+                    and privacy.username is None and privacy.port in (None,443)
+                    and fields.get("NBPRIVACY_URL") == main.get("NBPRIVACY_URL"), "Invalid HTTPS privacy policy")
+        except ValueError:
+            issues.append("Malformed privacy URL")
         manifest = plist(item,"PrivacyInfo.xcprivacy")
         require(any(row.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
                     and "CA92.1" in row.get("NSPrivacyAccessedAPITypeReasons",[])
                     for row in manifest.get("NSPrivacyAccessedAPITypes",[])), "Missing UserDefaults declaration")
-        exe = item / fields.get("CFBundleExecutable","")
-        if exe.is_file():
-            binary = exe.read_bytes()
-            require(b"synthetic.invalid" not in binary and b"OpenAI API key" not in binary,
-                    "Unexpected fixture or key entry instructions in public executable")
-        else:
-            issues.append("Missing executable")
     for path in app.rglob("*"):
         require(path.name not in {"VoiceBank.json","PrivateData",".env"} and
                 path.suffix not in {".p8",".key",".pem",".jsonl",".p12"}, "Unexpected private resource")
@@ -67,8 +114,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("app", type=Path)
     parser.add_argument("--fixture",action="store_true",help="Allow synthetic endpoint names in CI")
+    parser.add_argument("--team",help="Expected Apple team ID of the signed archive")
+    parser.add_argument("--service-host",help="Reviewed EU staging hostname")
     args = parser.parse_args()
-    errors = validate(args.app,args.fixture)
+    errors = validate(args.app,args.fixture,args.team,args.service_host)
     if errors:
         raise SystemExit("Bundle checks failed\n" + "\n".join(errors))
     print("Hosted fixture structure passed" if args.fixture else "Hosted bundle structure passed")
