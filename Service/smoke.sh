@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
 unset PGHOST PGHOSTADDR PGDATABASE PGSERVICE PGPORT PGUSER PGOPTIONS PGSSLMODE PGPASSWORD
-unset APPLE_PRODUCT_ID NODE_EXTRA_CA_CERTS
+unset APPLE_PRODUCT_ID NODE_EXTRA_CA_CERTS APPLE_STORE_ENVIRONMENT APPLE_STORE_APP_ID
+unset APPLE_STORE_KEY_FILE APPLE_STORE_KEY_ID APPLE_STORE_ISSUER_ID
 work=$(mktemp -d /tmp/nb-tls.XXXXXXXX)
 cleanup() {
   if [[ -n "${pid:-}" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi

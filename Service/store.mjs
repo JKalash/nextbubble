@@ -51,7 +51,7 @@ export function store(pool, master, limits) {
       count(*) FILTER(WHERE kind='translation' AND billable)::int AS translation,
       count(*) FILTER(WHERE started>now()-interval '1 minute')::int AS burst
       FROM usage WHERE account=$1 AND started >= date_trunc('day',now(),'UTC')`,[user.id])
-    const paid = user.paid_until > new Date() && user.checked_at > Date.now()-86400000
+    const paid = limits.salesEnabled === true && user.paid_until > new Date() && user.checked_at > Date.now()-86400000
     const cap = paid ? limits.plus : limits.free
     const remaining = Object.fromEntries(Object.keys(cap).map(k=>[k,Math.max(0,cap[k]-counts[k])]))
     return {accountID:user.id,paid,remaining,cap,burst:counts.burst,expires:user.expires,

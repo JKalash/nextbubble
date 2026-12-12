@@ -20,6 +20,9 @@ test('European staging requires a project attestation, a CA bundle and no store 
   }
   reject('NB_EU_PROJECT_CONFIRMED', [undefined, 'false', 'TRUE'])
   reject('APPLE_PRODUCT_ID', ['test.monthly', ''])
+  for (const key of ['APPLE_STORE_KEY_FILE','APPLE_STORE_ENVIRONMENT','APPLE_STORE_APP_ID']) {
+    reject(key, ['synthetic'], /Remove APPLE_STORE_/)
+  }
   reject('NODE_TLS_REJECT_UNAUTHORIZED', ['0'], /TLS verification/)
   reject('PG_CA_BASE64', [undefined, '', stage.PG_CA_BASE64 + '!',
     Buffer.from(ca + '\nprivate bytes').toString('base64'),

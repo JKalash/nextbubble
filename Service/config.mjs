@@ -27,6 +27,9 @@ export function serviceConfig(env) {
     // https://developers.openai.com/api/docs/guides/data-residency
     if (env.NB_EU_PROJECT_CONFIRMED !== 'true') throw new Error('Confirm the EU project with NB_EU_PROJECT_CONFIRMED')
     if (env.APPLE_PRODUCT_ID !== undefined) throw new Error('Remove APPLE_PRODUCT_ID for eu-staging')
+    if (Object.keys(env).some(name=>name.startsWith('APPLE_STORE_') && env[name] !== undefined)) {
+      throw new Error('Remove APPLE_STORE_ settings for eu-staging')
+    }
     if (!env.PG_CA_BASE64) throw new Error('Missing PG_CA_BASE64 for eu-staging')
   } else if (env.NB_EU_PROJECT_CONFIRMED !== undefined) {
     throw new Error('NB_EU_PROJECT_CONFIRMED requires NB_STAGE=eu-staging')

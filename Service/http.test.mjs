@@ -16,8 +16,9 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
   const free = {reply:3,guidance:1,translation:4}
   const plus = {reply:100,guidance:10,translation:100}
-  const limits = {free,plus,global:100000}
-  const db = store(pool,randomBytes(32),limits)
+  const limits = {free,plus,global:100000,salesEnabled:true}
+  const master = randomBytes(32)
+  const db = store(pool,master,limits)
   let delay = 0, inFlight = 0, peak = 0
   let calls = 0, revoked = '', broken = false
   let invalid = false
@@ -91,6 +92,21 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   const purchased = await (await call('subscription',{transaction:'verified'},token)).json()
   assert.equal(purchased.paid,true)
   assert.equal(purchased.remaining.reply,97)
+  // A restored pilot database may contain old paid timestamps. A closed
+  // service must not use them to grant capacity or accept store transactions.
+  const closed = store(pool,master,{...limits,salesEnabled:false})
+  assert.equal((await closed.status(token)).paid,false)
+  assert.equal((await closed.status(token)).remaining.reply,0)
+  await assert.rejects(closed.reserve(token,randomUUID(),'reply'),/daily_limit/)
+  const pilot = api({db:closed,identity,generate,plus})
+  pilot.listen(0,'127.0.0.1')
+  await once(pilot,'listening')
+  try {
+    const url = 'http://127.0.0.1:'+pilot.address().port+'/v1/subscription'
+    const result = await fetch(url,{method:'POST',headers:{authorization:'Bearer '+token}})
+    assert.equal(result.status,403)
+    assert.equal((await result.json()).error,'store_closed')
+  } finally { pilot.close();pilot.closeAllConnections() }
   broken = true
   const failure = await call('assist',message,token)
   assert.equal(failure.status,503)
