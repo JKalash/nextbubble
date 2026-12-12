@@ -1,0 +1,69 @@
+#!/bin/bash
+# Render the extension's real SwiftUI surface inside a synthetic conversation.
+# Uses a dedicated simulator test app, private pasteboard and local URLProtocol.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+device=${1:?Specify a dedicated iPhone simulator UDID}
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+mkdir "$out/Host"
+cp Shared/*.swift Hosted/Shared/Access.swift Keyboard/*.swift Tests/KeyboardLab/*.swift "$out/Host/"
+cp -R Tests/KeyboardUI "$out/"
+cp Config/Shared.entitlements "$out/"
+cd "$out"
+cat > project.yml <<'EOF'
+name: KeyboardLab
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TRANSLATE_BUNDLE_BASE: org.nextbubble.keyboard-lab
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: NEXTBUBBLE_HOSTED
+targets:
+  KeyboardLab:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(TRANSLATE_BUNDLE_BASE)
+        CODE_SIGN_ENTITLEMENTS: Shared.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    info:
+      path: Host.plist
+      properties:
+        TranslateAccessGroup: $(AppIdentifierPrefix)$(TRANSLATE_BUNDLE_BASE).shared
+        NBSERVICE_HOST: synthetic.invalid
+        NBPRIVACY_URL: https://synthetic.invalid/privacy
+  KeyboardUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [KeyboardUI]
+    dependencies:
+      - target: KeyboardLab
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(TRANSLATE_BUNDLE_BASE).ui
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KeyboardLab
+schemes:
+  KeyboardLab:
+    build:
+      targets:
+        KeyboardLab: all
+    test:
+      targets: [KeyboardUITests]
+EOF
+xcodegen generate
+result=0
+xcodebuild -project KeyboardLab.xcodeproj -scheme KeyboardLab -destination "id=$device" \
+    -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
+    test > "$out/ui.log" 2>&1 || result=$?
+grep -E 'error:|failed|Test Case|TEST SUCCEEDED' "$out/ui.log" | cut -c1-245 | tail -28 || true
+if [[ -n "${SCREENSHOT_DIR:-}" && -d "$out/UI.xcresult" ]]; then
+  xcrun xcresulttool export attachments --path "$out/UI.xcresult" --output-path "$SCREENSHOT_DIR" >/dev/null
+fi
+exit "$result"
