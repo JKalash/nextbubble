@@ -30,6 +30,19 @@ final class AccountFixture: URLProtocol {
         case ("POST", "/v1/challenge"):
             send(["nonce": Self.challenge])
         case ("POST", "/v1/sign-in"):
+            if Self.host.hasPrefix("group-") {
+                var prefs = try! Vault.load()
+                prefs.myTexts = "private example"
+                try! Vault.save(prefs)
+                let capture = ChatCapture(title:"Private Person",lines:[
+                    .init(speaker:.them,text:"I have a job interview and need cover"),
+                    .init(speaker:.them,text:"Tuesday from 1 to 3"),
+                    .init(speaker:.them,text:"Correction, Tuesday 2:30 to 4:30"),
+                    .init(speaker:.me,text:"Main building front desk"),
+                    .init(speaker:.them,text:"Please ask for cover and replies in the group")
+                ])
+                try! ChatCaptureInbox.publish(capture)
+            }
             Self.reads = 0
             send(["token": Self.token, "account": Self.account(3)])
         case ("GET", "/v1/account") where authorized:
@@ -40,6 +53,31 @@ final class AccountFixture: URLProtocol {
                 let resumed = Self.host.hasPrefix("low-") && LiveSession.current()?.consent == true
                 send(Self.account(resumed || Self.reads > 1 ? 1 : 3))
             }
+        case ("POST", "/v1/assist") where authorized && Self.host.hasPrefix("group-"):
+            let json: Any
+            if let data = request.httpBody {
+                json = try! JSONSerialization.jsonObject(with:data)
+            } else {
+                let stream = request.httpBodyStream!
+                stream.open()
+                defer { stream.close() }
+                json = try! JSONSerialization.jsonObject(with:stream)
+            }
+            let input = json as! [String:Any]
+            let messages = input["history"] as! [[String:String]]
+            let expected = ["Correction, Tuesday 2:30 to 4:30", "Main building front desk",
+                            "Please ask for cover and replies in the group"]
+            guard messages.compactMap({$0["text"]}) == expected,
+                  (input["examples"] as? [String])?.isEmpty == true,
+                  (input["personal"] as? [String])?.isEmpty == true,
+                  (input["intent"] as? String)?.contains("different group") == true,
+                  !String(describing:input).contains("Private Person") else { send(["error":"unexpected_context"],status:400); return }
+            let replies = ["Can anyone cover","Could someone take","Anyone free for"].map {
+                ["style":"Ask","reply":$0+" the main building front desk Tuesday 2:30–4:30? Please reply here.","meaning":""]
+            }
+            let answer: [String:Any] = ["read":"Cover needed","next_move":"Ask the group","replies":replies]
+            let content = String(decoding:try! JSONSerialization.data(withJSONObject:answer),as:UTF8.self)
+            send(["choices":[["message":["content":content]]]])
         case ("POST", "/v1/logout") where authorized && Self.host.hasPrefix("low-"):
             send(["ok":true])
         case ("DELETE", "/v1/account") where authorized && Self.host.hasPrefix("free-"):

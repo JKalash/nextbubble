@@ -159,6 +159,7 @@ private struct CaptureReviewView: View {
     @State private var capture: ChatCapture
     @State private var ready = false
     @State private var naming = false
+    @State private var forGroup = false
     @State private var name: String
     @State private var saved = false
     @State private var error: String?
@@ -171,7 +172,9 @@ private struct CaptureReviewView: View {
 
     var body: some View {
         CompanionPage {
-            if ready { readyView }
+            if forGroup {
+                GroupDraftView(capture: capture, source: draft) { forGroup = false }
+            } else if ready { readyView }
             else { reviewView }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         }
@@ -250,6 +253,13 @@ private struct CaptureReviewView: View {
             }
             Button(draft.source == .sample ? "Use this context" : "Use in the keyboard", action: prepareForKeyboard)
                 .buttonStyle(CompanionPrimaryButtonStyle()).disabled(!hasIncoming)
+            if draft.source != .sample, capture.lines.contains(where: { $0.speaker != .unknown }) {
+                Button("Draft a request for a group", systemImage: "person.2") {
+                    error = nil
+                    forGroup = true
+                }
+                .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+            }
             if !hasIncoming {
                 Text("Choose at least one message from them to reply to.")
                     .foregroundStyle(.secondary).font(.footnote)
@@ -309,6 +319,121 @@ private struct CaptureReviewView: View {
             error = nil
             saved = true
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// A separate draft for a different audience. Start with no facts selected.
+private struct GroupDraftView: View {
+    let capture: ChatCapture
+    let source: CaptureDraft
+    let back: () -> Void
+    @StateObject private var conversation = Conversation()
+    @State private var included: Set<UUID> = []
+    @State private var copied = false
+    @State private var issue: String?
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if copied {
+                CompanionHeading("Draft copied", detail: "Paste it in the group within two minutes. Nothing has been sent.", icon: "checkmark.circle")
+            } else if let result = conversation.coaching {
+                CompanionHeading("For the group", detail: "Check names, times and places before copying. You choose where to paste.")
+                if source.source == .shared {
+                    Text("Copying a draft also clears this screenshot from the keyboard.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if result.replies.isEmpty {
+                    Text(result.nextMove)
+                } else {
+                    ForEach(Array(result.replies.enumerated()), id: \.offset) { _, item in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(item.reply).font(.body)
+                            if !item.meaning.isEmpty {
+                                Text(item.meaning).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Button("Copy draft", systemImage: "doc.on.doc") { copy(item.reply) }
+                                .buttonStyle(.bordered).disabled(copied)
+                        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).cardSurface()
+                    }
+                }
+                Button("Change details") { issue = nil; conversation.reset() }
+            } else {
+                CompanionHeading("What can the group know?",
+                                 detail: "Choose only the details you want to share. Leave out names and private reasons.")
+                ForEach(capture.lines.filter { $0.speaker != .unknown }) { line in
+                    let selected = included.contains(line.id)
+                    Button {
+                        if selected { included.remove(line.id) } else { included.insert(line.id) }
+                        issue = nil
+                        conversation.reset()
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(selected ? Style.accent : .secondary)
+                            Text(line.text).font(.body).foregroundStyle(Style.ink)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }.padding(14).cardSurface()
+                    }.buttonStyle(.plain)
+                    .accessibilityLabel(line.text)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .disabled(conversation.thinking)
+                }
+                Text("Only the selected messages go to AI. The chat title, saved conversations and writing examples stay out. Go back to edit a line.")
+                    .foregroundStyle(.secondary).font(.footnote)
+                if conversation.thinking {
+                    ProgressView("Drafting a group request…")
+                } else {
+                    Button("Create group drafts", action: generate)
+                        .buttonStyle(CompanionPrimaryButtonStyle()).disabled(included.isEmpty)
+                }
+            }
+            if let problem = issue ?? conversation.coachError {
+                Text(problem).foregroundStyle(.red).font(.footnote)
+            }
+            if !copied {
+                Button("Back to messages", systemImage: "chevron.left", action: back).frame(minHeight: 44)
+            }
+        }
+        .onDisappear { conversation.reset() }
+        .onChange(of: phase) { _, phase in
+            if phase == .background { conversation.reset() }
+        }
+    }
+
+    private func generate() {
+        do {
+            guard capture.isFresh(), source.source != .sample else {
+                throw TranslateIssue("Capture the conversation again.")
+            }
+            if source.source == .shared, try ChatCaptureInbox.latest() != source.capture {
+                throw TranslateIssue("The screenshot changed. Close this review and open the latest one.")
+            }
+            let prefs = try Vault.load()
+            guard prefs.liveRepliesAvailable else { throw TranslateIssue(AIClient.connectionHint) }
+            var brief = capture
+            brief.lines.removeAll { $0.speaker == .unknown || !included.contains($0.id) }
+            guard !brief.lines.isEmpty, brief.lines.allSatisfy({
+                !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.text.count <= ChatCapture.maxLineLength
+            }) else { throw TranslateIssue("Use nonempty messages up to 600 characters each.") }
+            issue = nil
+            conversation.draftGroupRequest(from: brief.thread, with: prefs)
+        } catch { issue = error.localizedDescription }
+    }
+
+    private func copy(_ text: String) {
+        guard !copied, capture.isFresh(), conversation.coaching?.replies.contains(where: { $0.reply == text }) == true else { return }
+        if source.source == .shared, (try? ChatCaptureInbox.consume(source.capture)) != true {
+            issue = "The screenshot changed. Close this review and check the latest one."
+            return
+        }
+        let board = UIPasteboard.general
+        board.setItems([["public.utf8-plain-text":text, KeyboardPracticeSample.draftMarker:Data([1])]],
+                       options:[.localOnly:true, .expirationDate:Date().addingTimeInterval(120)])
+        issue = nil
+        copied = true
+        conversation.reset()
     }
 }
 

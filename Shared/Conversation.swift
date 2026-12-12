@@ -124,6 +124,38 @@ final class Conversation: ObservableObject {
         runReply(guidance: false, started: started)
     }
 
+    /// Readdress only facts explicitly selected for another audience. No archive,
+    /// saved wording, account biography, contact label or developer voice bank.
+    func draftGroupRequest(from facts: ChatThread, with prefs: Preferences) {
+        reset()
+        guard !facts.isEmpty else { return }
+        var neutral = prefs
+        neutral.mode = .conversation
+        neutral.myTexts = ""
+        neutral.aboutMe = ""
+        let language = facts.languageForReply ?? prefs.primary
+        replyLanguage = language
+        let context = AIClient.ReplyContext(facts, language: language)
+        guard context.omitted == 0 else {
+            coachError = "Choose fewer details so every selected message fits."
+            return
+        }
+        replyContext = context
+        var client = makeClient(neutral)
+        client.voice = nil
+        client.voiceChat = nil
+        client.learned = []
+        client.replyIntent = "Write a standalone request to a different group using only the selected facts. "
+            + "Ask for responses in the group. Preserve the latest corrected day, start and end times and location. "
+            + "Do not identify anyone, explain private reasons or mention the source conversation. "
+            + "Do not answer the original sender or assume I am the person involved."
+        request = { [client] _, _ in
+            try await client.coaching(context, language: language, thinkFirst: false, guidance: false)
+        }
+        eligibleForMetrics = prefs.liveRepliesAvailable
+        runReply(guidance: false)
+    }
+
     func rehearse(_ sample: KeyboardPracticeSample) {
         reset()
         practice = sample

@@ -24,6 +24,9 @@ replace_once("Hosted/Shared/Access.swift",
              'static let host = AccountFixture.host')
 replace_once("Shared/AIClient.swift", 'config.urlCache = nil',
              'config.protocolClasses = [AccountFixture.self]\n        config.urlCache = nil')
+replace_once("App/ConversationCaptureView.swift",
+             'let board = UIPasteboard.general',
+             'let board = UIPasteboard.withUniqueName()')
 PYTHON
 cat > ui.yml <<'EOF'
 include:
@@ -58,6 +61,7 @@ xcodegen generate --spec ui.yml
 result=0
 set --
 if [[ "${ACCOUNT_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/AccountTests; fi
+if [[ "${GROUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/AccountTests/testGroupDraftFromPrivateExchange; fi
 xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=$device" \
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
     "$@" test > "$out/ui.log" 2>&1 || result=$?

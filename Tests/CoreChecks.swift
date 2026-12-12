@@ -1107,6 +1107,24 @@ struct CoreChecks {
         let lock = NSLock()
         var translations = 0
         var replies = 0
+        var neutral = prefs
+        neutral.myTexts = "private example"
+        var groupFacts = ChatThread()
+        groupFacts.add(.them,"Correction, Tuesday 2:30 to 4:30",language:.en)
+        groupFacts.add(.me,"Main building front desk",language:.en)
+        StubHTTP.respond = { req in
+            let raw = try messages(req).compactMap { $0["content"] }.joined(separator:" ")
+            check(raw.contains("Tuesday 2:30 to 4:30") && raw.contains("Main building front desk")
+                && raw.contains("different group") && !raw.contains("private example") && !raw.contains("private reasonXYZ"),
+                  "Group drafts use selected facts and omit the developer voice and biography")
+            return (200, try envelope(coachPayload))
+        }
+        neutral.aboutMe = "private reasonXYZ"
+        chat.draftGroupRequest(from: groupFacts, with: neutral)
+        for _ in 0..<300 where chat.thinking { try await Task.sleep(nanoseconds: 10_000_000) }
+        check(chat.coaching?.replies.count == 3 && chat.replyContext?.turns == groupFacts.turns,
+              "Group drafting keeps selected messages in order")
+        chat.reset()
         var finishedWith: String?
         StubHTTP.respond = { req in
             if try body(of: req)["stream"] as? Bool == true {

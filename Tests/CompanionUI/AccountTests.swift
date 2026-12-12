@@ -95,6 +95,29 @@ import XCTest
         XCTAssertEqual(consent.value as? String, "0")
     }
 
+    func testGroupDraftFromPrivateExchange() {
+        openAccount("group")
+        toggleConsent(true)
+        app.terminate()
+        app.launch()
+        tap("Review screenshot")
+        tap("Draft a request for a group")
+        XCTAssertFalse(app.buttons["Create group drafts"].isEnabled)
+        tap("Correction, Tuesday 2:30 to 4:30")
+        tap("Main building front desk")
+        tap("Please ask for cover and replies in the group")
+        shot("GroupSelection")
+        tap("Create group drafts")
+        XCTAssertTrue(app.buttons["Copy draft"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["I have a job interview and need cover"].exists)
+        shot("GroupResults")
+        tap("Copy draft")
+        XCTAssertTrue(app.staticTexts["Draft copied"].waitForExistence(timeout: 5))
+        tap("Close")
+        XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Review screenshot"].exists)
+    }
+
     func testRevocation() {
         openAccount("revoke")
         tap("Refresh allowance")
