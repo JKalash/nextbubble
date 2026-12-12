@@ -901,6 +901,36 @@ final class KeyboardState: ObservableObject {
         } catch { chat.coachError = error.localizedDescription }
     }
 
+    // An isolated "yeah" doesn't identify a conversation. A user can supply
+    // just their own previous question, without choosing or creating a chat.
+    func supplyQuestion(_ text: String, for answer: String) {
+        sync()
+        refreshCapture(force: true)
+        let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard reviewing, replying, !editing, !hasWaitingCapture, captureReview == nil,
+              chat.coachError == Self.missingQuestion, replyInput == answer,
+              !question.isEmpty, question.unicodeScalars.count <= 600,
+              let anchor, anchor == capture(), begin(pasted: true) != nil else { return }
+        guard preferences.liveRepliesAvailable else {
+            chat.error = AIClient.connectionHint
+            return
+        }
+        let language = LanguageDetector.confidentLanguage(in: question)
+        var exchange = ChatThread()
+        exchange.add(.me, question, language: language)
+        exchange.add(.them, answer, language: language)
+        chatLanguage = language
+        replyAnchorText = answer
+        contextStarted = Date()
+        preferredChat = nil
+        confirmedChat = nil
+        savedChatID = nil
+        savedChatName = nil
+        showsInlineReplies = true
+        reviewing = false
+        chat.reply(to: nil, using: exchange, with: preferences)
+    }
+
     func refineReply(_ direction: String) {
         sync()
         refreshCapture(force: true)

@@ -348,7 +348,7 @@ private struct ReplyPanel: View {
     @ObservedObject var incoming: Conversation
     @State private var choosingSavedChat = false
     @State private var draftingDirection = false
-    @State private var direction = ""
+    @State private var addingQuestion: String?
 
     var body: some View {
         if let review = state.pasteReview {
@@ -374,29 +374,20 @@ private struct ReplyPanel: View {
             }.padding(10)
         } else if let capture = state.captureReview {
             CaptureReviewPanel(state: state, chat: chat, capture: capture)
+        } else if let answer = addingQuestion, answer == state.replyInput, chat.coachError == KeyboardState.missingQuestion {
+            LocalKeyboardEditor(state: state, title: "What did you ask?", initial: "",
+                prompt: "The AI will see your question and “\(answer)” for this exchange only.",
+                action: "Suggest", close: { addingQuestion = nil }) { question in
+                    state.supplyQuestion(question, for: answer)
+                    return true
+            }
         } else if draftingDirection, chat.coaching?.replies.isEmpty == false, chat.practice == nil {
-            VStack(spacing: 5) {
-                HStack {
-                    Button("Cancel") { direction = ""; draftingDirection = false }
-                    Spacer()
-                    Button("Update replies") {
-                        state.refineReply(direction)
-                        direction = ""
-                        draftingDirection = false
-                    }.disabled(direction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }.font(.footnote.weight(.semibold))
-                Text(direction.isEmpty ? "Interested, but not tonight…" : direction)
-                    .foregroundStyle(direction.isEmpty ? .secondary : .primary)
-                    .font(.subheadline).lineLimit(state.isCompact ? 1 : 3).truncationMode(.head)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if !state.isCompact {
-                    Text("This goes to the AI with this exchange only. It won’t appear in your draft.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                TypingKeys(compact: true, type: { key in
-                    if direction.count + key.count <= 600 { direction += key }
-                }, delete: { if !direction.isEmpty { direction.removeLast() } }) { EmptyView() }
-            }.padding(7)
+            LocalKeyboardEditor(state: state, title: "Your direction", initial: chat.replyIntent ?? "",
+                prompt: "For example, “interested, but not tonight”. Sent with this exchange only.",
+                action: "Update", close: { draftingDirection = false }) { direction in
+                    state.refineReply(direction)
+                    return true
+            }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
@@ -410,7 +401,12 @@ private struct ReplyPanel: View {
                         replyResults
                         if chat.practice == nil {
                             if chat.coaching != nil { Divider() }
-                            replyActions
+                            if chat.coaching?.replies.isEmpty == false {
+                                DisclosureGroup("Change context") { replyActions.padding(.top, 8) }
+                                    .font(.subheadline.weight(.semibold))
+                            } else {
+                                replyActions
+                            }
                         }
                     }
                 }
@@ -439,13 +435,15 @@ private struct ReplyPanel: View {
                     pill("Suggest reply") { state.reply() }
                 }
                 if !state.hasWaitingCapture {
-                    HStack(spacing: 10) {
-                        sourceLabel("One message", hint: "Copy their last bubble.", icon: "text.bubble")
-                        PasteButton(payloadType: String.self) { items in
-                            if let text = items.first { state.pasteAndSuggest(text) }
-                        }.accessibilityLabel("Paste message and suggest replies")
+                    if chat.coachError != KeyboardState.missingQuestion {
+                        HStack(spacing: 10) {
+                            sourceLabel("One message", hint: "Copy their last bubble.", icon: "text.bubble")
+                            PasteButton(payloadType: String.self) { items in
+                                if let text = items.first { state.pasteAndSuggest(text) }
+                            }.accessibilityLabel("Paste message and suggest replies")
+                        }
+                        Divider()
                     }
-                    Divider()
                     HStack(spacing: 10) {
                         sourceLabel("Screenshot", hint: "Use Share → NextBubble, or paste a copied image.", icon: "text.viewfinder")
                         PasteButton(supportedContentTypes: [.image], payloadAction: state.pasteScreenshot)
@@ -625,11 +623,15 @@ private struct ReplyPanel: View {
             HStack { ProgressView(); Text(state.guidanceRequested ? "Thinking it through…" : "Thinking of replies…").font(.subheadline) }
         }
         if let problem = chat.error ?? chat.coachError {
-            Text(problem).font(.callout).foregroundStyle(.red)
+            Text(problem).font(.callout)
+                .foregroundStyle(problem == KeyboardState.missingQuestion ? Style.ink : Color.red)
             if state.guidanceRequested && !chat.isBusy {
                 Button("Try guidance again", action: state.retry).font(.subheadline)
             } else if problem == KeyboardState.missingQuestion {
-                Text("Share a screenshot or choose a saved chat below.").font(.caption).foregroundStyle(.secondary)
+                if let answer = state.replyInput {
+                    Button("Add my question", systemImage: "plus.bubble") { addingQuestion = answer }
+                        .buttonStyle(.borderedProminent).tint(Style.action).controlSize(.small)
+                }
             } else if !chat.canRetry && state.captureReply != nil {
                 Text("Capture the chat again to request another reply.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -660,7 +662,6 @@ private struct ReplyPanel: View {
             }
             if chat.practice == nil, !coaching.replies.isEmpty, !chat.thinking {
                 Button {
-                    direction = chat.replyIntent ?? ""
                     draftingDirection = true
                 } label: {
                     Label(chat.replyIntent ?? "Tell it what you want to say", systemImage: "pencil.line")
@@ -713,21 +714,26 @@ private struct ReplyPanel: View {
 
 /// Keeps corrections inside the extension. Using a real first responder here
 /// would target the host's compose field or summon a second keyboard.
-private struct ScreenshotCorrection: View {
+private struct LocalKeyboardEditor: View {
     @ObservedObject var state: KeyboardState
-    let original: ChatCapture
-    let line: ChatCapture.Line
+    let title: String
+    let prompt: String
+    let action: String
     let close: () -> Void
+    let submit: (String) -> Bool
     @State private var text: String
     @State private var caret: Int
 
-    init(state: KeyboardState, original: ChatCapture, line: ChatCapture.Line, close: @escaping () -> Void) {
+    init(state: KeyboardState, title: String, initial: String, prompt: String,
+         action: String, close: @escaping () -> Void, submit: @escaping (String) -> Bool) {
         self.state = state
-        self.original = original
-        self.line = line
+        self.title = title
+        self.prompt = prompt
+        self.action = action
         self.close = close
-        _text = State(initialValue: line.text)
-        _caret = State(initialValue: line.text.count)
+        self.submit = submit
+        _text = State(initialValue: initial)
+        _caret = State(initialValue: initial.count)
     }
 
     var body: some View {
@@ -735,10 +741,10 @@ private struct ScreenshotCorrection: View {
             HStack {
                 Button("Cancel", action: close)
                 Spacer()
-                Text("Edit message").foregroundStyle(Style.ink)
+                Text(title).foregroundStyle(Style.ink).lineLimit(1)
                 Spacer()
-                Button("Done") {
-                    if state.editLine(in: original, lineID: line.id, text: text) { close() }
+                Button(action) {
+                    if submit(text) { close() }
                 }
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -747,7 +753,7 @@ private struct ScreenshotCorrection: View {
                 CorrectionText(text: text, caret: $caret)
                     .frame(height: state.isCompact ? 31 : 62)
                     .background(Style.field, in: RoundedRectangle(cornerRadius: 10))
-                    .accessibilityLabel("Corrected message").accessibilityValue(text)
+                    .accessibilityLabel(title).accessibilityValue(text)
                     .accessibilityAdjustableAction { step in
                         caret = min(text.count, max(0, caret + (step == .increment ? 1 : -1)))
                     }
@@ -757,13 +763,13 @@ private struct ScreenshotCorrection: View {
             if let error = state.captureNotice {
                 Text(error).font(.caption).lineLimit(2).foregroundStyle(Style.insight)
             } else if !state.isCompact {
-                Text(text.count >= ChatCapture.maxLineLength ? "Message limit reached." : "Tap to move the cursor. Your chat draft stays untouched.")
+                Text(text.unicodeScalars.count >= ChatCapture.maxLineLength ? "Message limit reached." : prompt)
                     .font(.caption).foregroundStyle(.secondary)
             }
             TypingKeys(compact: true, type: { key in
                 let index = text.index(text.startIndex, offsetBy: caret)
                 let updated = String(text[..<index]) + key + String(text[index...])
-                guard updated.count <= ChatCapture.maxLineLength else { return }
+                guard updated.unicodeScalars.count <= max(ChatCapture.maxLineLength, text.unicodeScalars.count) else { return }
                 caret = min(updated.count, (String(text[..<index]) + key).count)
                 text = updated
             }, delete: {
@@ -843,7 +849,11 @@ private struct CaptureReviewPanel: View {
     var body: some View {
         Group {
             if let editingLine {
-                ScreenshotCorrection(state:state, original:capture, line:editingLine) { self.editingLine = nil }
+                LocalKeyboardEditor(state: state, title: "Edit message", initial: editingLine.text,
+                    prompt: "Tap to move the cursor. Your chat draft stays untouched.",
+                    action: "Done", close: { self.editingLine = nil }) { text in
+                        state.editLine(in: capture, lineID: editingLine.id, text: text)
+                }
             } else {
                 review
             }
