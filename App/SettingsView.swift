@@ -47,8 +47,19 @@ struct SettingsView: View {
             #if NEXTBUBBLE_HOSTED
             Section { row("Account and allowance", "person.crop.circle", .connection) }
             #else
-            Section("Development build") {
+            Section {
                 row("AI connection", "key", .connection)
+            } header: {
+                Text("Development build")
+            } footer: {
+                if let sha = Bundle.main.object(forInfoDictionaryKey: "NBSourceRevision") as? String,
+                   sha.count == 40, sha.allSatisfy(\.isHexDigit),
+                   let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                    Text("Build \(build) · \(String(sha.prefix(12)))")
+                        .monospacedDigit()
+                        .textSelection(.enabled)
+                        .accessibilityLabel("Build \(build), commit \(String(sha.prefix(12)))")
+                }
             }
             #endif
         }
