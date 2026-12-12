@@ -234,7 +234,7 @@ Resources:
           SecurityGroups: [!Ref App]
       LoadBalancers:
         - {ContainerName: nextbubble, ContainerPort: 8080, TargetGroupArn: !Ref Pool}
-  # Passive pilot diagnostics. Only the two numeric service aggregates below
+  # Passive pilot diagnostics. Only the four numeric service aggregates below
   # become custom metrics. Do not attach account IDs or request dimensions.
   ActiveRequestsMetric:
     Type: AWS::Logs::MetricFilter
@@ -257,6 +257,30 @@ Resources:
         - MetricNamespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
           MetricName: SlowResponses
           MetricValue: "$.over_5s"
+          DefaultValue: 0
+          Unit: Count
+  SettlementFailuresMetric:
+    Type: AWS::Logs::MetricFilter
+    Condition: Enabled
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ $.assist_settlement_failed > 0 }'
+      MetricTransformations:
+        - MetricNamespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+          MetricName: SettlementFailures
+          MetricValue: "$.assist_settlement_failed"
+          DefaultValue: 0
+          Unit: Count
+  InterruptedTranslationsMetric:
+    Type: AWS::Logs::MetricFilter
+    Condition: Enabled
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ $.translation_interrupted > 0 }'
+      MetricTransformations:
+        - MetricNamespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+          MetricName: InterruptedTranslations
+          MetricValue: "$.translation_interrupted"
           DefaultValue: 0
           Unit: Count
   ReadinessAlarm:
@@ -303,6 +327,34 @@ Resources:
       Dimensions:
         - {Name: LoadBalancer, Value: !GetAtt LB.LoadBalancerFullName}
         - {Name: TargetGroup, Value: !GetAtt Pool.TargetGroupFullName}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  SettlementFailuresAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check database connectivity and allowance writes. Do not replay the AI request.
+      Namespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+      MetricName: SettlementFailures
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  InterruptedTranslationsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check the translation provider stream and timeouts after partial output.
+      Namespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+      MetricName: InterruptedTranslations
       Statistic: Sum
       Period: 300
       EvaluationPeriods: 1

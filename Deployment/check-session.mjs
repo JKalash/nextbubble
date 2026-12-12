@@ -16,7 +16,7 @@ timeout.unref()
 
 const issuer = 'https://appleid.apple.com'
 const key = generateKeyPairSync('rsa',{modulusLength:2048})
-let nonce, revoked = false, calls = 0
+let nonce, revoked = false, calls = 0, interrupt
 const local = globalThis.fetch
 globalThis.fetch = async (url,options)=>{
   if (String(url) === issuer+'/auth/keys') {
@@ -45,6 +45,12 @@ globalThis.fetch = async (url,options)=>{
   if (input.kind === 'translation') {
     assert.equal(body.stream,true)
     assert.equal(input.text,'¿Un café?')
+    if (calls===3) {
+      return new Response(new ReadableStream({start(controller) {
+        controller.enqueue(Buffer.from('data: {"choices":[{"delta":{"content":"Coff"}}]}\n\n'))
+        interrupt = ()=>controller.error(new Error('synthetic interruption'))
+      }}))
+    }
     const frame = JSON.stringify({choices:[{delta:{content:'Coffee?'},finish_reason:'stop'}]})
     return new Response('data: '+frame+'\n\n')
   }
@@ -82,10 +88,17 @@ try {
   assert.equal(JSON.parse(good.choices[0].message.content).replies[1].reply,'maybe later')
   assert.equal((await remaining()).reply,0)
   assert.equal((await (await call('assist','POST',reply,429)).json()).error,'daily_limit')
-  const stream = await call('assist','POST',{kind:'translation',primary:'en',language:'en',text:'¿Un café?'})
+  const translation = {kind:'translation',primary:'en',language:'en',text:'¿Un café?'}
+  const partial = await call('assist','POST',translation)
+  const reader = partial.body.getReader()
+  assert.match(new TextDecoder().decode((await reader.read()).value),/Coff/)
+  interrupt()
+  await assert.rejects(reader.read())
+  assert.equal((await remaining()).translation,1)
+  const stream = await call('assist','POST',translation)
   assert.match(await stream.text(),/Coffee\?[\s\S]*\[DONE\]/)
   assert.equal((await remaining()).translation,0)
-  assert.equal(calls,3)
+  assert.equal(calls,4)
   await call('account','DELETE')
   assert.equal(revoked,true)
   await call('account','GET',undefined,401)

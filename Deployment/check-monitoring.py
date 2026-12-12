@@ -93,6 +93,8 @@ namespace = {"Fn::Sub": "NextBubble/Pilot/${AWS::StackName}"}
 filters = [r for r in resources.values() if r["Type"] == "AWS::Logs::MetricFilter"]
 expected = {
     "ActiveRequests": ("{ $.peak_active >= 0 }", "$.peak_active", None),
+    "SettlementFailures": ("{ $.assist_settlement_failed > 0 }", "$.assist_settlement_failed", 0),
+    "InterruptedTranslations": ("{ $.translation_interrupted > 0 }", "$.translation_interrupted", 0),
     "SlowResponses": ("{ $.over_5s > 0 }", "$.over_5s", 0),
 }
 require(len(filters) == len(expected), "unexpected log filter count")
@@ -105,7 +107,9 @@ for item in filters:
     require((f["FilterPattern"], metric["MetricValue"], metric.get("DefaultValue")) == expected.pop(metric["MetricName"]),
             "unexpected aggregate extraction")
 source = (root.parent / "Service/http.mjs").read_text()
-require("'over_5s'" in source and "peak_active:peak" in source, "service aggregate contract changed")
+for field in ("'over_5s'", "peak_active:peak", "count('assist_settlement_failed')",
+              "count('translation_interrupted')"):
+    require(field in source, "service aggregate contract changed")
 
 lb = {"LoadBalancer": {"Fn::GetAtt": ["LB", "LoadBalancerFullName"]}}
 group = {**lb, "TargetGroup": {"Fn::GetAtt": ["Pool", "TargetGroupFullName"]}}
@@ -118,6 +122,8 @@ cases = {
     "HealthyHostCount": ("AWS/ApplicationELB", group, "Maximum", 60, 3, 3, 1, 0, True),
     "HTTPCode_ELB_5XX_Count": ("AWS/ApplicationELB", lb, "Sum", 300, 1, 1, 0, 1, False),
     "HTTPCode_Target_5XX_Count": ("AWS/ApplicationELB", group, "Sum", 300, 1, 1, 0, 1, False),
+    "SettlementFailures": (namespace, {}, "Sum", 300, 1, 1, 0, 1, False),
+    "InterruptedTranslations": (namespace, {}, "Sum", 300, 1, 1, 0, 1, False),
     "SlowResponses": (namespace, {}, "Sum", 300, 1, 1, 1, 2, False),
     "ActiveRequests": (namespace, {}, "Maximum", 300, 1, 1, 9, 10, True),
     "CPUUtilization": ("AWS/ECS", task, "Average", 60, 5, 3, 79, 80, False),
@@ -140,4 +146,4 @@ for name, resource in resources.items():
     else:
         require(alarm["ComparisonOperator"] == "GreaterThanOrEqualToThreshold" and normal < alarm["Threshold"] <= incident, name)
 require(not cases, "missing alarms")
-print("Passed four private ingress paths, free EU configuration, two aggregate filters and eight alarm boundaries")
+print("Passed four private ingress paths, free EU configuration, four aggregate filters and ten alarm boundaries")

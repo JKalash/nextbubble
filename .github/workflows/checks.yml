@@ -65,7 +65,8 @@ jobs:
           export PATH="$(pg_config --bindir):$PATH"
           npm ci --prefix Service --ignore-scripts --no-fund
           node --test Evaluation/*.test.mjs
-          bash Service/check.sh
+          # Check 10,000 synthetic accounts and reconcile each accepted reply.
+          BENCH=1 bash Service/check.sh
           bash Service/smoke.sh
           bash Deployment/rehearse-recovery.sh
           bash Deployment/rehearse-archive.sh

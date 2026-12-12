@@ -123,10 +123,31 @@ echo "PASS  Private HTTP, readiness, Postgres TLS, challenge, refused anonymous 
 # model responses are simulated. No test provider ships in the image.
 docker run --rm -i "${runtime[@]}" --env-file "$work/api.env" --memory 512m --cpus 0.25 \
   -e BIND_ADDRESS=127.0.0.1 -e FREE_REPLIES=1 -e FREE_TRANSLATIONS=1 \
-  "$image" node --input-type=module < Deployment/check-session.mjs
+  "$image" node --input-type=module < Deployment/check-session.mjs > "$work/summary"
+# Check actual service stdout, including the final partial reporting interval.
+# Do not display raw output if a future regression logs request details.
+docker run --rm -i "${runtime[@]}" "$image" node --input-type=module -e '
+  import assert from "node:assert/strict"
+  import {readFileSync} from "node:fs"
+  const rows = readFileSync(0,"utf8").trim().split("\n").filter(Boolean).map(line=>{
+    let row
+    try { row=JSON.parse(line) } catch { assert.fail("unexpected service output") }
+    assert.ok(Object.entries(row).every(([key,n])=>
+      /^(active|peak_active|http_[0-9]{3}|under_1s|under_2_5s|under_5s|over_5s|assist_incomplete|translation_interrupted)$/.test(key) &&
+      Number.isSafeInteger(n) && n>=0))
+    return row
+  })
+  const total = field=>rows.reduce((sum,row)=>sum+(row[field]??0),0)
+  assert.equal(rows.at(-1)?.active,0)
+  assert.equal(total("translation_interrupted"),1)
+  assert.equal(total("assist_incomplete"),2)
+  assert.equal(total("http_429"),1)
+  assert.equal(total("http_502"),1)
+' < "$work/summary"
+echo 'PASS  Final summary counted a truncated translation and two refunded requests'
 remaining=$(docker exec "$database" psql -XAt -U postgres -v ON_ERROR_STOP=1 -c \
   "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions),
           (SELECT count(*) FROM usage), (SELECT sum(requests) FROM daily_budget)")
-[[ "$remaining" == '0|0|0|3' ]] || { echo "Inconsistent account removal or service budget" >&2; exit 1; }
+[[ "$remaining" == '0|0|0|4' ]] || { echo "Inconsistent account removal or service budget" >&2; exit 1; }
 echo 'PASS  Synthetic signed login, sales off, reply refund and limit, translation, revocation and account deletion'
 echo "Local image $image"
