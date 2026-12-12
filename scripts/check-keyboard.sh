@@ -8,6 +8,7 @@ trap 'rm -rf "$out"' EXIT
 mkdir "$out/Host"
 cp Shared/*.swift Keyboard/*.swift "$out/Host/"
 cp -R Tests/KeyboardHosted "$out/"
+cp Tests/KeyboardUI/Portrait.swift "$out/KeyboardHosted/"
 if [[ "${2:-}" = hosted ]]; then
   cp Hosted/Shared/Access.swift "$out/Host/"
   mv "$out/KeyboardHosted/KeyboardTests.swift" "$out/"

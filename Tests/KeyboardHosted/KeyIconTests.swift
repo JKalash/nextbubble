@@ -39,6 +39,16 @@ final class KeyIconTests: XCTestCase {
         return context
     }
 
+    @MainActor func testAllPortraitFacesAtReferenceSize() throws {
+        // The extension ends 225 px above the bottom of the supplied screen.
+        // Include the toolbar so changes to its height or padding are caught.
+        let height = KeyboardViewController.Heights.typing
+        XCTAssertEqual(height, 272)
+        let keyboard = KeyboardSurface(state: KeyboardState())
+        let context = try render(keyboard, height: height)
+        try checkPortraitFaces(in: context, firstRow: 1983 - (2868 - 225 - context.height))
+    }
+
     @MainActor func testPortraitSymbols() throws {
         let keys = TypingKeys(compact: false, type: { _ in }, delete: {},
                               returnAction: .search(enabled: true)) { EmptyView() }

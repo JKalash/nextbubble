@@ -11,8 +11,17 @@ import XCTest
                                               space: CGColorSpaceCreateDeviceRGB(),
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        try checkPortraitFaces(in: context, firstRow: 1983)
+    }
+
+    // Shared by full-device screenshots and the fixed-width extension render.
+    func checkPortraitFaces(in context: CGContext, firstRow: Int) throws {
+        guard context.width == 1320, context.bytesPerRow == 1320 * 4,
+              firstRow > 0, firstRow + 3 * 168 + 135 < context.height else {
+            return XCTFail("Unexpected portrait buffer or keyboard position")
+        }
         let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
-        func face(_ x: Int, _ y: Int) -> Bool { bytes[(x + image.width * y) * 4 + 1] > 49 }
+        func face(_ x: Int, _ y: Int) -> Bool { bytes[(x + context.width * y) * 4 + 1] > 49 }
         let rows = [
             [20..<131] + (1...9).map { (19 + $0 * 130)..<(131 + $0 * 130) },
             (0...8).map { (84 + $0 * 130)..<(196 + $0 * 130) },
@@ -20,8 +29,8 @@ import XCTest
             [20..<164, 182..<326, 344..<976, 994..<1301]
         ]
         for (row, keys) in rows.enumerated() {
-            let top = 1983 + 168 * row
-            let mismatches = (0..<image.width).filter { x in
+            let top = firstRow + 168 * row
+            let mismatches = (0..<context.width).filter { x in
                 face(x, top + 67) != keys.contains { $0.contains(x) }
             }
             XCTAssertEqual(mismatches, [], "Unexpected face or gap on row \(row)")
