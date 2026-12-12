@@ -26,9 +26,19 @@ print(*max(phones)[-2:])
 device=$(xcrun simctl create NextBubbleGallery "$model" "$runtime")
 xcrun simctl bootstatus "$device" -b
 xcrun simctl status_bar "$device" override --time 09:41 --batteryState charged --batteryLevel 100
-SCREENSHOT_DIR="$out/companion" bash scripts/check-companion.sh "$device"
+capture() {
+  local suite=$1 script=$2
+  shift 2
+  SCREENSHOT_DIR="$out/$suite" bash "$script" "$device" "$@" || {
+    [[ -s "$out/$suite/passed.txt" ]] || return 1
+    echo "::warning::Some $suite tests failed. Using only screenshots from passing tests."
+  }
+}
+capture companion scripts/check-companion.sh
 xcrun simctl ui "$device" appearance dark
-SCREENSHOT_DIR="$out/keyboard" bash scripts/check-keyboard-ui.sh "$device"
+# Skip keyboard checks without screenshots on the slower hosted runners.
+cases=$(awk '/func test/ {name=$2; sub(/\(.*/, "", name)} /shot\("[A-Za-z0-9]+"\)/ {print name}' Tests/KeyboardUI/KeyboardUI.swift | sort -u)
+capture keyboard scripts/check-keyboard-ui.sh $cases
 xcrun simctl shutdown "$device"
 # The cross-process checks assert exact key positions on this specific OS and phone.
 if xcrun simctl list runtimes available | grep 'SimRuntime.iOS-27-2$' >/dev/null &&
