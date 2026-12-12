@@ -12,6 +12,14 @@ This is a deployment template for a small, free pilot. No resources are provisio
 - Only a confirmed European project can be used. The application sends model requests exclusively to `eu.api.openai.com`. Before setting the confirmation flag, verify project residency, model access, data controls, retention and any applicable pricing. The provider defines Europe as the EEA and Switzerland and excludes some system data from its residency commitment. Apple authentication and network metadata need separate review. There is no promise that all data stays in Ireland. [OpenAI data residency](https://developers.openai.com/api/docs/guides/data-residency) and [API data controls](https://developers.openai.com/api/docs/guides/your-data)
 - Apple cannot call a VPN-only endpoint directly. On the first authenticated use after 24 hours, the service [revalidates the Apple grant](https://developer.apple.com/documentation/signinwithapple/verifying-a-user). An invalid identity ends the sessions and requires a new sign-in. A network failure, rate limit or server error at the token endpoint blocks access until verification succeeds. It leaves the sessions available to retry. This leaves a revocation delay of up to a day for active users. Test notification signatures locally. Verify external deletion delivery through a reviewed relay before public release. An account deletion initiated in the app revokes the Apple token.
 
+## Login limits
+
+The pilot sets `NB_LOGIN_INGRESS=private-alb` only behind the internal IPv4 load balancer. Its security group must belong exclusively to that balancer. The task accepts port 8080 only from that group. The load balancer appends its observed client address without the port to `X-Forwarded-For`. The app uses only the last address and rejects missing or malformed values. Other installations ignore forwarded addresses and use the socket peer. Never enable this mode on a directly reachable listener.
+
+Challenges and sign-in exchanges together permit 300 calls per source per minute per task. Clients sharing one VPN or NAT address also share that allowance. Verify the source addresses observed through the actual VPN with independent test devices before inviting participants. Notifications, authenticated requests and purchase checks have separate counters. The limiter uses keyed hashes in memory. Each table holds 20,000 distinct entries per minute, then assigns further arrivals to 1,024 shared counters. Those new clients may contend with one another. Existing entries keep their limits. No addresses are included in service reports.
+
+A rolling update can briefly run two independent sets of counters. Before scaling out, enforce an additional shared limit at the trusted ingress and test the combined behavior under realistic sign-in traffic.
+
 ## Local image check
 
 With a Docker engine that can run Linux x86-64 containers, run these from the repository root.

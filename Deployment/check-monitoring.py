@@ -55,6 +55,12 @@ require(not paths, "unexpected pilot ingress")
 require(properties("LB")["SecurityGroups"] == [ref("Edge")] and
         properties("Service")["NetworkConfiguration"]["AwsvpcConfiguration"]["SecurityGroups"] == [ref("App")] and
         properties("DB")["VPCSecurityGroups"] == [ref("Data")], "unexpected pilot security group attachment")
+require(properties("LB")["Type"] == "application" and properties("LB")["IpAddressType"] == "ipv4"
+        and properties("LB")["LoadBalancerAttributes"] == [
+            {"Key": "routing.http.xff_header_processing.mode", "Value": "append"},
+            {"Key": "routing.http.xff_client_port.enabled", "Value": "false"},
+            {"Key": "routing.http.drop_invalid_header_fields.enabled", "Value": "true"},
+        ], "sign-in requires one private IPv4 load balancer appending the source address without ports")
 require(properties("Listener")["Protocol"] == "HTTPS" and properties("Listener")["Port"] == 443 and
         properties("Listener")["Certificates"] == [{"CertificateArn": ref("Certificate")}], "expected HTTPS")
 require(properties("DB")["StorageEncrypted"] is True and properties("DB")["DeletionProtection"] is True
@@ -76,7 +82,7 @@ require(properties("Pool").get("TargetGroupAttributes") == [
 require(container.get("StopTimeout") == 75, "check shutdown grace period for in-flight requests and refunds")
 require(container["Image"] == ref("Image") and container["ReadonlyRootFilesystem"] is True and
         not {"Command", "EntryPoint", "EnvironmentFiles"} & container.keys(), "unexpected pilot container")
-environment = {"NB_STAGE": "eu-staging", "NB_EU_PROJECT_CONFIRMED": ref("EuropeanProjectVerified"),
+environment = {"NB_STAGE": "eu-staging", "NB_LOGIN_INGRESS": "private-alb", "NB_EU_PROJECT_CONFIRMED": ref("EuropeanProjectVerified"),
                "MAX_DAILY_REQUESTS": ref("DailyRequests"), "MAX_IN_FLIGHT": "12", "DB_POOL": "4"}
 secret_names = ("DATABASE_URL PG_CA_BASE64 MASTER_KEY OPENAI_API_KEY APPLE_BUNDLE_ID "
                 "APPLE_TEAM_ID APPLE_SIGN_IN_KEY_ID APPLE_SIGN_IN_KEY_BASE64").split()

@@ -121,10 +121,14 @@ Resources:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
     Properties:
       Scheme: internal
+      IpAddressType: ipv4
       Type: application
       Subnets: [!Ref PrivateA, !Ref PrivateB]
       SecurityGroups: [!Ref Edge]
       LoadBalancerAttributes:
+        # Only the ALB's appended peer is trusted by the login limiter.
+        - {Key: routing.http.xff_header_processing.mode, Value: append}
+        - {Key: routing.http.xff_client_port.enabled, Value: "false"}
         - {Key: routing.http.drop_invalid_header_fields.enabled, Value: "true"}
   Alias:
     Type: AWS::Route53::RecordSet
@@ -196,6 +200,7 @@ Resources:
           PortMappings: [{ContainerPort: 8080}]
           Environment:
             - {Name: NB_STAGE, Value: eu-staging}
+            - {Name: NB_LOGIN_INGRESS, Value: private-alb}
             - {Name: NB_EU_PROJECT_CONFIRMED, Value: !Ref EuropeanProjectVerified}
             - {Name: MAX_DAILY_REQUESTS, Value: !Ref DailyRequests}
             - {Name: MAX_IN_FLIGHT, Value: "12"}
