@@ -46,7 +46,8 @@ private final class Fixture: URLProtocol {
         }
         let translation = kind == "translation"
         if scenario == "partialDraft" { precondition(translation) }
-        let target = scenario.hasPrefix("partialReply") ? "reply" : "translation"
+        let pending = scenario == "partialPending"
+        let target = pending ? kind : scenario.hasPrefix("partialReply") ? "reply" : "translation"
         precondition(attempt <= (kind == target && !scenario.hasSuffix("Limit") ? 2 : 1))
         if translation {
             precondition(body["text"] as? String == "¿Estás libre mañana?" && body["language"] as? String == "en")
@@ -55,8 +56,9 @@ private final class Fixture: URLProtocol {
             precondition(kind == "reply" && history.map { $0["text"] } == ["¿Estás libre mañana?"])
         }
         guard kind == target, attempt == 1 else { return false }
-        let status = scenario.hasSuffix("Limit") ? 429 : scenario == "partialStream" ? 200 : 503
+        let status = pending || scenario.hasSuffix("Limit") ? 429 : scenario == "partialStream" ? 200 : 503
         let payload = status == 200 ? "data: {\"choices\":[{\"delta\":{\"content\":\"unfinished words\"}}]}\n\n"
+            : pending ? #"{"error":"allowance_pending"}"#
             : status == 429 ? #"{"error":"daily_limit"}"# : #"{"error":"capacity"}"#
         client?.urlProtocol(self,didReceive:HTTPURLResponse(url:request.url!,statusCode:status,httpVersion:nil,headerFields:nil)!,cacheStoragePolicy:.notAllowed)
         client?.urlProtocol(self,didLoad:Data(payload.utf8))

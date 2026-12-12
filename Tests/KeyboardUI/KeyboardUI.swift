@@ -252,6 +252,27 @@ import XCTest
         XCTAssertEqual(app.staticTexts["composer"].label, "Message")
     }
 
+    func testPendingUsesKeepBothRetryButtonsIndependent() {
+        launch("partialPending")
+        let replies = app.buttons["Retry replies"]
+        let meaning = app.buttons["Retry translation"]
+        XCTAssertTrue(replies.waitForExistence(timeout: 5))
+        XCTAssertTrue(meaning.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'in progress'")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Daily limit'")).firstMatch.exists)
+        shot("PendingBoth")
+        meaning.tap()
+        let translated = button(containing:"Are you free tomorrow?")
+        XCTAssertTrue(translated.waitForExistence(timeout: 4))
+        XCTAssertFalse(meaning.exists)
+        XCTAssertTrue(replies.exists)
+        replies.tap()
+        XCTAssertTrue(button(containing:"¿A qué hora?").waitForExistence(timeout: 4))
+        XCTAssertTrue(translated.exists)
+        XCTAssertFalse(replies.exists)
+        XCTAssertEqual(app.staticTexts["composer"].label, "Message")
+    }
+
     func testExhaustedTranslations() {
         launch("partialLimit")
         XCTAssertTrue(button(containing:"¿A qué hora?").waitForExistence(timeout: 5))
