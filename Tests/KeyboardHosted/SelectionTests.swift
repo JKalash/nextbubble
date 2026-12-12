@@ -393,6 +393,122 @@ final class SelectionTests: XCTestCase {
         XCTAssertFalse(f.state.canRemember)
     }
 
+    @MainActor func testHostReplacementCannotBecomeRememberedAfterAnotherKey() async throws {
+        for notified in [true, false] {
+            let mira = recentPerson()
+            defer { try? SavedChatStore.keychain.remove(id:mira.id) }
+            let f = try await editedSuggestion(for:mira)
+            defer { f.close() }
+            let count = f.requests.count
+            let replacement = "unrelated text from the next conversation"
+            f.host.proxy.field.text = replacement
+            if notified { f.state.sync() }
+            f.state.type("!")
+            XCTAssertEqual(f.host.proxy.field.text,replacement + "!")
+            XCTAssertFalse(f.state.canRemember)
+            f.state.rememberWording()
+            XCTAssertEqual(try SavedChatStore.keychain.load(id:mira.id),mira)
+            XCTAssertNil(f.state.preferredChat)
+            XCTAssertEqual(f.requests.count,count)
+        }
+    }
+
+    @MainActor func testAnotherDraftInSameDocumentCannotInheritTranslation() async throws {
+        for event in ["callback","no callback","empty between"] {
+            let f = try await startSpanishChat()
+            defer { f.close() }
+            let count = f.requests.count
+            f.state.type("Can we meet tomorrow?")
+            if event == "empty between" {
+                f.host.proxy.field.text = ""
+                f.state.sync()
+            }
+            f.host.proxy.field.text = "I have an appointment with my doctor tomorrow"
+            if event != "no callback" { f.state.sync() }
+            f.state.type("!")
+            try await Task.sleep(for:.milliseconds(800))
+            XCTAssertEqual(f.requests.count,count,event)
+            XCTAssertTrue(f.state.outgoing.source.isEmpty,event)
+            XCTAssertNil(f.state.latestIncoming,event)
+            XCTAssertTrue(f.state.hasEditableDraft,event)
+        }
+    }
+
+    @MainActor func testCursorAndSynchronousHostCallbacksPreserveTypingContext() async throws {
+        let f = try await startSpanishChat()
+        defer { f.close() }
+        let count = f.requests.count
+        let proxy = f.host.proxy
+        let draft = "Can we meet tomorrow"
+        proxy.nextInsertion = { text in
+            proxy.field.insertText(text)
+            f.state.sync()
+        }
+        f.state.type(draft)
+        proxy.field.selectedRange = NSRange(location:2,length:0)
+        f.state.sync()
+        proxy.field.selectedRange = NSRange(location:draft.utf16.count,length:0)
+        f.state.sync()
+        f.state.type("?")
+        try await f.settle { f.state.outgoing.finished }
+        XCTAssertEqual(f.requests.count,count + 1)
+        XCTAssertEqual(f.state.outgoing.source,draft + "?")
+        XCTAssertEqual(f.state.outgoing.direction?.to,.es)
+    }
+
+    @MainActor func testCursorOnlyMoveKeepsDeliberateWordingEdit() async throws {
+        let mira = recentPerson()
+        defer { try? SavedChatStore.keychain.remove(id:mira.id) }
+        let f = try await editedSuggestion(for:mira)
+        defer { f.close() }
+        let field = f.host.proxy.field
+        field.selectedRange = NSRange(location:2,length:0)
+        f.state.sync()
+        field.selectedRange = NSRange(location:field.text.utf16.count,length:0)
+        f.state.sync()
+        f.state.type(" later")
+        XCTAssertTrue(f.state.canRemember)
+        f.state.rememberWording()
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:mira.id)?.wording?.last?.text,field.text)
+        f.state.forgetRemembered()
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:mira.id),mira)
+    }
+
+    @MainActor func testUndoRejectsReplacementAfterConversationHandoff() async throws {
+        for event in ["share", "copy", "manual", "processed", "expired", "deferred", "during deletion"] {
+            let f = try HighlightFixture()
+            let shot = ChatCapture(title:"Ari",lines:[.init(speaker:.them,text:"Coffee later?")])
+            defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+            let proxy = f.host.proxy
+            f.state.type("private draft for the first person")
+            f.state.pasteAndSuggest("Coffee at five?")
+            try await f.settle { f.state.chat.coaching != nil }
+            let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            f.state.applyInline(choice,captureID:nil)
+            f.state.confirmPlacement(id:try XCTUnwrap(f.state.placement).id,replace:true)
+            try await f.settle { !f.state.editing }
+            XCTAssertTrue(f.state.hasUndo)
+            switch event {
+            case "share": try ChatCaptureInbox.publish(shot)
+            case "manual": f.state.pasteAndSuggest("How is your day?")
+            case "processed":
+                f.board.string = "New topic"
+                f.state.openClipboardIfEnabled()
+            case "expired": XCTAssertTrue(f.state.expireContext(now:Date().addingTimeInterval(301)))
+            case "deferred":
+                f.state.undo()
+                f.board.string = "New topic"
+            case "during deletion": proxy.afterFirstDeletion = { f.board.string = "New topic" }
+            default: f.board.string = "New topic"
+            }
+            if event != "deferred" { f.state.undo() }
+            try await f.settle { !f.state.editing }
+            XCTAssertEqual(proxy.field.text,choice.reply,event)
+            XCTAssertFalse(f.state.hasUndo,event)
+            if event == "share" { XCTAssertEqual(try ChatCaptureInbox.latest(),shot) }
+        }
+    }
+
     @MainActor func testRememberIgnoresTextSuppliedByHostWithoutAKeyEdit() async throws {
         let chat = SavedChat(name:"Mira")
         defer { try? SavedChatStore.keychain.remove(id:chat.id) }
@@ -1489,8 +1605,13 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(f.requests.count, count)
         XCTAssertTrue(f.state.outgoing.source.isEmpty)
         f.state.type("!")
+        try await Task.sleep(for:.milliseconds(800))
+        XCTAssertEqual(f.requests.count, count)
+        XCTAssertTrue(f.state.outgoing.source.isEmpty)
+        f.state.prepareDraft(polish:false,to:.es)
         try await f.settle { f.state.outgoing.finished }
-        XCTAssertEqual(f.requests.count, count + 1)
+        XCTAssertEqual(f.requests.count,count + 1)
+        XCTAssertEqual(f.state.outgoing.source,"Can we meet tomorrow?!")
     }
 
     @MainActor func testSwitchingIntoAnExistingDraftPolishesOnlyTheLastLine() async throws {

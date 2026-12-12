@@ -368,12 +368,42 @@ final class KeyboardState: ObservableObject {
         allowsCorrection(proxy) ? capture() : nil
     }
 
+    // The host can reuse a document ID when switching conversations. Check
+    // the visible text both on host callbacks and before the next key, since
+    // the callback may arrive late. Moving a caret preserves the same text.
+    private func checkHostDraft(_ field: DraftExcerpt?) {
+        guard contextStarted != nil, practiceField == nil, !editing,
+              let previous = draftAnchor ?? anchor, previous != field else { return }
+        if let field, field.document == previous.document {
+            let text = (field.before ?? "") + (field.selected ?? "") + (field.after ?? "")
+            if text == (previous.before ?? "") + (previous.selected ?? "") + (previous.after ?? "") { return }
+            if text.isEmpty, owner?.textDocumentProxy.hasText == false {
+                // A cleared field can still offer the optional recent chat
+                // on the next copy. Never reuse its language for a new draft.
+                clearReplyEdit()
+                close()
+                latestIncoming = nil
+                chatLanguage = nil
+                incoming.reset()
+                return
+            }
+        }
+        close()
+        clearAssist()
+    }
+
+    // Some hosts synchronously call textDidChange from insertText. The
+    // explicit post-key sync below observes the completed edit once.
+    private var writingKey = false
+
     // A host can change the field before its next callback. Don't attribute
     // an edit to a reply that is no longer at this exact insertion point.
     private func keyContext(_ proxy: UITextDocumentProxy) -> DraftExcerpt? {
         let current = correctionContext(proxy)
+        let field = current ?? ((contextStarted != nil || undoAnchor != nil) ? capture() : nil)
+        checkHostDraft(field)
         if let undoAnchor, owner?.hasFullAccess != true || proxy.isSecureTextEntry == true ||
-            (current ?? capture()) != undoAnchor {
+            field != undoAnchor {
             clearUndo()
         }
         return current
@@ -386,7 +416,9 @@ final class KeyboardState: ObservableObject {
             applyKeyChange(change, to: current, proxy: proxy, fallback: { proxy.insertText(text) })
             return
         }
+        writingKey = true
         proxy.insertText(text)
+        writingKey = false
         sync(afterKeyEdit: true, offerWords: text.count == 1 && text.first?.isLetter == true)
     }
 
@@ -397,7 +429,9 @@ final class KeyboardState: ObservableObject {
             applyKeyChange(change, to: current, proxy: proxy, fallback: proxy.deleteBackward)
             return
         }
+        writingKey = true
         proxy.deleteBackward()
+        writingKey = false
         sync(afterKeyEdit: true, offerWords: true)
     }
 
@@ -448,6 +482,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func sync(afterKeyEdit: Bool = false, offerWords: Bool = false) {
+        guard !writingKey else { return }
         if reviewing || showsInlineReplies || hasWaitingCapture || highlight != nil {
             guard profileIsCurrent() else { return }
             checkAccess()
@@ -458,6 +493,7 @@ final class KeyboardState: ObservableObject {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
         let field = capture()
+        if !afterKeyEdit { checkHostDraft(field) }
         if insertionIssue != nil { checkInsertionIssue(field) }
         if undoEdit != nil && (field == nil || owner?.hasFullAccess != true ||
             owner?.textDocumentProxy.isSecureTextEntry == true) { clearUndo() }
@@ -1000,6 +1036,7 @@ final class KeyboardState: ObservableObject {
     }
 
     private func clearAssist() {
+        if undoEdit != nil { clearUndo() }
         if followUp != nil { followUp = nil }
         if replyEdit != nil { clearReplyEdit() }
         hideWords()
@@ -1565,6 +1602,7 @@ final class KeyboardState: ObservableObject {
             replyInput = latest
             markClipboardHandled()
         }
+        clearUndo()
         clearReplyEdit()
         contextStarted = Date()
         confirmedChat = nil
@@ -1889,22 +1927,23 @@ final class KeyboardState: ObservableObject {
 
     func dismissInsertionIssue() { insertionIssue = nil }
 
+    // Undo and Restore can both put private text back into the composer.
+    // Recheck before writing even if a different chat has the same draft.
+    private func canRestoreHere() -> Bool {
+        guard !hasWaitingCapture, !readingClipboard, !expireContext(verifySaved: true) else { return false }
+        do {
+            if let fresh = try ChatCaptureInbox.latest() {
+                updateCaptureAvailability(fresh)
+                return false
+            }
+        } catch { return false }
+        return !preferences.suggestsRepliesAutomatically || automaticPastePaused || !hasUnprocessedCopy
+    }
+
     private func recovery(for id: UUID) -> InsertionIssue? {
         checkInsertionIssue(capture())
         guard let issue = insertionIssue, issue.id == id else { return nil }
-        // A new conversation can reuse the same empty compose field.
-        // Look for handoffs without reading clipboard text or consuming a share.
-        do {
-            if let fresh = try ChatCaptureInbox.latest() {
-                insertionIssue = nil
-                updateCaptureAvailability(fresh)
-                return nil
-            }
-        } catch {
-            insertionIssue = nil
-            return nil
-        }
-        if preferences.suggestsRepliesAutomatically && !automaticPastePaused && hasUnprocessedCopy {
+        guard canRestoreHere() else {
             insertionIssue = nil
             return nil
         }
@@ -1962,13 +2001,14 @@ final class KeyboardState: ObservableObject {
         guard profileIsCurrent(), !editing, let receipt = undoEdit,
               let field = undoAnchor, let proxy = owner?.textDocumentProxy else { return }
         guard owner?.hasFullAccess == true, proxy.isSecureTextEntry != true,
-              field == capture(), receipt.matches(field) else {
+              field == capture(), receipt.matches(field), canRestoreHere() else {
             clearUndo()
             return
         }
         performEdit {
             guard self.undoAnchor == field, self.capture() == field,
-                  self.owner?.hasFullAccess == true, proxy.isSecureTextEntry != true else {
+                  self.owner?.hasFullAccess == true, proxy.isSecureTextEntry != true,
+                  self.canRestoreHere() else {
                 self.clearUndo()
                 return
             }
@@ -1980,7 +2020,8 @@ final class KeyboardState: ObservableObject {
                     proxy.insertText(original)
                 }, validateReplacement: {
                     guard self.profileRevision == revision, self.profileIsCurrent(),
-                          self.owner?.hasFullAccess == true, proxy.isSecureTextEntry != true else {
+                          self.owner?.hasFullAccess == true, proxy.isSecureTextEntry != true,
+                          self.canRestoreHere() else {
                         throw CancellationError()
                     }
                 })
@@ -2141,6 +2182,7 @@ final class KeyboardState: ObservableObject {
     }
 
     private func markClipboardHandled(version: Int? = nil) {
+        if undoEdit != nil { clearUndo() }
         clipboardNotice = nil
         if version == nil { automaticPastePaused = false }
         guard preferences.clipboardOptInChangeCount != nil else { return }
