@@ -11,7 +11,7 @@ import { manifest, blank, importRun, deck, session, report, fixedGrade } from '.
 
 const input = id=>stories.find(s=>s.id===id).input
 function reply(text) {
-  return {read:'test',next_move:'test',replies:Array.from({length:3},()=>({style:'test',reply:text,meaning:'test'}))}
+  return {read:'test',next_move:'test',replies:[text,'maybe later','no thanks'].map(reply=>({style:'test',reply,meaning:'test'}))}
 }
 function synthetic(text) {
   const run = structuredClone(blank)
@@ -56,6 +56,9 @@ test('offline import verifies the entire set and the live output contract',async
   run.answers.reverse()
   assert.deepEqual(await importRun(run),data)
   const mixed = run.answers.find(row=>row.id==='mixed-neutral')
+  mixed.answer.replies[1].reply = text
+  await assert.rejects(importRun(run),/validation/)
+  mixed.answer = reply(text)
   mixed.answer.replies[1].meaning = ''
   await assert.rejects(importRun(run),/validation/)
   mixed.answer = null

@@ -85,8 +85,30 @@ test('Only complete coaching results or a deliberate no-reply decision reach the
   for (const bad of [null,[null,null,null],[option],Array(3).fill({...option,meaning:''})]) {
     await assert.rejects(send(bad),/incomplete/)
   }
-  assert.doesNotMatch(await send(Array(3).fill(option)),/private|discard/)
+  const different = [option, {...option,reply:'might work'}, {...option,reply:'no thanks'}]
+  assert.doesNotMatch(await send(different),/private|discard/)
   assert.deepEqual(JSON.parse(JSON.parse(await send([])).choices[0].message.content).replies,[])
+})
+
+test('Only distinct insertable messages can start delivery, regardless of labels',async()=>{
+  let authorized = 0
+  async function send(texts) {
+    const replies = texts.map((reply,i)=>({style:'Choice '+i,reply,meaning:'Gloss '+i}))
+    const content = JSON.stringify({read:'Invitation',next_move:'Check',replies})
+    const res = sink()
+    await forward(Response.json({choices:[{finish_reason:'stop',message:{content}}]}),res,input,undefined,()=>authorized++)
+    return JSON.parse(JSON.parse(res.body).choices[0].message.content).replies.map(x=>x.reply)
+  }
+  for (const bad of [['ok','ok','ok'],['ok','Me: OK!\n[photo]','later'],['Café?','cafe\u0301','later'],
+    ['ma ra7','ma   RA7!','yalla'],['ok','o\u200bk','👍'],['[photo]','no','maybe'],
+    ['\u200b','no','maybe'],['\u200d','no','maybe'],['Me:','no','maybe']]) {
+    await assert.rejects(send(bad),/incomplete|repeated_choices/)
+  }
+  assert.equal(authorized,0)
+  assert.deepEqual(await send(['👍','👎','no\r\nthanks']),['👍','👎','no thanks'])
+  assert.deepEqual(await send(['sí','si','[photo]\nMe: otro día?']),['sí','si','otro día?'])
+  assert.deepEqual(await send(['7:15','7:45','7:15 or 7:45?']),['7:15','7:45','7:15 or 7:45?'])
+  assert.equal(authorized,3)
 })
 
 test('Translation handles split UTF-8 bytes and removes diagnostics and usage',async()=>{

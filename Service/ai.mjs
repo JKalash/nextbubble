@@ -70,7 +70,8 @@ If screenTurns is given, the last that many messages are a reviewed screenshot. 
 Reply to the latest exchange. If I spoke last, continue my thought instead of answering myself.
 Give a short read of the message and a practical next_move in ${base}. Don't diagnose, infer attraction, guess motives or pressure anyone.
 If they ask to stop contact, recommend leaving it there and return an empty replies array. Otherwise give three distinct alternatives.
-Use one short standalone text per option, in ${target}, with a short intent label in style in ${base}.
+Use one short standalone line per option, in ${target}, with a short intent label in style in ${base}.
+Offer different decisions or ways to act. Changing only capitalization, punctuation or a label is not a new option.
 ${input.mixed ? 'Keep my established mix if available. Give a nonempty plain-language meaning for every option in ' + base + ', even if it is already in that language.' :
   'For each reply give a faithful meaning in ' + base + ', empty only if already in that language.'}
 When my intent is unknown for an invitation, leave it open to check, offer conditional interest, then politely decline.
@@ -116,6 +117,20 @@ function parse(raw) {
 }
 const present = value => typeof value === 'string' && value.trim()
 
+// Compare what the user can actually insert. Keep the original spelling, emoji,
+// accents, time separators and numbers in the message shown above the keys.
+function bubble(raw) {
+  return raw.split(/[\n\r\v\f\u0085\u2028\u2029]/u)
+    .map(line=>line.replace(/\[(?:photo|video|voice note|sticker|gif|document|contact|video note|file)\]/gi,'')
+      .trim().replace(/^(?:me:\s*)+/i,'').trim())
+    .filter(line=>line && line !== '```').join(' ')
+}
+
+function choiceKey(text) {
+  return text.normalize('NFKC').toLowerCase().replace(/[\u200B\uFEFF\uFE0E\uFE0F]/gu,'')
+    .replace(/\s+/gu,' ').replace(/^[ .!?¡¿…]+|[ .!?¡¿…]+$/gu,'')
+}
+
 // Check the same contract as the keyboard before spending an allowance. An
 // explicit no-reply decision is valid. Discard unrelated provider fields.
 function coaching(response, input) {
@@ -125,10 +140,16 @@ function coaching(response, input) {
   if (!present(value?.read) || !present(value.next_move) || !Array.isArray(value.replies) ||
       ![0,3].includes(value.replies.length)) throw incomplete()
   const meaningRequired = input.primary !== input.language || input.mixed
+  const seen = new Set()
   const replies = value.replies.map(item=>{
     if (!present(item?.reply) || typeof item.style !== 'string' || typeof item.meaning !== 'string' ||
         (meaningRequired && !present(item.meaning))) throw incomplete()
-    return {style:item.style,reply:item.reply,meaning:item.meaning}
+    const reply = bubble(item.reply)
+    const key = choiceKey(reply)
+    if (!key || !/[^\p{C}\p{M}\s]/u.test(key)) throw incomplete()
+    if (seen.has(key)) throw new Failure(502,'repeated_choices')
+    seen.add(key)
+    return {style:item.style,reply,meaning:item.meaning}
   })
   return JSON.stringify({read:value.read,next_move:value.next_move,replies})
 }

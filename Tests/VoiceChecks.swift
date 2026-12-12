@@ -131,6 +131,28 @@ struct VoiceChecks {
         check((VoiceStub.requests.first?["n"] as? Int) == 3, "Three drafts in one request when I know how I text them")
         check(best.replies.map(\.reply) == ["ye", "tmrw?", "where"], "Each slot keeps the draft that's most me; broken drafts are dropped")
         check(system(VoiceStub.requests.first ?? [:]).contains("Dana's own card"), "The open chat's name picks their own style")
+
+        // The independent winner for slot 1 and slot 2 used to be "ye".
+        VoiceStub.requests = []
+        VoiceStub.replies = [[payload("he asks", ["ye", "I would love to if my schedule allows and I can get everything else done in time.", "no thanks"]),
+                              payload("he asks", ["I need a minute to check first", "ye", "I will have to decline that invitation."])]]
+        let distinct = try await api.coaching(for: thread(4), language: .en)
+        check(distinct.replies.map(\.reply) == ["I need a minute to check first", "ye", "no thanks"] &&
+              VoiceStub.requests.count == 1, "Personal ranking finds the best distinct set in a single request")
+
+        for duplicates in [["ok", "Me: OK!\n[photo]", "maybe"], ["Café?", "cafe\u{301}", "later"],
+                           ["ma ra7", "ma   RA7!", "yalla"], ["ok", "o\u{200B}k", "👍"], ["ok", "\u{200D}", "👍"]] {
+            VoiceStub.replies = [payload("he asks", duplicates)]
+            do {
+                _ = try await api.coaching(for: thread(4), language: .en)
+                check(false, "Reject duplicate alternatives after cleaning")
+            } catch {
+                check(error.localizedDescription.contains("suggestions"), "Reject duplicate alternatives after cleaning")
+            }
+        }
+        VoiceStub.replies = [payload("he asks", ["👍", "👎", "no\r\nthanks"])]
+        let valid = try await api.coaching(for: thread(4), language: .en)
+        check(valid.replies.map(\.reply) == ["👍", "👎", "no thanks"], "Keep different emoji and flatten CRLF in a single bubble")
     }
 
     static func learningChecks() {

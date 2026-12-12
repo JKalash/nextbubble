@@ -27,6 +27,14 @@ final class ServiceContractTests: XCTestCase {
         client.learned = [.init(id:UUID(),text:"sure thing")]
         var thread = ChatThread()
         thread.add(.me,"working until five",language:.en)
+        do {
+            _ = try await client.coaching(for:thread,language:.es,latest:"¿Opciones repetidas?")
+            XCTFail("Repeated suggestions must not be offered")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("too similar"))
+        }
+        let afterRepeat: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
+        XCTAssertEqual(afterRepeat.remaining.reply,3)
         let message = "¿Un café?"
         let response = try await client.coaching(for:thread,language:.es,latest:message)
         XCTAssertEqual(response.replies.count,3)

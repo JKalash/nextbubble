@@ -45,6 +45,7 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   let delay = 0, inFlight = 0, peak = 0
   let calls = 0, revoked = '', broken = false
   let invalid = false
+  let repeated = false
   let accountID
   let verified = 0, outage = false
   const identity = {
@@ -81,8 +82,10 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
       return new Response(prefix + (invalid ? 'data: [DONE]\n\n' :
         'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'))
     }
-    const option = {style:'open',reply:'let me check',meaning:''}
-    const content = invalid ? '{}' : JSON.stringify({read:'Coffee?',next_move:'Check',replies:Array(3).fill(option)})
+    const options = repeated ? ['let me check','Me: LET ME CHECK!','no thanks'] :
+      ['let me check','sounds good if i can make it','no thanks']
+    const replies = options.map((reply,i)=>({style:['Check','Interested','Decline'][i],reply,meaning:''}))
+    const content = invalid ? '{}' : JSON.stringify({read:'Coffee?',next_move:'Check',replies})
     return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
   }
   const server = api({db,identity,generate,productID:'example.plus',plus})
@@ -167,6 +170,18 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   await assert.rejects(async () => (await call('assist',translation,token)).text())
   assert.equal((await db.status(token)).remaining.translation,99)
   invalid = false
+  await t.test('repeated suggestions never spend a reply or guidance allowance',async()=>{
+    repeated = true
+    try {
+      const before = (await db.status(token)).remaining
+      for (const kind of ['reply','guidance']) {
+        const denied = await call('assist',{...message,kind},token)
+        assert.equal(denied.status,502)
+        assert.deepEqual(await denied.json(),{error:'repeated_choices'})
+      }
+      assert.deepEqual((await db.status(token)).remaining,before)
+    } finally { repeated = false }
+  })
   await pool.query("UPDATE accounts SET checked_at=now()-interval '7 hours'")
   assert.equal((await (await call('account',undefined,token,undefined,'GET')).json()).paid,false)
   const second = await login('second')
@@ -248,7 +263,7 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   const stats = server.drainCounters()
   assert.ok(stats.http_200 > 1)
   assert.equal(stats.http_409,1)
-  assert.equal(stats.assist_incomplete,3)
+  assert.equal(stats.assist_incomplete,5)
   assert.doesNotMatch(JSON.stringify(stats),/coffee|subject|fake-refresh/)
   assert.equal(server.drainCounters().http_200,undefined)
 

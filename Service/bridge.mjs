@@ -35,7 +35,8 @@ async function generate(body) {
   }
   if (input.history[0].text !== 'working until five' || input.history.at(-1).speaker !== 'them' ||
       input.personal[0] !== 'sure thing' || input.language !== 'es' || body.store !== false) throw Error()
-  const answers = ['¿Después de las cinco?','¿Otro día?','Hoy no, gracias']
+  const answers = input.history.at(-1).text === '¿Opciones repetidas?'
+    ? ['Me: Hoy no','¿Otro día?','HOY NO!'] : ['¿Después de las cinco?','¿Otro día?','Hoy no, gracias']
   const meaning = ['After five?','Another day?','Not today, thanks']
   const value = { read:input.intent || 'They suggested coffee.',next_move:input.kind,
     replies:answers.map((reply,i)=>({reply,meaning:meaning[i],style:'Option '+i})) }

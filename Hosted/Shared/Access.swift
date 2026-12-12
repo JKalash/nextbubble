@@ -77,6 +77,8 @@ enum LiveService {
         if (200..<300).contains(http.statusCode) { return }
         let error = try? JSONDecoder().decode([String:String].self, from: body)["error"]
         switch (http.statusCode, error) {
+        case (502, "repeated_choices"):
+            throw TranslateIssue("The replies were too similar. Try again.")
         case (_, "daily_limit"):
             throw TranslateIssue("Daily limit reached. Open NextBubble to see when it resets.")
         case (_, "verify_purchase"):
@@ -164,7 +166,7 @@ extension AIClient {
         guard let raw = try? JSONDecoder().decode(Envelope.self,from:data).choices.first?.message.content,
               let value = try? JSONDecoder().decode(Coaching.self,from:Data(raw.utf8)).tidied(),
               present(value.read), present(value.nextMove),
-              value.replies.isEmpty || (value.replies.count == 3 && value.replies.allSatisfy({
+              value.replies.isEmpty || (value.hasThreeChoices && value.replies.allSatisfy({
                   present($0.reply) && (!meaning || present($0.meaning))
               })) else { throw TranslateIssue("Couldn’t read the reply. Try again.") }
         return value

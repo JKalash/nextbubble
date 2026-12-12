@@ -299,13 +299,13 @@ final class VoiceBank: Sendable {
     static func tidy(_ text: String) -> String {
         let placeholder = try! NSRegularExpression(
             pattern: #"\[(photo|video|voice note|sticker|gif|document|contact|video note|file)\]"#, options: .caseInsensitive)
-        let speaker = try! NSRegularExpression(pattern: #"^me:\s*"#, options: .caseInsensitive)
-        return text.split(separator: "\n", omittingEmptySubsequences: false).map { raw -> String in
-            var line = String(raw).trimmingCharacters(in: .whitespaces)
-            for pattern in [speaker, placeholder] {
-                line = pattern.stringByReplacingMatches(in: line, range: NSRange(line.startIndex..., in: line), withTemplate: "")
-            }
-            return line.trimmingCharacters(in: .whitespaces)
+        let speaker = try! NSRegularExpression(pattern: #"^(?:me:\s*)+"#, options: .caseInsensitive)
+        return text.split(whereSeparator: \.isNewline).map { raw -> String in
+            let text = String(raw)
+            let line = placeholder.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
+                .trimmingCharacters(in: .whitespaces)
+            return speaker.stringByReplacingMatches(in: line, range: NSRange(line.startIndex..., in: line), withTemplate: "")
+                .trimmingCharacters(in: .whitespaces)
         }.filter { !$0.isEmpty && $0 != "```" }.joined(separator: "\n")
     }
 }
