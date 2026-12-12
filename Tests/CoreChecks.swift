@@ -84,8 +84,26 @@ struct CoreChecks {
     // MARK: Settings
 
     static func checkSettings() throws {
-        var prefs = Preferences()
-        check(prefs.primary == .en && prefs.partner == .es, "English and Spanish defaults")
+        let spanish = Preferences(preferredLanguages: ["es-419", "es-MX", "en-GB"])
+        check(spanish.pair == [.es, .en], "A Spanish device starts in Spanish, skipping duplicate regional variants")
+        check(Preferences(preferredLanguages: ["ar-ES", "fr-CA", "it-IT"]).pair == [.fr, .it],
+              "Language preference order wins over region and unsupported languages are skipped")
+        check(Preferences(preferredLanguages: ["pt_BR", "de-CH"]).pair == [.pt, .de],
+              "Locale identifiers accept underscore and hyphen separators")
+        check(Preferences(preferredLanguages: ["it-Latn-IT"]).pair == [.it, .en],
+              "Script subtags do not need a language setting")
+        check(Preferences(preferredLanguages: ["de-DE"]).pair == [.de, .en],
+              "A single supported language keeps a distinct fallback")
+        check(Preferences(preferredLanguages: ["ar-LB", "ja-JP"]).primary == .en,
+              "No supported language falls back to English")
+        check(Preferences().pair == Preferences(preferredLanguages: Locale.preferredLanguages).pair,
+              "New settings follow device preferences")
+        let persisted = try JSONDecoder().decode(Preferences.self,
+            from: Data(#"{"primary":"pt","partner":"it","automaticScreenshotsSince":"invalid"}"#.utf8))
+        check(persisted.pair == [.pt, .it] && persisted.automaticScreenshotsSince == nil,
+              "A saved language pair survives an unreadable screenshot permission")
+        var prefs = Preferences(preferredLanguages: ["en-US", "es-ES"])
+        check(prefs.primary == .en && prefs.partner == .es, "English and Spanish fixture")
         check(prefs.mode == .conversation && !prefs.plansReplies && prefs.spanish == .match && prefs.modelName == "gpt-6-luna",
               "General conversation with one reasoning call is the default")
         prefs.apiKey = "fixture"
@@ -119,11 +137,17 @@ struct CoreChecks {
         check(oldClipboard.translatesAutomatically && !oldClipboard.suggestsRepliesAutomatically,
               "Earlier automatic translation permission does not enable automatic replies")
         oldClipboard.setAutomaticReplies(true, pasteboardVersion: 32)
+        check(oldClipboard.automaticScreenshotsSince == nil,
+              "Clipboard consent never grants permission to use screenshots automatically")
+        let optIn = Date(timeIntervalSinceReferenceDate: 12345)
+        oldClipboard.automaticScreenshotsSince = optIn
         oldClipboard.setAutomaticReplies(true, pasteboardVersion: 35)
         let autoReply = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(oldClipboard))
         check(autoReply.suggestsRepliesAutomatically && autoReply.clipboardOptInChangeCount == 32,
               "Opt-in stores the clipboard baseline without moving it during later setup visits")
+        check(autoReply.automaticScreenshotsSince == optIn, "Separate screenshot opt-in survives a settings round trip")
         oldClipboard.setAutomaticReplies(false, pasteboardVersion: 35)
+        check(oldClipboard.automaticScreenshotsSince == nil, "Tap-only mode revokes automatic screenshot use")
         check(!oldClipboard.suggestsRepliesAutomatically && !oldClipboard.translatesAutomatically &&
               oldClipboard.clipboardOptInChangeCount == nil, "Tap-only mode disables background clipboard use")
         check(prefs.automaticDraftDirection(for: "See you at the cafe tomorrow", chatLanguage: nil) == nil,
@@ -161,7 +185,27 @@ struct CoreChecks {
     // MARK: Direction detection
 
     static func checkDetection() {
-        let prefs = Preferences()
+        let prefs = Preferences(preferredLanguages: ["en-US", "es-ES"])
+        let spanish = Preferences(preferredLanguages: ["es-ES"])
+        check(spanish.direction(for: "Where do you want to meet tomorrow?", origin: .incoming)
+              == Direction(from: .en, to: .es), "A Spanish speaker understands an English invitation")
+        check(spanish.automaticDraftDirection(for: "Nos vemos mañana en la estación", chatLanguage: .en)
+              == Direction(from: .es, to: .en), "A Spanish draft follows an established English chat")
+        check([" yeah! ", "YEP", "ok…", "¡Sí!", "D’accord", "va bene", "sim", "ja"].allSatisfy(LanguageDetector.needsEarlierMessage),
+              "A bare acknowledgement can ask for its missing question")
+        check(!["yeah at six", "yes please stop contacting me", "no", "ok don't wait", "yeah\n8pm",
+                "7abibi", "shu", "Ana", "ok تمام", "si vienes", "yesterday", "@okay", "ok 1234"]
+              .contains(where: LanguageDetector.needsEarlierMessage),
+              "Do not replace an actual response, boundary, mixed chat or code with a context prompt")
+        check(LanguageDetector.confidentLanguage(in: "yeah") == nil &&
+              prefs.direction(for: "yeah", origin: .incoming, theirs: .es).from == .es,
+              "An isolated acknowledgement does not switch the language of a confirmed conversation")
+        check(["7abibi", "habibi", "شو", "بكرا بعد الظهر", "okay بكرا"].allSatisfy {
+            LanguageDetector.confidentLanguage(in: $0) == nil
+        }, "An isolated Arabizi cue or Arabic script does not identify a Latin language")
+        check(["بكرا", "habibi ❤️", "7abibi"].allSatisfy {
+            prefs.automaticDraftDirection(for: $0, chatLanguage: .es) == nil
+        }, "Arabic script or a single cue is never auto-translated as if it were an English draft")
         func from(_ text: String, _ origin: InputOrigin, theirs: ChatLanguage? = nil) -> ChatLanguage {
             prefs.direction(for: text, origin: origin, theirs: theirs).from
         }
@@ -406,7 +450,7 @@ struct CoreChecks {
 
     @MainActor
     static func checkConversationHelp(session: URLSession) async throws {
-        var settings = Preferences()
+        var settings = Preferences(preferredLanguages: ["en-US", "es-ES"])
         settings.apiKey = "fixture"
         let api = AIClient(settings: settings, session: session, voice: nil)
         StubHTTP.respond = { req in
@@ -1066,7 +1110,7 @@ struct CoreChecks {
         try checkSavedChats()
         checkCaptureContinuation()
 
-        var prefs = Preferences()
+        var prefs = Preferences(preferredLanguages: ["en-US", "es-ES"])
         prefs.apiKey = "fixture"
         prefs.thinkFirst = false  // Single-pass fixtures. checkThinkFirst also covers the unset default.
         prefs.model = "test-model"

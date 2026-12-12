@@ -6,6 +6,19 @@ enum LanguageDetector {
     // Too short or too international to call.
     private static let neutral: Set<String> = ["ok", "okay", "k", "lol", "haha", "hahaha", "hmm", "mmm", "yes", "no"]
 
+    // Use only for an isolated copy. A confirmed exchange may already contain the question.
+    private static let acknowledgements: Set<String> = [
+        "yeah", "yea", "yep", "yup", "yes", "sure", "maybe", "ok", "okay", "k",
+        "sí", "si", "vale", "claro", "oui", "ouais", "d'accord", "sì", "va bene", "sim", "ja"
+    ]
+
+    static func needsEarlierMessage(_ text: String) -> Bool {
+        guard text.utf8.count <= 96 else { return false }
+        let reply = text.lowercased().replacingOccurrences(of: "’", with: "'")
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "¡!¿?.,…")))
+        return acknowledgements.contains(reply)
+    }
+
     // Texting shorthand that the system recognizer often misreads.
     private static let shorthand: [ChatLanguage: Set<String>] = [
         .es: ["q", "xq", "pq", "porq", "tmb", "tb", "tbn", "ntp", "dnd", "bn", "xfa", "porfa",
@@ -41,6 +54,15 @@ enum LanguageDetector {
         return false
     }
 
+    /// Avoid forcing another script or an isolated Arabizi cue into a Latin
+    /// language. A single word is not enough to decide that a chat is mixed.
+    static func preserveOriginalLanguage(_ text: String) -> Bool {
+        if text.range(of: #"[\p{L}&&[^\p{Latin}]]"#, options: .regularExpression) != nil { return true }
+        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
+        if words.count == 1, let first = words.first, arabiziWords.contains(first) { return true }
+        return containsArabizi(text)
+    }
+
     static func scores(_ text: String, pair: [ChatLanguage]) -> [ChatLanguage: Double] {
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = pair.map(\.nl)
@@ -69,7 +91,8 @@ enum LanguageDetector {
 
     static func confidentLanguage(in text: String, among languages: [ChatLanguage] = ChatLanguage.allCases) -> ChatLanguage? {
         let normalized = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        guard !neutral.contains(normalized), normalized.contains(where: \.isLetter), !containsArabizi(normalized),
+        guard !neutral.contains(normalized), !needsEarlierMessage(text), normalized.contains(where: \.isLetter),
+              !preserveOriginalLanguage(normalized),
               let best = scores(text, pair: languages).max(by: { $0.value < $1.value }) else { return nil }
         let letters = text.filter(\.isLetter).count
         let needed = letters < 6 ? 0.9 : 0.65

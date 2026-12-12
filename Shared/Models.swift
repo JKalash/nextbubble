@@ -113,13 +113,15 @@ struct ChatMode: Codable, Equatable {
 }
 
 struct Preferences: Codable, Equatable {
-    var primary: ChatLanguage = .en
-    var partner: ChatLanguage = .es
+    var primary: ChatLanguage
+    var partner: ChatLanguage
     var apiKey = ""
     /// Clipboard version at opt-in. Previously copied text is skipped.
     var clipboardOptInChangeCount: Int?
     var automaticTranslation: Bool?
     var automaticReplies: Bool?
+    /// A separate opt-in. Screens shared before this date always require a tap.
+    var automaticScreenshotsSince: Date?
     var previewDrafts: Bool?
     var model = Preferences.defaultModel
     var plannerModel = Preferences.defaultPlannerModel
@@ -136,7 +138,17 @@ struct Preferences: Codable, Equatable {
     /// Earlier default; it shuts down on 14 Jan 2027, so saved settings still using it move on.
     static let retiredModels = ["gpt-4.1-mini"]
 
-    init() {}
+    /// Respect the user's ordered language preferences, independent of region or keyboard layout.
+    /// The second language is only a fallback for older direction-selection code.
+    init(preferredLanguages: [String] = Locale.preferredLanguages) {
+        let supported = preferredLanguages.compactMap { identifier -> ChatLanguage? in
+            guard let code = Locale.Language(identifier: identifier).languageCode?.identifier else { return nil }
+            return ChatLanguage(rawValue: code.lowercased())
+        }
+        let base = supported.first ?? .en
+        primary = base
+        partner = supported.first { $0 != base } ?? (base == .en ? .es : .en)
+    }
 
     // Settings saved by older versions lack newer keys. Missing or unreadable values fall back to defaults.
     init(from decoder: Decoder) throws {
@@ -148,6 +160,7 @@ struct Preferences: Codable, Equatable {
         clipboardOptInChangeCount = (try? c.decodeIfPresent(Int.self, forKey: .clipboardOptInChangeCount)) ?? nil
         automaticTranslation = (try? c.decodeIfPresent(Bool.self, forKey: .automaticTranslation)) ?? nil
         automaticReplies = (try? c.decodeIfPresent(Bool.self, forKey: .automaticReplies)) ?? nil
+        automaticScreenshotsSince = try? c.decodeIfPresent(Date.self, forKey: .automaticScreenshotsSince)
         previewDrafts = (try? c.decodeIfPresent(Bool.self, forKey: .previewDrafts)) ?? nil
         model = (try? c.decodeIfPresent(String.self, forKey: .model)) ?? base.model
         if Self.retiredModels.contains(model.trimmingCharacters(in: .whitespacesAndNewlines)) { model = Self.defaultModel }
@@ -178,6 +191,7 @@ struct Preferences: Codable, Equatable {
             clipboardOptInChangeCount = pasteboardVersion
         } else if !enabled {
             clipboardOptInChangeCount = nil
+            automaticScreenshotsSince = nil
         }
         automaticReplies = enabled
         automaticTranslation = enabled
@@ -185,7 +199,7 @@ struct Preferences: Codable, Equatable {
 
     /// Automatic drafts use a language learned from this conversation, never the default second language.
     func automaticDraftDirection(for text: String, chatLanguage: ChatLanguage?) -> Direction? {
-        guard let chatLanguage, chatLanguage != primary, !LanguageDetector.containsArabizi(text) else { return nil }
+        guard let chatLanguage, chatLanguage != primary, !LanguageDetector.preserveOriginalLanguage(text) else { return nil }
         let draftLanguage = LanguageDetector.confidentLanguage(in: text) ?? primary
         return draftLanguage == primary ? Direction(from: primary, to: chatLanguage) : nil
     }
