@@ -5,7 +5,7 @@ const tour = {
   MatchResult: ["Coffee after five?", "Mira suggests three. You’re at work until five. Choose Mira’s saved conversation and the keyboard can use that detail in your reply."],
   MatchContext: ["See what went into it.", "Open the messages behind a suggestion. You can go back to just the latest message if the earlier conversation doesn’t fit."],
   SpanishPanel: ["Read both sides.", "Lucía’s invitation and the replies appear with English meanings. Pick a reply and only the Spanish goes into your draft."],
-  Advice: ["Take a moment.", "Alex’s messages feel mixed. Ask for perspective before deciding whether you want to reply."],
+  TourAlex: ["Take a moment.", "Alex’s messages feel mixed. Ask for perspective before deciding whether you want to reply."],
   ShareOmission: ["Leave a line out.", "Share a screenshot, hide the name and uncheck the appointment. Keep just the messages about coffee."],
   GroupSelection: ["Change the audience.", "A colleague needs cover. Pick the corrected shift and meeting point without including why they can’t make it."],
   GroupResults: ["Check the details.", "Compare the three group messages. Copy one to edit in your chat when you’re ready."],
@@ -69,4 +69,11 @@ dialog.onkeydown = e => {
 };
 search.oninput = render;
 render();
-if (location.hash) openScreen(location.hash.slice(1));
+if (location.hash) {
+  const links = new Map(Object.entries({
+    FirstLaunch: "TourWelcome", FinishAtFive: "TourNoor", Spanish: "TourMarta", Advice: "TourAlex",
+    Setup: "SetupMode", FreshSetup: "Setup1", ManualSetup: "Setup4", LiveSetup: "SetupReady"
+  }));
+  const id = location.hash.slice(1);
+  openScreen(links.get(id) ?? id);
+}

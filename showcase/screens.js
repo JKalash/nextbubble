@@ -1,14 +1,30 @@
 // Each key is the name of a simulator attachment. Keep the order of each story.
 const chapters = {
-  "Getting started": {
-    FirstLaunch: "Meet Sam over coffee",
-    FinishAtFive: "Change the plan to five",
-    Spanish: "Read both sides in English",
-    Advice: "Think through mixed signals",
-    Setup: "Choose when to suggest",
-    FreshSetup: "Add the keyboard",
-    ManualSetup: "Try Paste in practice",
-    LiveSetup: "Check live reply access",
+  "Walkthrough": {
+    TourWelcome: "Meet NextBubble",
+    TourNoor: "Browse three ways to reply to Noor",
+    TourWin: "Send your first practice message",
+    TourGuess: "Guess what Marta needs",
+    TourMarta: "Read the meaning and reply in Spanish",
+    TourDraft: "Preview a translation of your own draft",
+    TourShare: "Share a screenshot for context",
+    TourSam: "Fix who said what in Sam’s chat",
+    TourAlex: "Get a second opinion on Alex’s reply",
+    TourRecap: "Review the five moves"
+  },
+  "Guided setup": {
+    Setup1: "Add the keyboard in Settings",
+    Setup2: "Understand Full Access",
+    Setup3: "Practise switching with the globe",
+    Setup4: "Copy a message and try Paste",
+    Setup4Allow: "Choose Allow in Settings",
+    Setup5: "Add NextBubble to Favorites",
+    PracticeShare: "Share the practice chat",
+    SetupMode: "Choose when to suggest replies",
+    SetupSignIn: "Connect for live replies",
+    SetupReady: "Check what’s ready"
+  },
+  "In the app": {
     Home: "Capture a conversation",
     Review: "Check who said what",
     Settings: "Keyboard preferences",
