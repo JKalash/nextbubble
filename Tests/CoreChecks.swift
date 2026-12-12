@@ -740,6 +740,10 @@ struct CoreChecks {
         check(checked.id == draft.id && checked.lines.map(\.id) == [draft.lines[0].id, draft.lines[2].id] &&
               checked.lines.map(\.text) == ["I work until five", "Coffee at six?"] && checked.canSuggestAutomatically,
               "Corrections retain identity, remove excluded text and allow handoff")
+        check(try draft.reviewedForKeyboard(titled: "  Jamie  ").title == "Jamie",
+              "A corrected name replaces the OCR guess")
+        check(try draft.reviewedForKeyboard(titled: " ").title == nil,
+              "The reviewer can remove the OCR name entirely")
         let saved = SavedChat(name: "Sam", thread: good.thread)
         let again = try checked.requiringReview().reviewedForKeyboard()
         check(CaptureContinuation.suggestedChat(for: again, among: [saved]) == nil &&

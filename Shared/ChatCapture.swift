@@ -23,7 +23,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
     static let maxLineLength = 600
 
     let id: UUID
-    let title: String?
+    private(set) var title: String?
     let capturedAt: Date
     var lines: [Line]
 
@@ -36,8 +36,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
 
     init(title: String?, lines: [Line], capturedAt: Date = Date(), clearSharedScreen: Bool = false) {
         id = UUID()
-        let name = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        self.title = name.isEmpty ? nil : String(name.prefix(80))
+        self.title = Self.cleanTitle(title)
         self.capturedAt = capturedAt
         self.lines = Array(lines.compactMap { line -> Line? in
             let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -57,10 +56,16 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         return rows.allSatisfy(ClipboardFilter.allows) && ClipboardFilter.allows(rows.joined(separator: " "))
     }
 
+    private static func cleanTitle(_ raw: String?) -> String? {
+        let name = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? nil : String(name.prefix(80))
+    }
+
     /// Review strips excluded text before handoff. Preserve gaps as metadata so
     /// that two messages around an omission can't establish an archive match.
-    func reviewedForKeyboard() throws -> Self {
+    func reviewedForKeyboard(titled name: String? = nil) throws -> Self {
         var checked = self
+        if let name { checked.title = Self.cleanTitle(name) }
         checked.lines.removeAll { $0.speaker == .unknown }
         for index in checked.lines.indices {
             let text = checked.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)

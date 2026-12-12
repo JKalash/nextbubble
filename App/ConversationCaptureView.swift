@@ -18,10 +18,18 @@ struct CaptureConversationView: View {
                     Label("Screenshot ready", systemImage: "text.viewfinder")
                         .foregroundStyle(Style.accent).font(.subheadline.weight(.semibold))
                     Text(pending.title ?? "Conversation").font(.title2.bold()).lineLimit(1)
-                    Text("Check the speakers before using this chat. Available until \(pending.capturedAt.addingTimeInterval(ChatCapture.lifetime).formatted(date: .omitted, time: .shortened)).")
+                    Text("Check the messages and who sent them. Available until \(pending.capturedAt.addingTimeInterval(ChatCapture.lifetime).formatted(date: .omitted, time: .shortened)).")
                         .font(.subheadline).foregroundStyle(.secondary)
-                    Button("Review screenshot") { review = CaptureDraft(capture: pending, source: .shared) }
+                    Button("Review screenshot") { openReview(pending) }
                         .buttonStyle(CompanionPrimaryButtonStyle())
+                    Button("Discard capture", systemImage: "trash", role: .destructive) {
+                        do {
+                            let consumed = try ChatCaptureInbox.consume(pending)
+                            refresh()
+                            if !consumed { error = "That capture changed or expired. Check the latest one." }
+                        } catch { self.error = error.localizedDescription }
+                    }
+                    .font(.subheadline.weight(.medium)).frame(minHeight: 44)
                 }
                 .padding(16).cardSurface()
                 .task(id: pending.id) {
@@ -45,7 +53,7 @@ struct CaptureConversationView: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-                Label("Back in your chat, tap Review screenshot above the keys.", systemImage: "keyboard")
+                Label("Confirm in the share sheet. Return to the keyboard and check the messages if asked.", systemImage: "keyboard")
                     .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
                 PhotosPicker(selection: $screenshot, matching: .images, preferredItemEncoding: .current) {
                     Label(preparing ? "Reading screenshot…" : "Choose a screenshot", systemImage: "photo")
@@ -85,6 +93,18 @@ struct CaptureConversationView: View {
         catch { self.error = error.localizedDescription }
     }
 
+    private func openReview(_ original: ChatCapture) {
+        do {
+            let checked = original.requiringReview()
+            try ChatCaptureInbox.updateReview(checked, replacing: original)
+            pending = checked
+            review = CaptureDraft(capture: checked, source: .shared)
+        } catch {
+            refresh()
+            self.error = error.localizedDescription
+        }
+    }
+
     private func openSample() {
         let sample = ChatCapture(title: "Sam", lines: [
             .init(speaker: .me, text: DemoAvailability.freeAfterTwo.earlierMessage),
@@ -103,13 +123,21 @@ struct CaptureConversationView: View {
             }
         }
         do {
+            let capturedAt = Date()
             guard let data = try await item.loadTransferable(type: Data.self) else {
                 throw TranslateIssue("Couldn’t open that screenshot. Choose another image.")
             }
+            try Task.checkCancellation()
             let capture = try await Task.detached(priority: .userInitiated) {
-                try ChatScreenshotOCR.capture(data: data)
+                try ChatScreenshotOCR.capture(data: data, capturedAt: capturedAt)
             }.value
             try Task.checkCancellation()
+            // The correction field can reopen this keyboard before the new image is confirmed.
+            if let previous = try ChatCaptureInbox.latest(), previous.canSuggestAutomatically {
+                let paused = previous.requiringReview()
+                try ChatCaptureInbox.updateReview(paused, replacing: previous)
+                pending = paused
+            }
             review = CaptureDraft(capture: capture, source: .photo)
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
@@ -149,6 +177,12 @@ private struct CaptureReviewView: View {
         }
         .navigationTitle(draft.source == .sample ? "Sample capture" : "Capture")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: draft.id) {
+            guard draft.source != .sample else { return }
+            let delay = draft.capture.capturedAt.addingTimeInterval(ChatCapture.lifetime).timeIntervalSinceNow
+            try? await Task.sleep(for: .seconds(max(0, delay) + 0.1))
+            if !Task.isCancelled { dismiss() }
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
         }
@@ -163,27 +197,57 @@ private struct CaptureReviewView: View {
 
     private var reviewView: some View {
         VStack(alignment: .leading, spacing: 14) {
-            CompanionHeading("Review the capture",
-                             detail: "Check who said what. Exclude anything you don’t want to include.")
-            if let title = capture.title { Text(title).font(.headline) }
+            CompanionHeading("Check who said what",
+                             detail: draft.source == .sample
+                             ? "Switch a speaker or exclude a message to see how the reply changes."
+                             : "Tap a message to fix its text. Change the speaker or exclude any private lines.")
+            HStack {
+                if draft.source == .sample {
+                    Text(capture.title ?? "Conversation").lineLimit(1).font(.headline)
+                } else {
+                    TextField("Name (optional)", text: $name)
+                        .font(.headline).autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Conversation name")
+                }
+                Spacer()
+                Button("Swap sides", systemImage: "arrow.left.arrow.right") { capture.swapSpeakers() }
+                    .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                    .accessibilityHint("Swaps Me and Them for all included messages")
+            }
             VStack(spacing: 0) {
                 ForEach($capture.lines) { $line in
                     HStack(alignment: .top, spacing: 8) {
-                        Text(line.text).font(.subheadline)
-                            .foregroundStyle(line.speaker == .unknown ? .secondary : .primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Group {
+                            if draft.source == .sample {
+                                Text(line.text)
+                            } else {
+                                TextField("Message", text: $line.text, axis: .vertical)
+                                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                    .accessibilityLabel("Edit \(line.speaker == .unknown ? "excluded" : "included") message")
+                            }
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(line.speaker == .unknown ? .secondary : .primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         Picker("Speaker for \(line.text)", selection: $line.speaker) {
                             Text("Them").tag(ChatCapture.Speaker.them)
                             Text("Me").tag(ChatCapture.Speaker.me)
                             Text("Exclude").tag(ChatCapture.Speaker.unknown)
                         }
-                        .labelsHidden().pickerStyle(.menu).controlSize(.small)
+                        .labelsHidden().pickerStyle(.menu).controlSize(.regular)
+                        .frame(minHeight: 44)
                     }
                     .padding(11)
                     if line.id != capture.lines.last?.id { Divider().padding(.horizontal, 11) }
                 }
             }
             .cardSurface()
+            if draft.source != .sample, let target = capture.lines.last(where: { $0.speaker == .them }) {
+                Label("Reply to “\(target.text)”", systemImage: "arrowshape.turn.up.left")
+                    .font(.subheadline.weight(.medium))
+                Text("Only the included messages go to the keyboard. With automatic screenshot replies on, it can send them to AI for suggestions.")
+                    .foregroundStyle(.secondary).font(.footnote)
+            }
             Button(draft.source == .sample ? "Use this context" : "Use in the keyboard", action: prepareForKeyboard)
                 .buttonStyle(CompanionPrimaryButtonStyle()).disabled(!hasIncoming)
             if !hasIncoming {
@@ -218,17 +282,19 @@ private struct CaptureReviewView: View {
             let count = capture.thread.turns.count
             return count == 1 ? "One reviewed message is ready to use." : "\(count) reviewed messages are ready to use."
         }
-        return "Return to your chat and tap Review screenshot above the keys. Check the speakers, then tap Suggest reply."
+        return "Return to your chat and open the NextBubble keyboard. If you see Review screenshot, tap it and choose Suggest reply."
     }
 
     private func prepareForKeyboard() {
         guard hasIncoming else { return }
         do {
+            let checked = try capture.reviewedForKeyboard(titled: name)
             switch draft.source {
             case .sample: break
-            case .photo: try ChatCaptureInbox.publish(capture)
-            case .shared: try ChatCaptureInbox.updateReview(capture, replacing: draft.capture)
+            case .photo: try ChatCaptureInbox.publish(checked)
+            case .shared: try ChatCaptureInbox.updateReview(checked, replacing: draft.capture)
             }
+            capture = checked
             error = nil
             ready = true
         } catch { self.error = error.localizedDescription }
