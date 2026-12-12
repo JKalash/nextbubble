@@ -323,7 +323,7 @@ private struct LessonScene: View {
             Button("Copy") { move(.thinking) }
                 .font(Tour.body(13.5, .semibold))
                 .foregroundStyle(.white).padding(.horizontal, 14).frame(minHeight: 44)
-                .background(Tour.teal, in: RoundedRectangle(cornerRadius: 9)).tourHalo(true)
+                .background(Tour.teal, in: RoundedRectangle(cornerRadius: 9)).tourHalo(true, radius: 10)
                 .accessibilityIdentifier("tour.copy")
             if !textSize.isAccessibilitySize {
                 Text("Reply").accessibilityHidden(true)
@@ -445,7 +445,7 @@ private struct LessonScene: View {
                     .font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 38, height: 38)
                     .background(ready ? Tour.teal : Tour.color(0xCFC8BD), in: Circle())
-                    .tourHalo(ready)
+                    .tourHalo(ready, radius: 22)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .disabled(!ready)
@@ -544,7 +544,7 @@ private struct LessonScene: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(previous ? Tour.soft : Tour.teal)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
-                .tourHalo(number == 1 && !canPick && !previous)
+                .tourHalo(number == 1 && !canPick && !previous, radius: 22)
         }
         .accessibilityIdentifier(previous ? "tour.prev" : "tour.nextIdea")
         .accessibilityLabel(previous ? "Previous idea" : "Next idea")
@@ -591,6 +591,7 @@ private struct LessonScene: View {
                 .background(Tour.wash, in: RoundedRectangle(cornerRadius: 12))
                 .tourHalo(canPick)
             }
+            .buttonStyle(TourReadableButton())
             .disabled(!canPick)
             .accessibilityIdentifier("tour.idea")
             .accessibilityLabel(idea.text)
@@ -764,7 +765,7 @@ private struct LessonScene: View {
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Tour.wash, in: RoundedRectangle(cornerRadius: 16))
         Button("See ideas with this in mind") { move(.browse) }
-            .buttonStyle(TourPill()).accessibilityIdentifier("tour.opinion")
+            .buttonStyle(TourPill()).tourHalo(true, radius: 48).accessibilityIdentifier("tour.opinion")
     }
 
     private func thought(_ title: String, _ detail: String) -> some View {

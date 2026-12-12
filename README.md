@@ -28,21 +28,23 @@ The tour uses fictional conversations and simulated replies. [GitHub Actions](ht
 
 ## Try it first
 
-On first launch, try three fictional conversations. They use the keyboard’s real typing and suggestion controls with offline examples. No account, paste permission or API key is required.
+On first launch, choose **Show me how it works** for five hands-on lessons. They use fictional conversations and a simulated keyboard. The tour works offline without an account, access to the clipboard or an API key.
 
-- **Plans** — Sam suggests coffee at 3. Tap **Try 5 pm** to see how an earlier constraint changes the options.
-- **In Spanish** — Read the invitation and each suggested reply in English. Tap a suggestion to insert only the Spanish.
-- **Mixed signals** — Tap **Help me think it through** for a second opinion. Return to the keys to edit a reply.
+1. Copy Noor’s question, browse three different replies and send one.
+2. Guess what Marta needs. Read the English meaning and insert just the Spanish.
+3. Write your own message in English, preview the Spanish and try Undo.
+4. Give Sam’s “yeah 😅” some context by sharing a screenshot and fixing a speaker label.
+5. Check your read of Alex’s reply against a second opinion.
 
-You can replay the sample from Home. **Capture a conversation** is also on Home, with a sample screenshot review, a photo picker and instructions for sharing a screenshot from a chat.
+**Skip to setup** is available on Welcome. Home lets you **Replay the tour** or **Finish setup** later.
 
 ## Set up the development build
 
 1. Open **NextBubble.xcodeproj** in Xcode. Select your development team for **NextBubble**, **NextBubbleKeyboard** and **NextBubbleCaptureShare**. They share a Keychain access group. Set `TRANSLATE_BUNDLE_BASE` to a unique identifier if needed. Run the **NextBubble** scheme on an iPhone with iOS 17 or later.
-2. In the app, choose when to suggest. **When I copy** enables automatic suggestions for new copies and previews of drafts in other languages. **Only when I tap** waits for an explicit request. You can change this immediately in Settings.
-3. In iOS Settings, go to **General → Keyboard → Keyboards → Add New Keyboard**. Choose **NextBubble**, then turn on **Allow Full Access** for it. Ordinary typing works without Full Access.
-4. For live suggestions in this development build, add an OpenAI API key in **Settings → AI connection**. The separate [hosted build](Deployment/README.md) uses Sign in with Apple and daily allowances. Its private EU staging template keeps purchases off. See the [release review](docs/release-readiness.md) for what has been tested and what remains blocked.
-5. On Home, tap **Try the keyboard** after choosing when to suggest. Pick English or Spanish, copy the sample and switch to NextBubble with the globe key. In tap-only mode, use **Paste**. Try the lightbulb, swipe for another option, insert one and undo it. These two examples have prewritten replies and work without an API key. The app records successful keyboard and automatic sample paste checks locally. The sample copy stays on this device and expires after five minutes.
+2. Follow the in-app path to add NextBubble in iOS Settings and enable **Allow Full Access**. Open the practice field, hold the globe and choose NextBubble. The keyboard reports when it has opened with Full Access.
+3. Copy the practice message and tap **Paste** on NextBubble. The sample replaces the clipboard locally and expires after five minutes. Confirm **I chose Allow** after choosing **Paste from Other Apps → Allow** in Settings.
+4. Screenshot the practice chat. Tap the preview, choose **Share**, add NextBubble to Favorites, then choose **NextBubble → Finish practice**. The app checks that the practice chat arrived. Pinning is optional and cannot be verified. No Photos permission is needed.
+5. Pick **When I copy** or **Only when I tap**. You can change this in Settings. Add your OpenAI API key for live replies in the development build, or keep practising offline. The separate [hosted build](Deployment/README.md) uses Sign in with Apple and explicit consent. Configure the sign-in screen’s daily allowance copy with the `NEXTBUBBLE_DAILY_ALLOWANCE` build setting. Its private EU staging template keeps purchases off. See the [release review](docs/release-readiness.md) for what has been tested and what remains blocked.
 
 ## Use it in a chat
 

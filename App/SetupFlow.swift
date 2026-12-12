@@ -230,7 +230,7 @@ struct SetupFlow: View {
                     .padding(.horizontal, 16).padding(.vertical, 10).background(active ? Tour.wash : .white)
                     .accessibilityElement(children: .combine)
                 }
-            }.padding(.vertical, 8).tourCard()
+            }.padding(.vertical, 8).clipShape(RoundedRectangle(cornerRadius: 22)).tourCard()
             status(state.added ? "NextBubble is added" : requestedSettings ? "Waiting for you to add NextBubble…" : "Not added yet",
                    checked: state.added, waiting: requestedSettings)
             Spacer(minLength: 0)
@@ -334,14 +334,14 @@ struct SetupFlow: View {
                     Button(copied ? "Copy again" : "Copy message", systemImage: "doc.on.doc") {
                         draft = ""
                         SetupDetection.copySample()
+                        if copied { focused = true }
                         copied = true
-                        focused = true
                         refresh()
                     }
                     .font(Tour.body(14, .semibold)).foregroundStyle(copied ? Tour.deep : Color.white)
                     .padding(.horizontal, 17).frame(minHeight: 44)
                     .background(copied ? Tour.wash : Tour.teal, in: Capsule())
-                    .tourHalo(!copied)
+                    .tourHalo(!copied, radius: 48)
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading).tourCard()
             if state.pasted {
@@ -350,7 +350,7 @@ struct SetupFlow: View {
             } else if copied {
                 Text("Choose NextBubble with the globe, then tap Paste above the keys. If iOS asks, tap Allow Paste.")
                     .font(Tour.body(14, .semibold)).lineSpacing(2)
-                practiceField
+                practiceField.onAppear { focused = true }
                 link("Trouble pasting? Check Full Access") { go(.access) }
             }
             Spacer(minLength: 0)
@@ -609,6 +609,7 @@ struct SetupFlow: View {
                 }
                 .frame(minHeight: 46).contentShape(Rectangle())
             }
+            .buttonStyle(TourReadableButton())
             .disabled(checked)
             .accessibilityValue(checked ? "Checked" : "Pending")
             if target != .signIn { Divider() }
