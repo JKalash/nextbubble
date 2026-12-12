@@ -39,6 +39,14 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
   async function route(req,res) {
     const path = req.method+' '+req.url
     if (path === 'GET /health') return json(res,{ok:true})
+    if (path === 'POST /v1/apple-events') {
+      guard('apple:'+req.socket.remoteAddress,300)
+      const {payload} = await read(req)
+      requireInput(typeof payload === 'string' && payload.length < 64000)
+      const event = await identity.verifyNotification({payload}).catch(()=>{throw new Failure(401,'invalid_notification')})
+      if (event) await db.revoked(event)
+      return json(res,{ok:true})
+    }
     if (path === 'POST /v1/challenge' || path === 'POST /v1/sign-in') {
       // Only trust the socket peer. Production ingress must also rate limit per source.
       guard(req.socket.remoteAddress,300)

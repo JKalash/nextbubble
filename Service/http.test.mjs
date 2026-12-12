@@ -20,6 +20,10 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   let calls = 0, revoked = '', broken = false
   let accountID
   const identity = {
+    verifyNotification:async ({payload})=>{
+      if (payload === 'bad') throw Error()
+      return {subject:'event-user',occurredAt:new Date(payload === 'old' ? 0 : Date.now()+100)}
+    },
     signIn:async({code})=>({subject:code,refreshToken:'fake-refresh'}),
     revoke:async value=>{revoked=value},
     subscription:async input=>{
@@ -88,6 +92,12 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   assert.equal((await login(auth.code)).account.accountID,accountID)
   await call('logout',{},second.token)
   await assert.rejects(db.status(second.token))
+  const events = await login('event-user')
+  assert.equal((await call('apple-events',{payload:'bad'})).status,401)
+  assert.equal((await call('apple-events',{payload:'old'})).status,200)
+  await db.status(events.token)
+  assert.equal((await call('apple-events',{payload:'new'})).status,200)
+  await assert.rejects(db.status(events.token))
   await db.clean()
 
   if (process.env.BENCH === '1') {

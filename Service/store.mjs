@@ -67,6 +67,11 @@ export function store(pool, master, limits) {
       const {rowCount} = await pool.query('DELETE FROM challenges WHERE digest=$1 AND expires>now()',[digest(nonce)])
       if (!rowCount) throw new Failure(401,'invalid_challenge')
     },
+    async revoked({subject,occurredAt}) {
+      // Deletion is idempotent. Late delivery must not remove a newer authorization.
+      await pool.query('DELETE FROM accounts WHERE subject=$1 AND authorized_at<=$2',
+        [keyed('subject:',subject),occurredAt])
+    },
     async signIn({subject,refreshToken}) {
       const hash = keyed('subject:',subject)
       // Stable opaque appAccountToken lets the same Apple user restore after deleting their account.
@@ -76,7 +81,7 @@ export function store(pool, master, limits) {
       const token = secret()
       await transaction(pool, async db => {
         await db.query(`INSERT INTO accounts(id,subject,encrypted_refresh) VALUES ($1,$2,$3)
-          ON CONFLICT(subject) DO UPDATE SET encrypted_refresh=EXCLUDED.encrypted_refresh`,
+          ON CONFLICT(subject) DO UPDATE SET encrypted_refresh=EXCLUDED.encrypted_refresh,authorized_at=now()`,
           [id.toString('hex'),hash,seal(refreshToken,hash)])
         await db.query('INSERT INTO sessions(account,digest) VALUES ($1,$2)',[id.toString('hex'),digest(token)])
       })

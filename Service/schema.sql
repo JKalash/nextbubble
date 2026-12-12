@@ -32,3 +32,5 @@ CREATE TABLE IF NOT EXISTS daily_budget (
   day date PRIMARY KEY,
   requests integer NOT NULL
 );
+
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS authorized_at timestamptz NOT NULL DEFAULT now();
