@@ -88,6 +88,15 @@ final class Conversation: ObservableObject {
         }
     }
 
+    private func shouldLeaveHere(_ context: AIClient.ReplyContext, primary: ChatLanguage) -> Bool {
+        guard let last = context.turns.last(where: { $0.speaker == .them }),
+              LanguageDetector.explicitStop(last.text) else { return false }
+        coaching = primary == .es
+            ? Coaching(read: "Te pide que dejes de escribirle.", nextMove: "Respeta su petición. No hace falta responder.", replies: [])
+            : Coaching(read: "They asked you to stop messaging.", nextMove: "Respect their request and leave it here.", replies: [])
+        return true
+    }
+
     /// Use the latest pasted message, a deliberately selected history, or both.
     func reply(to incoming: String?, using history: ChatThread? = nil, with prefs: Preferences,
                unstitchedScreenTurns: Int? = nil, thinkFirst: Bool? = nil, savedChat: SavedChat? = nil) {
@@ -115,6 +124,7 @@ final class Conversation: ObservableObject {
         let context = AIClient.ReplyContext(thread, language: language, latest: trimmed.isEmpty ? nil : trimmed,
                                             screenTurns: unstitchedScreenTurns)
         replyContext = context
+        guard !shouldLeaveHere(context, primary: prefs.primary) else { return }
         request = { [client] guidance, intent in
             var client = client
             client.replyIntent = intent
@@ -141,6 +151,7 @@ final class Conversation: ObservableObject {
             return
         }
         replyContext = context
+        guard !shouldLeaveHere(context, primary: prefs.primary) else { return }
         var client = makeClient(neutral)
         client.voice = nil
         client.voiceChat = nil

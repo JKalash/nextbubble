@@ -521,6 +521,11 @@ struct CoreChecks {
             check(system.contains("no further contact"), "Explicit boundaries can end the conversation")
             return (200, try envelope(["read": "They asked you to stop.", "next_move": "Leave it here.", "replies": []]))
         }
+        check(["please stop messaging me", "Do not contact me again!", "Deja de escribirme.", "No me escribas más, por favor."]
+              .allSatisfy(LanguageDetector.explicitStop), "Recognize explicit no-contact requests in English and Spanish")
+        check(!["don't stop texting me", "no dejes de escribirme", "leave me alone?", "he said stop messaging me",
+                "stop texting me until 5", "“please stop messaging me”"].contains(where: LanguageDetector.explicitStop),
+              "Negations, quotes and temporary boundaries still need interpretation")
         let stop = try await api.coaching(for: ChatThread(), language: .en, latest: "please stop messaging me")
         check(stop.replies.isEmpty && !stop.nextMove.isEmpty, "A no-contact response has no insertable replies")
     }

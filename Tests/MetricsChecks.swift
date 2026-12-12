@@ -119,8 +119,12 @@ private final class MetricsHTTP: URLProtocol {
         chat.recordDismissal()
         chat.recordDismissal()
         try await wait { try snapshot().dismissed == 1 }
-        try MetricsHTTP.respond(with: Coaching(read: "Stop", nextMove: "Do not reply", replies: []))
+        let beforeStop = try snapshot().replyRequests
         chat.reply(to: "Stop contacting me", with: prefs)
+        check(!chat.isBusy && chat.coaching?.replies.isEmpty == true, "direct boundary stays local")
+        check(try snapshot().replyRequests == beforeStop, "local no-reply decisions do not spend a request")
+        try MetricsHTTP.respond(with: Coaching(read: "Stop", nextMove: "Do not reply", replies: []))
+        chat.reply(to: "I've already asked you to stop contacting me.", with: prefs)
         try await wait { !chat.isBusy }
         check(chat.coaching?.replies.isEmpty == true, "boundary recognized")
         chat.recordInsertion()

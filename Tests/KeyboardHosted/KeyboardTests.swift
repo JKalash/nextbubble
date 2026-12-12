@@ -145,6 +145,22 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(f.requests,[Preferences.defaultModel])
     }
 
+    @MainActor func testExplicitStopNeedsNoModelOrFollowup() throws {
+        let f = try Fixture(automatic:true)
+        defer { f.close() }
+        for message in ["Please stop messaging me.", "Por favor, no me escribas más."] {
+            f.state.pasteAndSuggest(message)
+            f.state.requestGuidance()
+            XCTAssertTrue(f.state.showsInlineReplies)
+            XCTAssertEqual(f.state.chat.coaching?.replies.count,0)
+            XCTAssertFalse(f.state.chat.canRetry)
+            XCTAssertFalse(f.state.chat.thinking)
+            XCTAssertFalse(f.state.incoming.translating)
+            XCTAssertTrue(f.requests.isEmpty)
+            f.state.dismissSuggestions()
+        }
+    }
+
     @MainActor func testCopiedGroupDraftNeverBecomesANewIncomingMessage() throws {
         let f = try Fixture(automatic:true)
         defer { f.close() }

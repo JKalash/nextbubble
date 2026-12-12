@@ -431,6 +431,13 @@ final class KeyboardState: ObservableObject {
     }
 
     private func showMeaning(of message: String) {
+        if LanguageDetector.explicitStop(message) {
+            chatLanguage = nil
+            draftJob?.cancel()
+            outgoing.reset()
+            incoming.reset()
+            return
+        }
         guard let target = chatLanguage, target != preferences.primary,
               !LanguageDetector.containsArabizi(message) else { incoming.reset(); return }
         if incoming.source != message || incoming.direction?.from != target {

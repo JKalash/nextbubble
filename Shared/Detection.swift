@@ -19,6 +19,17 @@ enum LanguageDetector {
         return acknowledgements.contains(reply)
     }
 
+    // Entire, unambiguous requests only. A quoted sentence, negation, temporary
+    // limit, or question needs the wider exchange and must not match by substring.
+    static func explicitStop(_ text: String) -> Bool {
+        guard text.utf8.count <= 160 else { return false }
+        let plain = text.lowercased().folding(options: .diacriticInsensitive, locale: nil)
+            .replacingOccurrences(of: "’", with: "'")
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".!¡…")))
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return plain.range(of: #"^(?:(?:please|pls|por favor),? )?(?:stop (?:messaging|contacting|texting) me|(?:do not|don'?t) (?:message|contact|text) me(?: again| anymore)?|leave me alone|no me (?:escribas|contactes) mas|no vuelvas a (?:escribirme|contactarme)|deja de (?:escribirme|contactarme)|dejame en paz)(?:,? (?:please|pls|por favor))?$"#, options: .regularExpression) != nil
+    }
+
     // Texting shorthand that the system recognizer often misreads.
     private static let shorthand: [ChatLanguage: Set<String>] = [
         .es: ["q", "xq", "pq", "porq", "tmb", "tb", "tbn", "ntp", "dnd", "bn", "xfa", "porfa",
