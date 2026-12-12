@@ -739,6 +739,20 @@ import XCTest
         app.buttons["a"].tap()
         XCTAssertEqual(app.staticTexts["composer"].label,"😂a")
     }
+    func testDeletingAnExtraLetterKeepsSpellingAndUndo() {
+        launch("restricted")
+        XCTAssertTrue(app.buttons["t"].waitForExistence(timeout:4))
+        for key in ["t","e","h","x","Delete"] { app.buttons[key].tap() }
+        XCTAssertEqual(app.staticTexts["composer"].label,"teh")
+        XCTAssertTrue(app.buttons["Use the"].waitForExistence(timeout:4))
+        tap("space")
+        XCTAssertEqual(app.staticTexts["composer"].label,"the ")
+        tap("Delete")
+        XCTAssertEqual(app.staticTexts["composer"].label,"teh")
+        tap("space")
+        XCTAssertEqual(app.staticTexts["composer"].label,"teh ")
+    }
+
     func testSpellingWhileTypingOffline() {
         launch("restricted")
         for letter in ["t","e","h"] { app.buttons[letter].tap() }
