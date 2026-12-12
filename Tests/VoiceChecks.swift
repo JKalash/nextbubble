@@ -122,6 +122,7 @@ struct VoiceChecks {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [VoiceStub.self]
         var settings = Preferences()
+        settings.model = "gpt-5.4-mini" // Personalized reranking route
         settings.thinkFirst = false
         settings.apiKey = "sk-test-0123456789abcdef0123456789abcdef"
         var api = AIClient(settings: settings, session: URLSession(configuration: config), voice: bank, learned: [])
@@ -174,6 +175,8 @@ struct VoiceChecks {
         config.protocolClasses = [VoiceStub.self]
         let session = URLSession(configuration: config)
         var prefs = Preferences()
+        prefs.model = "gpt-5.4-mini"
+        prefs.plannerModel = "gpt-5.4"
         prefs.thinkFirst = false
         prefs.apiKey = "test-key"
         let bank = sample()
@@ -232,13 +235,13 @@ struct VoiceChecks {
         // Older models don't get the thinking setting.
         var old = prefs; old.model = "gpt-4o-mini"
         check(AIClient.reasoning("low", model: old.modelName) == nil && AIClient.reasoning(nil, model: "gpt-5.4-mini") == "none",
-              "Only GPT-5 models get a thinking setting, and none by default")
+              "Older models omit the effort parameter")
 
         // Saved settings move off the retiring model and gain who-I'm-talking-to.
         let saved = Data(#"{"model":"gpt-4.1-mini","mode":{"name":"Grindr – meet up","goal":"g","style":"s","rules":"r","replyStyles":["a","b","c"]}}"#.utf8)
         let loaded = try JSONDecoder().decode(Preferences.self, from: saved)
-        check(loaded.modelName == "gpt-5.4-mini" && loaded.mode.app == "Grindr" && loaded.mode.talkingTo?.contains("dating app") == true
-              && loaded.thinkFirst == nil, "Saved settings move to gpt-5.4-mini and learn it's Grindr")
+        check(loaded.modelName == "gpt-6-luna" && loaded.mode.app == "Grindr" && loaded.mode.talkingTo?.contains("dating app") == true
+              && loaded.thinkFirst == nil, "Retired models upgrade while preserving a customized legacy mode")
     }
 
     static func arabiziChecks() {

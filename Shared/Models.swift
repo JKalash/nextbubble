@@ -128,11 +128,11 @@ struct Preferences: Codable, Equatable {
     /// Real messages I've sent, one per line. Reply ideas and translations copy this voice.
     var myTexts = ""
     var mode = ChatMode.conversation
-    /// The default for the per-reply Think first control.
+    /// Legacy override for the separate planner and writer. Direct replies still use reasoning.
     var thinkFirst: Bool?
 
-    static let defaultModel = "gpt-5.4-mini"
-    static let defaultPlannerModel = "gpt-5.4"
+    static let defaultModel = "gpt-6-luna"
+    static let defaultPlannerModel = "gpt-6.1-terra"
     /// Earlier default; it shuts down on 14 Jan 2027, so saved settings still using it move on.
     static let retiredModels = ["gpt-4.1-mini"]
 
@@ -153,6 +153,11 @@ struct Preferences: Codable, Equatable {
         if Self.retiredModels.contains(model.trimmingCharacters(in: .whitespacesAndNewlines)) { model = Self.defaultModel }
         plannerModel = (try? c.decodeIfPresent(String.self, forKey: .plannerModel)) ?? base.plannerModel
         thinkFirst = (try? c.decodeIfPresent(Bool.self, forKey: .thinkFirst)) ?? nil
+        // Upgrade the stock pair together. Never silently replace a custom writer or planner.
+        if modelName == "gpt-5.4-mini", plannerModelName == "gpt-5.4", thinkFirst != true {
+            model = Self.defaultModel
+            plannerModel = Self.defaultPlannerModel
+        }
         spanish = (try? c.decodeIfPresent(SpanishVariety.self, forKey: .spanish)) ?? base.spanish
         aboutMe = (try? c.decodeIfPresent(String.self, forKey: .aboutMe)) ?? base.aboutMe
         myTexts = (try? c.decodeIfPresent(String.self, forKey: .myTexts)) ?? base.myTexts
@@ -164,7 +169,9 @@ struct Preferences: Codable, Equatable {
 
     var translatesAutomatically: Bool { automaticTranslation ?? (clipboardOptInChangeCount != nil) }
     var suggestsRepliesAutomatically: Bool { automaticReplies == true }
-    var plansReplies: Bool { thinkFirst ?? true }
+    var plansReplies: Bool {
+        thinkFirst ?? (modelName != Self.defaultModel || plannerModelName != Self.defaultPlannerModel)
+    }
 
     mutating func setAutomaticReplies(_ enabled: Bool, pasteboardVersion: Int) {
         if enabled, !suggestsRepliesAutomatically || clipboardOptInChangeCount == nil {
@@ -178,7 +185,7 @@ struct Preferences: Codable, Equatable {
 
     /// Automatic drafts use a language learned from this conversation, never the default second language.
     func automaticDraftDirection(for text: String, chatLanguage: ChatLanguage?) -> Direction? {
-        guard let chatLanguage, chatLanguage != primary else { return nil }
+        guard let chatLanguage, chatLanguage != primary, !LanguageDetector.containsArabizi(text) else { return nil }
         let draftLanguage = LanguageDetector.confidentLanguage(in: text) ?? primary
         return draftLanguage == primary ? Direction(from: primary, to: chatLanguage) : nil
     }
@@ -218,7 +225,7 @@ struct Suggestion: Codable, Equatable {
     let meaning: String
 }
 
-/// The AI's read of the chat: what they mean, what to do next and three replies.
+/// Usually three drafts. An explicit no-contact request can yield just guidance.
 struct Coaching: Codable, Equatable {
     let read: String
     let nextMove: String

@@ -86,8 +86,8 @@ struct CoreChecks {
     static func checkSettings() throws {
         var prefs = Preferences()
         check(prefs.primary == .en && prefs.partner == .es, "English and Spanish defaults")
-        check(prefs.mode == .conversation && prefs.plansReplies && prefs.spanish == .match && prefs.modelName == "gpt-5.4-mini",
-              "General conversation and reply planning are the keyboard defaults")
+        check(prefs.mode == .conversation && !prefs.plansReplies && prefs.spanish == .match && prefs.modelName == "gpt-6-luna",
+              "General conversation with one reasoning call is the default")
         prefs.apiKey = "fixture"
         prefs.aboutMe = "32, Eixample, can host"
         let stored = try JSONEncoder().encode(prefs)
@@ -95,8 +95,17 @@ struct CoreChecks {
         let legacy = try JSONDecoder().decode(Preferences.self,
             from: Data(#"{"primary":"en","partner":"es","apiKey":"fixture"}"#.utf8))
         check(legacy.apiKey == "fixture" && legacy.clipboardOptInChangeCount == nil && legacy.previewDrafts == nil
-              && legacy.mode == .conversation && legacy.aboutMe.isEmpty && legacy.plannerModelName == "gpt-5.4"
-              && legacy.plansReplies, "Earlier settings pick up the general keyboard defaults")
+              && legacy.mode == .conversation && legacy.aboutMe.isEmpty && legacy.plannerModelName == "gpt-6.1-terra"
+              && !legacy.plansReplies, "Earlier settings pick up the general keyboard defaults")
+        let stock = try JSONDecoder().decode(Preferences.self,
+            from: Data(#"{"model":"gpt-5.4-mini","plannerModel":"gpt-5.4"}"#.utf8))
+        check(stock.modelName == "gpt-6-luna" && !stock.plansReplies, "Stock pair upgrades without enabling clipboard access")
+        let custom = try JSONDecoder().decode(Preferences.self,
+            from: Data(#"{"model":"ft:private","plannerModel":"gpt-5.4"}"#.utf8))
+        check(custom.modelName == "ft:private" && custom.plannerModelName == "gpt-5.4" && custom.plansReplies,
+              "Custom planner/writer pairing survives upgrade")
+        check(prefs.automaticDraftDirection(for: "shu 3am ta3mel", chatLanguage: .es) == nil,
+              "A mixed draft is not assumed to be a request to translate English")
         var oldDefault = prefs
         oldDefault.mode = .meetUp
         let migratedDefault = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(oldDefault))
@@ -142,7 +151,7 @@ struct CoreChecks {
               "Default style asks for informal Spanish without accents")
         let damaged = try JSONDecoder().decode(Preferences.self,
             from: Data(#"{"primary":"es","partner":"es","mode":{"name":1},"model":"  "}"#.utf8))
-        check(damaged.partner == .en && damaged.mode == .conversation && damaged.modelName == "gpt-5.4-mini",
+        check(damaged.partner == .en && damaged.mode == .conversation && damaged.modelName == Preferences.defaultModel,
               "Damaged settings fall back to safe defaults")
         var mode = ChatMode.meetUp
         mode.replyStyles = ["Tease", "  "]
@@ -395,6 +404,73 @@ struct CoreChecks {
         }
     }
 
+    @MainActor
+    static func checkConversationHelp(session: URLSession) async throws {
+        var settings = Preferences()
+        settings.apiKey = "fixture"
+        let api = AIClient(settings: settings, session: session, voice: nil)
+        StubHTTP.respond = { req in
+            let payload = try body(of: req)
+            check(payload["model"] as? String == "gpt-6-luna" && payload["reasoning_effort"] as? String == "none",
+                  "Default translation streams without reasoning")
+            return (200, stream)
+        }
+        _ = try await api.translate("hola", direction: Direction(from: .es, to: .en)) { _ in }
+        let lock = NSLock()
+        var transcripts: [String] = []
+        StubHTTP.respond = { req in
+            let payload = try body(of: req)
+            let prompts = try messages(req)
+            let system = prompts[0]["content"]!
+            let text = prompts[1]["content"]!
+            let deep = lock.withLock {
+                transcripts.append(text)
+                return transcripts.count > 1
+            }
+            check(payload["model"] as? String == (deep ? "gpt-6.1-terra" : "gpt-6-luna")
+                  && payload["reasoning_effort"] as? String == "low" && payload["n"] == nil,
+                  "Each request reasons once on the selected model")
+            check(system.contains(AIClient.guidanceRule) == deep && system.contains(AIClient.choiceRule),
+                  "Only explicit guidance asks for evidence and uncertainty")
+            check(text.contains("Me: i work till 5") && text.contains("Them: coffee at 3?"),
+                  "An earlier constraint survives more than 24 messages")
+            return (200, try envelope(coachPayload))
+        }
+        let chat = Conversation { AIClient(settings: $0, session: session, voice: nil) }
+        var context = ChatThread()
+        context.add(.me, "i work till 5", language: .en)
+        for i in 0..<28 { context.add(.them, "message \(i)", language: .en) }
+        chat.reply(to: "coffee at 3?", using: context, with: settings)
+        while chat.thinking { try await Task.sleep(for: .milliseconds(5)) }
+        check(lock.withLock { transcripts.count == 1 }, "No speculative guidance call")
+        chat.requestGuidance()
+        chat.requestGuidance()
+        while chat.thinking { try await Task.sleep(for: .milliseconds(5)) }
+        check(lock.withLock { transcripts.count == 2 && transcripts.first == transcripts.last },
+              "Guidance reuses exactly the approved conversation once")
+        StubHTTP.respond = { _ in (503, Data()) }
+        chat.requestGuidance()
+        while chat.thinking { try await Task.sleep(for: .milliseconds(5)) }
+        check(chat.coachError != nil && chat.coaching?.replies.count == 3, "Guidance failure preserves useful drafts")
+        chat.reset()
+        chat.requestGuidance()
+        check(!chat.thinking && chat.coaching == nil, "Closing a conversation discards its guidance context")
+        StubHTTP.respond = { req in
+            let system = try messages(req)[0]["content"]!
+            check(system.contains(AIClient.mixedRule) && !system.contains("Set meaning to an empty"),
+                  "A mixed message preserves Latin script and gets an explanation")
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await api.coaching(for: ChatThread(), language: .en, latest: "ma ra7 2e2dar abel l 8")
+        StubHTTP.respond = { req in
+            let system = try messages(req)[0]["content"]!
+            check(system.contains("no further contact"), "Explicit boundaries can end the conversation")
+            return (200, try envelope(["read": "They asked you to stop.", "next_move": "Leave it here.", "replies": []]))
+        }
+        let stop = try await api.coaching(for: ChatThread(), language: .en, latest: "please stop messaging me")
+        check(stop.replies.isEmpty && !stop.nextMove.isEmpty, "A no-contact response has no insertable replies")
+    }
+
     static func checkCoaching(_ api: AIClient) async throws {
         var thread = ChatThread()
         thread.add(.them, "¿Te apetece tomar algo?", language: .es)
@@ -405,8 +481,8 @@ struct CoreChecks {
             let schema = format["json_schema"] as! [String: Any]
             check(schema["strict"] as? Bool == true && body["stream"] == nil, "Structured reply ideas requested")
             let system = messages[0]["content"]!
-            check(system.contains(ChatMode.conversation.goal) && system.contains("Natural / Warmer / Direct"),
-                  "Mode goal and reply styles sent")
+            check(system.contains(ChatMode.conversation.goal) && system.contains(AIClient.choiceRule),
+                  "Mode goal and noncommittal choices sent")
             check(system.contains("32, Eixample, can host") && system.contains("never invent"), "Only my facts are used")
             check(system.contains("They write in Spanish"), "Replies in their language")
             check(!system.contains("dating app") && system.contains(AIClient.writingRule), "General chat with standalone alternatives")
@@ -468,7 +544,7 @@ struct CoreChecks {
         StubHTTP.respond = { req in
             let model = try body(of: req)["model"] as? String ?? "missing"
             let user = try messages(req)[1]["content"] ?? ""
-            check(!user.contains("Old text outside the writer's window"), "The single request uses the shorter history window")
+            check(user.contains("Old text outside the writer's window"), "A single request preserves the planner history budget")
             lock.withLock { calls.append(model) }
             return (200, try envelope(coachPayload))
         }
@@ -653,17 +729,17 @@ struct CoreChecks {
 
     static func checkContextBounds(_ api: AIClient) async throws {
         var saved = SavedChat(name: "Alex")
-        for index in 0..<30 {
+        for index in 0..<54 {
             saved.add(.them, "turn \(index)", language: .es)
         }
         StubHTTP.respond = { req in
             let input = try messages(req)[1]["content"]!
             let turns = input.split(separator: "\n").dropFirst()
-            check(turns.count == 24 && turns.first == "Them: turn 6" && turns.last == "Them: turn 29",
-                  "Replies send the latest 24 turns once and in order")
+            check(turns.count == 48 && turns.first == "Them: turn 6" && turns.last == "Them: turn 53",
+                  "Replies send the latest 48 turns once and in order")
             return (200, try envelope(coachPayload))
         }
-        _ = try await api.coaching(for: saved.thread, language: .es, latest: "turn 29")
+        _ = try await api.coaching(for: saved.thread, language: .es, latest: "turn 53")
 
         var long = SavedChat(name: "Taylor")
         for index in 0..<20 {
@@ -673,7 +749,7 @@ struct CoreChecks {
             let input = try messages(req)[1]["content"]!
             let turns = input.split(separator: "\n").dropFirst()
             let characters = turns.reduce(0) { $0 + $1.dropFirst("Them: ".count).count }
-            check(characters <= 12_000 && turns.count < 20 && turns.contains(where: { $0.hasPrefix("Them: old 19 ") })
+            check(characters <= 24_000 && turns.count == 20 && turns.contains(where: { $0.hasPrefix("Them: old 19 ") })
                   && turns.last == "Them: último mensaje", "Long saved history stays within the reply budget and keeps the latest message")
             return (200, try envelope(coachPayload))
         }
@@ -739,10 +815,10 @@ struct CoreChecks {
                   "A full screenshot with a gap preserves both context sections")
             let savedRows = sections[0].split(separator: "\n").filter { $0.hasPrefix("Them: archived message ") }
             let currentRows = sections[1].split(separator: "\n")
-            let expectedSaved = (4..<12).map { Substring("Them: archived message \($0)") }
-            let expectedCurrent = (8..<24).map { Substring("Them: visible message \($0)") }
+            let expectedSaved = (0..<12).map { Substring("Them: archived message \($0)") }
+            let expectedCurrent = (0..<24).map { Substring("Them: visible message \($0)") }
             check(savedRows == expectedSaved && currentRows == expectedCurrent,
-                  "An unstitched full screen uses eight recent saved messages and the last sixteen visible messages")
+                  "An unstitched full screen uses all twelve approved messages and the full visible screen")
             return (200, try envelope(coachPayload))
         }
         _ = try await api.coaching(for: continued.thread, language: .es,
@@ -912,6 +988,7 @@ struct CoreChecks {
         defer { session.invalidateAndCancel() }
         let api = AIClient(settings: prefs, session: session)
         try await checkTranslation(api)
+        try await checkConversationHelp(session: session)
         try await checkCoaching(api)
         try await checkThinkFirst(session: session, prefs: prefs)
         try await checkReplyComparison(session: session, prefs: prefs)

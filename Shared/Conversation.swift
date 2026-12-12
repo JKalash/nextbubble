@@ -17,6 +17,8 @@ final class Conversation: ObservableObject {
 
     private let makeClient: (Preferences) -> AIClient
     private var job: Task<Void, Never>?
+    // Reuse only the approved context for this result, never re-read the clipboard or append history.
+    private var request: ((Bool) async throws -> Coaching)?
     init(makeClient: @escaping (Preferences) -> AIClient = { AIClient(settings: $0) }) {
         self.makeClient = makeClient
     }
@@ -27,6 +29,7 @@ final class Conversation: ObservableObject {
     func reset() {
         job?.cancel()
         job = nil
+        request = nil
         source = ""
         origin = .writing
         direction = nil
@@ -85,16 +88,29 @@ final class Conversation: ObservableObject {
         replyLanguage = trimmed.isEmpty ? (theirs ?? prefs.primary)
             : prefs.direction(for: trimmed, origin: .incoming, theirs: theirs).from
         let language = replyLanguage
-        thinking = true
         var client = makeClient(prefs)
         client.voiceChat = savedChat?.name
         client.learned = savedChat?.wording ?? []
+        request = { [client] guidance in
+            try await client.coaching(for: thread, language: language, latest: trimmed.isEmpty ? nil : trimmed,
+                                      unstitchedScreenTurns: unstitchedScreenTurns, thinkFirst: thinkFirst,
+                                      guidance: guidance)
+        }
+        runReply(guidance: false)
+    }
+
+    func requestGuidance() {
+        guard let coaching, !coaching.replies.isEmpty else { return }
+        runReply(guidance: true)
+    }
+
+    private func runReply(guidance: Bool) {
+        guard !thinking, let request else { return }
+        thinking = true
+        coachError = nil
         job = Task {
             do {
-                let result = try await client.coaching(for: thread, language: language,
-                                                       latest: trimmed.isEmpty ? nil : trimmed,
-                                                       unstitchedScreenTurns: unstitchedScreenTurns,
-                                                       thinkFirst: thinkFirst)
+                let result = try await request(guidance)
                 try Task.checkCancellation()
                 coaching = result
             } catch {
