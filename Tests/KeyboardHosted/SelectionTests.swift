@@ -65,7 +65,8 @@ private final class SelectionAI: URLProtocol {
         let payload: Data
         if body["stream"] as? Bool == true {
             let messages = body["messages"] as! [[String:String]]
-            let result = messages[0]["content"]!.contains("Lightly clean up") ? "can we meet?" :
+            let result = messages.last!["content"]!.contains("2e2dar") ? "I can’t make it before 8, don’t wait for me" :
+                messages[0]["content"]!.contains("Lightly clean up") ? "can we meet?" :
                 messages.last!["content"]! == "Can we meet tomorrow?" ? "¿Quedamos mañana?" : "Are you free tomorrow?"
             payload = Data("data: {\"choices\":[{\"delta\":{\"content\":\"\(result)\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n".utf8)
         } else {
@@ -1257,6 +1258,97 @@ final class SelectionTests: XCTestCase {
         try await Task.sleep(for:.milliseconds(800))
         XCTAssertEqual(f.requests.count,count)
         XCTAssertFalse(f.state.outgoing.finished)
+    }
+
+    private let mixedLine = "ma ra7 2e2dar abel l 8, dont wait 3layye"
+
+    @MainActor func testMixedSelectionWaitsForReviewAndTranslatesOnlyTheSelection() async throws {
+        for replies in [false,true] {
+            let f = try HighlightFixture(automatic:true)
+            defer { f.close() }
+            f.select(mixedLine)
+            let item = try XCTUnwrap(f.state.highlight)
+            XCTAssertTrue(item.needsReview)
+            XCTAssertEqual(item.target,.en)
+            f.state.answerHighlight(item,automatic:true)
+            f.state.prepareHighlight(item)
+            f.state.answerHighlight(item)
+            try await Task.sleep(for:.milliseconds(750))
+            XCTAssertTrue(f.requests.isEmpty)
+            f.state.reviewSelection(item)
+            let review = try XCTUnwrap(f.state.pasteReview)
+            XCTAssertEqual(review.text,mixedLine)
+            f.state.confirmPaste(id:review.id)
+            XCTAssertTrue(f.requests.isEmpty)
+            f.state.confirmSelection(review.id,includeReplies:replies)
+            f.state.confirmSelection(review.id,includeReplies:replies)
+            if replies {
+                try await f.settle { f.state.incoming.finished && f.state.chat.coaching != nil }
+                XCTAssertEqual(f.state.chat.replyContext?.turns.map(\.text),[mixedLine])
+                XCTAssertTrue(f.state.showsInlineReplies)
+                XCTAssertEqual(f.state.incoming.direction?.to,.en)
+            } else {
+                try await f.settle { f.state.outgoing.finished }
+                XCTAssertEqual(f.state.outgoing.direction?.to,.en)
+                XCTAssertNil(f.state.chat.replyContext)
+            }
+            XCTAssertEqual(f.requests.count,replies ? 2 : 1)
+            XCTAssertTrue(f.requests.allSatisfy { $0.contains(mixedLine) && !$0.contains("before ma ra7") && !$0.contains("3layye after") })
+            XCTAssertEqual(f.host.proxy.selectedText,mixedLine)
+            if replies { f.state.openReply(); f.state.useHighlightedMeaning() }
+            else { f.state.useDraftTranslation() }
+            try await f.settle { !f.state.editing }
+            XCTAssertEqual(f.host.proxy.field.text,"before I can’t make it before 8, don’t wait for me after")
+            f.state.undo()
+            try await f.settle { !f.state.editing }
+            XCTAssertEqual(f.host.proxy.field.text,"before " + mixedLine + " after")
+        }
+    }
+
+    @MainActor func testMixedSelectionApprovalDoesNotSurviveChanges() throws {
+        for event in ["cancel","same again","dismiss","access","protected","other field","stale","new screen"] {
+            let f = try HighlightFixture(automatic:true)
+            let screen = ChatCapture(title:"Ari",lines:[.init(speaker:.them,text:"Coffee later?")])
+            defer { _ = try? ChatCaptureInbox.consume(screen); f.close() }
+            f.select(mixedLine)
+            let item = try XCTUnwrap(f.state.highlight)
+            f.state.reviewSelection(item)
+            let review = try XCTUnwrap(f.state.pasteReview)
+            switch event {
+            case "cancel": f.state.close()
+            case "same again":
+                f.select("other text")
+                f.select(mixedLine)
+                f.state.reviewSelection(item)
+                XCTAssertNil(f.state.pasteReview)
+            case "dismiss": f.state.disappear()
+            case "access": f.host.access = false
+            case "protected": f.host.proxy.isSecureTextEntry = true
+            case "other field": f.host.proxy.documentIdentifier = UUID()
+            case "stale": f.host.proxy.select("changed")
+            default: try ChatCaptureInbox.publish(screen)
+            }
+            f.state.confirmSelection(review.id,includeReplies:true)
+            XCTAssertNil(f.state.pasteReview,event)
+            XCTAssertFalse(f.state.chat.thinking,event)
+            XCTAssertFalse(f.state.incoming.translating,event)
+            XCTAssertTrue(f.requests.isEmpty,event)
+        }
+    }
+
+    @MainActor func testMixedSelectionDoesNotUnlockUnknownCodesOrLinks() throws {
+        let f = try HighlightFixture(automatic:true)
+        defer { f.close() }
+        for suffix in [" 123456"," code: ABC123"," 8H5XYZ"," https://example.com","\nZXCDE"," p\u{200B}in:42"] {
+            f.select(mixedLine+suffix)
+            let item = try XCTUnwrap(f.state.highlight)
+            XCTAssertFalse(item.allowed)
+            XCTAssertFalse(item.needsReview)
+            f.state.reviewSelection(item)
+            XCTAssertNil(f.state.pasteReview)
+        }
+        XCTAssertFalse(ClipboardFilter.allows(mixedLine))
+        XCTAssertTrue(f.requests.isEmpty)
     }
 
     @MainActor func testFilteredSelectionsAndSecureOrSpecialFieldsStayLocal() async throws {

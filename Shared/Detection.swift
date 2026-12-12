@@ -49,6 +49,10 @@ enum LanguageDetector {
     ]
     private static let arabiziHints: Set<Substring> = ["bas", "mesh", "mish", "msh", "ana", "enta", "inti", "abel"]
 
+    fileprivate static func knownSpelling(_ token: String) -> Bool {
+        arabiziWords.contains(token.lowercased()[...])
+    }
+
     /// A cue to preserve mixed speech, never permission to upload clipboard contents.
     static func containsArabizi(_ text: String) -> Bool {
         var first: Substring?
@@ -126,7 +130,9 @@ enum ClipboardFilter {
     // capture without rejecting them as explicitly chosen style examples.
     private static let ambiguous = [
         #"(?m)^\h*[A-Z]{5,12}\h*$"#,
-        #"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.|[\w-]+(?:\.[\w-]+)+\b)"#,
+        #"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.|[\w-]+(?:\.[\w-]+)+\b)"#
+    ].map { try! NSRegularExpression(pattern: $0) }
+    private static let digitTokens = [
         #"(?i)\b(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]{4,16}\b"#,
         #"(?im)^\h*[a-z0-9_-]*\d[a-z0-9_-]*\h*$"#
     ].map { try! NSRegularExpression(pattern: $0) }
@@ -147,10 +153,25 @@ enum ClipboardFilter {
         matches(privateValues, scanText(text))
     }
 
+    /// Only the selection review can use this exception. Every code-like
+    /// token must be a known spelling. Links and private values still block it.
+    static func canReviewArabiziSelection(_ text: String) -> Bool {
+        guard (1...6000).contains(text.unicodeScalars.count), LanguageDetector.containsArabizi(text) else { return false }
+        let scan = scanText(text)
+        guard !matches(privateValues, scan), !matches(ambiguous, scan) else { return false }
+        let range = NSRange(scan.startIndex..., in: scan)
+        return digitTokens.allSatisfy { pattern in
+            pattern.matches(in: scan, range: range).allSatisfy { match in
+                guard let token = Range(match.range, in: scan) else { return false }
+                return LanguageDetector.knownSpelling(String(scan[token]).trimmingCharacters(in: .whitespaces))
+            }
+        }
+    }
+
     static func allows(_ text: String) -> Bool {
         let plain = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...6000).contains(plain.unicodeScalars.count), plain.rangeOfCharacter(from: .letters) != nil else { return false }
         let scan = scanText(plain)
-        return !matches(privateValues, scan) && !matches(ambiguous, scan)
+        return !matches(privateValues, scan) && !matches(ambiguous, scan) && !matches(digitTokens, scan)
     }
 }

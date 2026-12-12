@@ -25,6 +25,7 @@ final class KeyboardState: ObservableObject {
         let text: String
         let recipient: SavedChat?
         let field: DraftExcerpt
+        let selectionID: UUID?
     }
 
     /// Local only. The host can expose just a suffix of a longer draft.
@@ -568,14 +569,14 @@ final class KeyboardState: ObservableObject {
         replying = true
         document = field.document
         contextStarted = Date()
-        pasteReview = PasteReview(text: message, recipient: recipient, field: field)
+        pasteReview = PasteReview(text: message, recipient: recipient, field: field, selectionID: nil)
         return true
     }
 
     func confirmPaste(id: UUID) {
         sync()
         refreshCapture(force: true)
-        guard let review = pasteReview, review.id == id, capture() == review.field,
+        guard let review = pasteReview, review.id == id, review.selectionID == nil, capture() == review.field,
               owner?.hasFullAccess == true, !hasWaitingCapture else { return }
         pasteReview = nil
         if let recipient = review.recipient {
@@ -694,7 +695,10 @@ final class KeyboardState: ObservableObject {
     }
 
     struct Highlight {
+        let id = UUID()
         let field: DraftExcerpt
+        let mixed: Bool
+        var needsReview: Bool { mixed && !allowed }
         let detected: ChatLanguage?
         let target: ChatLanguage
         let allowed: Bool
@@ -717,10 +721,11 @@ final class KeyboardState: ObservableObject {
               selectionFieldAllowed(), owner?.hasFullAccess == true else { return }
         let text = field.source
         let allowed = text.unicodeScalars.count <= 6000 && ClipboardFilter.allows(text)
+        let mixed = ClipboardFilter.canReviewArabiziSelection(text)
         let language = allowed ? LanguageDetector.confidentLanguage(in:text) : nil
         let other = chatLanguage.flatMap { $0 == preferences.primary ? nil : $0 } ?? preferences.partner
-        let target = language.map { $0 != preferences.primary } == true ? preferences.primary : other
-        let item = Highlight(field:field, detected:language, target:target, allowed:allowed)
+        let target = mixed || language.map { $0 != preferences.primary } == true ? preferences.primary : other
+        let item = Highlight(field:field, mixed:mixed, detected:language, target:target, allowed:allowed)
         highlight = item
         guard allowed, let language, language != preferences.primary,
               preferences.automaticSelections == true, preferences.liveRepliesAvailable else { return }
@@ -732,12 +737,40 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    private func checkHighlight(_ item: Highlight, automatic: Bool) -> Bool {
-        guard profileIsCurrent(), !editing, !reviewing, !hasWaitingCapture,
-              highlight?.field == item.field, capture() == item.field,
-              item.allowed, selectionFieldAllowed(), owner?.hasFullAccess == true else { return false }
+    func reviewSelection(_ item: Highlight) {
+        sync()
         refreshCapture(force:true)
-        guard !hasWaitingCapture, highlight?.field == item.field,
+        guard isVisible, profileIsCurrent(), !editing, !reviewing, !hasWaitingCapture,
+              selectionFieldAllowed(), owner?.hasFullAccess == true, highlight?.id == item.id,
+              capture() == item.field, item.needsReview else { return }
+        draftJob?.cancel()
+        close()
+        anchor = item.field
+        // Opening a review must not extend an existing chat’s lifetime.
+        if contextStarted == nil { contextStarted = Date() }
+        pasteReview = PasteReview(text:item.field.source,recipient:nil,field:item.field,selectionID:item.id)
+        reviewing = true
+        replying = true
+    }
+
+    func confirmSelection(_ id: UUID, includeReplies: Bool) {
+        sync()
+        refreshCapture(force:true)
+        guard let review = pasteReview, review.id == id, let item = highlight,
+              review.selectionID == item.id, item.needsReview, reviewing else { return }
+        close()
+        guard checkHighlight(item,automatic:false,reviewed:true) else { return }
+        if includeReplies { startHighlightedReply(item) }
+        else { translateHighlight(item,to:preferences.primary,polish:false) }
+    }
+
+    private func checkHighlight(_ item: Highlight, automatic: Bool, reviewed: Bool = false) -> Bool {
+        guard isVisible, profileIsCurrent(), !editing, !reviewing, !hasWaitingCapture,
+              highlight?.id == item.id, capture() == item.field,
+              item.allowed || (reviewed && !automatic && item.needsReview),
+              !automatic || !item.mixed, selectionFieldAllowed(), owner?.hasFullAccess == true else { return false }
+        refreshCapture(force:true)
+        guard !hasWaitingCapture, highlight?.id == item.id,
               let settings = try? Vault.load(), settings.primary == preferences.primary,
               !automatic || settings.automaticSelections == true else { return false }
         preferences = settings
@@ -750,6 +783,10 @@ final class KeyboardState: ObservableObject {
 
     func answerHighlight(_ item: Highlight, automatic: Bool = false) {
         guard checkHighlight(item, automatic:automatic), !showsInlineReplies else { return }
+        startHighlightedReply(item)
+    }
+
+    private func startHighlightedReply(_ item: Highlight) {
         let message = item.field.source.trimmingCharacters(in:.whitespacesAndNewlines)
         draftJob?.cancel()
         close()
@@ -761,16 +798,25 @@ final class KeyboardState: ObservableObject {
         latestIncoming = message
         contextStarted = Date()
         chatLanguage = item.detected
-        requestInlineReply(automatically:false)
+        requestInlineReply(automatically:false, translateMixedSelection:item.mixed)
     }
 
     func prepareHighlight(_ item: Highlight, to target: ChatLanguage? = nil, polish: Bool = false) {
         guard checkHighlight(item, automatic:false) else { return }
+        translateHighlight(item,to:target,polish:polish)
+    }
+
+    private func translateHighlight(_ item: Highlight, to target: ChatLanguage?, polish: Bool) {
         draftJob?.cancel()
         close()
         clearReplyEdit()
         incoming.reset()
         latestIncoming = nil
+        if item.mixed {
+            preferredChat = nil
+            confirmedChat = nil
+            chatLanguage = nil
+        }
         polishing = polish
         let from = item.detected ?? preferences.primary
         let to = polish ? from : (target ?? item.target)
@@ -964,7 +1010,8 @@ final class KeyboardState: ObservableObject {
     }
 
     static let missingQuestion = Conversation.missingQuestion
-    private func requestInlineReply(automatically: Bool, copyObserved: ContinuousClock.Instant? = nil) {
+    private func requestInlineReply(automatically: Bool, copyObserved: ContinuousClock.Instant? = nil,
+                                    translateMixedSelection: Bool = false) {
         sync()
         guard !editing, !chat.thinking, captureReview == nil, let message = latestIncoming else { return }
         showsInlineReplies = true
@@ -980,25 +1027,36 @@ final class KeyboardState: ObservableObject {
             return
         }
         chat.reply(to: message, with: preferences, copyObserved: copyObserved)
-        showReplyMeaning(message)
+        showReplyMeaning(message, translateMixedSelection:translateMixedSelection)
     }
 
-    private func showReplyMeaning(_ message: String) {
+    private func showReplyMeaning(_ message: String, translateMixedSelection: Bool = false) {
         guard chat.coachError != Self.missingQuestion else {
             replyInput = message
             chatLanguage = nil
             incoming.reset()
             return
         }
-        showMeaning(of: message)
+        showMeaning(of: message, translateMixedSelection:translateMixedSelection)
     }
 
-    private func showMeaning(of message: String) {
+    private func showMeaning(of message: String, translateMixedSelection: Bool = false) {
         if LanguageDetector.explicitStop(message) {
             chatLanguage = nil
             draftJob?.cancel()
             outgoing.reset()
             incoming.reset()
+            return
+        }
+        if translateMixedSelection, let item = highlight, item.mixed,
+           item.field.source.trimmingCharacters(in:.whitespacesAndNewlines) == message {
+            // The user requested both results. Only the destination is known.
+            // Neither the stream nor the replies should set a language for the next draft.
+            chatLanguage = nil
+            if incoming.source != message || incoming.direction?.to != preferences.primary {
+                incoming.translateOnly(message, origin:.incoming, with:preferences,
+                    direction:Direction(from:preferences.primary,to:preferences.primary))
+            }
             return
         }
         guard let target = chatLanguage, target != preferences.primary,
@@ -1902,6 +1960,7 @@ final class KeyboardViewController: UIInputViewController {
             if state.placement != nil { return keys }
             if state.reviewing {
                 if compact { return panelLandscape }
+                if let review = state.pasteReview, review.selectionID != nil, review.text.count <= 100 { return keys }
                 // A short, single message fits the normal keyboard footprint.
                 // Keep the taller review for editing, warnings and longer chats.
                 if let screen = state.captureReview, screen.lines.count == 1,
