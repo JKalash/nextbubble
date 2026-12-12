@@ -34,6 +34,23 @@ test('unapproved input fails before billing',()=>{
     assert.throws(()=>completion({...input,...bad}),/invalid_input/)
   }
 })
+test('a gap flag only marks the break between two retained messages',()=>{
+  const question = {speaker:'me',text:'cancel the trip?'}
+  const answer = {speaker:'them',text:'I can bring it',gapBefore:true}
+  for (const kind of ['reply','guidance']) {
+    const history = [question,answer]
+    const job = completion({...input,kind,history,mixed:true})
+    assert.deepEqual(JSON.parse(job.messages[1].content).history,history)
+    assert.match(job.messages[0].content,/gapBefore/)
+    assert.match(job.messages[0].content,/never join/i)
+    assert.doesNotMatch(completion({...input,kind}).messages[0].content,/gapBefore/)
+    for (const gapBefore of ['removed content',1,null,false,[],{}]) {
+      assert.throws(()=>completion({...input,kind,history:[question,{...answer,gapBefore}]}),/invalid_input/)
+    }
+    assert.throws(()=>completion({...input,kind,history:[answer]}),/invalid_input/)
+    assert.throws(()=>completion({...input,kind,history:[question,{...answer,excluded:'hidden'}]}),/invalid_input/)
+  }
+})
 test('preserve an earlier correction through 26 intervening lines',()=>{
   const history = [{speaker:'me',text:'library steps at 7:15 instead'},...Array(26).fill(input.history[0])]
   const body = completion({...input,history,screenTurns:4})
