@@ -921,6 +921,14 @@ struct CoreChecks {
         check(cropped.thread.turns.map(\.text) == ["Are you still on the train?", "Nearly there"] &&
               cropped.lines.map(\.speaker) == [.them, .me, .unknown],
               "A cropped conversation keeps the visible exchange and excludes an unassigned divider")
+        check(cropped.replyPrompt == "You wrote last. They said “Are you still on the train?”",
+              "An excluded divider cannot hide who wrote last")
+        var changed = cropped
+        changed.lines[1].speaker = .unknown
+        check(changed.replyPrompt == "Reply to “Are you still on the train?”",
+              "Excluding the last message restores the prior reply target")
+        changed.swapSpeakers()
+        check(changed.replyPrompt == nil, "No target is shown when only my own messages remain")
         check(try JSONDecoder().decode(ChatCapture.self, from: JSONEncoder().encode(capture)) == capture,
               "The keyboard handoff preserves capture and preview line identities")
         check(capture.thread.turns.map(\.text) == ["¿A qué hora?", "vale", "vale"],

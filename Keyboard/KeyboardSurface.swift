@@ -1154,7 +1154,10 @@ private struct CaptureReviewPanel: View {
                 Text(problem).font(.caption).foregroundStyle(.red)
             }
             if !choosingSavedChat {
-                if !capture.lines.contains(where: { $0.speaker == .them }) {
+                if let prompt = capture.replyPrompt {
+                    Text(prompt).font(.caption.weight(.medium)).lineLimit(1)
+                        .foregroundStyle(Style.insight)
+                } else {
                     Text("Mark at least one message as Them.").font(.caption).foregroundStyle(Style.insight)
                 }
                 sendActions
@@ -1283,7 +1286,7 @@ private struct CaptureReviewPanel: View {
             }
         }
         .controlSize(.small)
-        .disabled(!capture.lines.contains { $0.speaker == .them })
+        .disabled(capture.replyPrompt == nil)
     }
 
     private func attachmentDetail(_ attached: KeyboardState.CaptureAttachment) -> String {

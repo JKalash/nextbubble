@@ -267,8 +267,8 @@ private struct CaptureReviewView: View {
                 }
             }
             .cardSurface()
-            if draft.source != .sample, let target = capture.lines.last(where: { $0.speaker == .them }) {
-                Label("Reply to “\(target.text)”", systemImage: "arrowshape.turn.up.left")
+            if draft.source != .sample, let prompt = capture.replyPrompt {
+                Label(prompt, systemImage: "arrowshape.turn.up.left")
                     .font(.subheadline.weight(.medium))
                 Text("Only the included messages go to the keyboard. With automatic screenshot replies on, it can send them to AI for suggestions.")
                     .foregroundStyle(.secondary).font(.footnote)

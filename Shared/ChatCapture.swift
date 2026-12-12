@@ -48,6 +48,17 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
+    /// Match the last incoming message used for reply suggestions. Excluded
+    /// rows must never reappear in the prompt, even after swapping speakers.
+    var replyPrompt: String? {
+        guard let incoming = lines.last(where: { $0.speaker == .them }),
+              !incoming.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        if lines.last(where: { $0.speaker != .unknown })?.speaker == .me {
+            return "You wrote last. They said “\(incoming.text)”"
+        }
+        return "Reply to “\(incoming.text)”"
+    }
+
     /// Eligibility only. The keyboard must independently check permission, context and freshness.
     var canSuggestAutomatically: Bool {
         guard review?.eligible == true, lines.last?.speaker == .them,
