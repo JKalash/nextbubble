@@ -280,6 +280,13 @@ struct CompanionPrivacyView: View {
                 detail("Automatic suggestions", "With this enabled, new copied messages and drafts for translation can leave your phone while the keyboard is active. You can turn it off in Settings.")
                 Link("OpenAI API data controls", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
+            #if NEXTBUBBLE_HOSTED
+            Section("What NextBubble keeps") {
+                detail("Sign-in attempts", "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.")
+                detail("Daily allowance", "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.")
+                detail("Your account", "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.")
+            }
+            #endif
             Section("On this iPhone") {
                 detail("Screenshots", "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.")
                 detail("Saved conversations", "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.")

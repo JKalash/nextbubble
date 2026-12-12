@@ -54,6 +54,34 @@ import XCTest
         XCTAssertFalse(app.staticTexts.matching(terms).firstMatch.exists)
     }
 
+    func testSharedNetworkLimitAndPrivacyBeforeSignIn() {
+        continueAfterFailure = false
+        app.launchArguments = ["-companionSeenDemo", "YES"]
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "limited-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launch()
+        tap("Settings")
+        tap("Account and allowance")
+        let warning = app.staticTexts["Too many sign-in requests from this network. Try again in a minute."]
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        XCTAssertFalse(consent.exists)
+        shot("NetworkLimit")
+        tap("Try connecting again")
+        tap("Simulate sign-in")
+        XCTAssertTrue(warning.waitForExistence(timeout: 5))
+        XCTAssertFalse(consent.exists)
+        tap("How your data is used")
+        XCTAssertTrue(app.staticTexts["Sign-in attempts"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'every minute'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS '48 hours'")).firstMatch.exists)
+        shot("BeforeAccountPrivacy")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Simulate sign-in")
+        XCTAssertTrue(consent.waitForExistence(timeout: 5))
+        XCTAssertEqual(consent.value as? String, "0")
+        XCTAssertFalse(warning.exists)
+        assertNoSales()
+    }
+
     func testConsentAndDelete() {
         openAccount("free")
         XCTAssertEqual(consent.value as? String, "0")

@@ -21,6 +21,8 @@ final class AccountFixture: URLProtocol {
     private static let token = "test-token"
     private static var reads = 0
     private static var deletionAttempts = 0
+    private static var limitedChallenge = true
+    private static var limitedExchange = true
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -39,8 +41,18 @@ final class AccountFixture: URLProtocol {
         }
         switch (request.httpMethod, url.path) {
         case ("POST", "/v1/challenge"):
+            if Self.host.hasPrefix("limited-"), Self.limitedChallenge {
+                Self.limitedChallenge = false
+                send(["error":"slow_down"], status:429)
+                return
+            }
             send(["nonce": Self.challenge])
         case ("POST", "/v1/sign-in"):
+            if Self.host.hasPrefix("limited-"), Self.limitedExchange {
+                Self.limitedExchange = false
+                send(["error":"slow_down"], status:429)
+                return
+            }
             Self.reads = 0
             send(["token": Self.token, "account": Self.account(3)])
         case ("GET", "/v1/account") where authorized:

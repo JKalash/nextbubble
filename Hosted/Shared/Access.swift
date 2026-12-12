@@ -100,6 +100,8 @@ enum LiveService {
                 try? current.remove()
             }
             throw TranslateIssue(signIn, retryable: false)
+        case (429, "slow_down") where ["/v1/challenge", "/v1/sign-in"].contains(request?.url?.path ?? ""):
+            throw TranslateIssue("Too many sign-in requests from this network. Try again in a minute.")
         case (429, _): throw TranslateIssue("Give it a few seconds, then try again.")
         case (400, _), (413, _): throw TranslateIssue("Try a shorter message or fewer examples.", retryable: false)
         default: throw TranslateIssue("NextBubble couldn’t finish. Try again shortly.")

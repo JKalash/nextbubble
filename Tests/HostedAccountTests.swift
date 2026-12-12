@@ -406,6 +406,20 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertNotEqual(try Vault.load().myTexts,original.myTexts)
     }
 
+    func testNetworkLoginLimitIsSeparateFromResponseAndAccountLimits() throws {
+        for path in ["sign-in", "challenge", "assist", "account", "subscription"] {
+            let request = try LiveService.request(path)
+            let response = HTTPURLResponse(url: try XCTUnwrap(request.url), statusCode: 429,
+                                           httpVersion: nil, headerFields: nil)!
+            let signIn = path == "sign-in" || path == "challenge"
+            XCTAssertThrowsError(try LiveService.check(response, Data(#"{"error":"slow_down"}"#.utf8), request: request)) { error in
+                XCTAssertEqual(error.localizedDescription.contains("this network"), signIn)
+                XCTAssertEqual(error.localizedDescription.contains("in a minute"), signIn)
+                XCTAssertFalse(error.localizedDescription.contains("Daily limit"))
+            }
+        }
+    }
+
     func testDailyLimitUsesConsumerWording() throws {
         let response = HTTPURLResponse(url:URL(string:"https://synthetic.invalid")!,statusCode:429,
                                       httpVersion:nil,headerFields:nil)!
