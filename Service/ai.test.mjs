@@ -14,6 +14,18 @@ test('operation fixes the route, output cost and handling of untrusted examples'
   assert.equal(completion({...input,kind:'guidance'}).model,'gpt-6.1-terra')
   assert.equal(completion({kind:'translation',primary:'en',language:'es',text}).stream,true)
 })
+test('polish edits only the draft with the existing streamed text allowance',()=>{
+  const text = 'um can we can we meet after five?'
+  const draft = {kind:'translation',primary:'en',language:'en',polish:true,text}
+  const job = completion(draft)
+  assert.equal(job.stream,true)
+  assert.equal(job.store,false)
+  assert.match(job.messages[0].content,/Never answer, translate/)
+  assert.equal(JSON.parse(job.messages[1].content).text,text)
+  assert.throws(()=>completion({...draft,polish:'yes'}),/invalid_input/)
+  assert.throws(()=>completion({...input,polish:true}),/invalid_input/)
+  assert.throws(()=>completion({...draft,history:input.history}),/invalid_input/)
+})
 test('unapproved input fails before billing',()=>{
   for (const bad of [{n:4},{model:'other'},{kind:'chat'},{messages:[]},{screenTurns:-1},
       {history:Array(49).fill(input.history[0])},{history:[]},{language:'constructor'},

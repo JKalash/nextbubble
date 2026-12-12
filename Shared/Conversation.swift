@@ -57,11 +57,12 @@ final class Conversation: ObservableObject {
     }
 
     func translateOnly(_ text: String, origin: InputOrigin, with prefs: Preferences,
-                       theirs: ChatLanguage? = nil, chatName: String? = nil, completion: ((String) -> Void)? = nil) {
+                       theirs: ChatLanguage? = nil, chatName: String? = nil,
+                       direction override: Direction? = nil, polish: Bool = false, completion: ((String) -> Void)? = nil) {
         reset()
         source = text
         self.origin = origin
-        let chosen = prefs.direction(for: text, origin: origin, theirs: theirs)
+        let chosen = override ?? prefs.direction(for: text, origin: origin, theirs: theirs)
         direction = chosen
         translating = true
         var client = makeClient(prefs)
@@ -72,7 +73,7 @@ final class Conversation: ObservableObject {
                 if prefs.liveRepliesAvailable, text.count <= 6000, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     _ = LocalMetrics.Ticket(.translation, store: metrics)
                 }
-                let result = try await client.translate(text, direction: chosen) { partial in
+                let result = try await client.translate(text, direction: chosen, polish: polish) { partial in
                     await MainActor.run { if !Task.isCancelled { self.translation = partial } }
                 }
                 try Task.checkCancellation()
