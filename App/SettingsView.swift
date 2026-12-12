@@ -201,7 +201,7 @@ struct CompanionPrivacyView: View {
     var body: some View {
         Form {
             Section("What goes to OpenAI") {
-                detail("Replies", "The messages you use, relevant details you’ve provided and examples of your writing can be sent to plan and write suggestions. You decide what to insert and send.")
+                detail("Replies", "OpenAI receives the messages you choose, relevant details and writing examples. Help me think it through sends the same context again for guidance. You decide what to insert and send.")
                 detail("Automatic suggestions", "With this enabled, new copied messages and drafts for translation can leave your phone while the keyboard is active. You can turn it off in Settings.")
                 Link("OpenAI API data controls", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
@@ -263,10 +263,26 @@ struct DeveloperConnectionView: View {
             } footer: {
                 Text("The sample is available without a connection. This setting connects the development build for live replies.")
             }
-            Section("Models") {
-                TextField("Writing model", text: $draft.model).textInputAutocapitalization(.never).autocorrectionDisabled()
-                TextField("Planning model", text: $draft.plannerModel).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Section {
+                LabeledContent("Replies") {
+                    TextField("Model ID", text: $draft.model)
+                }
+                LabeledContent("Guidance") {
+                    TextField("Model ID", text: $draft.plannerModel)
+                }
+                Button("Use recommended models") {
+                    draft.model = Preferences.defaultModel
+                    draft.plannerModel = Preferences.defaultPlannerModel
+                    draft.thinkFirst = nil
+                }
+            } header: {
+                Text("Developer models")
+            } footer: {
+                Text(draft.plansReplies
+                     ? "Your custom setup plans replies with the guidance model, then writes them with the reply model. Translations use the reply model."
+                     : "Replies use one request. Translation streams separately when needed. Help me think it through sends the same selected context to the guidance model.")
             }
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         }
         .navigationTitle("AI connection").navigationBarTitleDisplayMode(.inline)
@@ -286,6 +302,7 @@ struct DeveloperConnectionView: View {
         do {
             var current = try Vault.load()
             current.apiKey = draft.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            current.thinkFirst = draft.thinkFirst
             current.model = draft.modelName
             current.plannerModel = draft.plannerModelName
             try Vault.save(current)

@@ -131,7 +131,7 @@ extension AIClient {
             return stop
         }
         let usable = drafts.map { $0.tidied() }.filter { result in
-            result.replies.count == 3 && (!requireRead || Self.hasText(result.read)) &&
+            result.replies.count == 3 && (!requireRead || (Self.hasText(result.read) && Self.hasText(result.nextMove))) &&
                 result.replies.allSatisfy({ Self.hasText($0.reply) && (!requireMeaning || Self.hasText($0.meaning)) })
         }
         guard let first = usable.first else { throw TranslateIssue(unreadable) }

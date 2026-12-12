@@ -23,7 +23,7 @@ final class KeyboardState: ObservableObject {
     @Published private(set) var editing = false
     @Published private(set) var replying = false
     @Published private(set) var showsInlineReplies = false
-    @Published var thinkFirstReply = false
+    @Published private(set) var guidanceRequested = false
     @Published private(set) var replyInput: String?
     @Published private(set) var savedChats: [SavedChat] = []
     @Published private(set) var savedChatName: String?
@@ -81,7 +81,7 @@ final class KeyboardState: ObservableObject {
         pasted = false
         replying = false
         showsInlineReplies = false
-        thinkFirstReply = false
+        guidanceRequested = false
         replyInput = nil
         savedChats = []
         savedChatName = nil
@@ -148,6 +148,7 @@ final class KeyboardState: ObservableObject {
     private func begin(pasted: Bool) -> DraftExcerpt? {
         guard !editing, let context = capture() else { return nil }
         chat.reset()
+        guidanceRequested = false
         anchor = context
         document = context.document
         self.pasted = pasted
@@ -178,11 +179,21 @@ final class KeyboardState: ObservableObject {
         close()
         document = current.document
         latestIncoming = message
-        chatLanguage = LanguageDetector.confidentLanguage(in: message) ?? chatLanguage
+        // A fresh copy cannot identify its chat. Don't carry an earlier contact's language or voice across.
+        preferredChat = nil
+        chatLanguage = LanguageDetector.confidentLanguage(in: message)
         draftAnchor = nil
         outgoing.reset()
         incoming.reset()
-        requestInlineReply(automatically: automatically)
+        if automatically, !(current.before ?? "").isEmpty || current.hasSelection || !(current.after ?? "").isEmpty {
+            // An unrelated copy must never cause us to send an existing draft.
+            // Show the gloss and wait for an actual edit before previewing their own wording.
+            draftJob?.cancel()
+            draftAnchor = current
+            showMeaning(of: message)
+        } else {
+            requestInlineReply(automatically: automatically)
+        }
     }
 
     private func scheduleDraft(for context: DraftExcerpt) {
@@ -196,8 +207,10 @@ final class KeyboardState: ObservableObject {
         let draft = context.source
         guard draft.contains(where: \.isLetter), ClipboardFilter.allows(draft) else { return }
         draftJob = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(850))
+            try? await Task.sleep(for: .milliseconds(550))
             guard let self, !Task.isCancelled, self.capture() == context, !self.reviewing, !self.showsInlineReplies,
+                  self.chatLanguage == target, !self.hasWaitingCapture, self.owner?.hasFullAccess == true,
+                  self.preferences.suggestsRepliesAutomatically,
                   self.preferences.automaticDraftDirection(for: draft, chatLanguage: target) != nil else { return }
             self.outgoing.translateOnly(draft, origin: .writing, with: self.preferences, theirs: target,
                                         chatName: self.preferredChat?.name)
@@ -205,8 +218,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func useDraftTranslation() {
-        guard let draftAnchor, draftAnchor == capture(), !outgoing.translating,
-              !outgoing.translation.isEmpty else { return }
+        guard let draftAnchor, draftAnchor == capture(), outgoing.finished else { return }
         anchor = draftAnchor
         pasted = false
         apply(outgoing.translation)
@@ -214,6 +226,7 @@ final class KeyboardState: ObservableObject {
 
     private func clearAssist() {
         latestIncoming = nil
+        preferredChat = nil
         incoming.reset()
         outgoing.reset()
         draftJob?.cancel()
@@ -237,7 +250,6 @@ final class KeyboardState: ObservableObject {
         document = context.document
         reviewing = true
         replying = true
-        thinkFirstReply = preferences.plansReplies
         replyInput = latestIncoming
         refreshCapture(force: true)
     }
@@ -270,11 +282,33 @@ final class KeyboardState: ObservableObject {
             chat.error = "Open NextBubble → Settings → AI connection."
             return
         }
-        if let target = chatLanguage, target != preferences.primary, incoming.source != message {
+        showMeaning(of: message)
+        chat.reply(to: message, with: preferences)
+    }
+
+    private func showMeaning(of message: String) {
+        guard let target = chatLanguage, target != preferences.primary,
+              !LanguageDetector.containsArabizi(message) else { incoming.reset(); return }
+        if incoming.source != message || incoming.direction?.from != target {
             incoming.translateOnly(message, origin: .incoming, with: preferences, theirs: target)
         }
-        thinkFirstReply = preferences.plansReplies
-        chat.reply(to: message, with: preferences, thinkFirst: thinkFirstReply)
+    }
+
+    func requestGuidance() {
+        sync()
+        refreshCapture(force: true)
+        guard owner?.hasFullAccess == true, !editing, !chat.thinking, !hasWaitingCapture,
+              let anchor, anchor == capture(), let coaching = chat.coaching, !coaching.replies.isEmpty else { return }
+        reviewing = true
+        replying = true
+        if guidanceRequested && chat.coachError == nil { return }
+        guidanceRequested = true
+        chat.requestGuidance()
+    }
+
+    func dismissSuggestions() {
+        close()
+        clearAssist()
     }
 
     func refreshCapture(force: Bool = false) {
@@ -494,11 +528,12 @@ final class KeyboardState: ObservableObject {
             var receipt = review
             receipt.lines.removeAll()
             captureReply = receipt
-            chatLanguage = history.languageForReply
+            chatLanguage = LanguageDetector.containsArabizi(incomingLine.text) ? nil : history.languageForReply
+            showMeaning(of: incomingLine.text)
             showsInlineReplies = true
             reviewing = false
             chat.reply(to: nil, using: history, with: preferences, unstitchedScreenTurns: unstitchedScreenTurns,
-                       thinkFirst: thinkFirstReply, savedChat: selected)
+                       savedChat: selected)
         } catch {
             let hint = captureReview == nil ? " Capture the screen again to try another reply." : ""
             captureNotice = error.localizedDescription + hint
@@ -516,6 +551,8 @@ final class KeyboardState: ObservableObject {
         captureHistoryName = nil
         showsInlineReplies = false
         chatLanguage = nil
+        incoming.reset()
+        guidanceRequested = false
         chat.reset()
         captureNotice = notice
     }
@@ -556,9 +593,11 @@ final class KeyboardState: ObservableObject {
         }
         guard let id else {
             guard let replyInput else { return }
-            if let detected = LanguageDetector.confidentLanguage(in: replyInput) { chatLanguage = detected }
+            preferredChat = nil
+            chatLanguage = LanguageDetector.confidentLanguage(in: replyInput)
+            showMeaning(of: replyInput)
             replyAnchorText = replyInput
-            chat.reply(to: replyInput, with: preferences, thinkFirst: thinkFirstReply)
+            chat.reply(to: replyInput, with: preferences)
             return
         }
         do {
@@ -579,13 +618,17 @@ final class KeyboardState: ObservableObject {
             chatLanguage = current.thread.languageForReply
             let ambiguous = savedChats.contains { $0.id != id && $0.name.caseInsensitiveCompare(current.name) == .orderedSame }
             preferredChat = ambiguous ? nil : current
-            replyAnchorText = current.thread.turns.last(where: { $0.speaker == .them })?.text
-            chat.reply(to: replyInput, using: current.thread, with: preferences, thinkFirst: thinkFirstReply,
-                       savedChat: current)
+            replyAnchorText = replyInput ?? current.thread.turns.last(where: { $0.speaker == .them })?.text
+            if let replyAnchorText {
+                if LanguageDetector.containsArabizi(replyAnchorText) { chatLanguage = nil }
+                showMeaning(of: replyAnchorText)
+            }
+            chat.reply(to: replyInput, using: current.thread, with: preferences, savedChat: current)
         } catch { chat.coachError = error.localizedDescription }
     }
 
     func retry() {
+        if guidanceRequested { requestGuidance(); return }
         if capturedReplyTitle != nil { return }
         if reviewing && replying { reply(savedChat: savedChatID) }
         else { suggestReply() }
@@ -802,7 +845,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidAppear(animated)
         state.openClipboardIfEnabled()
         keyboardTimer?.invalidate()
-        keyboardTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak self] _ in
+        keyboardTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.state.refreshCapture()
                 self?.state.openClipboardIfEnabled()

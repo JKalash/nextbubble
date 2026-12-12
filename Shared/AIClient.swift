@@ -188,12 +188,12 @@ struct AIClient {
             language == primary && !mixed
                 ? "  Set meaning to an empty string."
                 : "  meaning is a faithful \(primary.name) translation of the reply.",
-            "If they explicitly ask for no further contact, return an empty replies array instead. Explain this in read and recommend no reply in next_move."
         ]
         if language == .es || primary == .es { lines.append(settings.spanish.instruction) }
         if guidance { lines.append(Self.guidanceRule) }
         lines += voiceSection(history)
         lines.append(Self.writingRule)
+        lines.append("Exception: if they explicitly ask for no further contact, return an empty replies array instead. Explain this in read and recommend no reply in next_move.")
         return lines.joined(separator: "\n")
     }
 
