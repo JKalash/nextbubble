@@ -1,26 +1,128 @@
 import Foundation
 
-/// Deliberately small and offline. Leave names, mixed scripts, texting shorthand,
-/// unusual spelling and unknown words alone, even if a dictionary dislikes them.
+/// Deterministic and offline. Correct explicit slips and a single unambiguous
+/// key error in a familiar chat word. Leave uncertain guesses to the user.
 struct TypingCorrection {
     static let preferenceKey = "correctCommonTypos"
+
+    // Short, multi-error and otherwise ambiguous spellings need individual review.
     static let replacements = [
-        "teh": "the", "hte": "the", "thier": "their", "taht": "that",
+        "teh": "the", "hte": "the", "tge": "the", "tje": "the", "thw": "the",
+        "thier": "their", "taht": "that", "thta": "that", "tihs": "this", "htis": "this",
         "thsi": "this", "thsoe": "those", "hwo": "how", "whne": "when", "waht": "what",
-        "whta": "what", "coudl": "could", "shoudl": "should", "woudl": "would",
-        "becuase": "because", "beacuse": "because", "alwyas": "always",
-        "wiht": "with", "yuo": "you", "yuor": "your", "yrou": "your",
-        "thansk": "thanks", "tahnks": "thanks", "thnaks": "thanks", "plase": "please",
-        "pleaes": "please", "peopel": "people", "htey": "they", "tommorow": "tomorrow",
-        "tommorrow": "tomorrow", "tomorow": "tomorrow", "tonihgt": "tonight",
-        "rigth": "right", "soem": "some", "tiem": "time", "beleive": "believe",
-        "recieve": "receive", "mesage": "message", "meesage": "message",
-        "qeu": "que", "poruqe": "porque", "puedp": "puedo",
-        "pueds": "puedes", "graicas": "gracias",
-        "gracais": "gracias", "muhcas": "muchas",
-        "tmbien": "también", "ahroa": "ahora",
-        "simepre": "siempre"
+        "whta": "what", "whst": "what", "wherre": "where", "wich": "which",
+        "coudl": "could", "shoudl": "should", "woudl": "would", "shold": "should", "woud": "would",
+        "becuase": "because", "beacuse": "because", "becouse": "because", "becaus": "because",
+        "alwyas": "always", "wiht": "with",
+        "yuo": "you", "yuor": "your", "yrou": "your",
+        "thansk": "thanks", "tahnks": "thanks", "thnaks": "thanks", "thaks": "thanks",
+        "plase": "please", "pleaes": "please", "peopel": "people", "htey": "they",
+        "tommorow": "tomorrow", "tommorrow": "tomorrow", "tomorow": "tomorrow",
+        "tonihgt": "tonight", "rigth": "right", "soem": "some", "tiem": "time",
+        "beleive": "believe", "recieve": "receive", "mesage": "message", "meesage": "message",
+        "adn": "and", "jsut": "just", "juat": "just", "cna": "can", "cxan": "can",
+        "wnat": "want", "wamt": "want", "hvae": "have", "ahve": "have", "havw": "have",
+        "liek": "like", "lieke": "like", "knoe": "know", "knwo": "know",
+        "sory": "sorry", "lvoe": "love", "loev": "love", "thikn": "think", "thibk": "think", "helo": "hello", "cofee": "coffee",
+        "goign": "going", "goinh": "going", "wrok": "work",
+        "definately": "definitely", "definetely": "definitely", "seperate": "separate",
+        "beter": "better", "agian": "again", "tomorroe": "tomorrow",
+        "qeu": "que", "qie": "que", "qur": "que", "uqe": "que", "hloa": "hola", "hpla": "hola",
+        "poruqe": "porque", "prque": "porque", "puedp": "puedo", "pueds": "puedes",
+        "peudo": "puedo", "estiy": "estoy", "etsoy": "estoy",
+        "graicas": "gracias", "gracais": "gracias", "grasias": "gracias", "gracis": "gracias",
+        "muhcas": "muchas", "tmbien": "también", "ahroa": "ahora", "simepre": "siempre",
+        "vamso": "vamos", "dodne": "donde",
     ]
+
+    // Keep casual unaccented spellings unaccented. Never infer a different
+    // word from an existing dictionary entry or a common near neighbour.
+    private static let words = Set("""
+        about above actually acuerdo address after afternoon again agreed ahora alguien almost already
+        always amazing amiga amigo amigos another answer antes anything anywhere apartment appointment aqui
+        around arrive arrived attention available avisa awesome ayuda ayudar basically bastante beautiful
+        because before believe better bien birthday breakfast bring buenas buenos building busy calle
+        calling cambio cerca change changed charger check checking choose claro coffee comer comfortable
+        comida coming completely complicated comprar concert confirm congratulations conmigo contigo
+        conversation correct cosas could course cuando cuanto cuenta decir definitely dejar despues después
+        different difficult dinero dinner doing donde dormir download drinks driving earlier early either
+        empezar encanta encontrar english enough entiendo entonces escuela esperando esperar estamos estar
+        estoy evening eventually every everyone everything exactly excited exercise family favorite
+        favourite feature feeling finally finish finished first flight forget forgot forward found friday
+        friend friends genial getting going gracias great hablamos hablar hacer haciendo happen happy hasta
+        hello helps hermana hermano honestly house important instead interested interesting invite juntos
+        keyboard language later leave leaving library little living llamar llegar llevar location longer
+        looking lovely luego lunch lunes maybe mañana meeting mejor mensaje mensajes message messages minute
+        minutes minutos missed missing misspelled misspelling mistake mobile moment momento monday money
+        morning moving muchas mucho necesitan necesito never night noche nosotros nothing novio nueva number
+        nunca obviously office originally other outside parece people perfecto persona phone picture
+        pictures place plans please podemos porque possible probably problem problema pronto puedes puedo
+        quedamos quedar question quieres quiero rato ready really reason receive remember remembered reply
+        responder restaurant restaurante right running saber salir saturday schedule school second seguro
+        semana separate shopping should siempre siento siguiente sobre someone something sometimes sorry
+        sounds spanish station staying still straight sunday sábado talking también tarde tardes teléfono
+        tenemos tengo terminado thank thanks their there these thing things think thinking thirsty those
+        through thursday tiempo tiene tienes todavía today together tomorrow tonight trabajar trabajo trying
+        tuesday understand until vamos verdad viaje viernes volver vuelta waiting wanted weather wednesday
+        weekend welcome whatever where which without wondering working world worried would writing yesterday
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
+
+    private static let protected = Set("""
+        aboard abroad agora alert alors alter amiga angel angle anther asiento atter being bonjour bought
+        brought caliente calking charer charter cielo coker coking comme compear coner conform convert
+        cossas coulda cuando cuanto cuentan cuentas cuento decir demain dentro diner dinero diving dulce
+        dunner dunno encore ferling fiend form francesa from froward genual gonna gotta gracia gracias grupo gusto habibi habibti hacia haply haver hoise honesty imma incite juego justo kinda
+        lager latter layer leaving lemme linch linda lindo linger living llega llegan llegar lively looming loving
+        luego lynch mejor menor merci mieux minuet miswed mossed mujer nates neger niche novia novio nueva
+        perros poner provably quedas querer quiet quite reponder responser restaurate salut saver saying
+        shipping shoulda siento sober sopping staging sunray stared staring started starting taking tanto tarde
+        tarse temps their there thirty thong though thought three through tienes tired toady toujours trade
+        trail trial tried trough tying veery wanna wether whats worming woulda yalla
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
+    private static let byLength = Dictionary(grouping: words.map(Array.init), by: \.count)
+    private static let nearby: [Character: String] = [
+        "q":"wa", "w":"qeas", "e":"wrsd", "r":"etdf", "t":"ryfg", "y":"tugh", "u":"yihj",
+        "i":"uojk", "o":"ipkl", "p":"ol", "a":"qwsz", "s":"awedzx", "d":"serfxc", "f":"drtgcv",
+        "g":"ftyhvb", "h":"gyujbn", "j":"huiknm", "k":"jiolm", "l":"kop", "z":"asx", "x":"zsdc",
+        "c":"xdfv", "v":"cfgb", "b":"vghn", "n":"bhjm", "m":"njk"
+    ]
+
+    /// Reject competing targets. Adjacent substitutions and dropped letters
+    /// are limited to the inside of longer words to spare names and endings.
+    static func correction(for word: String) -> String? {
+        if let match = replacements[word] { return match }
+        guard !words.contains(word), !protected.contains(word) else { return nil }
+        let typed = Array(word)
+        let n = typed.count
+        guard n >= 5, n <= 18, typed[n-1] != typed[n-2] else { return nil }
+        for i in 2..<n where typed[i] == typed[i-1] && typed[i] == typed[i-2] { return nil }
+        var best: String?
+        for length in (n-1)...(n+1) {
+            for target in byLength[length] ?? [] {
+                var i = 0
+                while i < min(n, length), typed[i] == target[i] { i += 1 }
+                guard i < min(n, length) else { continue }
+                if length == n {
+                    guard i + 1 < n else { continue }
+                    let swapped = typed[i] == target[i+1] && typed[i+1] == target[i]
+                    if swapped {
+                        guard typed[(i+2)...].elementsEqual(target[(i+2)...]) else { continue }
+                    } else {
+                        guard i > 0, nearby[target[i]]?.contains(typed[i]) == true,
+                              typed[(i+1)...].elementsEqual(target[(i+1)...]) else { continue }
+                    }
+                } else if length == n - 1 {
+                    guard i > 0, typed[i] == typed[i-1], !"aeiou".contains(typed[i]),
+                          typed[(i+1)...].elementsEqual(target[i...]) else { continue }
+                } else {
+                    guard length >= 7, i > 0, typed[i...].elementsEqual(target[(i+1)...]) else { continue }
+                }
+                if best != nil { return nil }
+                best = String(target)
+            }
+        }
+        return best
+    }
 
     struct Change {
         let remove: String
@@ -33,55 +135,72 @@ struct TypingCorrection {
         let undo: Change
     }
 
-    private var receipt: Receipt?
-    private var candidate = "" {
-        didSet { if candidate.isEmpty { prefixHash = nil } }
+    /// Keep a count and a process-local fingerprint, never a buffer of typed text.
+    private struct Word {
+        let document: UUID
+        let count: Int
+        let expectedHash: Int
     }
-    private var field: UUID?
-    private var prefixHash: Int?
-    private static let prefixes = Set(replacements.keys.flatMap { word in
-        (1...word.count).map { String(word.prefix($0)) }
-    })
+    private var receipt: Receipt?
+    private var word: Word?
 
-    /// Only consider a complete word just typed on these keys at the end of
-    /// the field. Never fix existing text, pasted words or an AI suggestion.
+    /// Only finish a word typed here, at the end of the same unselected draft.
+    /// A period might start a domain, so wait for the following space.
     mutating func key(_ key: String, at draft: DraftExcerpt?) -> Change? {
         receipt = nil
-        guard let draft, !draft.hasSelection, (draft.after ?? "").isEmpty else {
-            candidate = ""
-            return nil
-        }
+        let previous = word
+        word = nil
+        guard let draft, !draft.hasSelection, (draft.after ?? "").isEmpty, key.count == 1 else { return nil }
         let before = draft.before ?? ""
-        // A host can replace a draft in the same field with one ending in
-        // the same typo. Only finish the word whose prefix we actually saw.
-        if !candidate.isEmpty, field != draft.document || !before.hasSuffix(candidate)
-            || before.dropLast(candidate.count).hashValue != prefixHash {
-            candidate = ""
+        let count = previous.flatMap {
+            $0.document == draft.document && $0.expectedHash == before.hashValue ? $0.count : nil
+        } ?? 0
+        if count == 0, let last = before.last, !last.isWhitespace, !"¿¡(".contains(last) { return nil }
+        if " ,!?;:…".contains(key) {
+            guard count > 0 else { return nil }
+            let period = before.hasSuffix(".")
+            guard !period || key == " " else { return nil }
+            let original = String(before.suffix(count))
+            let spelling = period ? String(original.dropLast()) : original
+            guard let corrected = Self.correction(for: spelling) else { return nil }
+            return replacement(for: original, with: corrected + (period ? "." : ""), separator: key,
+                               before: before, document: draft.document)
         }
-        field = draft.document
-        let prefix = before.dropLast(candidate.count)
-        guard prefix.last?.isWhitespace ?? true else { candidate = ""; return nil }
-        guard key == " " else {
-            guard key.count == 1 else { candidate = ""; return nil }
-            let next = candidate + key
-            guard Self.prefixes.contains(next) else { candidate = ""; return nil }
-            if candidate.isEmpty { prefixHash = prefix.hashValue }
-            candidate = next
-            return nil
-        }
-        defer { candidate = "" }
-        guard let corrected = Self.replacements[candidate] else { return nil }
-        let common = candidate.commonPrefix(with: corrected).count
-        let tail = String(candidate.dropFirst(common))
-        let replacement = String(corrected.dropFirst(common)) + " "
-        let expected = String(prefix) + corrected + " "
-        receipt = Receipt(document: draft.document, expectedHash: expected.hashValue,
-                          undo: Change(remove: replacement, insert: tail))
-        return Change(remove: tail, insert: replacement)
+        guard count < 18, !before.hasSuffix("."),
+              "abcdefghijklmnopqrstuvwxyzáéíóúüñ".contains(key) || (count > 0 && key == ".") else { return nil }
+        word = Word(document: draft.document, count: count + 1, expectedHash: (before + key).hashValue)
+        return nil
     }
 
-    /// Immediate Backspace restores the original spelling, without the space.
-    /// Hitting Space again accepts that original spelling.
+    /// An explicit suggestion may change case or add an accent. Revalidate
+    /// the complete visible word before modifying even one character.
+    mutating func accept(_ suggestion: String, replacing word: String, at draft: DraftExcerpt) -> Change? {
+        self = Self()
+        guard !draft.hasSelection, (draft.after ?? "").isEmpty,
+              let before = draft.before, !word.isEmpty, before.hasSuffix(word),
+              word.contains(where: \.isLetter), word.allSatisfy({ $0.isLetter || $0.isNumber || "'’-".contains($0) }),
+              !suggestion.isEmpty, suggestion.count <= 80,
+              suggestion == suggestion.trimmingCharacters(in: .whitespacesAndNewlines),
+              !suggestion.contains(where: \.isNewline) else { return nil }
+        if let last = before.dropLast(word.count).last, !last.isWhitespace, !"¿¡(".contains(last) { return nil }
+        return replacement(for: word, with: suggestion, separator: " ", before: before, document: draft.document)
+    }
+
+    private mutating func replacement(for original: String, with corrected: String, separator: String,
+                                      before: String, document: UUID) -> Change {
+        let common = zip(original, corrected).prefix { $0 == $1 }.count
+        let remove = String(original.dropFirst(common))
+        let insert = String(corrected.dropFirst(common)) + separator
+        if original != corrected {
+            let expected = String(before.dropLast(remove.count)) + insert
+            receipt = Receipt(document: document, expectedHash: expected.hashValue,
+                              undo: Change(remove: insert, insert: remove))
+        }
+        return Change(remove: remove, insert: insert)
+    }
+
+    /// Immediate Backspace restores the original spelling, without the triggering separator.
+    /// Hitting the separator again accepts that original spelling.
     mutating func backspace(at draft: DraftExcerpt?) -> Change? {
         defer { self = Self() }
         guard let receipt, let draft, receipt.document == draft.document,

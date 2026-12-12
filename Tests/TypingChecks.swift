@@ -53,6 +53,78 @@ import CoreGraphics
             check(input.backspace(at: draft) == nil, "guard changed or unsupported undo")
         }
 
+        // Exercise the broader rules apart from the hand-reviewed exceptions.
+        let ordinary = [
+            "wrold":"world", "freind":"friend", "chekc":"check", "beuatiful":"beautiful",
+            "mornign":"morning", "happne":"happen", "pleawe":"please",
+            "thabks":"thanks", "messafe":"message", "grwat":"great", "workimg":"working",
+            "messagge":"message", "thannks":"thanks", "abbout":"about",
+            "langauge":"language", "keybaord":"keyboard", "conversaton":"conversation", "impotant":"important",
+            "mañaan":"mañana", "porqeu":"porque", "vmaos":"vamos", "encatna":"encanta",
+            "gracuas":"gracias", "puwdo":"puedo", "quedamks":"quedamos", "quieor":"quiero",
+            "esttamos":"estamos", "grracias":"gracias", "trabaar":"trabajar", "quedmos":"quedamos"
+        ]
+        for (misspelled, expected) in ordinary {
+            check(TypingCorrection.correction(for: misspelled) == expected, "fix \(misspelled)")
+            var input = typeWord(misspelled)
+            guard let edit = input.key(" ", at: field(misspelled)) else { fatalError("missed \(misspelled)") }
+            check(misspelled.dropLast(edit.remove.count) + edit.insert == expected + " ", "apply \(misspelled)")
+        }
+        let untouched = [
+            "being", "saying", "taking", "shipping", "latter", "honesty", "loving", "lively", "layer", "diner",
+            "thirty", "trade", "sober", "conform", "diving", "fiend", "through", "though", "angle", "angel",
+            "quite", "quiet", "three", "trail", "trial", "from", "form", "their", "there", "tired", "tried",
+            "ahora", "agora", "tarde", "donde", "gracia", "cuando", "cuanto", "cuento", "luego", "juego",
+            "tambien", "también", "manana", "mañana", "viernes", "siempre", "estoy", "porfa", "hola", "ola",
+            "habibi", "habibti", "ma3mum", "yalla", "ma3té", "3layye", "7abibi", "2e2dar", "7elwe", "ra7",
+            "bonjour", "demain", "merci", "mañana2", "كيف", "tbh", "idk", "brb", "tmrw", "gonna", "thnks",
+            "thx", "jajaja", "omg", "im", "heyyy", "pleeeease", "thaanks", "thankss", "sorrry", "holaaa",
+            "graciass", "soooo", "helloo", "hii", "hahaha", "fooTeh", "Thabks", "TOMOROW", "Sofia", "Marta",
+            "thabks.com", "teh.es", "teh...", "waht.net", "https://teh", "x@teh", "#thabks", "g.raicas",
+            "THABKS", "teh123", "7thabks", "mañana3", "user_teh", "file/teh", "🙂teh"
+        ]
+        for word in untouched {
+            var input = typeWord(word)
+            check(input.key(" ", at: field(word)) == nil, "leave \(word) unchanged")
+        }
+        for separator in [",", "!", "?", ":", ";", "…", " "] {
+            let prefix = "👍 ¿"
+            let typo = separator == " " ? "graicas." : "graicas"
+            let expected = separator == " " ? "gracias." : "gracias"
+            var input = typeWord(typo, prefix: prefix)
+            let original = prefix + typo
+            guard let change = input.key(separator, at: field(original)) else { fatalError("missed \(separator)") }
+            let result = String(original.dropLast(change.remove.count)) + change.insert
+            check(result == prefix + expected + separator, "preserve punctuation \(separator)")
+            guard let undo = input.backspace(at: field(result)) else { fatalError("undo \(separator)") }
+            check(result.dropLast(undo.remove.count) + undo.insert == original, "undo \(separator)")
+            check(input.key(separator, at: field(original)) == nil, "accept original after undo")
+        }
+
+        for (word, suggestion, removed) in [("tambièn","también","èn"), ("teh","the","eh"),
+                                          ("dont","don't","t"), ("esto","estoy",""), ("7abibi","7abibi","")] {
+            let original = "🙂 " + word
+            var input = typeWord(word, prefix: "🙂 ")
+            guard let edit = input.accept(suggestion, replacing: word, at: field(original)) else { fatalError("accept \(word)") }
+            check(edit.remove == removed, "replace only divergence for \(word)")
+            let result = String(original.dropLast(edit.remove.count)) + edit.insert
+            check(result == "🙂 " + suggestion + " ", "accept suggestion \(suggestion)")
+            let undo = input.backspace(at: field(result))
+            if word == suggestion {
+                check(undo == nil, "unchanged choice has no receipt")
+            } else {
+                check(undo.map { String(result.dropLast($0.remove.count)) + $0.insert } == original, "undo \(suggestion)")
+            }
+        }
+        for draft in [field("other"), field("xteh"), field("@teh"), field("teh", selection: "yes"),
+                      field("teh", after: "text"), field("teh ")] {
+            var manual = TypingCorrection()
+            check(manual.accept("the", replacing: "teh", at: draft) == nil, "reject stale or partial suggestion")
+        }
+        for bad in ["", " ", "foo\nbar", "oops "] {
+            var manual = TypingCorrection()
+            check(manual.accept(bad, replacing: "teh", at: field("teh")) == nil, "reject invalid manual suggestion")
+        }
         let now = ContinuousClock.now
         var shift = ShiftState()
         shift.tap(at: now)
