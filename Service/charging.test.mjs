@@ -24,7 +24,7 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
   const login = subject=>db.signIn({subject,refreshToken:'fictional'})
   const total = async()=> (await pool.query('SELECT coalesce(sum(requests),0)::int AS n FROM daily_budget')).rows[0].n
   const send = async (server,token,key,kind='reply',signal)=>{
-    const fields = kind==='reply' ? {history:[{speaker:'them',text:'Hi'}]} : {text:'Hola'}
+    const fields = kind!=='translation' ? {history:[{speaker:'them',text:'Hi'}]} : {text:'Hola'}
     return fetch('http://127.0.0.1:'+server.address().port+'/v1/assist',{method:'POST',
       signal:signal ?? AbortSignal.timeout(5000),body:JSON.stringify({kind,primary:'en',language:'en',...fields}),
       headers:{authorization:'Bearer '+token,'idempotency-key':key,'content-type':'application/json'}})
@@ -79,6 +79,62 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
     assert.equal((await send(replica,token,key)).status,409)
     assert.equal(await total(),before+1)
   })
+  for (const kind of ['reply','translation','guidance']) {
+    await t.test('last '+kind+' slot can return after cancellation on a different replica',async()=>{
+      const token = await login('pending-'+kind)
+      const user = await db.account(token)
+      for (let i=1;i<limits.free[kind];i++) {
+        const request = randomUUID()
+        await db.reserve(token,request,kind)
+        await db.complete(user,request)
+      }
+      const before = await total()
+      const started = Promise.withResolvers()
+      const slow = await listen(async (_,signal)=>{
+        started.resolve()
+        await once(signal,'abort')
+        signal.throwIfAborted()
+      })
+      let calls = 0
+      const fast = await listen(async()=>{
+        calls++
+        if (kind==='translation') return new Response('data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":"stop"}]}\n\n')
+        const content = JSON.stringify({read:'Declined',next_move:'Wait',replies:[]})
+        return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
+      })
+      const controller = new AbortController()
+      const first = send(slow,token,randomUUID(),kind,controller.signal)
+      const retry = randomUUID()
+      try {
+        await Promise.race([started.promise,first.then(()=>assert.fail('provider never called'))])
+        const blocked = await send(fast,token,retry,kind)
+        assert.equal(blocked.status,429)
+        assert.deepEqual(await blocked.json(),{error:'allowance_pending'})
+        assert.equal(calls,0)
+        const status = await db.status(token)
+        assert.equal(status.remaining[kind],0)
+        assert.deepEqual(status.held,{reply:0,translation:0,guidance:0,[kind]:1})
+        assert.equal(await total(),before+1)
+      } finally {
+        controller.abort()
+        await assert.rejects(first,{name:'AbortError'})
+        await idle(slow)
+      }
+      const after = await db.status(token)
+      assert.equal(after.remaining[kind],1)
+      assert.equal(after.held[kind],0)
+      const result = await send(fast,token,retry,kind)
+      assert.equal(result.status,200)
+      await result.text()
+      await idle(fast)
+      const final = await send(slow,token,randomUUID(),kind)
+      assert.equal(final.status,429)
+      assert.deepEqual(await final.json(),{error:'daily_limit'})
+      assert.equal((await db.status(token)).held[kind],0)
+      assert.equal(calls,1)
+      assert.equal(await total(),before+2)
+    })
+  }
   for (const kind of ['reply','translation']) {
     await t.test('invisible '+kind+' output leaves the user allowance available',async()=>{
       const token = await login('empty-'+kind)

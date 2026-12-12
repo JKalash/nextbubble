@@ -87,13 +87,20 @@ test('Subscription lifecycle with PostgreSQL and a synthetic StoreKit provider',
   }
   await t.test('a confirmed refund drops paid capacity without repeated checks',async()=>{
     const token = await login('refunded')
-    await seed(await db.account(token),active('refunded'),-7)
+    const user = await db.account(token)
+    await seed(user,active('refunded'),-7)
+    const settled = randomUUID()
+    await db.reserve(token,settled,'reply')
+    await db.complete(user,settled)
+    // An unsettled second request cannot restore the first free use.
     await db.reserve(token,randomUUID(),'reply')
     let probes = 0
     identity.refreshSubscription = async ({originalID})=>{ probes++; return inactive(originalID) }
     assert.equal((await query(token)).paid,false)
     await assert.rejects(db.reserve(token,randomUUID(),'reply'),{message:'daily_limit'})
-    assert.equal((await query(token)).remaining.reply,0)
+    const after = await query(token)
+    assert.equal(after.remaining.reply,0)
+    assert.equal(after.held.reply,0)
     assert.equal(probes,1)
   })
   await t.test('an outage cannot extend an expired grant, hammer Apple, or block a manual restore',async()=>{

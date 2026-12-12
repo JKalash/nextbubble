@@ -94,8 +94,11 @@ export function store(pool, master, limits) {
       count(*) FILTER(WHERE kind='reply' AND charged)::int AS reply,
       count(*) FILTER(WHERE kind='guidance' AND charged)::int AS guidance,
       count(*) FILTER(WHERE kind='translation' AND charged)::int AS translation,
+      count(*) FILTER(WHERE kind='reply' AND charged AND NOT pending)::int AS reply_settled,
+      count(*) FILTER(WHERE kind='guidance' AND charged AND NOT pending)::int AS guidance_settled,
+      count(*) FILTER(WHERE kind='translation' AND charged AND NOT pending)::int AS translation_settled,
       count(*) FILTER(WHERE started>statement_timestamp()-interval '1 minute')::int AS burst
-      FROM (SELECT kind,started,billable AND started>=date_trunc('day',statement_timestamp(),'UTC')
+      FROM (SELECT kind,started,pending,billable AND started>=date_trunc('day',statement_timestamp(),'UTC')
           AND (NOT pending OR started>statement_timestamp()-interval '2 minutes') AS charged
         FROM usage WHERE account=$1 AND started>=least(date_trunc('day',statement_timestamp(),'UTC'),
           statement_timestamp()-interval '1 minute')) recent`,[user.id])
@@ -103,10 +106,14 @@ export function store(pool, master, limits) {
     const paid = limits.salesEnabled === true && user.paid_until > now && user.checked_at > now-86400000
     const cap = paid ? limits.plus : limits.free
     const remaining = Object.fromEntries(Object.keys(cap).map(k=>[k,Math.max(0,cap[k]-counts[k])]))
+    // Count only slots that a refund could actually restore at the current
+    // cap. After a downgrade, settled usage alone may exhaust the free tier.
+    const held = Object.fromEntries(Object.keys(cap).map(k=>
+      [k,Math.max(0,cap[k]-counts[k+'_settled']-remaining[k])]))
     // The device profile survives repeat sign-ins but ends at deletion.
     // Only the purchase token may link a new account to an old transaction.
     return {observed:counts.observed,accountID:user.incarnation,appAccountToken:limits.salesEnabled === true ? user.id : undefined,
-      paid,remaining,cap,burst:counts.burst,expires:user.expires,
+      paid,remaining,held,cap,burst:counts.burst,expires:user.expires,
       reset:new Date((Math.floor(now/86400000)+1)*86400000)}
   }
   return {
@@ -228,7 +235,7 @@ export function store(pool, master, limits) {
           VALUES ($1,$2,$3,$4,true) ON CONFLICT DO NOTHING`,[user.id,request,kind,observed])
         if (!rowCount) throw new Failure(409,'duplicate')
         if (info.burst >= 24) throw new Failure(429,'slow_down')
-        if (!info.remaining[kind]) throw new Failure(429,'daily_limit')
+        if (!info.remaining[kind]) throw new Failure(429,info.held[kind] ? 'allowance_pending' : 'daily_limit')
         const result = await db.query(`INSERT INTO daily_budget(day,requests)
           VALUES (($2::timestamptz AT TIME ZONE 'UTC')::date,1) ON CONFLICT(day) DO UPDATE
           SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$1`,[limits.global,observed])
@@ -237,6 +244,7 @@ export function store(pool, master, limits) {
         await lockSession(db,token,user.id)
         signal?.throwIfAborted()
         info.remaining[kind]--
+        info.held[kind]++
         return info
       })
     },
