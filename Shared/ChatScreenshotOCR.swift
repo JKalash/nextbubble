@@ -83,7 +83,7 @@ enum ChatScreenshotOCR {
         let rows = observations.sorted { ($0.bounds.midY, $0.bounds.minX) < ($1.bounds.midY, $1.bounds.minX) }
         let looksLikeFullPhoneScreen = (1.65...2.7).contains(aspect)
         let bodyTop = looksLikeFullPhoneScreen ? (aspect >= 1.95 ? 0.145 : 0.126) : 0
-        let bodyBottom = composerTop(in: rows, fullScreen: looksLikeFullPhoneScreen)
+        let bodyBottom = composerTop(in: rows, fullScreen: looksLikeFullPhoneScreen, aspect: aspect)
         let visible = rows.filter { row in
             row.bounds.minY >= bodyTop && row.bounds.maxY <= bodyBottom && !isChrome(row)
         }
@@ -180,31 +180,51 @@ enum ChatScreenshotOCR {
         return .unknown
     }
 
-    private static func composerTop(in rows: [TextRow], fullScreen: Bool) -> CGFloat {
+    private static func composerTop(in rows: [TextRow], fullScreen: Bool, aspect: Double) -> CGFloat {
         let lowerRows = rows.filter { $0.bounds.midY > 0.49 }
         let keyboardLabels: Set<String> = ["context", "suggest reply", "screenshot ready", "paste", "space", "return", "123", "abc"]
-        var limit: CGFloat = fullScreen ? 0.955 : 1
+        let bottom: CGFloat = fullScreen ? 0.955 : 1
+        var limit = bottom
+        // At portrait phone scale the first row is ~0.17 screen widths
+        // below the keyboard top. Leave another 0.15 for the composer.
+        // Vision can miss the first row, so work back from any known row.
+        let rowPatterns = [["qwertyuiop", "azertyuiop", "qwertzuiop"], ["asdfghjkl", "qsdfghjkl"],
+                           ["zxcvbnm", "yxcvbnm", "wxcvbn"]]
+        func cutAtKeyboard(_ center: CGFloat, row: Int) {
+            let distance = 0.32 + 0.127 * CGFloat(row)
+            let inset = fullScreen ? distance / CGFloat(aspect) : 0.092
+            limit = min(limit, center - inset)
+        }
         for row in lowerRows {
             let label = row.normalized
             let y = row.bounds.midY
-            let keyCenters = lowerRows.filter { abs($0.bounds.midY - y) < 0.013 && $0.text.count == 1 }
-                .map(\.bounds.midX)
-            if keyCenters.count >= 6, let left = keyCenters.min(), let right = keyCenters.max(), right - left >= 0.46 {
-                limit = min(limit, y - 0.092)
-            }
-            let letters = label.filter(\.isLetter)
-            if row.bounds.width > 0.38, ["qwert", "azert", "asdfg", "qsdfg", "zxcvb"].contains(where: letters.contains) {
-                limit = min(limit, y - 0.092)
+            let keys = lowerRows.filter { abs($0.bounds.midY - y) < 0.013 && $0.text.count == 1 }
+                .sorted { $0.bounds.midX < $1.bounds.midX }
+            let spread = (keys.last?.bounds.midX ?? 0) - (keys.first?.bounds.midX ?? 0)
+            let individual = keys.count >= 6 && spread >= 0.46
+            if row.bounds.width > 0.38 || individual {
+                let letters = individual ? keys.map(\.normalized).joined() : label.filter(\.isLetter)
+                // Match a complete or partial key row, never a sentence mentioning QWERTY.
+                if letters.count >= 5,
+                   let index = rowPatterns.firstIndex(where: { $0.contains(where: { $0.contains(letters) }) }) {
+                    cutAtKeyboard(y, row: index)
+                } else if individual {
+                    cutAtKeyboard(y, row: 0)
+                }
             }
             if keyboardLabels.contains(label),
                lowerRows.contains(where: { abs($0.bounds.midY - y) < 0.012 && label != $0.normalized &&
                    keyboardLabels.contains($0.normalized) }) {
-                limit = min(limit, row.bounds.minY - 0.045)
+                if fullScreen && y > 0.76 && ["123", "abc", "space", "return"].contains(label) {
+                    cutAtKeyboard(y, row: 3)
+                } else {
+                    limit = min(limit, row.bounds.minY - 0.045)
+                }
             }
         }
         // A placeholder is a boundary only at the end of the chat. Matching
         // text inside a bubble must not conceal a later correction or refusal.
-        let hasKeyboard = limit < (fullScreen ? 0.955 : 1)
+        let hasKeyboard = limit < bottom
         if let last = lowerRows.last(where: { $0.bounds.maxY <= limit && !isChrome($0) }),
            isComposerLabel(last), last.bounds.minX < 0.35,
            hasKeyboard || (fullScreen && last.bounds.midY > 0.83) {

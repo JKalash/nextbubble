@@ -793,6 +793,27 @@ struct CoreChecks {
                              row("qwerty", 0.24, 0.70, width: 0.5)])
         check(near.lines.map(\.text) == good.lines.map(\.text) && !near.canSuggestAutomatically,
               "A composer above the keyboard stays out of the transcript")
+        for (index, keys) in ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated() {
+            let y = 0.70 + CGFloat(index) * 0.06
+            let typing = try read([title, mine, theirs, row("unsent private draft", 0.1, 0.575),
+                                   row("hey", 0.42, 0.645), row(keys, 0.1, y, width: 0.7)])
+            check(typing.lines.map(\.text) == good.lines.map(\.text) && !typing.canSuggestAutomatically,
+                  "Recognizing keyboard row \(index) keeps suggestions and unsent drafts out")
+        }
+        let separateKeys = "zxcvbnm".enumerated().map { index, letter in
+            row(String(letter), 0.18 + CGFloat(index) * 0.10, 0.82, width: 0.04)
+        }
+        let split = try read([title, mine, theirs, row("unsent private draft", 0.1, 0.575)] + separateKeys)
+        check(split.lines.map(\.text) == good.lines.map(\.text) && !split.canSuggestAutomatically,
+              "Separate third-row letters are enough to exclude a draft")
+        let keyboardChat = try read(clear + [row("I prefer QWERTY keyboards", 0.09, 0.60, width: 0.55),
+                                              row("Actually cancel", 0.09, 0.70)])
+        check(keyboardChat.lines.suffix(2).map(\.text) == ["I prefer QWERTY keyboards", "Actually cancel"],
+              "Talking about a keyboard cannot hide the next message")
+        let numbers = try read([title, mine, theirs, row("unsent private draft", 0.1, 0.575),
+                                row("123", 0.04, 0.88, width: 0.08), row("return", 0.78, 0.88, width: 0.17)])
+        check(numbers.lines.map(\.text) == good.lines.map(\.text) && !numbers.canSuggestAutomatically,
+              "Bottom-row keyboard markers also exclude draft text")
         let withStatus = try read(clear + [row("En línea", 0.40, 0.115, width: 0.20)])
         check(withStatus.title == "Sam" && withStatus.canSuggestAutomatically, "A presence label is not a second contact")
         let group = try read(clear + [row("3 participantes", 0.34, 0.115)])
