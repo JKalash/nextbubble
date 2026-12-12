@@ -319,6 +319,32 @@ import XCTest
         XCTAssertEqual(app.staticTexts["composer"].label, "h")
     }
 
+    func testTouchesBetweenPortraitKeyFaces() {
+        launch("grid")
+        XCTAssertTrue(app.buttons["h"].waitForExistence(timeout:5))
+        // Tap on either side of the midpoint in each gap, in screen coordinates.
+        // Derive positions from the reference grid, independent of accessibility frames.
+        let size = app.frame.size
+        let pitch = (size.width - 20.0 / 3) / 10
+        let x = size.width / 2 + pitch
+        let y = size.height - 75 - 28 - 4.0 / 3 - 112
+        let root = app.coordinate(withNormalizedOffset: .zero)
+        var typed = ""
+        func hit(_ dx: CGFloat, _ dy: CGFloat, _ key: String) {
+            root.withOffset(CGVector(dx:x + dx, dy:y + dy)).tap()
+            typed += key
+            XCTAssertEqual(app.staticTexts["composer"].label, typed, "Tap near \(key)")
+        }
+        hit(pitch / 2 - 2, 0, "h")
+        hit(pitch / 2 + 2, 0, "j")
+        hit(8, -31, "u")
+        hit(8, -25, "h")
+        hit(0, 25, "h")
+        hit(0, 31, "b")
+        hit(0, 81, "b")
+        hit(0, 87, " ")
+    }
+
     func testSearchKey() throws {
         launch("search")
         let search = app.buttons["Search"]
