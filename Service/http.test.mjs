@@ -34,6 +34,14 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
     }
     await db.bind(binding)
   })
+  await t.test('startup requires the session migration and accepts its idempotent reapplication',async()=>{
+    const schema = await readFile(new URL('schema.sql',import.meta.url),'utf8')
+    await pool.query('ALTER TABLE sessions DROP COLUMN issued_at')
+    await assert.rejects(db.bind(binding),{code:'42703'})
+    await pool.query(schema)
+    await pool.query(schema)
+    await db.bind(binding)
+  })
   let delay = 0, inFlight = 0, peak = 0
   let calls = 0, revoked = '', broken = false
   let invalid = false

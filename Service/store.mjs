@@ -97,6 +97,10 @@ export function store(pool, master, limits) {
     // A changed key would split one Apple user into two accounts, make the
     // old grant unreadable and still allow old session digests to match.
     async bind({stage, team, bundle}) {
+      // Resolve the migration columns as the runtime role before creating a
+      // binding or serving traffic. No account data is returned.
+      await pool.query(`SELECT a.incarnation,a.authorized_at,a.verified_at,s.issued_at
+        FROM accounts a JOIN sessions s ON a.id=s.account LIMIT 0`)
       const expected = keyed('service-binding:v1:', JSON.stringify([stage,team,bundle]))
       // A unique row serializes competing first launches. Read in a new
       // statement so a concurrent winner is visible after ON CONFLICT.
