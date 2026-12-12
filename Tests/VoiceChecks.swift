@@ -264,6 +264,25 @@ struct VoiceChecks {
               ["si despues de las 11 donde?", "mañana mejor?", "tomar algo?"],
               "The answer keeps the plan's read and the voice pass's replies, one message each")
 
+        // A redacted exchange must not become two adjacent statements, even
+        // when the writer only gets a short excerpt from the planner.
+        let filtered = ChatCapture(title:"Example", lines:[
+            .init(speaker:.me,text:"should I cancel the trip?"),
+            .init(speaker:.unknown,text:"private question"),
+            .init(speaker:.them,text:"I can bring it")
+        ])
+        for planFirst in [false,true] {
+            VoiceStub.requests = []
+            VoiceStub.replies = planFirst ? [planPayload] : []
+            VoiceStub.replies.append(payload("check", ["a","b","c"]))
+            _ = try await api.coaching(for: filtered.thread, language:.es, thinkFirst:planFirst)
+            check(VoiceStub.requests.count == (planFirst ? 2 : 1) && VoiceStub.requests.allSatisfy {
+                system($0).contains(AIClient.gapRule) &&
+                user($0).contains("Me: should I cancel the trip?\n[Messages omitted]\nThem: I can bring it") &&
+                !user($0).contains("private question")
+            }, "Retain the omission without its contents in every pass (planning \(planFirst))")
+        }
+
         // The per-reply option can override the saved default.
         var always = prefs; always.thinkFirst = true
         VoiceStub.requests = []; VoiceStub.replies = [payload("ok", ["a", "b", "c"])]

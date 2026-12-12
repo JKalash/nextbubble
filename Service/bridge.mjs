@@ -25,6 +25,7 @@ const identity = {
       if (code === 'synthetic-resume') continueTranslation.resolve()
       return {subject:'interrupted-stream',refreshToken:'test'}
     }
+    if (code === 'synthetic-gap') return {subject:'gap',refreshToken:'test'}
     if (code === 'synthetic-mixed') return {subject:'mixed-bubbles',refreshToken:'test'}
     if (code === 'synthetic-last-use') return {subject:'last-use',refreshToken:'test'}
     if (code !== 'synthetic-only') throw Error()
@@ -64,6 +65,19 @@ async function generate(body, signal) {
     if (input.text !== '¿Un café?') throw Error()
     const bytes = frame({delta:{content:'Cof'}})+frame({delta:{content:'fee?'}})+frame({delta:{},finish_reason:'stop'})
     return new Response(bytes+'data: [DONE]\n\n')
+  }
+  if (input.history.at(-1)?.text === 'I can bring it') {
+    const expected = [
+      ['me','I have the tickets',undefined],
+      ['me','cancel the trip?',undefined],
+      ['them','I can bring it',true]
+    ]
+    const rows = input.history.map(t=>[t.speaker,t.text,t.gapBefore])
+    if (JSON.stringify(rows) !== JSON.stringify(expected) || input.screenTurns !== 2 ||
+        !body.messages[0].content.includes('gapBefore') || JSON.stringify(body).includes('private question')) throw Error()
+    const content = JSON.stringify({read:'Something is missing.',next_move:input.kind,
+      replies:['what can you bring?', 'want to call?', 'I’ll check'].map(reply=>({style:'short',reply,meaning:''}))})
+    return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
   }
   if (input.history.at(-1)?.text === 'dont wait 3layye') {
     if (input.mixed !== true || input.language !== 'en' ||

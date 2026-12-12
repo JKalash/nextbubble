@@ -90,9 +90,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
     }
 
     var needsQuestion: Bool {
-        let included = lines.filter { $0.speaker != .unknown }
-        guard included.count == 1, let answer = included.first, answer.speaker == .them else { return false }
-        return LanguageDetector.needsEarlierMessage(answer.text)
+        ChatThread.needsQuestion(thread.turns)
     }
 
     /// Match the last incoming message used for reply suggestions. Excluded
@@ -222,7 +220,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
             case .unknown: continue
             }
             thread.add(speaker, line.text, language: nil, now: capturedAt, deduplicate: false,
-                       followsIncoming: previousIncoming && !detached.contains(line.id) && line.shortened != true)
+                       followsIncoming: previousIncoming && line.shortened != true, gapBefore: detached.contains(line.id))
             previousIncoming = speaker == .them && line.shortened != true
         }
         return thread
@@ -321,7 +319,11 @@ struct CaptureContinuation {
         // On an earlier screenshot, use only history through the visible messages.
         let contained = occurrenceStarts(of: visible[...], in: history)
         if contained.count > 1 { return nil }
-        if let start = contained.first { return .contained(end: start + visible.count) }
+        if let start = contained.first {
+            let end = start + visible.count
+            guard !archive.turns[start..<end].dropFirst().contains(where: { $0.gapBefore == true }) else { return nil }
+            return .contained(end: end)
+        }
 
         let longestOverlap = min(history.count, visible.count - 1)
         guard longestOverlap >= 2 else { return nil }
@@ -331,7 +333,8 @@ struct CaptureContinuation {
         }
         guard matchingCounts.count == 1, let count = matchingCounts.first else { return nil }
         let prefix = visible.prefix(count)
-        guard occurrenceStarts(of: prefix, in: history).count == 1,
+        guard !archive.turns.suffix(count).dropFirst().contains(where: { $0.gapBefore == true }),
+              occurrenceStarts(of: prefix, in: history).count == 1,
               occurrenceStarts(of: prefix, in: visible).count == 1 else { return nil }
         return .tail(overlap: count)
     }
@@ -352,7 +355,7 @@ struct CaptureContinuation {
         var thread = archive
         for turn in visible {
             thread.add(turn.speaker, turn.text, language: turn.language, now: turn.at, deduplicate: false,
-                       followsIncoming: turn.followsIncoming == true)
+                       followsIncoming: turn.followsIncoming == true, gapBefore: turn.gapBefore == true)
         }
         return thread
     }

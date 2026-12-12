@@ -21,6 +21,7 @@ import Foundation
         precondition(pending.coachError == Conversation.missingQuestion && !pending.canRetry)
         precondition(pending.replyContext?.turns.map(\.text) == [answer])
         print("Isolated answers wait locally after copy or screenshot exclusions")
+        try checkExcludedQuestion(pending,prefs)
         checkMixedBubbles()
         try checkSplitBoundaries()
         var settings = Preferences()
@@ -51,6 +52,33 @@ import Foundation
         let heavy = AIClient(settings: settings, voice: nil).hostedInput(kind: "reply", language: .fr)
         precondition(heavy["examples"] as? [String] == Array(lines.prefix(10)))
         print("Hosted inputs passed for replies, guidance, incoming translation and outgoing drafts")
+    }
+
+    @MainActor static func checkExcludedQuestion(_ chat: Conversation, _ prefs: Preferences) throws {
+        let shot = ChatCapture(title:"Example",lines:[
+            .init(speaker:.me,text:"should I cancel the trip?"),
+            .init(speaker:.them,text:"yes"),
+            .init(speaker:.me,text:"private question"),
+            .init(speaker:.them,text:"yeah 😅")
+        ],clearSharedScreen:true)
+        let filtered = try shot.forShare(excluding:[shot.lines[2].id],allowAutomatic:true)
+        let reviewed = try filtered.reviewedForKeyboard()
+        precondition(reviewed.needsQuestion && !reviewed.canSuggestAutomatically)
+        let saved = try JSONDecoder().decode(SavedChat.self,from:JSONEncoder().encode(reviewed.conversationToKeep()!))
+        precondition(saved.thread.turns.last?.gapBefore == true)
+        for copy in [nil, "yeah 😅"] {
+            chat.reply(to:copy,using:saved.thread,with:prefs)
+            precondition(chat.coachError == Conversation.missingQuestion && !chat.canRetry)
+        }
+        let visible = ChatCapture(title:"Example",lines:reviewed.lines)
+        precondition(!visible.needsQuestion)
+        precondition(CaptureContinuation.suggestedChat(for:visible,among:[saved]) == nil)
+        var extended = visible
+        extended.lines.append(.init(speaker:.them,text:"new line"))
+        precondition(CaptureContinuation.build(archive:saved.thread,capture:extended).outcome == .noReliableOverlap)
+        let unrelated = try shot.forShare(excluding:[shot.lines[1].id],allowAutomatic:false)
+        precondition(!unrelated.needsQuestion)
+        print("A removed question stays missing after review, Keep and copying the same answer")
     }
 
     @MainActor static func checkSplitBoundaries() throws {

@@ -149,7 +149,11 @@ extension AIClient {
         var input = hostedInput(kind: guidance ? "guidance" : "reply", language: language)
         if context.mixed { input["mixed"] = true }
         if let replyIntent { input["intent"] = replyIntent }
-        input["history"] = context.turns.map { ["speaker":$0.speaker.rawValue,"text":$0.text] }
+        input["history"] = context.turns.enumerated().map { index, turn -> [String:Any] in
+            var row: [String:Any] = ["speaker":turn.speaker.rawValue, "text":turn.text]
+            if index > 0 && turn.gapBefore == true { row["gapBefore"] = true }
+            return row
+        }
         if let screenTurns = context.screenTurns { input["screenTurns"] = screenTurns }
         let request = try approvedRequest(input)
         let (data, response) = try await session.data(for: request)

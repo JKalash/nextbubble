@@ -209,6 +209,35 @@ final class SelectionTests: XCTestCase {
         }
     }
 
+    @MainActor func testExcludedQuestionDoesNotAttachYeahToAnOlderPlan() async throws {
+        let f = try HighlightFixture()
+        let screen = ChatCapture(title:"Example", lines:[
+            .init(speaker:.me,text:"should I cancel the trip?"),
+            .init(speaker:.me,text:"choose the private route?"),
+            .init(speaker:.them,text:"yeah 😅")
+        ], clearSharedScreen:true)
+        let shot = try screen.forShare(excluding:[screen.lines[1].id], allowAutomatic:true)
+        defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+        XCTAssertTrue(shot.needsQuestion)
+        try ChatCaptureInbox.publish(shot)
+        f.state.refreshCapture(force:true)
+        f.state.openCaptureReview()
+        f.state.replyToCapture(id:shot.id)
+        try await f.settle { !f.state.chat.isBusy && !f.state.incoming.isBusy }
+        XCTAssertEqual(f.state.chat.coachError, KeyboardState.missingQuestion)
+        XCTAssertTrue(f.requests.isEmpty)
+        guard f.requests.isEmpty else { return }
+        XCTAssertTrue(f.state.reviewing)
+        f.state.supplyQuestion("should I bring a raincoat?",for:"yeah 😅")
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.requests.count,1)
+        let request = try XCTUnwrap(f.requests.first)
+        XCTAssertTrue(request.contains("bring a raincoat"))
+        XCTAssertFalse(request.contains("cancel the trip") || request.contains("private route"))
+        XCTAssertEqual(f.host.proxy.field.text,"")
+        XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
+    }
+
     @MainActor func testSamNeedsTheQuestionUntilTheScreenshotIsReviewed() async throws {
         let f = try HighlightFixture()
         let answer = "yeah 😅"

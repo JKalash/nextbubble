@@ -171,8 +171,7 @@ final class Conversation: ObservableObject {
         replyContext = context
         // Only the final approved turns count. Exclusions, trimming or
         // deduplicating a paste may have left just the acknowledgement.
-        if context.turns.count == 1, let answer = context.turns.first,
-           answer.speaker == .them, LanguageDetector.needsEarlierMessage(answer.text) {
+        if ChatThread.needsQuestion(context.turns) {
             coachError = Self.missingQuestion
             return
         }

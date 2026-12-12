@@ -648,6 +648,22 @@ import XCTest
         tap("Help me think it through")
         shot("GuidanceKeys")
     }
+    func testMissingQuestionBetweenVisibleMessages() {
+        launch("shortScreenGap")
+        tap("Review screenshot")
+        XCTAssertTrue(app.buttons["Edit message, cancel the trip?"].waitForExistence(timeout:4))
+        XCTAssertFalse(app.buttons["Edit message, excluded"].exists)
+        XCTAssertFalse(app.buttons["Suggest reply"].exists)
+        tap("Add my question")
+        XCTAssertTrue(app.staticTexts["What did you ask?"].waitForExistence(timeout:4))
+        for key in ["t","e","a"] { app.buttons[key].tap() }
+        tap("Suggest")
+        // The simulated service accepts only the new question and answer.
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'what kind of tea?'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+    }
+
     func testIsolatedScreenAnswer() {
         launch("shortScreen")
         tap("Review screenshot")

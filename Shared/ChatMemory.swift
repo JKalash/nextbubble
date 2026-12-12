@@ -10,6 +10,8 @@ struct Turn: Codable, Equatable {
     // Only a reviewed sequence can establish adjacency. Older archives and
     // independent copies carry no such evidence, even with identical dates.
     var followsIncoming: Bool?
+    // No contents, count, or identity of an omitted message is retained.
+    var gapBefore: Bool?
 }
 
 /// The most recent attributable messages for one conversation.
@@ -23,18 +25,18 @@ struct ChatThread: Codable, Equatable {
     var isEmpty: Bool { turns.isEmpty }
 
     mutating func add(_ speaker: Turn.Speaker, _ raw: String, language: ChatLanguage?, now: Date = Date(),
-                      deduplicate: Bool = true, followsIncoming: Bool = false) {
+                      deduplicate: Bool = true, followsIncoming: Bool = false, gapBefore: Bool = false) {
         let text = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxTextLength))
         guard !text.isEmpty else { return }
         updated = max(updated, now)
         // Copying the same bubble twice, or reversing a translation, shouldn't duplicate it.
-        if deduplicate, let last = turns.last, last.speaker == speaker, last.text == text {
+        if deduplicate, !gapBefore, let last = turns.last, last.speaker == speaker, last.text == text {
             if let language { turns[turns.count - 1].language = language }
             return
         }
-        let adjacent = followsIncoming && speaker == .them && turns.last?.speaker == .them
+        let adjacent = followsIncoming && !gapBefore && speaker == .them && turns.last?.speaker == .them
         turns.append(Turn(speaker: speaker, text: text, language: language, at: now,
-                          followsIncoming: adjacent ? true : nil))
+                          followsIncoming: adjacent ? true : nil, gapBefore: gapBefore ? true : nil))
         if turns.count > Self.maxTurns { turns.removeFirst(turns.count - Self.maxTurns) }
     }
 
@@ -47,8 +49,17 @@ struct ChatThread: Codable, Equatable {
         return thread
     }
 
+    static func needsQuestion(_ turns: [Turn]) -> Bool {
+        guard let answer = turns.last, answer.speaker == .them,
+              turns.count == 1 || answer.gapBefore == true else { return false }
+        return LanguageDetector.needsEarlierMessage(answer.text)
+    }
+
     static func transcript(_ turns: [Turn]) -> String {
-        turns.map { ($0.speaker == .them ? "Them: " : "Me: ") + $0.text }.joined(separator: "\n")
+        turns.enumerated().map { index, turn in
+            let gap = index > 0 && turn.gapBefore == true ? "[Messages omitted]\n" : ""
+            return gap + (turn.speaker == .them ? "Them: " : "Me: ") + turn.text
+        }.joined(separator: "\n")
     }
 }
 

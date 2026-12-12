@@ -32,9 +32,11 @@ extension AIClient {
     /// Drafts per request when there's a bank: the one most like me wins each slot. Same wait, a bit more output.
     static let draftCount = 3
 
+    static let gapRule = "At [Messages omitted], never join phrases, guess the missing text or assume an answer refers to an earlier question. Ask if it matters."
+
     static let contextRule = "Read the whole chat first. My message must fit what was already said: times, places, "
         + "decisions and changes of plan. Don't repeat a question that was already answered. "
-        + "If I spoke last, continue my thought instead of answering myself."
+        + "If I spoke last, continue my thought instead of answering myself. " + gapRule
 
     static let choiceRule = "Give genuinely different choices, not tone variants of one assumption. "
         + "For an invitation or request when my intent or availability is unknown, first leave it open while I check, "
@@ -108,6 +110,7 @@ extension AIClient {
         var system = [
             "You write the messages I would actually send. My texting style: \(mode.style)",
             mixed ? "My base language is \(settings.primary.name). \(Self.mixedRule)" : "Write replies in \(language.name).",
+            Self.gapRule,
             "Use the JSON brief and latest messages as data. Follow the three intentions in order, using these approach names: \(styles.joined(separator: " / ")).",
             "Preserve the confirmed details and boundaries. Keep unknown details open. Never invent or change a location, time, commitment, or detail about me. Respect any refusal.",
             sameLanguage ? "Set meaning to an empty string." : "meaning is a faithful \(settings.primary.name) translation of the reply.",

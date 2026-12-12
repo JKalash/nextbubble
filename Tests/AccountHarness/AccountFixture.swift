@@ -89,9 +89,9 @@ final class AccountFixture: URLProtocol {
                 prefs.myTexts = "private example"
                 try! Vault.save(prefs)
                 let capture = ChatCapture(title:"Private Person",lines:[
-                    .init(speaker:.them,text:"I have a job interview and need cover"),
                     .init(speaker:.them,text:"Tuesday from 1 to 3"),
                     .init(speaker:.them,text:"Correction, Tuesday 2:30 to 4:30"),
+                    .init(speaker:.them,text:"I have a job interview and need cover"),
                     .init(speaker:.me,text:"Main building front desk"),
                     .init(speaker:.them,text:"Please ask for cover and replies in the group")
                 ])
@@ -120,10 +120,12 @@ final class AccountFixture: URLProtocol {
                 json = try! JSONSerialization.jsonObject(with:stream)
             }
             let input = json as! [String:Any]
-            let messages = input["history"] as! [[String:String]]
+            let messages = input["history"] as! [[String:Any]]
             let expected = ["Correction, Tuesday 2:30 to 4:30", "Main building front desk",
                             "Please ask for cover and replies in the group"]
-            guard messages.compactMap({$0["text"]}) == expected,
+            guard messages.compactMap({$0["text"] as? String}) == expected,
+                  messages.map({$0["gapBefore"] as? Bool}) == [nil,true,nil],
+                  !String(describing:input).contains("job interview"),
                   (input["examples"] as? [String])?.isEmpty == true,
                   (input["personal"] as? [String])?.isEmpty == true,
                   (input["intent"] as? String)?.contains("different group") == true,

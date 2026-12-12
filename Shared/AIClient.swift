@@ -177,12 +177,13 @@ struct AIClient {
                 screenTurnsInRequest = screen.count
             }
             if let latest {
+                var gapBefore: Bool?
                 if turns.last?.speaker == .them, turns.last?.text == String(latest.prefix(ChatThread.maxTextLength)) {
-                    turns.removeLast()
+                    gapBefore = turns.removeLast().gapBefore
                 } else {
                     total += 1
                 }
-                turns.append(Turn(speaker: .them, text: latest, language: language, at: Date()))
+                turns.append(Turn(speaker: .them, text: latest, language: language, at: Date(), gapBefore: gapBefore))
             }
             var history: [Turn] = []
             var remaining = 24_000

@@ -115,6 +115,36 @@ final class ServiceContractTests: XCTestCase {
         XCTAssertTrue(oldMeaning.translation.isEmpty)
     }
 
+    func testExcludedQuestionStaysOutOfHostedReplyAndGuidance() async throws {
+        let challenge: Challenge = try await LiveService.call("challenge")
+        let login: Login = try await LiveService.call("sign-in",data:["nonce":challenge.nonce,"code":"synthetic-gap"])
+        let current = LiveSession(token:login.token,account:login.account,host:LiveService.host,consent:true)
+        try current.save()
+        defer {
+            try? Vault.eraseAccountData(host:current.host,id:login.account.accountID)
+            try? current.remove()
+        }
+        let reviewed = try ChatCapture(title:"Example",lines:[
+            .init(speaker:.me,text:"cancel the trip?"),
+            .init(speaker:.unknown,text:"private question"),
+            .init(speaker:.them,text:"I can bring it")
+        ]).reviewedForKeyboard()
+        var saved = ChatThread()
+        saved.add(.me,"I have the tickets",language:.en)
+        let combined = CaptureContinuation.build(archive:saved,capture:reviewed)
+        XCTAssertEqual(combined.outcome,.noReliableOverlap)
+        let client = AIClient(settings:Preferences(preferredLanguages:["en"]))
+        for guidance in [false,true] {
+            let result = try await client.coaching(for:combined.thread, language:.en,
+                unstitchedScreenTurns:reviewed.thread.turns.count, guidance:guidance)
+            XCTAssertEqual(result.nextMove,guidance ? "guidance" : "reply")
+        }
+        let balance: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
+        XCTAssertEqual(balance.remaining.reply,login.account.remaining.reply - 1)
+        XCTAssertEqual(balance.remaining.guidance,login.account.remaining.guidance - 1)
+        XCTAssertEqual(balance.remaining.translation,login.account.remaining.translation)
+    }
+
     func testMixedScreenUsesMeaningsAcrossBubblesAndRefundsAnIncompleteReply() async throws {
         let challenge: Challenge = try await LiveService.call("challenge")
         let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-mixed"])

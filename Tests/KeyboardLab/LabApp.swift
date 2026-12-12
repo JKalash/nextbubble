@@ -125,8 +125,8 @@ private final class Fixture: URLProtocol {
             client?.urlProtocolDidFinishLoading(self)
             return
         }
-        let messages = body["history"] as! [[String:String]]
-        let texts = messages.map { $0["text"]! }
+        let messages = body["history"] as! [[String:Any]]
+        let texts = messages.map { $0["text"] as! String }
         if scenario.hasPrefix("matched") {
             let count = Self.lock.withLock {
                 Self.calls["reply",default:0] += 1
@@ -180,14 +180,14 @@ private final class Fixture: URLProtocol {
             let all = scenario == "shareAutomatic"
             precondition(texts == (all ? ["Private appointment", "I finish at five", "Coffee at six?"]
                                          : ["I finish at five", "Coffee at six?"]))
-            precondition(messages.map { $0["speaker"] } == (all ? ["them","me","them"] : ["me","them"]))
+            precondition(messages.map { $0["speaker"] as? String } == (all ? ["them","me","them"] : ["me","them"]))
         }
         let when = texts.contains("i finish work at 7") ? "7" :
             (share || texts.contains("i finish work at 5") ? "5" : "3")
-        let short = scenario == "short" || scenario == "shortScreen"
+        let short = scenario == "short" || scenario.hasPrefix("shortScreen")
         if short {
             precondition(texts == ["tea", scenario == "short" ? "yeah 😅" : "yeah"])
-            precondition(messages.map { $0["speaker"] } == ["me","them"])
+            precondition(messages.map { $0["speaker"] as? String } == ["me","them"])
         }
         let content: Coaching
         if scenario == "arabizi" {
@@ -275,7 +275,7 @@ private final class Fixture: URLProtocol {
             host.field.returnKeyType = .search
             host.field.enablesReturnKeyAutomatically = true
         }
-        if scenario.hasPrefix("share") || scenario.hasPrefix("matched") || scenario == "shortScreen" {
+        if scenario.hasPrefix("share") || scenario.hasPrefix("matched") || scenario.hasPrefix("shortScreen") {
             prefs.automaticScreenshotsSince = Date()
         }
         try! Vault.save(prefs)
@@ -304,9 +304,10 @@ private final class Fixture: URLProtocol {
                 .init(speaker:.them,text:"coffee at 3 by the station?")],clearSharedScreen:true)
             try! ChatCaptureInbox.publish(shot)
         }
-        if scenario == "shortScreen" {
-            let item = try! ChatCapture(title:"Mira",lines:[
-                .init(speaker:.unknown,text:"excluded"), .init(speaker:.them,text:"yeah")]).reviewedForKeyboard()
+        if scenario.hasPrefix("shortScreen") {
+            var lines: [ChatCapture.Line] = [.init(speaker:.unknown,text:"excluded"), .init(speaker:.them,text:"yeah")]
+            if scenario == "shortScreenGap" { lines.insert(.init(speaker:.me,text:"cancel the trip?"),at:0) }
+            let item = try! ChatCapture(title:"Mira",lines:lines).reviewedForKeyboard()
             try! ChatCaptureInbox.publish(item)
         }
         if scenario == "shareSignedOut" {
@@ -407,7 +408,7 @@ struct LabScene: View {
             else if scenario == "draftIncoming" || scenario.hasPrefix("partial") || scenario.hasPrefix("longReply") { bubble("¿Estás libre mañana?") }
             else if scenario == "failedUpdate" { bubble("Coffee at three?") }
             else if scenario == "short" { bubble("yeah 😅") }
-            else if scenario == "shortScreen" { bubble("yeah") }
+            else if scenario.hasPrefix("shortScreen") { bubble("yeah") }
             else if scenario == "draft" || scenario == "rewrite" {
                 bubble("ready when you are")
                 bubble("today’s a bit tight",mine:true)

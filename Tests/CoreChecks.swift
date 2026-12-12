@@ -1003,7 +1003,7 @@ struct CoreChecks {
         StubHTTP.respond = { req in
             let input = try messages(req)[1]["content"]!
             check(input.split(separator: "\n").dropFirst().elementsEqual([
-                "Them: ¿A qué hora?", "Me: a las nueve", "Them: vale", "Them: vale"
+                "Them: ¿A qué hora?", "[Messages omitted]", "Me: a las nueve", "Them: vale", "Them: vale"
             ]), "A screen reply sends the confirmed turns and omits headers and excluded OCR text")
             return (200, try envelope(coachPayload))
         }
