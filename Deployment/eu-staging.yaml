@@ -288,6 +288,42 @@ Resources:
           MetricValue: "$.translation_interrupted"
           DefaultValue: 0
           Unit: Count
+  RevocationsDeferredMetric:
+    Type: AWS::Logs::MetricFilter
+    Condition: Enabled
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ $.apple_revocation_deferred > 0 }'
+      MetricTransformations:
+        - MetricNamespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+          MetricName: RevocationsDeferred
+          MetricValue: "$.apple_revocation_deferred"
+          DefaultValue: 0
+          Unit: Count
+  RevocationsExpiredMetric:
+    Type: AWS::Logs::MetricFilter
+    Condition: Enabled
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ $.apple_revocation_expired > 0 }'
+      MetricTransformations:
+        - MetricNamespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+          MetricName: RevocationsExpired
+          MetricValue: "$.apple_revocation_expired"
+          DefaultValue: 0
+          Unit: Count
+  RevocationQueueErrorsMetric:
+    Type: AWS::Logs::MetricFilter
+    Condition: Enabled
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ $.apple_revocation_queue_error > 0 }'
+      MetricTransformations:
+        - MetricNamespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+          MetricName: RevocationQueueErrors
+          MetricValue: "$.apple_revocation_queue_error"
+          DefaultValue: 0
+          Unit: Count
   ReadinessAlarm:
     Type: AWS::CloudWatch::Alarm
     Condition: Enabled
@@ -360,6 +396,48 @@ Resources:
       AlarmDescription: Check the translation provider stream and timeouts after partial output.
       Namespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
       MetricName: InterruptedTranslations
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  RevocationsDeferredAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check Apple connectivity, service credentials and the retry backlog before another sign-in.
+      Namespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+      MetricName: RevocationsDeferred
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 2
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  RevocationsExpiredAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Investigate unconfirmed Apple revocations removed after the retry window.
+      Namespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+      MetricName: RevocationsExpired
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  RevocationQueueErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check the revocation table, runtime grants and database connectivity.
+      Namespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+      MetricName: RevocationQueueErrors
       Statistic: Sum
       Period: 300
       EvaluationPeriods: 1

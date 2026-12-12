@@ -101,6 +101,9 @@ expected = {
     "ActiveRequests": ("{ $.peak_active >= 0 }", "$.peak_active", None),
     "SettlementFailures": ("{ $.assist_settlement_failed > 0 }", "$.assist_settlement_failed", 0),
     "InterruptedTranslations": ("{ $.translation_interrupted > 0 }", "$.translation_interrupted", 0),
+    "RevocationsDeferred": ("{ $.apple_revocation_deferred > 0 }", "$.apple_revocation_deferred", 0),
+    "RevocationsExpired": ("{ $.apple_revocation_expired > 0 }", "$.apple_revocation_expired", 0),
+    "RevocationQueueErrors": ("{ $.apple_revocation_queue_error > 0 }", "$.apple_revocation_queue_error", 0),
     "SlowResponses": ("{ $.over_5s > 0 }", "$.over_5s", 0),
 }
 require(len(filters) == len(expected), "unexpected log filter count")
@@ -117,6 +120,11 @@ for field in ("'over_5s'", "peak_active:peak", "count('assist_settlement_failed'
               "count('translation_interrupted')"):
     require(field in source, "service aggregate contract changed")
 
+worker = (root.parent / "Service/server.mjs").read_text()
+for field in ("apple_revocation_deferred", "apple_revocation_expired", "apple_revocation_queue_error"):
+    require(field in worker, "revocation counter missing")
+require("count('apple_revocation_deferred')" in source, "first revocation attempt not counted")
+
 lb = {"LoadBalancer": {"Fn::GetAtt": ["LB", "LoadBalancerFullName"]}}
 group = {**lb, "TargetGroup": {"Fn::GetAtt": ["Pool", "TargetGroupFullName"]}}
 task = {"ClusterName": {"Ref": "Cluster"}, "ServiceName": {"Fn::GetAtt": ["Service", "Name"]}}
@@ -130,6 +138,9 @@ cases = {
     "HTTPCode_Target_5XX_Count": ("AWS/ApplicationELB", group, "Sum", 300, 1, 1, 0, 1, False),
     "SettlementFailures": (namespace, {}, "Sum", 300, 1, 1, 0, 1, False),
     "InterruptedTranslations": (namespace, {}, "Sum", 300, 1, 1, 0, 1, False),
+    "RevocationsDeferred": (namespace, {}, "Sum", 300, 1, 1, 1, 2, False),
+    "RevocationsExpired": (namespace, {}, "Sum", 300, 1, 1, 0, 1, False),
+    "RevocationQueueErrors": (namespace, {}, "Sum", 300, 1, 1, 0, 1, False),
     "SlowResponses": (namespace, {}, "Sum", 300, 1, 1, 1, 2, False),
     "ActiveRequests": (namespace, {}, "Maximum", 300, 1, 1, 9, 10, True),
     "CPUUtilization": ("AWS/ECS", task, "Average", 60, 5, 3, 79, 80, False),
@@ -152,4 +163,4 @@ for name, resource in resources.items():
     else:
         require(alarm["ComparisonOperator"] == "GreaterThanOrEqualToThreshold" and normal < alarm["Threshold"] <= incident, name)
 require(not cases, "missing alarms")
-print("Passed four private ingress paths, free EU configuration, four aggregate filters and ten alarm boundaries")
+print("Passed four private ingress paths, free EU configuration, seven aggregate filters and thirteen alarm boundaries")
