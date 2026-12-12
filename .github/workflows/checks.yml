@@ -37,6 +37,7 @@ jobs:
           bash Service/check.sh
           bash Service/smoke.sh
           bash Deployment/rehearse-recovery.sh
+          bash Deployment/rehearse-archive.sh
       - name: Validate private staging without AWS credentials
         run: |
           python3 -B Deployment/test_preflight.py

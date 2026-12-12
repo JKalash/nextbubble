@@ -42,6 +42,18 @@ SELECT (SELECT count(*) FROM accounts) AS accounts,
        (SELECT count(*) FROM usage) AS usage;
 ```
 
+## Recovery with current account state
+
+Run `bash Deployment/rehearse-archive.sh` for the separate local rehearsal that retains eligible accounts. It uses [PostgreSQL continuous archiving](https://www.postgresql.org/docs/17/continuous-archiving.html), a verified physical backup and a continuous sequence of write-ahead log segments stored outside that backup. All data is fictional. It requires the server tools including pg_basebackup and pg_verifybackup. Only the test API uses TCP, on loopback. The database uses a private socket.
+
+1. Prepare 10,000 accounts with four simulated purchases. Verify the backup. Commit deletions, a revocation, sign-out, deletion followed by reauthorization, usage and a refund after the backup.
+2. With no remaining application connections, disable runtime login, record a unique [recovery target](https://www.postgresql.org/docs/17/runtime-config-wal.html#RUNTIME-CONFIG-WAL-RECOVERY-TARGET) and finish archiving the segment containing that marker. Stop the source.
+3. Prove an incomplete archive fails to reach the target. Restore a separate candidate with the full archive. Require the exact marker, completion of recovery and disabled runtime access. Replay also restores the runtime role's disabled state.
+4. In isolation, [quarantine the candidate](quarantine.sql) in one transaction. This invalidates every session and challenge and removes paid access until fresh verification. It retains encrypted grants, current purchase references, duplicate guards, account usage and aggregate limits. The SQL rejects a runtime role that can still log in. It cannot verify the archive, marker, other writers or network isolation by itself.
+5. Check the expected 9,998 accounts. Verify the returning account has its stable ID and no old purchase, the new Apple grant replaces the old one, the expired purchase receives no access and only the active one passes a simulated recheck. Confirm the refunded request stays free, an earlier request cannot spend twice and the daily total still includes the deleted user's reservation.
+
+The log in this test shares a temporary disk with the backup. It demonstrates replay through a known, planned cutover. It does not cover loss of the latest log segment during an unexpected outage, compromised storage, logical corruption or pending external notifications. Keep the free pilot on the disposable procedure above. Do not copy the fixture's shell archive command, privileges or synthetic trust settings into a hosted environment.
+
 ## Remaining release gate
 
 For a non-disposable service, establish a recovery source independent of the backup that can account for every deletion, revocation and later reauthorization through the cutover. Verify completeness and event ordering, including a deletion followed by a fresh sign-in. Test session invalidation, grant handling, entitlement revalidation, usage reconciliation and duplicate prevention before attaching any restored state. Agree on maximum recovery time and acceptable data loss, then measure both in an approved private infrastructure rehearsal.
