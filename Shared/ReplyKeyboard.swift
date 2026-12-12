@@ -129,23 +129,26 @@ struct TypingCorrection {
         let insert: String
     }
 
-    /// Some hosts slide the visible excerpt by one character on every tap.
-    /// Accept only the complete predicted text or the exact suffix remaining
-    /// after the insertion displaced its own length. Never match just a word.
+    /// A fixed-size excerpt can drop a prefix on insertion or reveal one
+    /// on deletion. Match all overlapping characters and allow exactly the
+    /// displacement caused by our edit. Never match just a word.
     private struct ExpectedText {
         let full: Int
         let shifted: Int?
+        let revealed: Int
 
         init(_ text: String, growth: Int) {
             full = text.hashValue
             // Require enough preceding context even for an 18-letter word.
-            shifted = growth > 0 && text.dropFirst(growth).prefix(32).count == 32
-                ? text.dropFirst(growth).hashValue : nil
+            let common = text.dropFirst(max(0,growth))
+            let canSlide = common.prefix(32).count == 32
+            shifted = canSlide && growth > 0 ? common.hashValue : nil
+            revealed = canSlide ? max(0,-growth) : 0
         }
 
         func matches(_ text: String) -> Bool {
             let hash = text.hashValue
-            return hash == full || hash == shifted
+            return hash == full || hash == shifted || (revealed > 0 && text.dropFirst(revealed).hashValue == full)
         }
     }
 
@@ -222,12 +225,23 @@ struct TypingCorrection {
     /// Immediate Backspace restores the original spelling, without the triggering separator.
     /// Hitting the separator again accepts that original spelling.
     mutating func backspace(at draft: DraftExcerpt?) -> Change? {
-        defer { self = Self() }
-        guard let receipt, let draft, receipt.document == draft.document,
-              !draft.hasSelection, (draft.after ?? "").isEmpty,
-              let before = draft.before, receipt.expected.matches(before),
-              before.hasSuffix(receipt.undo.remove) else { return nil }
-        return receipt.undo
+        let previous = word
+        let lastCorrection = receipt
+        self = Self()
+        guard let draft, !draft.hasSelection, (draft.after ?? "").isEmpty,
+              let before = draft.before else { return nil }
+        if let lastCorrection, lastCorrection.document == draft.document,
+           lastCorrection.expected.matches(before), before.hasSuffix(lastCorrection.undo.remove) {
+            return lastCorrection.undo
+        }
+        // Deleting an extra letter keeps the rest of this locally typed
+        // word eligible. The next key must verify the host made that edit.
+        if let previous, previous.document == draft.document, previous.count > 1,
+           previous.expected.matches(before) {
+            word = Word(document:draft.document, count:previous.count - 1,
+                        expected:ExpectedText(String(before.dropLast()),growth:-1))
+        }
+        return nil
     }
 }
 

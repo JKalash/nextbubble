@@ -154,6 +154,37 @@ import CoreGraphics
             let other = String(repeating:"x",count:width-4) + " teh"
             check(stale.key(" ",at:field(other)) == nil,"never accept an unrelated prefix of the same length")
         }
+        for prefix in ["",longPrefix] {
+            for (typed, deletes, remainder, fix) in [("tehx",1,"teh","the"),("graicasxx",2,"graicas","gracias"),
+                                                     ("teh.",1,"teh","the")] {
+                var input = TypingCorrection()
+                var full = prefix
+                for letter in typed {
+                    _ = input.key(String(letter),at:clipped(full))
+                    full.append(letter)
+                }
+                for _ in 0..<deletes {
+                    check(input.backspace(at:clipped(full)) == nil,"ordinary delete uses the host")
+                    full.removeLast()
+                }
+                guard let edit = input.key(" ",at:clipped(full)) else { fatalError("no correction after deleting in \(typed)") }
+                let result = String(full.dropLast(edit.remove.count)) + edit.insert
+                check(result == prefix + fix + " ","autocorrect after backspace")
+                let undo = input.backspace(at:clipped(result))
+                check(undo.map { String(result.dropLast($0.remove.count)) + $0.insert } == prefix + remainder,
+                      "undo after backspace restores the edited spelling")
+                check(input.key(" ",at:clipped(full)) == nil,"accept the edited spelling after undo")
+            }
+        }
+        for moved in [field("other tehx"),field("tehx",after:"rest"),field("tehx",selection:"old"),
+                      field("tehx",document:UUID()),nil] {
+            var input = typeWord("tehx")
+            _ = input.backspace(at:moved)
+            check(input.key(" ",at:field("teh")) == nil,"do not correct after an unverified delete")
+        }
+        var existing = TypingCorrection()
+        _ = existing.backspace(at:field("tehx"))
+        check(existing.key(" ",at:field("teh")) == nil,"deleting a pasted character cannot authorize correction")
         let now = ContinuousClock.now
         var shift = ShiftState()
         shift.tap(at: now)
