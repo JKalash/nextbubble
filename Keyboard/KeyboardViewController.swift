@@ -1956,7 +1956,17 @@ final class KeyboardState: ObservableObject {
     }
 }
 
+/// Let UIKit handle the user's keyboard sound preference. Key presses
+/// already call playInputClick, which requires an opted-in input view.
+private final class KeyboardInputView: UIInputView, UIInputViewAudioFeedback {
+    var enableInputClicksWhenVisible: Bool { true }
+}
+
 final class KeyboardViewController: UIInputViewController {
+    override func loadView() {
+        inputView = KeyboardInputView(frame:.zero, inputViewStyle:.default)
+    }
+
     private let state = KeyboardState()
     private var height: NSLayoutConstraint?
     private var keyboardTimer: AnyCancellable?
