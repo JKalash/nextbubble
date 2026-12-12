@@ -293,40 +293,6 @@ import XCTest
         shot("WordUsed")
     }
 
-    // Accessibility frames include the inter-key tap areas. Also check the
-    // rendered faces against the 3x Pro Max portrait reference, in pixels.
-    private func checkPortraitFaces(_ screenshot: XCUIScreenshot) throws {
-        let image = try XCTUnwrap(screenshot.image.cgImage)
-        guard image.width == 1320, image.height == 2868 else { return }
-        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
-                                              bitsPerComponent: 8, bytesPerRow: image.width * 4,
-                                              space: CGColorSpaceCreateDeviceRGB(),
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
-        func face(_ x: Int, _ y: Int) -> Bool { bytes[(x + image.width * y) * 4 + 1] > 49 }
-        let rows = [
-            [20..<131] + (1...9).map { (19 + $0 * 130)..<(131 + $0 * 130) },
-            (0...8).map { (84 + $0 * 130)..<(196 + $0 * 130) },
-            [20..<170] + (1...7).map { (84 + $0 * 130)..<(196 + $0 * 130) } + [1150..<1301],
-            [20..<164, 182..<326, 344..<976, 994..<1301]
-        ]
-        for (row, keys) in rows.enumerated() {
-            let top = 1983 + 168 * row
-            let mismatches = (0..<image.width).filter { x in
-                face(x, top + 67) != keys.contains { $0.contains(x) }
-            }
-            XCTAssertEqual(mismatches, [], "Unexpected face or gap on row \(row)")
-            for key in keys {
-                let x = key.lowerBound + key.count / 2
-                XCTAssertFalse(face(x, top - 1))
-                XCTAssertTrue(face(x, top))
-                XCTAssertTrue(face(x, top + 134))
-                XCTAssertFalse(face(x, top + 135))
-            }
-        }
-    }
-
     func testPortraitKeyboardGeometry() throws {
         launch("grid")
         let h = app.buttons["h"]
