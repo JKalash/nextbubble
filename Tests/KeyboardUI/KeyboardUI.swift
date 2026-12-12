@@ -344,6 +344,24 @@ import XCTest
         XCTAssertEqual(composer.label, "Message")
     }
 
+    func testHostEditDismissesReviewAndRestoresTyping() {
+        launch("longReplyChange")
+        let composer = app.staticTexts["composer"]
+        tap("Next suggestion")
+        tap("Según cómo")
+        XCTAssertTrue(app.buttons["Use reply"].waitForExistence(timeout: 3))
+        tap("Load host draft")
+        XCTAssertEqual(composer.label, "Different conversation")
+        XCTAssertTrue(app.buttons["h"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Use reply"].exists)
+        tap("Clear host draft")
+        XCTAssertEqual(composer.label, "Message")
+        XCTAssertFalse(app.buttons["Next suggestion"].exists)
+        XCTAssertFalse(button(containing: "Según cómo").exists)
+        app.buttons["h"].tap()
+        XCTAssertEqual(composer.label, "h")
+    }
+
     func testReviewedReplyWithDraft() {
         launch("longReplyDraft")
         let composer = app.staticTexts["composer"]

@@ -238,7 +238,7 @@ private final class Fixture: URLProtocol {
         if scenario == "draftIncoming" || (scenario.hasPrefix("partial") && scenario != "partialStream") {
             board.string = "¿Estás libre mañana?"
             keyboard.openClipboardIfEnabled()
-        } else if ["longReply", "longReplyDraft"].contains(scenario) {
+        } else if ["longReply", "longReplyDraft", "longReplyChange"].contains(scenario) {
             keyboard.pasteAndSuggest("¿Estás libre mañana?")
         } else if scenario == "spanish" {
             let sample = KeyboardPracticeSample.spanish
@@ -305,6 +305,13 @@ struct LabScene: View {
             else if scenario == "draft" || scenario == "rewrite" {
                 bubble("ready when you are")
                 bubble("today’s a bit tight",mine:true)
+            }
+            if scenario == "longReplyChange" {
+                // Some hosts reuse the same UITextDocumentProxy between chats.
+                Button(field.hasText ? "Clear host draft" : "Load host draft") {
+                    field.text = field.hasText ? "" : "Different conversation"
+                    keyboard.sync()
+                }
             }
             Text(field.hasText ? field.text : "Message")
                 .accessibilityIdentifier("composer")
