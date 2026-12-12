@@ -15,7 +15,9 @@ import UIKit
     @Published var highlighted = false
     var selectedText: String? { highlighted ? text : nil }
     var hasText: Bool { !text.isEmpty }
+    var rejectNextInsertion = false
     func insertText(_ value: String) {
+        if rejectNextInsertion { rejectNextInsertion = false; return }
         if highlighted { text = value; highlighted = false }
         else { text += value }
     }
@@ -260,7 +262,10 @@ private final class Fixture: URLProtocol {
             prefs.setAutomaticReplies(false,pasteboardVersion:board.changeCount)
             host.field.text = scenario == "draft" ? "Can we meet tomorrow?" : "um can we can we meet?"
         }
-        if scenario == "screenDraft" || scenario == "longReplyDraft" { host.field.text = "running a little late" }
+        if ["screenDraft", "longReplyDraft", "longReplyRejected"].contains(scenario) {
+            host.field.text = "running a little late"
+            host.field.rejectNextInsertion = scenario == "longReplyRejected"
+        }
         if scenario == "draftIncoming" || scenario == "partialDraft" { host.field.text = "Can we meet tomorrow?" }
         if scenario == "search" {
             host.field.returnKeyType = .search
@@ -308,7 +313,7 @@ private final class Fixture: URLProtocol {
         if scenario == "draftIncoming" || (scenario.hasPrefix("partial") && scenario != "partialStream") {
             board.string = "¿Estás libre mañana?"
             keyboard.openClipboardIfEnabled()
-        } else if ["longReply", "longReplyDraft", "longReplyChange", "longReplyNewCopy"].contains(scenario) {
+        } else if ["longReply", "longReplyDraft", "longReplyRejected", "longReplyChange", "longReplyNewCopy"].contains(scenario) {
             keyboard.pasteAndSuggest("¿Estás libre mañana?")
         } else if scenario == "spanish" {
             let sample = KeyboardPracticeSample.spanish

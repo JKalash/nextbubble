@@ -520,6 +520,28 @@ import XCTest
         XCTAssertEqual(composer.label, "h")
     }
 
+    func testRejectedReplacementRestoresDraft() {
+        launch("longReplyRejected")
+        let composer = app.staticTexts["composer"]
+        let draft = "running a little late"
+        XCTAssertTrue(app.buttons["Next suggestion"].waitForExistence(timeout: 5))
+        tap("Next suggestion")
+        tap("Según cómo")
+        XCTAssertEqual(composer.label, draft)
+        tap("Use reply")
+        tap("Replace shown text")
+        XCTAssertTrue(app.buttons["Restore draft"].waitForExistence(timeout: 3))
+        XCTAssertEqual(composer.label, "Message")
+        XCTAssertTrue(app.staticTexts["Check your draft"].exists)
+        XCTAssertFalse(app.buttons["Undo last insertion"].exists)
+        shot("RestoreDraft")
+        tap("Restore draft")
+        XCTAssertEqual(composer.label, draft)
+        XCTAssertFalse(app.buttons["Restore draft"].exists)
+        XCTAssertFalse(app.buttons["Undo last insertion"].exists)
+        shot("RecoveredDraft")
+    }
+
     func testReviewedReplyWithDraft() {
         launch("longReplyDraft")
         let composer = app.staticTexts["composer"]
