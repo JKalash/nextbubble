@@ -1169,9 +1169,15 @@ private struct CaptureReviewPanel: View {
     private var capturedMessages: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 5) {
+                if let notice = capture.sizeNotice {
+                    Text(notice).font(.caption).foregroundStyle(Style.insight)
+                }
                 Text("Tap the speaker to change or exclude a line. Tap text to edit.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(capture.lines) { line in
+                    if line.shortened == true {
+                        Text("Cut short").font(.caption.bold()).foregroundStyle(Style.insight)
+                    }
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Button(label(for: line.speaker)) {
                             state.changeCaptureSpeaker(in: capture.id, lineID: line.id)

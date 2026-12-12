@@ -239,8 +239,14 @@ private struct CaptureReviewView: View {
                     .font(.subheadline.weight(.medium)).frame(minHeight: 44)
                     .accessibilityHint("Swaps Me and Them for all included messages")
             }
+            if let notice = capture.sizeNotice {
+                Label(notice, systemImage: "exclamationmark.triangle").font(.footnote)
+            }
             VStack(spacing: 0) {
                 ForEach($capture.lines) { $line in
+                    if line.shortened == true {
+                        Text("Cut short").font(.caption.bold()).padding(.top, 8)
+                    }
                     HStack(alignment: .top, spacing: 8) {
                         Group {
                             if draft.source == .sample {

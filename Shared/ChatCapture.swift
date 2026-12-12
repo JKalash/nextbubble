@@ -10,6 +10,8 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         let id: UUID
         var speaker: Speaker
         var text: String
+        // Optional for handoffs written before the size warning was added.
+        fileprivate(set) var shortened: Bool?
 
         init(speaker: Speaker, text: String) {
             id = UUID()
@@ -26,6 +28,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
     private(set) var title: String?
     let capturedAt: Date
     var lines: [Line]
+    private(set) var omittedEarlier: Int?
 
     // A missing value (including older handoffs) always requires review.
     private struct Review: Codable, Equatable, Sendable {
@@ -38,14 +41,37 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         id = UUID()
         self.title = Self.cleanTitle(title)
         self.capturedAt = capturedAt
-        self.lines = Array(lines.compactMap { line -> Line? in
+        let nonempty = lines.compactMap { line -> Line? in
             let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : Line(speaker: line.speaker, text: String(text.prefix(Self.maxLineLength)))
-        }.suffix(Self.maxLines))
+            guard !text.isEmpty else { return nil }
+            var bounded = Line(speaker: line.speaker, text: String(text.prefix(Self.maxLineLength)))
+            if line.shortened == true || text.count > Self.maxLineLength {
+                // A missing ending can reverse the meaning. Start excluded.
+                bounded.shortened = true
+                bounded.speaker = .unknown
+            }
+            return bounded
+        }
+        self.lines = Array(nonempty.suffix(Self.maxLines))
+        if nonempty.count > Self.maxLines { omittedEarlier = nonempty.count - Self.maxLines }
         if clearSharedScreen, lines.count == self.lines.count,
            lines.allSatisfy({ $0.text.count <= Self.maxLineLength }) {
             review = Review(eligible: true, excludedLines: false)
         }
+    }
+
+    private var hasShortenedLines: Bool { lines.contains { $0.shortened == true } }
+    private var withinSizeLimits: Bool { omittedEarlier == nil && !hasShortenedLines }
+
+    var sizeNotice: String? {
+        var notices: [String] = []
+        if let n = omittedEarlier, n > 0 {
+            notices.append(n == 1 ? "One earlier message was left out." : "\(n) earlier messages were left out.")
+        }
+        if hasShortenedLines {
+            notices.append("Only the first \(Self.maxLineLength) characters of each long message are available. Check the original before replying.")
+        }
+        return notices.isEmpty ? nil : notices.joined(separator: " ")
     }
 
     /// Match the last incoming message used for reply suggestions. Excluded
@@ -61,7 +87,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
 
     /// Eligibility only. The keyboard must independently check permission, context and freshness.
     var canSuggestAutomatically: Bool {
-        guard review?.eligible == true, lines.last?.speaker == .them,
+        guard review?.eligible == true, withinSizeLimits, lines.last?.speaker == .them,
               lines.allSatisfy({ $0.speaker != .unknown && ClipboardFilter.allows($0.text) }) else { return false }
         let rows = lines.flatMap { $0.text.components(separatedBy: .newlines) }
         return rows.allSatisfy(ClipboardFilter.allows) && ClipboardFilter.allows(rows.joined(separator: " "))
@@ -89,7 +115,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         guard checked.lines.contains(where: { $0.speaker == .them }) else {
             throw TranslateIssue("Choose at least one message from them to reply to.")
         }
-        checked.review = Review(eligible: true, excludedLines: hasGaps)
+        checked.review = Review(eligible: withinSizeLimits, excludedLines: hasGaps)
         return checked
     }
 
@@ -115,7 +141,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
     }
 
     fileprivate var hasGaps: Bool {
-        review?.excludedLines == true || lines.contains { $0.speaker == .unknown }
+        review?.excludedLines == true || lines.contains { $0.speaker == .unknown || $0.shortened == true }
     }
 
     mutating func swapSpeakers() {

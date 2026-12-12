@@ -108,6 +108,9 @@ struct ScreenshotShareView: View {
                             .font(.subheadline).frame(minHeight: 44)
                     }
                 }
+                if let notice = capture.sizeNotice {
+                    Label(notice, systemImage: "exclamationmark.triangle").font(.footnote)
+                }
                 Text("Uncheck messages to leave them out.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 VStack(spacing: 0) {
@@ -164,7 +167,8 @@ struct ScreenshotShareView: View {
 
     private func message(_ line: ChatCapture.Line) -> some View {
         let included = !omit.contains(line.id)
-        let speaker = line.speaker == .them ? "Them" : line.speaker == .me ? "Me" : "Check speaker"
+        let speaker = line.shortened == true ? "Cut short · Check in keyboard" :
+            line.speaker == .them ? "Them" : line.speaker == .me ? "Me" : "Check speaker"
         return Button {
             if included { omit.insert(line.id) } else { omit.remove(line.id) }
         } label: {

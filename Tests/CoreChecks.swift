@@ -949,6 +949,26 @@ struct CoreChecks {
         check(bounded.lines.count == ChatCapture.maxLines && bounded.lines.first?.text.hasPrefix("1: ") == true &&
               bounded.lines.last?.text.count == ChatCapture.maxLineLength,
               "Capture keeps the latest bounded screen text for the keyboard")
+        check(bounded.omittedEarlier == 1 && bounded.sizeNotice?.contains("600") == true &&
+              bounded.thread.turns.isEmpty && bounded.replyPrompt == nil,
+              "A clipped message cannot become a reply target without a speaker choice")
+        var partial = ChatCapture(title: "Sam", lines: [
+            .init(speaker: .me, text: "Around tonight?"),
+            .init(speaker: .them, text: "I can make it"),
+            .init(speaker: .them, text: String(repeating: "a", count: 605) + " unless I have to work")
+        ], clearSharedScreen: true)
+        let handoff = try partial.forShare(excluding: [], allowAutomatic: true)
+        let decoded = try JSONDecoder().decode(ChatCapture.self, from: JSONEncoder().encode(handoff))
+        check(decoded.lines.last?.shortened == true && decoded.sizeNotice != nil &&
+              decoded.replyPrompt == "Reply to “I can make it”" && !decoded.canSuggestAutomatically,
+              "The size warning survives Share and does not expose a partial message as a target")
+        check(try !partial.reviewedForKeyboard().canSuggestAutomatically,
+              "Review cannot silently turn an incomplete exchange into an automatic reply")
+        partial.lines[2].speaker = .them
+        let manual = try partial.reviewedForKeyboard()
+        check(!manual.canSuggestAutomatically && manual.sizeNotice != nil &&
+              CaptureContinuation.suggestedChat(for: manual, among: [SavedChat(name: "Sam", thread: manual.thread)]) == nil,
+              "A manually included fragment cannot trigger automatic suggestions or match saved history")
     }
 
     static func checkContextBounds(_ api: AIClient) async throws {
