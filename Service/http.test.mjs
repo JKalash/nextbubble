@@ -19,7 +19,13 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   const db = store(pool,randomBytes(32),limits)
   let calls = 0, revoked = '', broken = false
   let accountID
+  let verified = 0
   const identity = {
+    refreshIdentity:async value=>{
+      assert.equal(value,'fake-refresh')
+      verified++
+      return 'daily-user'
+    },
     verifyNotification:async ({payload})=>{
       if (payload === 'bad') throw Error()
       return {subject:'event-user',occurredAt:new Date(payload === 'old' ? 0 : Date.now()+100)}
@@ -93,6 +99,16 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   assert.equal((await login(auth.code)).account.accountID,accountID)
   await call('logout',{},second.token)
   await assert.rejects(db.status(second.token))
+  const daily = await login('daily-user')
+  const aged = async user => pool.query("UPDATE accounts SET verified_at=now()-interval '25 hours' WHERE id=$1",[user.account.accountID])
+  await aged(daily)
+  const requests = await Promise.all(Array.from({length:5},()=>call('account',undefined,daily.token,undefined,'GET')))
+  assert.ok(requests.every(r=>r.ok))
+  assert.equal(verified,1)
+  const changed = await login('wrong-subject')
+  await aged(changed)
+  assert.equal((await call('assist',message,changed.token)).status,401)
+  await assert.rejects(db.status(changed.token))
   const events = await login('event-user')
   assert.equal((await call('apple-events',{payload:'bad'})).status,401)
   assert.equal((await call('apple-events',{payload:'old'})).status,200)

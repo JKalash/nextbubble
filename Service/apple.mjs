@@ -83,6 +83,17 @@ export function apple(env) {
       check(nonempty(payload.sub, 256) && nonempty(refresh_token, 8192))
       return { subject: payload.sub, refreshToken: refresh_token }
     }),
+    refreshIdentity: guarded(async refreshToken => {
+      check(nonempty(refreshToken,8192))
+      const result = await post('/auth/token', { grant_type:'refresh_token', refresh_token:refreshToken })
+      const {id_token} = await result.json()
+      const {payload} = await jwtVerify(id_token, keys, {
+        issuer, audience:bundle, algorithms:['RS256'], maxTokenAge:'5m',
+        requiredClaims:['sub','exp','iat']
+      })
+      check(payload.aud === bundle && nonempty(payload.sub,256))
+      return payload.sub
+    }),
     verifyNotification: guarded(async ({ payload }) => {
       check(nonempty(payload, 16384))
       const { payload: claims } = await jwtVerify(payload, keys, {

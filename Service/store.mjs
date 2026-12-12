@@ -39,7 +39,7 @@ export function store(pool, master, limits) {
   }
 
   async function account(db, token, lock=false) {
-    const {rows} = await db.query(`SELECT a.id, a.original_id, a.paid_until, a.checked_at, s.expires
+    const {rows} = await db.query(`SELECT a.id, a.original_id, a.paid_until, a.checked_at, a.verified_at, s.expires
       FROM sessions s JOIN accounts a ON a.id=s.account WHERE s.digest=$1 AND s.expires>now()
       ${lock ? 'FOR UPDATE OF a' : ''}`,[digest(token)])
     return allowed(rows[0])
@@ -81,13 +81,33 @@ export function store(pool, master, limits) {
       const token = secret()
       await transaction(pool, async db => {
         await db.query(`INSERT INTO accounts(id,subject,encrypted_refresh) VALUES ($1,$2,$3)
-          ON CONFLICT(subject) DO UPDATE SET encrypted_refresh=EXCLUDED.encrypted_refresh,authorized_at=now()`,
+          ON CONFLICT(subject) DO UPDATE SET encrypted_refresh=EXCLUDED.encrypted_refresh,authorized_at=now(),verified_at=now()`,
           [id.toString('hex'),hash,seal(refreshToken,hash)])
         await db.query('INSERT INTO sessions(account,digest) VALUES ($1,$2)',[id.toString('hex'),digest(token)])
       })
       return token
     },
-    async account(token) { return account(pool,token) },
+    async account(token, refreshIdentity) {
+      const current = await account(pool,token)
+      const due = user => user.verified_at <= Date.now()-86400000
+      if (!due(current)) return current
+      // Private staging cannot receive public callbacks. Recheck at first use after 24h.
+      // Serialize across replicas and recheck after locking so parallel requests share one verification.
+      const user = await transaction(pool,async db => {
+        const locked = await account(db,token,true)
+        if (!due(locked)) return locked
+        const {rows:[row]} = await db.query('SELECT encrypted_refresh,subject FROM accounts WHERE id=$1',[locked.id])
+        const subject = await refreshIdentity(open(row.encrypted_refresh,row.subject)).catch(()=>null)
+        if (!subject || !keyed('subject:',subject).equals(row.subject)) {
+          // A temporary Apple failure requires another sign-in. Never delete the account on a network failure.
+          await db.query('DELETE FROM sessions WHERE account=$1',[locked.id])
+          return null
+        }
+        await db.query('UPDATE accounts SET verified_at=now() WHERE id=$1',[locked.id])
+        return locked
+      })
+      return allowed(user)
+    },
     async status(token) { return allowance(pool,await account(pool,token)) },
     async logout(token) { await pool.query('DELETE FROM sessions WHERE digest=$1',[digest(token)]) },
     async remove(token,revoke) {

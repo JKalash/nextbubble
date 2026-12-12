@@ -34,3 +34,4 @@ CREATE TABLE IF NOT EXISTS daily_budget (
 );
 
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS authorized_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS verified_at timestamptz NOT NULL DEFAULT now();

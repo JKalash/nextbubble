@@ -237,3 +237,16 @@ test('Inline Apple sign-in key works without a file and rejects malformed or amb
       { message:'Invalid APPLE_SIGN_IN_KEY_BASE64' })
   }
 })
+
+test('daily identity refresh requires a signed identity for this app',async t=>{
+  let aud = bundle
+  mockSignIn(t,async (url,params)=>{
+    assert.equal(url,auth+'/auth/token')
+    assert.deepEqual(params,{grant_type:'refresh_token',refresh_token:refreshToken})
+    return Response.json({id_token:await token({nonce:undefined,aud})})
+  })
+  const api = apple(env)
+  assert.equal(await api.refreshIdentity(refreshToken),'person')
+  aud = 'another-app'
+  await assert.rejects(api.refreshIdentity(refreshToken),denied)
+})

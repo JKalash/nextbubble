@@ -72,7 +72,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       await db.logout(token)
       return json(res,{ok:true})
     }
-    const user = await db.account(token)
+    const user = await db.account(token,identity.refreshIdentity)
     guard(user.id,90)
     if (path === 'DELETE /v1/account') {
       await db.remove(token,identity.revoke)
