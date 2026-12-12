@@ -29,7 +29,9 @@ struct SettingsView: View {
                 Toggle("Help with highlighted text", isOn: Binding(get: { automaticSelections }, set: setSelections))
                     .disabled(!loaded)
             } footer: {
-                Text("When NextBubble is open, a selection in another recognized language goes to OpenAI for translation and replies. Select text in the message box to translate or polish it yourself at any time.")
+                Text(automaticSelections
+                     ? "While this keyboard is open, highlighting text in another recognized language sends it to OpenAI for translation and reply ideas. You choose what to replace."
+                     : "Highlight text in the message box to translate or polish it with a tap. Turn this on to send foreign-language selections to OpenAI automatically for translation and reply ideas.")
             }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             Section {
@@ -275,6 +277,7 @@ struct CompanionPrivacyView: View {
         Form {
             Section("What goes to OpenAI") {
                 detail("Replies", "OpenAI receives the messages you choose, relevant details and writing examples. Help me think it through sends the same context again for guidance. You decide what to insert and send.")
+                detail("Highlighted text", "Translate and Polish use the selection in your message box. Automatic help with foreign-language selections is a separate choice in Settings. It can start before you tap a button. Replies can include your writing examples.")
                 detail("Automatic suggestions", "With this enabled, new copied messages and drafts for translation can leave your phone while the keyboard is active. You can turn it off in Settings.")
                 Link("OpenAI API data controls", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
