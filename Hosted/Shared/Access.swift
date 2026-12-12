@@ -77,10 +77,12 @@ enum LiveService {
         if (200..<300).contains(http.statusCode) { return }
         let error = try? JSONDecoder().decode([String:String].self, from: body)["error"]
         switch (http.statusCode, error) {
+        case (503, "capacity"):
+            throw TranslateIssue("NextBubble is busy. Try again shortly.")
         case (502, "repeated_choices"):
             throw TranslateIssue("The replies were too similar. Try again.")
         case (_, "daily_limit"):
-            throw TranslateIssue("Daily limit reached. Open NextBubble to see when it resets.")
+            throw TranslateIssue("Daily limit reached. Open NextBubble to see when it resets.", retryable: false)
         case (_, "verify_purchase"):
             throw TranslateIssue("Couldn’t confirm this purchase for this account. Check your Apple Account and restore purchases.")
         case (_, "apple_sign_in"), (_, "invalid_challenge"):
@@ -91,9 +93,9 @@ enum LiveService {
                request?.value(forHTTPHeaderField: "Authorization") == "Bearer " + current.token {
                 try? current.remove()
             }
-            throw TranslateIssue(signIn)
+            throw TranslateIssue(signIn, retryable: false)
         case (429, _): throw TranslateIssue("Give it a few seconds, then try again.")
-        case (400, _), (413, _): throw TranslateIssue("Try a shorter message or fewer examples.")
+        case (400, _), (413, _): throw TranslateIssue("Try a shorter message or fewer examples.", retryable: false)
         default: throw TranslateIssue("NextBubble couldn’t finish. Try again shortly.")
         }
     }

@@ -18,11 +18,14 @@ final class Conversation: ObservableObject {
 
     private let makeClient: (Preferences) -> AIClient
     private var job: Task<Void, Never>?
+    @Published private(set) var retryBlocked = false
+    @Published private(set) var translationRetryID: UUID?
+    private var failedClient: AIClient?
     // Reuse only the approved context for this result, never re-read the clipboard or append history.
     private var request: ((Bool, String?) async throws -> Coaching)?
     @Published private(set) var replyContext: AIClient.ReplyContext?
     @Published private(set) var replyIntent: String?
-    var canRetry: Bool { request != nil && !thinking && coaching == nil }
+    var canRetry: Bool { request != nil && !thinking && coaching == nil && !retryBlocked }
     private let metrics: LocalMetrics.Store
     private var eligibleForMetrics = false
     private var offered: LocalMetrics.Ticket?
@@ -39,6 +42,9 @@ final class Conversation: ObservableObject {
     func reset() {
         job?.cancel()
         job = nil
+        failedClient = nil
+        translationRetryID = nil
+        retryBlocked = false
         request = nil
         replyContext = nil
         replyIntent = nil
@@ -64,13 +70,30 @@ final class Conversation: ObservableObject {
         self.origin = origin
         let chosen = override ?? prefs.direction(for: text, origin: origin, theirs: theirs)
         direction = chosen
-        translating = true
         var client = makeClient(prefs)
         client.voiceChat = chatName
+        runTranslation(client, text: text, direction: chosen, polish: polish, completion: completion)
+    }
+
+    // Reuse the exact input, direction and account approval of this failed
+    // request. A second tap or a later copy (even of the same words) can't
+    // reuse an old button. No clipboard access or new reply request.
+    func retryIncomingTranslation(_ id: UUID) {
+        guard id == translationRetryID, let failedClient, let direction,
+              origin == .incoming, error != nil, !isBusy else { return }
+        runTranslation(failedClient, text: source, direction: direction, polish: false, completion: nil)
+    }
+
+    private func runTranslation(_ client: AIClient, text: String, direction chosen: Direction,
+                                polish: Bool, completion: ((String) -> Void)?) {
+        failedClient = nil
+        translationRetryID = nil
+        error = nil
+        translating = true
         job = Task {
             do {
                 try Task.checkCancellation()
-                if prefs.liveRepliesAvailable, text.count <= 6000, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if client.settings.liveRepliesAvailable, text.count <= 6000, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     _ = LocalMetrics.Ticket(.translation, store: metrics)
                 }
                 let result = try await client.translate(text, direction: chosen, polish: polish) { partial in
@@ -85,6 +108,10 @@ final class Conversation: ObservableObject {
                 translation = ""
                 translating = false
                 self.error = error.localizedDescription
+                if origin == .incoming, !polish, (error as? TranslateIssue)?.retryable != false {
+                    failedClient = client
+                    translationRetryID = UUID()
+                }
             }
         }
     }
@@ -224,6 +251,7 @@ final class Conversation: ObservableObject {
                           copyObserved: ContinuousClock.Instant? = nil) {
         guard !thinking, let request else { return }
         thinking = true
+        retryBlocked = false
         coachError = nil
         job = Task {
             do {
@@ -241,6 +269,7 @@ final class Conversation: ObservableObject {
                 }
             } catch {
                 guard !Task.isCancelled else { return }
+                retryBlocked = (error as? TranslateIssue)?.retryable == false
                 coachError = error.localizedDescription
             }
             if !Task.isCancelled { thinking = false }

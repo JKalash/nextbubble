@@ -33,6 +33,37 @@ import UIKit
 }
 
 private final class Fixture: URLProtocol {
+    // Each UI case launches a new process. Fail if recovering one result
+    // resubmits the other, or if the retry includes different text.
+    private static let lock = NSLock()
+    private static var calls = [String:Int]()
+    private func simulateFailure(_ scenario: String, _ body: [String:Any]) -> Bool {
+        guard scenario.hasPrefix("partial") else { return false }
+        let kind = body["kind"] as! String
+        let attempt = Self.lock.withLock {
+            Self.calls[kind,default:0] += 1
+            return Self.calls[kind]!
+        }
+        let translation = kind == "translation"
+        if scenario == "partialDraft" { precondition(translation) }
+        let target = scenario.hasPrefix("partialReply") ? "reply" : "translation"
+        precondition(attempt <= (kind == target && !scenario.hasSuffix("Limit") ? 2 : 1))
+        if translation {
+            precondition(body["text"] as? String == "¿Estás libre mañana?" && body["language"] as? String == "en")
+        } else {
+            let history = body["history"] as! [[String:String]]
+            precondition(kind == "reply" && history.map { $0["text"] } == ["¿Estás libre mañana?"])
+        }
+        guard kind == target, attempt == 1 else { return false }
+        let status = scenario.hasSuffix("Limit") ? 429 : scenario == "partialStream" ? 200 : 503
+        let payload = status == 200 ? "data: {\"choices\":[{\"delta\":{\"content\":\"unfinished words\"}}]}\n\n"
+            : status == 429 ? #"{"error":"daily_limit"}"# : #"{"error":"capacity"}"#
+        client?.urlProtocol(self,didReceive:HTTPURLResponse(url:request.url!,statusCode:status,httpVersion:nil,headerFields:nil)!,cacheStoragePolicy:.notAllowed)
+        client?.urlProtocol(self,didLoad:Data(payload.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+        return true
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
@@ -45,6 +76,7 @@ private final class Fixture: URLProtocol {
             data = try! JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with:stream))
         }
         let body = try! JSONSerialization.jsonObject(with:data!) as! [String:Any]
+        if simulateFailure(ProcessInfo.processInfo.environment["LAB_SCENARIO"] ?? "", body) { return }
         if body["kind"] as? String == "translation" {
             let text = body["text"] as! String
             let result: String
@@ -127,8 +159,8 @@ private final class Fixture: URLProtocol {
         prefs.primary = .en
         prefs.setAutomaticReplies(true,pasteboardVersion:board.changeCount)
         if let message = ["highlight":"Can we meet tomorrow?", "dictated":"um can we can we meet?",
-                          "foreign":"¿Estás libre mañana?"][scenario] {
-            prefs.automaticSelections = scenario == "foreign"
+                          "foreign":"¿Estás libre mañana?", "partialStream":"¿Estás libre mañana?"][scenario] {
+            prefs.automaticSelections = scenario == "foreign" || scenario == "partialStream"
             host.field.text = message
             host.field.highlighted = true
         }
@@ -137,7 +169,7 @@ private final class Fixture: URLProtocol {
             host.field.text = scenario == "draft" ? "Can we meet tomorrow?" : "um can we can we meet?"
         }
         if scenario == "screenDraft" { host.field.text = "running a little late" }
-        if scenario == "draftIncoming" { host.field.text = "Can we meet tomorrow?" }
+        if scenario == "draftIncoming" || scenario == "partialDraft" { host.field.text = "Can we meet tomorrow?" }
         if scenario == "search" {
             host.field.returnKeyType = .search
             host.field.enablesReturnKeyAutomatically = true
@@ -152,7 +184,7 @@ private final class Fixture: URLProtocol {
             try! ChatCaptureInbox.publish(item)
         }
         keyboard.appear()
-        if scenario == "draftIncoming" {
+        if scenario == "draftIncoming" || (scenario.hasPrefix("partial") && scenario != "partialStream") {
             board.string = "¿Estás libre mañana?"
             keyboard.openClipboardIfEnabled()
         } else if scenario == "spanish" {
@@ -233,7 +265,7 @@ struct LabScene: View {
                 bubble("i finish work at 5",mine:true)
                 bubble("coffee at 3 by the station?")
             } else if scenario == "spanish" { bubble(KeyboardPracticeSample.spanish.message) }
-            else if scenario == "draftIncoming" { bubble("¿Estás libre mañana?") }
+            else if scenario == "draftIncoming" || scenario.hasPrefix("partial") { bubble("¿Estás libre mañana?") }
             else if scenario == "short" { bubble("yeah") }
             else if scenario == "draft" || scenario == "rewrite" {
                 bubble("ready when you are")

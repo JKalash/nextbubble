@@ -186,6 +186,22 @@ final class TypingTests: XCTestCase {
 }
 
 #if NEXTBUBBLE_HOSTED
+private final class BusyService: URLProtocol {
+    static let lock = NSLock()
+    static var attempts = 0
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        Self.lock.withLock { Self.attempts += 1 }
+        let response = HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"error":"capacity"}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
 extension TypingTests {
     private func profile() -> LiveSession {
         let limits = Allowance(reply: 3, guidance: 1, translation: 10)
@@ -326,6 +342,73 @@ extension TypingTests {
         XCTAssertEqual(waiting.capturedAt,item.capturedAt)
         XCTAssertFalse(state.chat.isBusy)
         XCTAssertFalse(state.showsInlineReplies)
+    }
+
+    @MainActor func testTranslationRetryCannotCrossCopyFieldCaptureExpiryOrConsent() async throws {
+        let user = profile()
+        try user.save()
+        let field = TypingHost()
+        field.access = true
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BusyService.self]
+        let session = URLSession(configuration: config)
+        let board = UIPasteboard.withUniqueName()
+        let state = KeyboardState(pasteboard:board) { AIClient(settings:$0, session:session, voice:nil) }
+        let marker = "lastAutomaticPasteboardVersion"
+        let previous = UserDefaults.standard.object(forKey: marker)
+        state.owner = field
+        defer {
+            state.disappear()
+            session.invalidateAndCancel()
+            UserDefaults.standard.set(previous, forKey:marker)
+            UIPasteboard.remove(withName:board.name)
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? LiveSession.current()?.remove()
+        }
+        try Vault.save(Preferences(preferredLanguages:["en","es"]))
+        BusyService.lock.withLock { BusyService.attempts = 0 }
+        state.appear()
+        func failCopy() async throws -> UUID {
+            state.pasteAndSuggest("¿Estás libre mañana?")
+            for _ in 0..<100 where state.incoming.isBusy || state.chat.isBusy {
+                try await Task.sleep(for:.milliseconds(20))
+            }
+            XCTAssertTrue(state.chat.canRetry)
+            return try XCTUnwrap(state.incoming.translationRetryID)
+        }
+        let first = try await failCopy()
+        let current = try await failCopy()
+        XCTAssertNotEqual(first, current)
+        state.retryMeaning(first)
+        XCTAssertEqual(state.incoming.translationRetryID, current)
+        state.retryMeaning(current)
+        state.retryMeaning(current)
+        for _ in 0..<100 where state.incoming.isBusy { try await Task.sleep(for:.milliseconds(20)) }
+        let retry = try XCTUnwrap(state.incoming.translationRetryID)
+        XCTAssertNotEqual(retry, current)
+        XCTAssertEqual(BusyService.lock.withLock { BusyService.attempts }, 5)
+        field.field.documentIdentifier = UUID()
+        state.retryMeaning(retry)
+        XCTAssertNil(state.incoming.translationRetryID)
+        let expiring = try await failCopy()
+        XCTAssertTrue(state.expireContext(now: Date().addingTimeInterval(301)))
+        state.retryMeaning(expiring)
+        let afterShare = try await failCopy()
+        let shot = ChatCapture(title:"Example", lines:[.init(speaker:.them,text:"Coffee?")])
+        try ChatCaptureInbox.publish(shot)
+        state.retryMeaning(afterShare)
+        XCTAssertEqual(state.waitingCapture, shot)
+        XCTAssertTrue(try ChatCaptureInbox.consume(shot))
+        state.refreshCapture(force:true)
+        let afterConsent = try await failCopy()
+        var revoked = user
+        revoked.consent = false
+        try revoked.update()
+        state.retryMeaning(afterConsent)
+        XCTAssertNil(state.incoming.translationRetryID)
+        XCTAssertNil(state.latestIncoming)
+        XCTAssertEqual(BusyService.lock.withLock { BusyService.attempts }, 11)
+        XCTAssertEqual(field.field.text, "")
     }
 
     @MainActor func testSwitchWhileReviewingClearsAllPriorContext() throws {

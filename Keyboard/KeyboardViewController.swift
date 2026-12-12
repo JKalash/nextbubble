@@ -845,6 +845,18 @@ final class KeyboardState: ObservableObject {
         }
     }
 
+    func retryMeaning(_ id: UUID) {
+        sync()
+        refreshCapture(force: true)
+        guard !editing, owner?.hasFullAccess == true, owner?.textDocumentProxy.isSecureTextEntry != true,
+              !hasWaitingCapture, captureReview == nil, pasteReview == nil, placement == nil,
+              showsInlineReplies || (reviewing && replying), let anchor, anchor == capture(),
+              (replyAnchorText ?? replyInput) == incoming.source, contextStarted != nil,
+              let settings = try? Vault.load(), settings.liveRepliesAvailable,
+              settings.primary == incoming.direction?.to else { return }
+        incoming.retryIncomingTranslation(id)
+    }
+
     func requestGuidance() {
         sync()
         refreshCapture(force: true)
@@ -1299,6 +1311,7 @@ final class KeyboardState: ObservableObject {
         sync()
         refreshCapture(force: true)
         guard !editing, owner?.hasFullAccess == true, !hasWaitingCapture, let anchor, anchor == capture() else { return }
+        guard !chat.retryBlocked else { return }
         if guidanceRequested { requestGuidance(); return }
         if chat.canRetry { chat.retryApprovedContext(); return }
         if capturedReplyTitle != nil { return }

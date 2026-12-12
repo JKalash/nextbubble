@@ -139,6 +139,87 @@ import XCTest
         XCTAssertEqual(app.staticTexts["composer"].label,draft)
     }
 
+    private func button(containing text: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    func testTranslationRetry() {
+        launch("partialTranslation")
+        let answer = button(containing:"¿A qué hora?")
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        let retry = app.buttons["Retry translation"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 3))
+        XCTAssertFalse(button(containing:"They’re asking about tomorrow.").exists)
+        shot("TranslationFailed")
+        retry.tap()
+        XCTAssertTrue(button(containing:"Are you free tomorrow?").waitForExistence(timeout: 4))
+        XCTAssertFalse(retry.exists)
+        XCTAssertTrue(answer.exists)
+        shot("TranslationRecovered")
+        answer.tap()
+        XCTAssertEqual(app.staticTexts["composer"].label, "¿A qué hora?")
+    }
+
+    func testSelectionStreamRetry() {
+        launch("partialStream")
+        XCTAssertTrue(button(containing:"¿A qué hora?").waitForExistence(timeout: 5))
+        tap("See replies and guidance")
+        let retry = app.buttons["Retry translation"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["unfinished words"].exists)
+        XCTAssertFalse(app.buttons["Replace selection with translation"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label, "¿Estás libre mañana?")
+        shot("StreamInterrupted")
+        retry.tap()
+        XCTAssertTrue(app.buttons["Replace selection with translation"].waitForExistence(timeout: 4))
+        tap("Replace selection with translation")
+        XCTAssertEqual(app.staticTexts["composer"].label, "Are you free tomorrow?")
+    }
+
+    func testReplyRetry() {
+        launch("partialReply")
+        let meaning = button(containing:"Are you free tomorrow?")
+        XCTAssertTrue(meaning.waitForExistence(timeout: 5))
+        let retry = app.buttons["Retry replies"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 3))
+        shot("RepliesFailed")
+        retry.tap()
+        XCTAssertTrue(button(containing:"¿A qué hora?").waitForExistence(timeout: 4))
+        XCTAssertTrue(meaning.exists)
+        XCTAssertFalse(retry.exists)
+        XCTAssertEqual(app.staticTexts["composer"].label, "Message")
+    }
+
+    func testExhaustedTranslations() {
+        launch("partialLimit")
+        XCTAssertTrue(button(containing:"¿A qué hora?").waitForExistence(timeout: 5))
+        tap("See replies and guidance")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Daily limit'")).firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Retry translation"].exists)
+    }
+
+    func testExhaustedReplies() {
+        launch("partialReplyLimit")
+        XCTAssertTrue(button(containing:"Are you free tomorrow?").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Daily limit'")).firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Retry replies"].exists)
+        XCTAssertFalse(app.buttons["Try again"].exists)
+    }
+
+    func testRetryMeaningBesideDraft() {
+        launch("partialDraft")
+        let original = "Can we meet tomorrow?"
+        XCTAssertTrue(button(containing:"¿Estás libre mañana?").waitForExistence(timeout: 5))
+        tap("Conversation context")
+        let retry = app.buttons["Retry translation"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 3))
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["Are you free tomorrow?"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.staticTexts["composer"].label, original)
+        tap("Back to keyboard")
+        XCTAssertTrue(button(containing:"Are you free tomorrow?").waitForExistence(timeout: 3))
+    }
+
     func testSpanish() {
         launch("spanish")
         shot("SpanishKeys")

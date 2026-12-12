@@ -347,8 +347,8 @@ private struct InlineReplyStrip: View {
                 Spacer(minLength: 0)
                 if problem == KeyboardState.missingQuestion {
                     Button("Add context", action: state.openReply).font(.caption).controlSize(.small)
-                } else if chat.canRetry || state.guidanceRequested || state.captureReply == nil {
-                    Button("Try again", action: state.retry).font(.caption).controlSize(.small)
+                } else if !chat.retryBlocked && (chat.canRetry || state.guidanceRequested || state.captureReply == nil) {
+                    Button(chat.canRetry ? "Retry replies" : "Try again", action: state.retry).font(.caption).controlSize(.small)
                 } else {
                     Button("Details", action: state.openReply).font(.caption).controlSize(.small)
                 }
@@ -381,8 +381,11 @@ private struct ReplyContextStrip: View {
     @ObservedObject var chat: Conversation
 
     private func gloss(for original: String) -> String? {
-        if incoming.source == original, incoming.error == nil, !incoming.translation.isEmpty {
-            return incoming.translation
+        if incoming.source == original {
+            if incoming.error != nil { return "Translation unavailable" }
+            if !incoming.translation.isEmpty { return incoming.translation }
+            if incoming.translating { return "Translating…" }
+            return nil
         }
         guard chat.practice == .spanish || chat.replyLanguage != state.preferences.primary, !LanguageDetector.containsArabizi(original),
               let read = chat.coaching?.read, !read.isEmpty else { return nil }
@@ -417,7 +420,14 @@ private struct ReplyContextStrip: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Show the full conversation details")
-                if let coaching = chat.coaching, !coaching.replies.isEmpty, !chat.thinking {
+                if incoming.source == original, let id = incoming.translationRetryID {
+                    Button { state.retryMeaning(id) } label: {
+                        Label("Retry translation", systemImage: "arrow.clockwise")
+                            .font(.caption.weight(.semibold))
+                            .frame(minHeight: 34)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Style.accent).fixedSize()
+                } else if let coaching = chat.coaching, !coaching.replies.isEmpty, !chat.thinking {
                     Button {
                         if state.guidanceRequested { state.openReply() }
                         else { state.requestGuidance() }
@@ -695,8 +705,20 @@ private struct ReplyPanel: View {
             if let input = state.replyAnchorText ?? state.replyInput {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(input).foregroundStyle(.secondary)
-                    if input == incoming.source, incoming.error == nil, !incoming.translation.isEmpty {
-                        Text(incoming.translation).foregroundStyle(Style.insight)
+                    if input == incoming.source {
+                        if let problem = incoming.error {
+                            Text("Translation unavailable").fontWeight(.semibold)
+                            Text(problem).foregroundStyle(.secondary)
+                            if let id = incoming.translationRetryID {
+                                Button("Retry translation", systemImage: "arrow.clockwise") {
+                                    state.retryMeaning(id)
+                                }.buttonStyle(.bordered).controlSize(.small)
+                            }
+                        } else if !incoming.translation.isEmpty {
+                            Text(incoming.translation).foregroundStyle(Style.insight)
+                        } else if incoming.translating {
+                            Text("Translating…").foregroundStyle(.secondary)
+                        }
                     } else if !state.guidanceRequested, let coaching = chat.coaching, !coaching.replies.isEmpty {
                         if LanguageDetector.containsArabizi(input) {
                             DisclosureGroup("What does this mean?") {
@@ -840,7 +862,10 @@ private struct ReplyPanel: View {
         if let problem = chat.error ?? chat.coachError {
             Text(problem).font(.callout)
                 .foregroundStyle(problem == KeyboardState.missingQuestion ? Style.ink : Color.red)
-            if state.guidanceRequested && !chat.isBusy {
+            if chat.retryBlocked {
+                // A fresh request cannot restore an exhausted allowance.
+                EmptyView()
+            } else if state.guidanceRequested && !chat.isBusy {
                 Button("Try guidance again", action: state.retry).font(.subheadline)
             } else if problem == KeyboardState.missingQuestion {
                 if let answer = state.replyInput {
@@ -851,7 +876,7 @@ private struct ReplyPanel: View {
                 Text("Capture the chat again to request another reply.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if !chat.isBusy {
-                Button(state.savedChatName.map { "Retry for \($0)" } ?? "Try again", action: state.retry)
+                Button(state.savedChatName.map { "Retry for \($0)" } ?? (chat.canRetry ? "Retry replies" : "Try again"), action: state.retry)
                     .font(.subheadline)
             }
         }

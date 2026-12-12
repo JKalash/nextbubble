@@ -82,7 +82,7 @@ struct AIClient {
             if data == "[DONE]" { break }
             let chunk = try JSONDecoder().decode(Chunk.self, from: Data(data.utf8))
             guard let choice = chunk.choices.first else { continue }
-            if choice.delta.refusal?.isEmpty == false { throw TranslateIssue("OpenAI declined this translation.") }
+            if choice.delta.refusal?.isEmpty == false { throw TranslateIssue("OpenAI declined this translation.", retryable: false) }
             if let part = choice.delta.content, !part.isEmpty {
                 #if NEXTBUBBLE_HOSTED
                 if lastCheck.duration(to: .now) >= .seconds(1) {
@@ -311,7 +311,7 @@ struct AIClient {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw TranslateIssue("Copy a message or enter some text first.")
         }
-        guard text.unicodeScalars.count <= 6000 else { throw TranslateIssue("Select a shorter message (up to 6,000 characters).") }
+        guard text.unicodeScalars.count <= 6000 else { throw TranslateIssue("Select a shorter message (up to 6,000 characters).", retryable: false) }
         try validateKey()
     }
 
@@ -356,11 +356,11 @@ struct AIClient {
             || ["credit", "quota", "billing"].contains { lower.contains($0) }
         switch (http.statusCode, code) {
         case (429, _) where noCredit, (402, _):
-            throw TranslateIssue("Your OpenAI account has no API credit. API billing is separate from ChatGPT Plus: add credit at platform.openai.com → Settings → Billing, then try again.")
+            throw TranslateIssue("Your OpenAI account has no API credit. API billing is separate from ChatGPT Plus: add credit at platform.openai.com → Settings → Billing, then try again.", retryable: false)
         case (429, _):
             throw TranslateIssue("OpenAI is limiting requests right now. Wait a few seconds and try again.")
         case (401, _):
-            throw TranslateIssue("OpenAI didn’t accept this API key. Paste it again in the NextBubble app.")
+            throw TranslateIssue("OpenAI didn’t accept this API key. Paste it again in the NextBubble app.", retryable: false)
         case (403, _):
             throw TranslateIssue("This API key can’t use that model. Check the key’s permissions or the model name in settings.")
         case (404, _), (_, "model_not_found"):
