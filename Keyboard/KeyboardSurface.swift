@@ -455,6 +455,23 @@ private struct InlineReplyStrip: View {
     }
 }
 
+private struct FollowUpButton: View {
+    let offer: KeyboardState.HistoryOffer
+    let use: (UUID) -> Void
+
+    var body: some View {
+        Button { [id = offer.id] in use(id) } label: {
+            Text("Use \(offer.name)’s context")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Style.accent)
+                .padding(.horizontal, 10).frame(minHeight: 34)
+                .background(Style.accentWash, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Request new replies with this saved chat. The current suggestions use just the copy.")
+    }
+}
+
 private struct ReplyContextStrip: View {
     @ObservedObject var state: KeyboardState
     @ObservedObject var incoming: Conversation
@@ -500,6 +517,15 @@ private struct ReplyContextStrip: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Show the full conversation details")
+                if let offer = state.followUp, chat.coaching?.replies.isEmpty == false,
+                   !chat.thinking, !state.isCompact, incoming.translationRetryID == nil {
+                    // Preserve the question and both controls. Long names
+                    // can always be read in full in the expanded panel.
+                    ViewThatFits(in: .horizontal) {
+                        FollowUpButton(offer:offer, use:state.useFollowUp).fixedSize()
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                }
                 if incoming.source == original, let id = incoming.translationRetryID {
                     Button { state.retryMeaning(id) } label: {
                         Label("Retry translation", systemImage: "arrow.clockwise")
@@ -932,6 +958,11 @@ private struct ReplyPanel: View {
                     }
                 }
                 .font(.caption.weight(.semibold))
+            } else if let offer = state.followUp, chat.coaching?.replies.isEmpty == false, !chat.thinking {
+                Text("These replies use only the copied message.")
+                    .font(.caption).foregroundStyle(.secondary)
+                FollowUpButton(offer:offer, use:state.useFollowUp)
+                    .fixedSize(horizontal:false, vertical:true)
             } else if let preferredChat = state.preferredChat {
                 savedChatRow(preferredChat, recent: true)
             }

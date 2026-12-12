@@ -163,6 +163,35 @@ import XCTest
         shot("MatchContext")
     }
 
+    func testUseHistoryOnNextCopy() {
+        launch("matchedFollow")
+        let use = app.buttons["Use Mira’s context"]
+        XCTAssertTrue(use.waitForExistence(timeout:4))
+        let h = app.buttons["h"].frame
+        use.tap()
+        tap("coffee after 5?")
+        tap("Copy next message")
+        let plain = app.buttons.matching(NSPredicate(format:"label CONTAINS 'let me check'")).firstMatch
+        XCTAssertTrue(plain.waitForExistence(timeout:4))
+        XCTAssertTrue(use.isHittable)
+        XCTAssertTrue(app.buttons["Help me think it through"].isHittable)
+        XCTAssertEqual(app.buttons["h"].frame,h)
+        shot("NextCopy")
+        use.tap()
+        let saved = app.buttons.matching(NSPredicate(format:"label CONTAINS 'west, the others are closed'")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout:4))
+        XCTAssertFalse(use.exists)
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+        XCTAssertEqual(app.buttons["h"].frame,h)
+        shot("NextWithHistory")
+        tap("See replies and guidance")
+        tap("Messages in this reply")
+        XCTAssertTrue(app.staticTexts["only the west entrance is open"].exists)
+        shot("NextContext")
+        tap("Latest message only")
+        XCTAssertTrue(plain.waitForExistence(timeout:4))
+    }
+
     func testMatchedHistoryCanBeIgnored() {
         launch("matchedReview")
         XCTAssertTrue(app.buttons["Use Mira’s context"].waitForExistence(timeout:4))

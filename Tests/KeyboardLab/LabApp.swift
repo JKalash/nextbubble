@@ -117,9 +117,16 @@ private final class Fixture: URLProtocol {
                 return Self.calls["reply"]!
             }
             let visible = ["still around this afternoon?", "i finish work at 5", "coffee at 3 by the station?"]
-            let useHistory = scenario == "matched"
-            precondition(count == 1)
-            precondition(texts == (useHistory ? ["only the west entrance is open"] + visible : visible))
+            let useHistory = scenario == "matched" || (scenario == "matchedFollow" && [1,3].contains(count))
+            if scenario == "matchedFollow", count > 1 {
+                let latest = ["Which entrance?"]
+                precondition(count <= 4)
+                let saved = ["only the west entrance is open"] + visible.dropLast()
+                precondition(texts == (useHistory ? saved + latest : latest))
+            } else {
+                precondition(count == 1)
+                precondition(texts == (useHistory ? ["only the west entrance is open"] + visible : visible))
+            }
             precondition(body["personal"] as? [String] == (useHistory ? ["after five works for me"] : []))
         }
         if scenario == "remember" {
@@ -163,7 +170,13 @@ private final class Fixture: URLProtocol {
             precondition(messages.map { $0["speaker"] } == ["me","them"])
         }
         let content: Coaching
-        if scenario.hasPrefix("longReply") {
+        if texts.last == "Which entrance?" {
+            let saved = texts.contains("only the west entrance is open")
+            content = Coaching(read:"They’re asking where to meet.",nextMove:"Confirm the entrance.",replies:[
+                Suggestion(style:"Check",reply:saved ? "west, the others are closed" : "let me check",meaning:""),
+                Suggestion(style:"Maybe",reply:"want me to meet you outside?",meaning:""),
+                Suggestion(style:"Decline",reply:"not sure yet",meaning:"")])
+        } else if scenario.hasPrefix("longReply") {
             precondition(texts == ["¿Estás libre mañana?"])
             content = Coaching(read:"They’re asking about tomorrow.",nextMove:"Check the time.",replies:[
                 Suggestion(style:"Check",reply:"¿A qué hora?",meaning:"What time?"),
@@ -318,6 +331,8 @@ struct LabScene: View {
     @ObservedObject var keyboard: KeyboardState
     @ObservedObject var field: Field
     let scenario: String
+    var copyNext: ((String) -> Void)?
+    @State private var followUpCopied = false
     typealias H = KeyboardViewController.Heights
     var reservesSystemBar: Bool { ["grid","search","draftIncoming"].contains(scenario) || scenario.hasPrefix("matched") }
     var body: some View {
@@ -331,6 +346,19 @@ struct LabScene: View {
                 bubble("still around this afternoon?")
                 bubble("i finish work at 5",mine:true)
                 bubble("coffee at 3 by the station?")
+                if scenario == "matchedFollow" {
+                    if followUpCopied {
+                        bubble("coffee after 5?",mine:true)
+                        bubble("Which entrance?")
+                    } else if field.hasText {
+                        Button("Copy next message") {
+                            field.text = ""
+                            keyboard.sync()
+                            followUpCopied = true
+                            copyNext?("Which entrance?")
+                        }
+                    }
+                }
             } else if scenario == "spanish" { bubble(KeyboardPracticeSample.spanish.message) }
             else if scenario == "draftIncoming" || scenario.hasPrefix("partial") || scenario.hasPrefix("longReply") { bubble("¿Estás libre mañana?") }
             else if scenario == "failedUpdate" { bubble("Coffee at three?") }
@@ -373,8 +401,11 @@ struct LabScene: View {
                 ShareLab(lab: lab)
                     .preferredColorScheme(lab.scenario == "shareAutomatic" ? .light : .dark)
             } else {
-                LabScene(keyboard:lab.keyboard,field:lab.host.field,scenario:lab.scenario)
-                    .preferredColorScheme(["screen","screenDraft","grid","search","draftIncoming","matched"].contains(lab.scenario) ? .dark : .light)
+                LabScene(keyboard:lab.keyboard,field:lab.host.field,scenario:lab.scenario) { message in
+                    lab.board.string = message
+                    lab.keyboard.openClipboardIfEnabled()
+                }
+                    .preferredColorScheme(["screen","screenDraft","grid","search","draftIncoming","matched","matchedFollow"].contains(lab.scenario) ? .dark : .light)
             }
         }
     }
