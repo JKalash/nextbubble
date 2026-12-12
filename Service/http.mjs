@@ -39,6 +39,22 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
     const {burst, ...info} = await db.status(token)
     return {...info, productID, plus}
   }
+  // A quarantined recovery clears paid access and the last check, but
+  // retains the original purchase reference for server-side verification.
+  async function recheckPurchase(user) {
+    if (productID && user.original_id && (user.checked_at === null ||
+        (user.checked_at < Date.now()-6*3600000 && user.paid_until > Date.now()-86400000))) {
+      if (!refreshing.has(user.incarnation)) {
+        const checked = new Date()
+        const update = identity.refreshSubscription({originalID:user.original_id,accountID:user.id})
+          .then(result=>db.subscription(user,result,checked))
+          .catch(()=>count('subscription_refresh_failed'))
+          .finally(()=>refreshing.delete(user.incarnation))
+        refreshing.set(user.incarnation,update)
+      }
+      await refreshing.get(user.incarnation)
+    }
+  }
   async function route(req,res) {
     const path = req.method+' '+req.url
     if (path === 'GET /ready') {
@@ -64,6 +80,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       await db.consume(nonce)
       const user = await identity.signIn({code,nonce}).catch(()=>{throw new Failure(401,'apple_sign_in')})
       const token = await db.signIn(user)
+      if (productID) await recheckPurchase(await db.account(token,identity.refreshIdentity))
       return json(res,{token, account:await status(token)})
     }
     const token = /^Bearer ([a-zA-Z0-9_-]{43})$/.exec(req.headers.authorization)?.[1]
@@ -86,21 +103,10 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       const checked = new Date()
       const result = await identity.subscription({transaction,accountID:user.id})
         .catch(()=>{throw new Failure(422,'verify_purchase')})
-      await db.subscription(user.id,result,checked)
+      await db.subscription(user,result,checked)
       return json(res,await status(token))
     }
-    if (productID && user.original_id && user.checked_at < Date.now()-6*3600000 &&
-        user.paid_until > Date.now()-86400000) {
-      if (!refreshing.has(user.id)) {
-        const checked = new Date()
-        const update = identity.refreshSubscription({originalID:user.original_id,accountID:user.id})
-          .then(result=>db.subscription(user.id,result,checked))
-          .catch(()=>count('subscription_refresh_failed'))
-          .finally(()=>refreshing.delete(user.id))
-        refreshing.set(user.id,update)
-      }
-      await refreshing.get(user.id)
-    }
+    await recheckPurchase(user)
     if (path === 'GET /v1/account') return json(res,await status(token))
     if (path !== 'POST /v1/assist') throw new Failure(404,'unknown_route')
     const request = req.headers['idempotency-key']
@@ -119,7 +125,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
     } catch (error) {
       if (!cancel.signal.aborted && !res.writableEnded) {
         count('assist_incomplete')
-        await db.refund(user.id,request)
+        await db.refund(user,request)
       }
       throw error
     }

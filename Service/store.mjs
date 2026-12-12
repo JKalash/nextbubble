@@ -39,7 +39,7 @@ export function store(pool, master, limits) {
   }
 
   async function account(db, token, lock=false) {
-    const {rows} = await db.query(`SELECT a.id, a.original_id, a.paid_until, a.checked_at, a.verified_at, s.expires
+    const {rows} = await db.query(`SELECT a.id, a.incarnation, a.original_id, a.paid_until, a.checked_at, a.verified_at, s.expires
       FROM sessions s JOIN accounts a ON a.id=s.account WHERE s.digest=$1 AND s.expires>now()
       ${lock ? 'FOR UPDATE OF a' : ''}`,[digest(token)])
     return allowed(rows[0])
@@ -130,9 +130,10 @@ export function store(pool, master, limits) {
         await db.query('DELETE FROM accounts WHERE id=$1',[id])
       })
     },
-    async subscription(id, {originalID,expiresAt}, checked) {
+    async subscription({id,incarnation}, {originalID,expiresAt}, checked) {
       await pool.query(`UPDATE accounts SET original_id=$2,paid_until=$3,checked_at=$4
-        WHERE id=$1 AND (checked_at IS NULL OR checked_at <= $4)`,[id,originalID,expiresAt,checked])
+        WHERE id=$1 AND incarnation=$5 AND (checked_at IS NULL OR checked_at <= $4)`,
+        [id,originalID,expiresAt,checked,incarnation])
     },
     async reserve(token, request, kind) {
       return transaction(pool,async db => {
@@ -151,9 +152,10 @@ export function store(pool, master, limits) {
         return info
       })
     },
-    async refund(account,request) {
+    async refund({id,incarnation},request) {
       // Keep the duplicate and service-wide guards even when the provider failed.
-      await pool.query('UPDATE usage SET billable=false WHERE account=$1 AND request=$2',[account,request])
+      await pool.query(`UPDATE usage SET billable=false WHERE account=$1 AND request=$2
+        AND EXISTS(SELECT FROM accounts WHERE id=$1 AND incarnation=$3)`,[id,request,incarnation])
     },
     async ready() {
       await pool.query('SELECT 1 FROM accounts LIMIT 1')

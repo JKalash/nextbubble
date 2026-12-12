@@ -153,12 +153,39 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   assert.equal((await db.status(second.token)).remaining.reply,3)
   const encrypted = (await pool.query('SELECT encrypted_refresh FROM accounts')).rows[0].encrypted_refresh
   assert.equal(encrypted.includes('fake-refresh'),false)
+  await t.test('fresh sign-in revalidates a quarantined subscription with no cached grant',async()=>{
+    await pool.query('UPDATE accounts SET checked_at=NULL,paid_until=NULL WHERE id=$1',[accountID])
+    const check = identity.refreshSubscription
+    let probes = 0
+    identity.refreshSubscription = async ({originalID,accountID:id})=>{
+      assert.equal(id,accountID)
+      assert.equal(originalID,'synthetic-store-id')
+      if (++probes === 1) throw Error()
+      return {originalID,expiresAt:new Date(Date.now()+3600000)}
+    }
+    assert.equal((await login(auth.code)).account.paid,false)
+    const active = await login(auth.code)
+    assert.equal(active.account.paid,true)
+    assert.equal(active.account.remaining.reply,97)
+    assert.equal(probes,2)
+    identity.refreshSubscription = check
+  })
+  const previous = await db.account(token)
   const sibling = await login(auth.code)
   assert.equal((await call('account',undefined,token,undefined,'DELETE')).status,200)
   assert.equal(revoked,'fake-refresh')
   await assert.rejects(db.status(sibling.token))
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM usage')).rows[0].n,0)
-  assert.equal((await login(auth.code)).account.accountID,accountID)
+  const replacement = await login(auth.code)
+  assert.equal(replacement.account.accountID,accountID)
+  await t.test('late verification and refunds cannot cross account deletion and recreation',async()=>{
+    assert.notEqual((await db.account(replacement.token)).incarnation,previous.incarnation)
+    await db.subscription(previous,{originalID:'old-purchase',expiresAt:new Date(Date.now()+3600000)},new Date())
+    assert.equal((await db.account(replacement.token)).original_id,null)
+    await db.reserve(replacement.token,first,'reply')
+    await db.refund(previous,first)
+    assert.equal((await db.status(replacement.token)).remaining.reply,2)
+  })
   await call('logout',{},second.token)
   await assert.rejects(db.status(second.token))
   const daily = await login('daily-user')
