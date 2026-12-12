@@ -1175,6 +1175,7 @@ private struct CaptureReviewPanel: View {
     @Binding var addingQuestion: String?
     @State private var choosingSavedChat = false
     @State private var keep = false
+    @State private var setupHint: String?
 
     private var canKeep: Bool {
         !capture.needsQuestion && capture.title != nil && state.savedChatsError == nil && state.captureAttachment == nil &&
@@ -1193,7 +1194,22 @@ private struct CaptureReviewPanel: View {
                 review
             }
         }
-        .onAppear { state.loadSavedChats() }
+        .onAppear {
+            // A signed-out share can be checked locally, but changing accounts
+            // never brings that transcript along to request a reply.
+            if state.preferences.liveRepliesAvailable {
+                setupHint = nil
+                state.loadSavedChats()
+            } else {
+                #if NEXTBUBBLE_HOSTED
+                setupHint = LiveSession.current() == nil
+                    ? "For replies, sign in to NextBubble and share this screenshot again."
+                    : "Turn on live replies in the NextBubble app, then return to this chat."
+                #else
+                setupHint = AIClient.connectionHint
+                #endif
+            }
+        }
         .onChange(of: state.captureAttachment?.chat.id) { _, _ in keep = false }
         .onChange(of: capture.id) { _, _ in keep = false; choosingSavedChat = false }
         .onChange(of: capture.lines) { _, _ in keep = false }
@@ -1227,7 +1243,7 @@ private struct CaptureReviewPanel: View {
             } else {
                 if let attached = state.captureAttachment {
                     attachedHistory(attached)
-                } else if capture.title != nil,
+                } else if setupHint == nil, capture.title != nil,
                           let id = CaptureContinuation.suggestedChat(for: capture, among: state.savedChats),
                           let match = state.savedChats.first(where: { $0.id == id }) {
                     Button("Use \(match.name)’s context") {
@@ -1237,7 +1253,7 @@ private struct CaptureReviewPanel: View {
                     .accessibilityHint("Review how the saved chat will be used before requesting a reply")
                 }
                 capturedMessages
-                if canKeep, let title = capture.title {
+                if setupHint == nil, canKeep, let title = capture.title {
                     Toggle("Keep as \(title) on this device", isOn: $keep)
                         .font(.footnote.weight(.medium)).lineLimit(1).controlSize(.small)
                 }
@@ -1252,7 +1268,11 @@ private struct CaptureReviewPanel: View {
                 } else {
                     Text("Mark at least one message as Them.").font(.caption).foregroundStyle(Style.insight)
                 }
-                sendActions
+                if let setupHint {
+                    Text(setupHint).font(.footnote.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    sendActions
+                }
             }
         }
         .padding(10)

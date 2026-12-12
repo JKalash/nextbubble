@@ -31,6 +31,7 @@ struct ScreenshotShareView: View {
     @State private var context: Vault.CaptureContext?
     @State private var omit: Set<UUID> = []
     @State private var maySuggest = false
+    @State private var readiness: CaptureReadiness = .needsKeyboard
     @State private var closing = false
     @State private var includeTitle = true
     @State private var inactive = false
@@ -88,6 +89,10 @@ struct ScreenshotShareView: View {
             } else if let preview, !preview.isFresh() {
                 expire("This preview expired. Share the screenshot again.")
             }
+            if let context {
+                readiness = CaptureReadiness.check(context)
+                if readiness != .ready { maySuggest = false }
+            }
             inactive = false
         }
         .task { await prepare() }
@@ -122,8 +127,8 @@ struct ScreenshotShareView: View {
                 .background(Color(uiColor: .secondarySystemGroupedBackground),
                             in: RoundedRectangle(cornerRadius: 18))
                 Label(includeTitle && capture.title != nil
-                      ? "The keyboard gets the name and checked messages for up to 10 minutes. The image stays on this device."
-                      : "The keyboard gets the checked messages for up to 10 minutes. The image stays on this device.",
+                      ? "The name and checked messages are available in NextBubble for up to 10 minutes. The image stays on this device."
+                      : "The checked messages are available in NextBubble for up to 10 minutes. The image stays on this device.",
                       systemImage: "lock")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -135,20 +140,34 @@ struct ScreenshotShareView: View {
         }
     }
 
+    private var nextStep: String {
+        switch readiness {
+        case .signedOut:
+            return "Open the NextBubble app to review offline. For live replies, sign in and share the screenshot again."
+        case .needsKeyboard:
+            return "Open the NextBubble app to review the messages and finish keyboard setup."
+        case .needsConnection:
+            return "Review on the keyboard. For suggestions, connect live replies in the NextBubble app."
+        case .ready:
+            return "In your chat, switch to the NextBubble keyboard and tap Review screenshot."
+        }
+    }
+
     private func actions(_ capture: ChatCapture, count: Int, automatic: Bool) -> some View {
-        VStack(spacing: 10) {
+        let manualTitle = readiness == .signedOut || readiness == .needsKeyboard ? "Keep for review" : "Review in keyboard"
+        return VStack(spacing: 10) {
             Divider()
             if automatic, let last = capture.lines.last {
                 Text("Reply to “\(last.text)”").font(.subheadline.weight(.medium)).lineLimit(2)
                 Text("Automatic replies are on. The keyboard may send these messages to OpenAI when you return.")
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
-                Text(count == 0 ? "Choose at least one message." :
-                     "In your chat, switch to the NextBubble keyboard and tap Review screenshot.")
+                Text(count == 0 ? "Choose at least one message." : nextStep)
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Button { publish(capture, automatic: automatic) } label: {
-                Label(automatic ? "Use in keyboard" : "Review in keyboard", systemImage: "keyboard")
+                Label(automatic ? "Use in keyboard" : manualTitle,
+                      systemImage: readiness == .ready ? "keyboard" : "text.viewfinder")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
                     .foregroundStyle(scheme == .dark ? .black : .white)
                     .background(accent, in: Capsule())
@@ -195,7 +214,7 @@ struct ScreenshotShareView: View {
         do {
             guard let context, !inactive, !closing, preview == capture else { return }
             try context.withCurrent {
-                let approved = automatic && maySuggest && Self.canSuggest(capture)
+                let approved = automatic && maySuggest && CaptureReadiness.check(context) == .ready && Self.canSuggest(capture)
                 let handoff = try capture.forShare(excluding: omit, allowAutomatic: approved, includeTitle: includeTitle)
                 try ChatCaptureInbox.publish(handoff)
             }
@@ -238,7 +257,8 @@ struct ScreenshotShareView: View {
             try owner.withCurrent {
                 if !closing {
                     context = owner
-                    maySuggest = Self.canSuggest(capture)
+                    readiness = CaptureReadiness.check(owner)
+                    maySuggest = readiness == .ready && Self.canSuggest(capture)
                     preview = capture
                 }
             }

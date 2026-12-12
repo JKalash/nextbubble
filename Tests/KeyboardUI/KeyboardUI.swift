@@ -17,6 +17,29 @@ import XCTest
         guard button.exists || button.waitForExistence(timeout:4) else { shot("Missing"+text); XCTFail("Missing "+text); return }
         button.tap()
     }
+    func testShareBeforeSignIn() {
+        launch("shareSignedOut")
+        XCTAssertTrue(app.buttons["Keep for review"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Use in keyboard"].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'review offline'")).firstMatch.exists)
+        tap("Hide name")
+        tap("Private appointment")
+        shot("ShareOffline")
+        tap("Keep for review")
+        tap("Review screenshot")
+        XCTAssertTrue(app.buttons["Edit message, Coffee at six?"].exists)
+        XCTAssertFalse(app.buttons["Edit message, Private appointment"].exists)
+        XCTAssertFalse(app.staticTexts["Mira"].exists)
+        XCTAssertTrue(app.staticTexts["Chat screenshot"].exists)
+        XCTAssertFalse(app.buttons["Suggest reply"].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'sign in to NextBubble'")).firstMatch.exists)
+        shot("OfflineKeyboardReview")
+        tap("Discard screenshot")
+        XCTAssertTrue(app.buttons["a"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Review screenshot"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label, "Message")
+    }
+
     func testShareLeavesPrivateLineOut() {
         launch("share")
         let privateLine = app.buttons["Them, Private appointment"]

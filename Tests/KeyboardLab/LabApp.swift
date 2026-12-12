@@ -230,6 +230,10 @@ private final class Fixture: URLProtocol {
                 .init(speaker:.unknown,text:"excluded"), .init(speaker:.them,text:"yeah")]).reviewedForKeyboard()
             try! ChatCaptureInbox.publish(item)
         }
+        if scenario == "shareSignedOut" {
+            try! LiveSession.current()!.remove()
+            if let pending = try! ChatCaptureInbox.latest() { _ = try! ChatCaptureInbox.consume(pending) }
+        }
         keyboard.appear()
         if scenario == "draftIncoming" || (scenario.hasPrefix("partial") && scenario != "partialStream") {
             board.string = "¿Estás libre mañana?"
@@ -285,7 +289,9 @@ struct LabScene: View {
     var reservesSystemBar: Bool { ["grid","search","draftIncoming"].contains(scenario) }
     var body: some View {
         VStack(spacing:0) {
-            Text(scenario == "spanish" ? "Lucía" : "Mira").font(.headline).padding(.top)
+            // Keep the host title distinct from the hidden OCR title in privacy checks.
+            Text(scenario == "shareSignedOut" ? "Test chat" : scenario == "spanish" ? "Lucía" : "Mira")
+                .font(.headline).padding(.top)
             Text("SIMULATOR  ·  OFFLINE").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(.secondary)
             Spacer()
             if ["screen","screenDraft","remember"].contains(scenario) {

@@ -48,7 +48,10 @@ import XCTest
         XCTAssertEqual(omit.value as? String, "Left out")
         XCTAssertFalse(app.staticTexts["Mira"].exists)
         try capture("SystemOmission")
-        app.buttons["Review in keyboard"].tap()
+        // This fixture has no account. The same offline handoff is available
+        // in the companion and on a keyboard with Full Access.
+        XCTAssertFalse(app.buttons["Use in keyboard"].exists)
+        app.buttons["Keep for review"].tap()
 
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))

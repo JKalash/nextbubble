@@ -358,6 +358,25 @@ extension Vault {
 }
 #endif
 
+/// Guidance only. The keyboard still checks current Full Access, account
+/// and consent separately before reading or requesting any suggestions.
+enum CaptureReadiness {
+    case signedOut, needsKeyboard, needsConnection, ready
+
+    static func check(_ context: Vault.CaptureContext) -> Self {
+        #if NEXTBUBBLE_HOSTED
+        guard context.fingerprint != nil else { return .signedOut }
+        #endif
+        guard KeyboardSetupCheck.load().isVerified else { return .needsKeyboard }
+        #if NEXTBUBBLE_HOSTED
+        guard context.consent else { return .needsConnection }
+        #else
+        guard (try? Vault.load().apiKey.isEmpty) == false else { return .needsConnection }
+        #endif
+        return .ready
+    }
+}
+
 extension Vault.CaptureContext {
     func updateSuggestions(_ update: (inout Preferences) -> Void) throws -> Preferences {
         try withCurrent {
