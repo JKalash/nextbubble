@@ -99,7 +99,8 @@ struct ScreenshotShareView: View {
     }
 
     private func transcript(_ capture: ChatCapture) -> some View {
-        let count = capture.lines.count - omit.count
+        // Preview the same filtered transcript that publish will hand off.
+        let selection = try? capture.forShare(excluding: omit, allowAutomatic: false, includeTitle: includeTitle)
         let automatic = maySuggest && omit.isEmpty && includeTitle
         let scrollActions = verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize
         return ScrollView {
@@ -133,10 +134,10 @@ struct ScreenshotShareView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-            if scrollActions { actions(capture, count: count, automatic: automatic) }
+            if scrollActions { actions(capture, selection: selection, automatic: automatic) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !scrollActions { actions(capture, count: count, automatic: automatic) }
+            if !scrollActions { actions(capture, selection: selection, automatic: automatic) }
         }
     }
 
@@ -153,17 +154,23 @@ struct ScreenshotShareView: View {
         }
     }
 
-    private func actions(_ capture: ChatCapture, count: Int, automatic: Bool) -> some View {
+    private func actions(_ capture: ChatCapture, selection: ChatCapture?, automatic: Bool) -> some View {
         let manualTitle = readiness == .signedOut || readiness == .needsKeyboard ? "Keep for review" : "Review in keyboard"
         return VStack(spacing: 10) {
             Divider()
-            if automatic, let last = capture.lines.last {
-                Text("Reply to “\(last.text)”").font(.subheadline.weight(.medium)).lineLimit(2)
-                Text("Automatic replies are on. The keyboard may send these messages to OpenAI when you return.")
+            if let selection {
+                if selection.lines.contains(where: { $0.speaker == .unknown }) {
+                    Text("Check who sent each message during review.").font(.subheadline.weight(.medium))
+                } else {
+                    Text(selection.replyPrompt ?? "Only your messages are selected.")
+                        .font(.subheadline.weight(.medium)).lineLimit(2)
+                }
+                Text(automatic
+                     ? "Automatic replies are on. The keyboard may send these messages to OpenAI when you return."
+                     : nextStep)
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
-                Text(count == 0 ? "Choose at least one message." : nextStep)
-                    .font(.footnote).foregroundStyle(.secondary)
+                Text("Choose at least one message.").font(.footnote).foregroundStyle(.secondary)
             }
             Button { publish(capture, automatic: automatic) } label: {
                 Label(automatic ? "Use in keyboard" : manualTitle,
@@ -173,8 +180,8 @@ struct ScreenshotShareView: View {
                     .background(accent, in: Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(count == 0)
-            .opacity(count == 0 ? 0.4 : 1)
+            .disabled(selection == nil)
+            .opacity(selection == nil ? 0.4 : 1)
             if automatic {
                 Button("Review first") { publish(capture, automatic: false) }
                     .frame(minHeight: 44)
@@ -193,9 +200,10 @@ struct ScreenshotShareView: View {
         } label: {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: included ? "checkmark.circle.fill" : "circle")
+                    .contentTransition(.identity)
                     .font(.title3).foregroundStyle(included ? accent : Color.secondary)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(speaker).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(included ? speaker : "Left out").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Text(line.text).font(.body).strikethrough(!included)
                         .foregroundStyle(included ? .primary : .secondary)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
