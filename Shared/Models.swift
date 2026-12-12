@@ -378,7 +378,8 @@ enum InputOrigin {
 enum TextEdit {
     static func erase(_ suffix: String, from anchor: DraftExcerpt,
                       read: () -> DraftExcerpt?, backspace: () -> Void,
-                      restore: (String) -> Void) async throws {
+                      restore: (String) -> Void,
+                      validateReplacement: (() throws -> Void)? = nil) async throws {
         var remaining = Array(suffix.utf16)
         let original = remaining
         var lastConfirmed = anchor
@@ -406,6 +407,13 @@ enum TextEdit {
                 }) else { throw changed() }
                 remaining.removeLast(removed)
                 lastConfirmed = next
+            }
+            // Keep the edit reversible until the caller accepts the replacement.
+            // A host may have taken several turns of the run loop to delete.
+            if !original.isEmpty, let validateReplacement {
+                try Task.checkCancellation()
+                try validateReplacement()
+                guard read() == lastConfirmed else { throw changed() }
             }
         } catch {
             if remaining.count < original.count, read() == lastConfirmed {

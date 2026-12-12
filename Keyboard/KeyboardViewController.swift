@@ -1702,6 +1702,22 @@ final class KeyboardState: ObservableObject {
         apply(replace ? choice.reply : choice.insertion, captureID: choice.captureID, replacing: replace)
     }
 
+    private func validateInsertion(anchor: DraftExcerpt, captureID: UUID?, isReply: Bool) throws {
+        guard self.anchor == anchor, profileIsCurrent() else { throw CancellationError() }
+        guard owner?.hasFullAccess == true, owner?.textDocumentProxy.isSecureTextEntry != true else {
+            close()
+            clearAssist()
+            throw CancellationError()
+        }
+        expireCaptureResult()
+        guard captureID == captureReply?.id else { throw CancellationError() }
+        if let fresh = try ChatCaptureInbox.latest() {
+            updateCaptureAvailability(fresh)
+            throw CancellationError()
+        }
+        guard (!isReply && manualDraftPreview) || canReuseMessage() else { throw CancellationError() }
+    }
+
     /// Only confirmed replacements may erase the excerpt shown in the review.
     private func apply(_ value: String, captureID: UUID? = nil, replacing: Bool = false) {
         guard profileIsCurrent(), !expireContext(verifySaved: true), captureID == captureReply?.id else { return }
@@ -1717,22 +1733,21 @@ final class KeyboardState: ObservableObject {
             performEdit {
                 // The edit runs on the next turn of the main actor. Recheck
                 // before the first deletion, including an explicit replacement.
-                guard self.anchor == anchor else { return }
-                guard self.owner?.hasFullAccess == true, proxy.isSecureTextEntry != true,
-                      self.capture() == current else {
+                guard self.capture() == current else {
                     self.close()
                     self.clearAssist()
                     return
                 }
-                self.expireCaptureResult()
-                guard captureID == self.captureReply?.id else { return }
-                if let fresh = try ChatCaptureInbox.latest() {
-                    self.updateCaptureAvailability(fresh)
-                    return
+                let revision = self.profileRevision
+                let validate = {
+                    try self.validateInsertion(anchor: anchor, captureID: captureID, isReply: isReply)
                 }
-                guard (!isReply && self.manualDraftPreview) || self.canReuseMessage() else { return }
+                try validate()
                 try await TextEdit.erase(erased, from: current, read: self.capture, backspace: proxy.deleteBackward,
-                                         restore: proxy.insertText)
+                    restore: { original in
+                        guard self.profileRevision == revision, proxy.isSecureTextEntry != true else { return }
+                        proxy.insertText(original)
+                    }, validateReplacement: validate)
                 self.clearReplyEdit()
                 if isReply, self.chat.coaching?.replies.contains(where: { $0.reply == value }) == true {
                     self.replyEdit = ReplyEdit(chatID: self.savedChatID, name: self.captureHistoryName ?? self.savedChatName,
@@ -1855,6 +1870,7 @@ final class KeyboardState: ObservableObject {
             }
             guard !Task.isCancelled, profileIsCurrent() else { return }
             do { try await operation() }
+            catch is CancellationError { return }
             catch { if !Task.isCancelled { reviewing = true; chat.error = error.localizedDescription } }
         }
     }

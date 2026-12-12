@@ -33,7 +33,13 @@ import UIKit
         XCTAssertEqual(selectedText,text)
     }
     func insertText(_ value:String) { field.insertText(value) }
-    func deleteBackward() { field.deleteBackward() }
+    var afterFirstDeletion: (() -> Void)?
+    func deleteBackward() {
+        field.deleteBackward()
+        let callback = afterFirstDeletion
+        afterFirstDeletion = nil
+        callback?()
+    }
     func adjustTextPosition(byCharacterOffset offset:Int) { XCTFail("Unexpected cursor move") }
     func setMarkedText(_ markedText:String,selectedRange:NSRange) { XCTFail("Unexpected marked text") }
     func unmarkText() { XCTFail("Unexpected unmark") }
@@ -1115,6 +1121,42 @@ final class SelectionTests: XCTestCase {
                 XCTAssertEqual(f.state.waitingCapture,shot)
                 XCTAssertEqual(try ChatCaptureInbox.latest(),shot)
             }
+        }
+    }
+
+    @MainActor func testInterruptionDuringDeletionRestoresOnlyTheOriginalField() async throws {
+        for event in ["copy","share","cancel","other field","same field, new text"] {
+            let f = try HighlightFixture()
+            let shot = ChatCapture(title:"Ari",lines:[.init(speaker:.them,text:"Coffee later?")])
+            defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+            let original = "keep my words"
+            f.state.type(original)
+            f.state.pasteAndSuggest("Coffee tomorrow?")
+            try await f.settle { f.state.chat.coaching != nil }
+            let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            f.state.applyInline(suggestion,captureID:nil)
+            let choice = try XCTUnwrap(f.state.placement)
+            let proxy = f.host.proxy
+            proxy.afterFirstDeletion = {
+                switch event {
+                case "copy": f.board.string = "New topic"
+                case "share":
+                    do { try ChatCaptureInbox.publish(shot) }
+                    catch { XCTFail("Could not stage screenshot") }
+                case "cancel": f.state.dismissSuggestions()
+                case "other field":
+                    proxy.documentIdentifier = UUID()
+                    proxy.field.text = "other draft"
+                default: proxy.field.text = "other draft"
+                }
+            }
+            f.state.confirmPlacement(id:choice.id,replace:true)
+            try await f.settle { !f.state.editing }
+            XCTAssertNil(proxy.afterFirstDeletion)
+            let switched = event == "other field" || event == "same field, new text"
+            XCTAssertEqual(proxy.field.text,switched ? "other draft" : original,event)
+            XCTAssertFalse(f.state.hasUndo,event)
+            if event == "share" { XCTAssertEqual(f.state.waitingCapture,shot) }
         }
     }
 
