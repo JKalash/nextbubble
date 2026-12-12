@@ -192,6 +192,39 @@ import XCTest
         XCTAssertTrue(plain.waitForExistence(timeout:4))
     }
 
+    func testRecheckAfterUsingMirasContext() {
+        launch("matchedRecheck")
+        tap("Use Mira’s context")
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'coffee after 5?'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:4))
+        tap("See replies and guidance")
+        XCTAssertTrue(app.staticTexts["Using Mira’s history and screenshot"].exists)
+        shot("WithMira")
+        tap("Check screenshot")
+        XCTAssertTrue(app.buttons["Suggest reply"].waitForExistence(timeout:4))
+        XCTAssertFalse(app.buttons["Detach"].exists)
+        XCTAssertFalse(answer.exists)
+        shot("CheckMira")
+        tap("Edit message, i finish work at 5")
+        tap("Delete")
+        tap("Numbers")
+        app.buttons["7"].tap()
+        tap("Done")
+        XCTAssertTrue(app.buttons["Edit message, i finish work at 7"].waitForExistence(timeout:4))
+        tap("Suggest reply")
+        let corrected = app.buttons.matching(NSPredicate(format:"label CONTAINS 'coffee after 7?'")).firstMatch
+        XCTAssertTrue(corrected.waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+        tap("See replies and guidance")
+        tap("Messages in this reply")
+        // One copy is in the host, a second must appear in the expanded request.
+        XCTAssertEqual(app.staticTexts.matching(identifier:"i finish work at 7").count,2)
+        XCTAssertEqual(app.staticTexts.matching(identifier:"coffee at 3 by the station?").count,3)
+        XCTAssertFalse(app.staticTexts["only the west entrance is open"].exists)
+        XCTAssertFalse(app.staticTexts["Using Mira’s history and screenshot"].exists)
+        shot("CorrectedMira")
+    }
+
     func testMatchedHistoryCanBeIgnored() {
         launch("matchedReview")
         XCTAssertTrue(app.buttons["Use Mira’s context"].waitForExistence(timeout:4))

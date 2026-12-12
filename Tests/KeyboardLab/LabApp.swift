@@ -134,7 +134,10 @@ private final class Fixture: URLProtocol {
             }
             let visible = ["still around this afternoon?", "i finish work at 5", "coffee at 3 by the station?"]
             let useHistory = scenario == "matched" || (scenario == "matchedFollow" && [1,3].contains(count))
-            if scenario == "matchedFollow", count > 1 {
+                || (scenario == "matchedRecheck" && count == 1)
+            if scenario == "matchedRecheck", count > 1 {
+                precondition(count == 2 && texts == [visible[0], "i finish work at 7", visible[2]])
+            } else if scenario == "matchedFollow", count > 1 {
                 let latest = ["Which entrance?"]
                 precondition(count <= 4)
                 let saved = ["only the west entrance is open"] + visible.dropLast()
@@ -179,7 +182,8 @@ private final class Fixture: URLProtocol {
                                          : ["I finish at five", "Coffee at six?"]))
             precondition(messages.map { $0["speaker"] } == (all ? ["them","me","them"] : ["me","them"]))
         }
-        let when = share || texts.contains("i finish work at 5") ? "5" : "3"
+        let when = texts.contains("i finish work at 7") ? "7" :
+            (share || texts.contains("i finish work at 5") ? "5" : "3")
         let short = texts.last == "yeah"
         if short {
             precondition(texts == ["tea", "yeah"])
@@ -384,7 +388,7 @@ struct LabScene: View {
                     }
                 }
                 bubble("still around this afternoon?")
-                bubble("i finish work at 5",mine:true)
+                bubble(scenario == "matchedRecheck" ? "i finish work at 7" : "i finish work at 5",mine:true)
                 bubble("coffee at 3 by the station?")
                 if scenario == "matchedFollow" {
                     if followUpCopied {
@@ -457,7 +461,7 @@ struct LabScene: View {
                     // Allow a tap on the previous answer before the next timer tick.
                     if lab.scenario != "longReplyNewCopy" { lab.keyboard.openClipboardIfEnabled() }
                 }
-                    .preferredColorScheme(["screen","screenDraft","grid","search","draftIncoming","matched","matchedFollow"].contains(lab.scenario) ? .dark : .light)
+                    .preferredColorScheme(["screen","screenDraft","grid","search","draftIncoming","matched","matchedFollow","matchedRecheck"].contains(lab.scenario) ? .dark : .light)
             }
         }
     }
