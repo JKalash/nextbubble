@@ -67,6 +67,8 @@ jobs:
           node --test Evaluation/*.test.mjs
           # Check 10,000 synthetic accounts and reconcile each accepted reply.
           BENCH=1 bash Service/check.sh
+          # Exercise the actual sign-in endpoints separately from inference.
+          LOGIN_BENCH=1 bash Service/check.sh
           bash Service/smoke.sh
           bash Deployment/rehearse-recovery.sh
           bash Deployment/rehearse-archive.sh
