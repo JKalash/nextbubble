@@ -43,12 +43,16 @@ struct HomeView: View {
     @State private var setupCheck = KeyboardSetupCheck()
     @State private var path: [CompanionRoute] = []
     @State private var profile: Vault.CaptureContext?
+    @State private var pendingUntil: Date?
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
                 if seenDemo { home }
                 else { welcome }
+            }
+            .safeAreaInset(edge: .top) {
+                if !seenDemo { pendingShortcut }
             }
             .navigationTitle("NextBubble")
             .navigationBarTitleDisplayMode(.inline)
@@ -70,16 +74,56 @@ struct HomeView: View {
         .onChange(of: path) { old, routes in
             if old.last == .connection { profile = try? Vault.captureContext() }
             if routes.isEmpty || old.last == .connection { refresh() }
+            else { refreshShortcut() }
         }
+    }
+
+    // A first share can precede both app launch and keyboard installation.
+    // Keep the sample interactive and reveal no title or transcript here.
+    @ViewBuilder private var pendingShortcut: some View {
+        if let pendingUntil {
+            NavigationLink(value: CompanionRoute.capture) {
+                HStack {
+                    Label("Screenshot ready", systemImage: "text.viewfinder")
+                    Spacer()
+                    Image(systemName: "chevron.right").accessibilityHidden(true)
+                }
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 20).frame(minHeight: 44)
+                .background(Style.accentWash)
+            }
+            .accessibilityHint("Review or discard the shared messages")
+            .task(id: pendingUntil) {
+                do { try await Task.sleep(for: .seconds(max(0, pendingUntil.timeIntervalSinceNow) + 0.1)) }
+                catch { return }
+                refreshShortcut()
+            }
+        }
+    }
+
+    private func refreshShortcut() {
+        guard path.last == .setup || (!seenDemo && path.isEmpty) else {
+            pendingUntil = nil
+            return
+        }
+        pendingUntil = (try? ChatCaptureInbox.latest())?.capturedAt.addingTimeInterval(ChatCapture.lifetime)
     }
 
     private var welcome: some View {
         ConversationDemoView(firstRun: true, onFinish: { finishDemo() })
     }
 
+    private var capturePage: some View {
+        CaptureConversationView {
+            // Restart at setup even if this review was opened from setup itself.
+            seenDemo = true
+            path = [.setup]
+        }
+    }
+
     private var home: some View {
         CompanionPage {
-            CaptureConversationView()
+            capturePage
             #if NEXTBUBBLE_HOSTED
             AllowanceNotice()
             #endif
@@ -131,10 +175,11 @@ struct HomeView: View {
                 })
         case .setup:
             QuickSetupView(onFinish: { path = [] })
+                .safeAreaInset(edge: .top) { pendingShortcut }
         case .practice:
             KeyboardPracticeView(automatic: preferences.suggestsRepliesAutomatically)
         case .capture:
-            CompanionPage { CaptureConversationView() }
+            CompanionPage { capturePage }
                 .navigationTitle("Capture").navigationBarTitleDisplayMode(.inline)
         case .shortcut:
             CaptureShortcutView()
@@ -168,6 +213,7 @@ struct HomeView: View {
         profile = current
         preferences = (try? Vault.load()) ?? Preferences()
         setupCheck = KeyboardSetupCheck.load()
+        refreshShortcut()
     }
 }
 

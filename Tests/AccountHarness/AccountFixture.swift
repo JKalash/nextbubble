@@ -6,6 +6,16 @@ import Foundation
 // Each test chooses a distinct host. Its fake session can survive a relaunch in
 // that test while other tests see no account. Never contact an external service.
 final class AccountFixture: URLProtocol {
+    static func prepareFirstShare() {
+        guard host.hasPrefix("firstshare-") else { return }
+        precondition(LiveSession.current() == nil)
+        let sample = ChatCapture(title: "Private contact", lines: [
+            .init(speaker: .me, text: "I finish at five"),
+            .init(speaker: .them, text: "Coffee at six?")
+        ])
+        try! ChatCaptureInbox.publish(sample)
+    }
+
     static let challenge = "test-challenge"
     static let host = ProcessInfo.processInfo.environment["ACCOUNT_FIXTURE_HOST"] ?? ""
     private static let token = "test-token"

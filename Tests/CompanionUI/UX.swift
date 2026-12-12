@@ -17,6 +17,33 @@ import XCTest
         guard item.waitForExistence(timeout: 5) else { shot("missing" + text); XCTFail(app.debugDescription); return }
         item.tap()
     }
+    func testFirstShareBeforeSetup() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "firstshare-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(false)
+        XCTAssertTrue(app.buttons["Screenshot ready"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["In Spanish"].exists)
+        XCTAssertFalse(app.staticTexts["Private contact"].exists)
+        XCTAssertFalse(app.staticTexts["Coffee at six?"].exists)
+        shot("FirstShare")
+        tap("Screenshot ready")
+        tap("Review screenshot")
+        XCTAssertTrue(app.staticTexts["Reply to “Coffee at six?”"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Draft a request for a group"].exists)
+        tap("Finish review")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'sign in and share'")).firstMatch.waitForExistence(timeout: 4))
+        shot("FirstShareOffline")
+        tap("Continue setup")
+        XCTAssertTrue(app.staticTexts["Set up your keyboard"].waitForExistence(timeout: 5))
+        tap("Screenshot ready")
+        tap("Discard capture")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Set up your keyboard"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Screenshot ready"].exists)
+        tap("Finish later")
+        XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Review screenshot"].exists)
+    }
+
     func testNewStories() {
         launch(false)
         tap("In Spanish")

@@ -2,6 +2,8 @@ import PhotosUI
 import SwiftUI
 
 struct CaptureConversationView: View {
+    let beginSetup: () -> Void
+    @State private var setupAfterReview = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var screenshot: PhotosPickerItem?
     @State private var pending: ChatCapture?
@@ -77,9 +79,15 @@ struct CaptureConversationView: View {
             guard let screenshot else { return }
             await prepare(screenshot)
         }
-        .sheet(item: $review, onDismiss: refresh) { draft in
+        .sheet(item: $review, onDismiss: {
+            refresh()
+            if setupAfterReview {
+                setupAfterReview = false
+                beginSetup()
+            }
+        }) { draft in
             NavigationStack {
-                CaptureReviewView(draft: draft)
+                CaptureReviewView(draft: draft) { setupAfterReview = true }
             }
             .tint(Style.accent)
             .modifier(ConversationPrivacyCover())
@@ -176,14 +184,21 @@ private struct CaptureReviewView: View {
     let draft: CaptureDraft
     @State private var capture: ChatCapture
     @State private var ready = false
+    @State private var readiness: CaptureReadiness
     @State private var naming = false
     @State private var forGroup = false
     @State private var name: String
     @State private var saved = false
     @State private var error: String?
 
-    init(draft: CaptureDraft) {
+    let requestSetup: () -> Void
+    private let canDraftForGroup: Bool
+
+    init(draft: CaptureDraft, requestSetup: @escaping () -> Void) {
         self.draft = draft
+        self.requestSetup = requestSetup
+        canDraftForGroup = draft.source != .sample && (try? draft.withOwner { try Vault.load().liveRepliesAvailable }) == true
+        _readiness = State(initialValue: draft.owner.map(CaptureReadiness.check) ?? .ready)
         _capture = State(initialValue: draft.capture)
         _name = State(initialValue: draft.capture.title ?? "")
     }
@@ -278,12 +293,14 @@ private struct CaptureReviewView: View {
                     .font(.subheadline.weight(.medium))
                 Text(capture.needsQuestion
                      ? "Include your earlier question here or add it in the keyboard before asking for suggestions."
+                     : readiness != .ready ? "Review stays on this device. Live replies need setup."
                      : "Only the included messages go to the keyboard. With automatic screenshot replies on, it can send them to AI for suggestions.")
                     .foregroundStyle(.secondary).font(.footnote)
             }
-            Button(draft.source == .sample ? "Use this context" : "Use in the keyboard", action: prepareForKeyboard)
+            Button(draft.source == .sample ? "Use this context" :
+                   readiness == .ready ? "Use in the keyboard" : "Finish review", action: prepareForKeyboard)
                 .buttonStyle(CompanionPrimaryButtonStyle()).disabled(!hasIncoming)
-            if draft.source != .sample, capture.lines.contains(where: { $0.speaker != .unknown }) {
+            if canDraftForGroup, capture.lines.contains(where: { $0.speaker != .unknown }) {
                 Button("Draft a request for a group", systemImage: "person.2") {
                     error = nil
                     forGroup = true
@@ -299,14 +316,23 @@ private struct CaptureReviewView: View {
 
     private var readyView: some View {
         VStack(alignment: .leading, spacing: 14) {
-            CompanionHeading("Context ready", detail: readyDetail, icon: "checkmark.circle")
+            CompanionHeading(readiness == .ready ? "Context ready" : "Review complete",
+                             detail: readyDetail, icon: "checkmark.circle")
             if draft.source == .sample {
                 NavigationLink {
                     ConversationDemoView(reviewedSample: capture.thread)
                 } label: { Text("Try a reply with this context") }
                     .buttonStyle(CompanionPrimaryButtonStyle())
             } else {
-                Button("Done") { dismiss() }.buttonStyle(CompanionPrimaryButtonStyle())
+                if readiness == .ready {
+                    Button("Done") { dismiss() }.buttonStyle(CompanionPrimaryButtonStyle())
+                } else {
+                    Button("Continue setup") {
+                        requestSetup()
+                        dismiss()
+                    }
+                    .buttonStyle(CompanionPrimaryButtonStyle())
+                }
                 Button(saved ? "Saved for next time" : "Save for next time", systemImage: saved ? "checkmark" : "bookmark") {
                     naming = true
                 }
@@ -322,13 +348,24 @@ private struct CaptureReviewView: View {
             let count = capture.thread.turns.count
             return count == 1 ? "One reviewed message is ready to use." : "\(count) reviewed messages are ready to use."
         }
-        return "Return to your chat and open the NextBubble keyboard. If you see Review screenshot, tap it and choose Suggest reply."
+        switch readiness {
+        case .signedOut:
+            return "For live replies, sign in and share the screenshot again. Messages reviewed offline stay separate from your account."
+        case .needsKeyboard:
+            return "Open keyboard setup in NextBubble. Once you’ve added the keyboard and allowed Full Access, return to your chat and tap Review screenshot."
+        case .needsConnection:
+            return "Finish connecting live replies in NextBubble, then return to your chat and tap Review screenshot."
+        case .ready:
+            return "Return to your chat and open the NextBubble keyboard. If you see Review screenshot, tap it and choose Suggest reply."
+        }
     }
 
     private func prepareForKeyboard() {
         guard hasIncoming else { return }
         do {
-            let checked = try capture.reviewedForKeyboard(titled: name)
+            if let owner = draft.owner { readiness = CaptureReadiness.check(owner) }
+            var checked = try capture.reviewedForKeyboard(titled: name)
+            if readiness != .ready { checked = checked.requiringReview() }
             try draft.withOwner {
                 switch draft.source {
                 case .sample: break
