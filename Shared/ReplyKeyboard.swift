@@ -563,7 +563,7 @@ struct TypingKeys<SwitchKey: View>: View {
     }
 
     private var deleteKey: some View {
-        DeleteKey(action: { presses.finish(); delete() }, compact: compact)
+        DeleteKey(order: presses, action: delete, compact: compact)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { KeyCap(fill: Style.keyAlt, compact: compact) }
             .accessibilityHint("Hold to keep deleting")
@@ -999,17 +999,27 @@ struct CharacterKey: View {
     }
 }
 
-private struct DeleteKey: UIViewRepresentable {
+struct DeleteKey: UIViewRepresentable {
+    let order: KeyPressOrder
     var action: () -> Void
     let compact: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+    func makeCoordinator() -> Coordinator { Coordinator(order: order, action: action) }
+
+    private final class Button: UIButton {
+        override func accessibilityActivate() -> Bool {
+            guard isEnabled else { return false }
+            sendActions(for: .touchDown)
+            sendActions(for: .touchUpInside)
+            return true
+        }
+    }
 
     func makeUIView(context: Context) -> UIButton {
         var config = UIButton.Configuration.plain()
         config.image = UIImage(systemName: "delete.left")
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15)
-        let button = UIButton(configuration: config)
+        let button = Button(configuration: config)
         button.tintColor = .label
         button.accessibilityLabel = "Delete"
         button.addTarget(context.coordinator, action: #selector(Coordinator.startRepeating), for: .touchDown)
@@ -1032,13 +1042,26 @@ private struct DeleteKey: UIViewRepresentable {
         private var repeating: Task<Void, Never>?
         private var repeated = false
 
-        init(action: @escaping () -> Void) { self.action = action }
+        private let order: KeyPressOrder
+
+        init(order: KeyPressOrder, action: @escaping () -> Void) {
+            self.order = order
+            self.action = action
+        }
 
         @objc func startRepeating() {
             cancel()
             UIDevice.current.playInputClick()
             UISelectionFeedbackGenerator().selectionChanged()
             repeated = false
+            // A replacement may land while Delete is still down. Settle the
+            // deletion first and stop any repeat before tracking that letter.
+            order.begin(ObjectIdentifier(self), canHold: false, change: { [weak self] drag, _ in
+                if drag == nil { self?.stopRepeating() }
+            }) { [weak self] _, _ in
+                guard let self, !self.repeated else { return }
+                self.action()
+            }
             repeating = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(350))
                 while !Task.isCancelled, let self {
@@ -1051,11 +1074,14 @@ private struct DeleteKey: UIViewRepresentable {
         }
 
         @objc func finishPress() {
-            cancel()
-            if !repeated { action() }
+            order.end(ObjectIdentifier(self), .zero)
         }
 
         @objc func cancel() {
+            order.cancel(ObjectIdentifier(self))
+        }
+
+        private func stopRepeating() {
             repeating?.cancel()
             repeating = nil
         }

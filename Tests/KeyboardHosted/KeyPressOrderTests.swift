@@ -2,6 +2,56 @@ import XCTest
 @testable import KeyboardHost
 
 @MainActor final class KeyPressOrderTests: XCTestCase {
+    func testDeleteAndReplacementSettleInPressOrder() {
+        let keys = KeyPressOrder()
+        let finger = NSObject()
+        let id = ObjectIdentifier(finger)
+        var typed = "havr"
+        let delete = DeleteKey.Coordinator(order:keys) {
+            _ = typed.popLast()
+        }
+        for liftDeleteFirst in [false,true] {
+            typed = "havr"
+            delete.startRepeating()
+            keys.begin(id, canHold:false, change:{ _,_ in }) { _,_ in typed += "e" }
+            XCTAssertEqual(typed,"hav")
+            if liftDeleteFirst { delete.finishPress() }
+            keys.end(id,.zero)
+            if !liftDeleteFirst { delete.finishPress() }
+            XCTAssertEqual(typed,"have")
+        }
+        keys.begin(id, canHold:false, change:{ _,_ in }) { _,_ in typed += "x" }
+        delete.startRepeating()
+        XCTAssertEqual(typed,"havex")
+        delete.finishPress()
+        keys.end(id,.zero)
+        XCTAssertEqual(typed,"have")
+    }
+
+    func testNewKeyStopsHeldDeleteAndLateLiftCannotDeleteAgain() async throws {
+        let keys = KeyPressOrder()
+        let finger = NSObject()
+        let id = ObjectIdentifier(finger)
+        var typed = "a"
+        let first = expectation(description:"Delete repeated")
+        let delete = DeleteKey.Coordinator(order:keys) {
+            if typed == "a" { first.fulfill() }
+            _ = typed.popLast()
+        }
+        delete.startRepeating()
+        await fulfillment(of:[first],timeout:2)
+        keys.begin(id, canHold:false, change:{ _,_ in }) { _,_ in typed += "b" }
+        keys.end(id,.zero)
+        try await Task.sleep(for:.milliseconds(180))
+        XCTAssertEqual(typed,"b")
+        delete.finishPress()
+        XCTAssertEqual(typed,"b")
+        delete.startRepeating()
+        delete.cancel()
+        delete.finishPress()
+        XCTAssertEqual(typed,"b")
+    }
+
     func testFasterSecondThumbNeverReversesAPair() {
         let keys = KeyPressOrder()
         let fingers = [NSObject(), NSObject()]
