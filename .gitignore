@@ -43,3 +43,6 @@ VoiceBank.json
 *.jsonl
 *.sqlite*
 *.zip
+
+# Hosted service dependencies
+node_modules/

@@ -1,0 +1,17 @@
+{
+  "name": "nextbubble-service",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@apple/app-store-server-library": "3.1.0",
+    "jose": "6.3.1",
+    "pg": "8.23.1"
+  }
+}
