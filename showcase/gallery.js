@@ -1,0 +1,72 @@
+const $ = selector => document.querySelector(selector);
+const screens = Object.entries(chapters).flatMap(([topic, entries]) =>
+  Object.entries(entries).map(([id, title]) => ({id, title, topic})));
+const tour = {
+  MatchResult: ["Coffee after five?", "Mira suggests three. You’re at work until five. Choose Mira’s saved conversation and the keyboard can use that detail in your reply."],
+  MatchContext: ["See what went into it.", "Open the messages behind a suggestion. You can go back to just the latest message if the earlier conversation doesn’t fit."],
+  SpanishPanel: ["Read both sides.", "Lucía’s invitation and the replies appear with English meanings. Pick a reply and only the Spanish goes into your draft."],
+  Advice: ["Take a moment.", "Alex’s messages feel mixed. Ask for perspective before deciding whether you want to reply."],
+  ShareOmission: ["Leave a line out.", "Share a screenshot, hide the name and uncheck the appointment. Keep just the messages about coffee."],
+  GroupSelection: ["Change the audience.", "A colleague needs cover. Pick the corrected shift and meeting point without including why they can’t make it."],
+  GroupResults: ["Check the details.", "Compare the three group messages. Copy one to edit in your chat when you’re ready."],
+  SavedWording: ["Make it sound like you.", "Change a reply and tap Remember to save your wording for this conversation. You can undo that choice."]
+};
+const dialog = $("dialog");
+const grid = $("#grid");
+const search = $("input");
+let topic = "All", visible, sequence, index, touring;
+for (const name of ["All", ...Object.keys(chapters)]) {
+  const button = document.createElement("button");
+  button.textContent = name;
+  button.onclick = () => { topic = name; render(); };
+  $("#filters").append(button);
+}
+function render() {
+  for (const button of $("#filters").children)
+    button.setAttribute("aria-pressed", button.textContent === topic);
+  visible = screens.filter(s => (topic === "All" || topic === s.topic) &&
+    [s.topic, s.title, s.id].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()));
+  $("#count").textContent = visible.length ? visible.length + (visible.length === 1 ? " screen" : " screens") : "No matches. Try another topic or search.";
+  grid.replaceChildren();
+  for (const s of visible) {
+    const card = document.createElement("button");
+    card.className = "card";
+    card.innerHTML = '<img loading="lazy" alt="" src="screens/' + s.id + '.webp"><span>' + s.topic + '</span>' + s.title;
+    card.onclick = () => openScreen(s.id, visible);
+    grid.append(card);
+  }
+}
+function openScreen(id, list = screens, guided = false) {
+  touring = guided;
+  sequence = list;
+  index = list.findIndex(s => s.id === id);
+  if (index < 0) return;
+  if (!dialog.open) dialog.showModal();
+  show(index);
+}
+function show(i) {
+  index = (i + sequence.length) % sequence.length;
+  const {id, topic, title} = sequence[index];
+  const [heading, text] = touring ? tour[id] : [title, ""];
+  $("#position").textContent = (touring ? "Tour" : topic) + "  /  " + (index + 1) + " of " + sequence.length;
+  $("#title").textContent = heading;
+  $("#description").textContent = text;
+  $("#zoom img").alt = title;
+  $("#zoom img").src = $("#zoom").href = "screens/" + id + ".webp";
+  $("#next").textContent = index === sequence.length - 1 ? "Done" : "Next →";
+  $("#prev").hidden = sequence.length === 1;
+  history.replaceState(null, "", "#" + id);
+}
+$("#phone").onclick = () => openScreen("MatchResult");
+$("#tour").onclick = () => openScreen("MatchResult", Object.keys(tour).map(id => screens.find(s => s.id === id)), true);
+$("#close").onclick = () => dialog.close();
+$("#prev").onclick = () => show(index - 1);
+$("#next").onclick = () => index === sequence.length - 1 ? dialog.close() : show(index + 1);
+dialog.onclose = () => history.replaceState(null, "", location.pathname + location.search);
+dialog.onkeydown = e => {
+  if (e.key === "ArrowRight") show(index + 1);
+  if (e.key === "ArrowLeft") show(index - 1);
+};
+search.oninput = render;
+render();
+if (location.hash) openScreen(location.hash.slice(1));

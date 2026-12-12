@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NextBubble — Find the words. Keep your voice.</title>
+<meta name="description" content="Explore the NextBubble iPhone keyboard. Follow a conversation, compare replies and translate both sides in a guided simulator tour.">
+<meta name="theme-color" content="#0e1013">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script defer src="screens.js"></script>
+<script defer src="gallery.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><img src="icon.svg" width="42" height="42" alt="">NextBubble</a>
+  <nav><a href="#gallery">Screens</a><a href="https://github.com/JKalash/nextbubble">GitHub ↗</a></nav>
+</header>
+<main>
+<section class="hero">
+  <div class="copy">
+    <small><i></i> Keyboard for iPhone</small>
+    <h1>Find the words.<br><em>Keep your voice.</em></h1>
+    <p>Turn a chat into replies that sound like you. See what they mean in your language, edit a suggestion, and decide what to send.</p>
+    <div class="actions"><button id="tour">Take the tour <span>→</span></button><a href="#gallery">View all screens ↓</a></div>
+  </div>
+  <div class="stage">
+    <div class="rings"></div>
+    <button id="phone" aria-label="Enlarge featured screen"><img src="screens/MatchResult.webp" alt="Mira asks about coffee and the keyboard suggests meeting after five"></button>
+    <div class="quote incoming">coffee at 3 by the station?</div>
+    <div class="quote outgoing">coffee after 5?</div>
+    <div class="typing" aria-hidden="true"><b></b><b></b><b></b></div>
+  </div>
+</section>
+<section id="gallery">
+  <div class="bar"><h2>Inside NextBubble</h2><input type="search" aria-label="Search screens" placeholder="Search screens…"></div>
+  <div id="filters" role="group" aria-label="Filter by topic"></div>
+  <div id="count" aria-live="polite"></div>
+  <div id="grid"></div>
+</section>
+</main>
+<footer>Captured on iPhone simulators with fictional chats, accounts and replies. Includes keyboard test hosts and earlier settings walkthroughs. <a href="https://github.com/JKalash/nextbubble#try-it-first">Try the offline demo ↗</a></footer>
+<dialog aria-labelledby="title">
+  <button id="close" aria-label="Close">×</button>
+  <article>
+    <a id="zoom" target="_blank" rel="noopener" title="Open image at full size"><img alt=""></a>
+    <div class="details" aria-live="polite">
+      <small id="position"></small><h2 id="title"></h2><p id="description"></p>
+      <div class="actions"><button id="prev" aria-label="Previous screen">←</button><button id="next">Next →</button></div>
+    </div>
+  </article>
+</dialog>
+</body></html>
