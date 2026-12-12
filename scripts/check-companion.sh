@@ -71,5 +71,9 @@ xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=
 grep -E 'error:|failed|Test Case|TEST SUCCEEDED' "$out/ui.log" | cut -c1-220 | tail -25 || true
 if [[ -n "${SCREENSHOT_DIR:-}" ]]; then
   xcrun xcresulttool export attachments --path "$out/UI.xcresult" --output-path "$SCREENSHOT_DIR" >/dev/null
+  if [[ "$result" != 0 ]]; then
+    # A gallery run can still use named screenshots from completed, passing cases.
+    sed -nE 's/^Test Case .-\[[^.]+\.([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]. passed .*/\1\/\2()/p' "$out/ui.log" > "$SCREENSHOT_DIR/passed.txt"
+  fi
 fi
 exit "$result"

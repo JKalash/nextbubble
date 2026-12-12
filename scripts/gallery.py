@@ -41,8 +41,12 @@ def validate():
 
 def extract(folder, suite, output):
     wanted = expected(suite)
+    passed_file = folder / "passed.txt"
+    passed = set(passed_file.read_text().splitlines()) if passed_file.exists() else None
     found = {}
     for test in json.loads((folder / "manifest.json").read_text()):
+        if passed is not None and test["testIdentifier"] not in passed:
+            continue
         for item in test["attachments"]:
             name = item["suggestedHumanReadableName"].split("_")[0]
             filename = item["exportedFileName"]
@@ -51,8 +55,11 @@ def extract(folder, suite, output):
             if not re.fullmatch(r"[a-fA-F0-9-]+\.png", filename) or (folder / filename).is_symlink():
                 raise SystemExit(f"Unexpected attachment for {name}")
             found.setdefault(name, folder / filename)
-    if not wanted or wanted != found.keys():
+    missing = wanted - found.keys()
+    if not wanted or len(found) * 2 < len(wanted) or (missing and passed is None):
         raise SystemExit(f"Incomplete {suite} run, missing {wanted - found.keys()}")
+    if missing:
+        print(f"::warning::Keeping reviewed {suite} images for {sorted(missing)}")
     for name, source in found.items():
         subprocess.run(["cwebp", "-quiet", "-q", "88", "-resize", "820", "0",
                         source, "-o", output / f"{name}.webp"], check=True)
