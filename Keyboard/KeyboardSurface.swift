@@ -3,6 +3,18 @@ import UniformTypeIdentifiers
 
 struct KeyboardSurface: View {
     @ObservedObject var state: KeyboardState
+    @ObservedObject private var outgoing: Conversation
+    @State private var inspectingDraft = false
+
+    init(state: KeyboardState) {
+        self.state = state
+        outgoing = state.outgoing
+    }
+
+    private var hasDraft: Bool {
+        outgoing.translating || outgoing.finished || outgoing.error != nil
+    }
+
     var body: some View {
         VStack(spacing: 5) {
             if state.reviewing {
@@ -17,6 +29,8 @@ struct KeyboardSurface: View {
                 ReplyPanel(state: state, chat: state.chat, incoming: state.incoming)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .cardSurface(radius: 18)
+            } else if inspectingDraft && outgoing.finished && !state.hasWaitingCapture {
+                draftReview
             } else {
                 assistStrip
                 if state.showsInlineReplies {
@@ -32,6 +46,68 @@ struct KeyboardSurface: View {
         .background(Style.keyboard)
         .tint(Style.accent)
         .disabled(state.editing)
+        .onChange(of: outgoing.source) { _, _ in inspectingDraft = false }
+    }
+
+    private var draftReview: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Button("Back", systemImage: "chevron.left") { inspectingDraft = false }
+                Spacer()
+                if state.needsKeyboardSwitch { globe }
+                Button("Use draft") {
+                    inspectingDraft = false
+                    state.useDraftTranslation()
+                }
+                .buttonStyle(.borderedProminent).tint(Style.action)
+            }
+            .font(.subheadline.weight(.semibold))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(outgoing.source).foregroundStyle(.secondary)
+                    Divider()
+                    Text(outgoing.translation).fontWeight(.medium)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+            }
+            .cardSurface()
+        }
+        .padding(6)
+    }
+
+    @ViewBuilder private var draftStrip: some View {
+        if let error = outgoing.error {
+            Text(error).font(.caption).lineLimit(2).foregroundStyle(Style.insight)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if outgoing.translating {
+            ProgressView().controlSize(.mini)
+            Text(outgoing.translation.isEmpty ? "Preparing your draft…" : outgoing.translation)
+                .font(.footnote).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            // Short drafts are one tap to use. Long drafts always open in full first.
+            ViewThatFits(in: .vertical) {
+                HStack {
+                    Text(outgoing.translation).font(.footnote.weight(.medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Use", action: state.useDraftTranslation)
+                        .accessibilityLabel("Replace draft with translation")
+                        .buttonStyle(.borderedProminent).controlSize(.small).tint(Style.action)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Button { inspectingDraft = true } label: {
+                    HStack {
+                        Text(outgoing.translation).font(.footnote.weight(.medium))
+                            .lineLimit(2).multilineTextAlignment(.leading).foregroundStyle(Style.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Label("Review", systemImage: "chevron.up").font(.caption.weight(.semibold))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private var assistStrip: some View {
@@ -40,8 +116,8 @@ struct KeyboardSurface: View {
                 chromeButton("arrow.uturn.backward", label: "Undo last insertion", action: state.undo)
             }
             if state.showsInlineReplies && !state.hasWaitingCapture {
-                ReplyContextStrip(state: state, incoming: state.incoming, outgoing: state.outgoing)
-                chromeButton("chevron.up", label: "See all replies", action: state.openReply)
+                ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
+                chromeButton("chevron.up", label: "See replies and guidance", action: state.openReply)
             } else {
                 if state.hasWaitingCapture {
                     Button(action: state.openCaptureReview) {
@@ -53,6 +129,13 @@ struct KeyboardSurface: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Check who said what before requesting a reply")
+                } else if hasDraft {
+                    draftStrip
+                    if state.remembered != nil {
+                        chromeButton("bookmark.slash", label: "Undo saved wording", action: state.forgetRemembered)
+                    } else if state.canRemember {
+                        chromeButton("bookmark", label: "Remember my wording", action: state.rememberWording)
+                    }
                 } else if state.remembered != nil || state.canRemember {
                     if state.remembered != nil {
                         learnButton("Saved · Undo", icon: "checkmark", action: state.forgetRemembered)
@@ -70,7 +153,7 @@ struct KeyboardSurface: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    ReplyContextStrip(state: state, incoming: state.incoming, outgoing: state.outgoing)
+                    ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
                 }
                 chromeButton("ellipsis", label: "Conversation context", action: state.openReply)
             }
@@ -127,20 +210,32 @@ private struct InlineReplyStrip: View {
         HStack(spacing: 5) {
             if chat.thinking {
                 ProgressView().controlSize(.small)
-                Text("Thinking of replies…").font(.caption).foregroundStyle(.secondary)
+                Text(state.guidanceRequested ? "Thinking it through…" : "Thinking of replies…").font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-            } else if let problem = chat.error ?? chat.coachError {
+            } else if let problem = chat.error ?? chat.coachError, chat.coaching == nil {
                 Text(problem).font(.caption).lineLimit(2).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                if state.captureReply == nil {
-                    Button("Try again", action: state.suggestReply).font(.caption).controlSize(.small)
+                if state.guidanceRequested || state.captureReply == nil {
+                    Button("Try again", action: state.retry).font(.caption).controlSize(.small)
                 } else {
                     Button("Details", action: state.openReply).font(.caption).controlSize(.small)
                 }
-            } else if let replies = chat.coaching?.replies, !replies.isEmpty {
-                let captureID = state.captureReply?.id
-                ReplyPager(replies: replies.map(\.reply)) { index in
-                    state.applyInline(replies[index], captureID: captureID)
+            } else if let coaching = chat.coaching {
+                let replies = coaching.replies
+                if replies.isEmpty {
+                    Button(action: state.openReply) {
+                        Label(coaching.nextMove.isEmpty ? coaching.read : coaching.nextMove, systemImage: "pause.circle")
+                            .font(.footnote.weight(.medium)).multilineTextAlignment(.leading).lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    Button("Dismiss", action: state.dismissSuggestions).font(.footnote.weight(.semibold))
+                } else {
+                    let captureID = state.captureReply?.id
+                    ReplyPager(replies: replies.map(\.reply), meanings: replies.map(\.meaning),
+                               expand: state.openReply) { index in
+                        state.applyInline(replies[index], captureID: captureID)
+                    }
                 }
             }
         }
@@ -151,43 +246,58 @@ private struct InlineReplyStrip: View {
 private struct ReplyContextStrip: View {
     @ObservedObject var state: KeyboardState
     @ObservedObject var incoming: Conversation
-    @ObservedObject var outgoing: Conversation
+    @ObservedObject var chat: Conversation
+
+    private func gloss(for original: String) -> String? {
+        if incoming.source == original, incoming.error == nil, !incoming.translation.isEmpty {
+            return incoming.translation
+        }
+        guard chat.replyLanguage != state.preferences.primary, !LanguageDetector.containsArabizi(original),
+              let read = chat.coaching?.read, !read.isEmpty else { return nil }
+        return read
+    }
 
     var body: some View {
         HStack(spacing: 7) {
-            if outgoing.translating || !outgoing.translation.isEmpty {
-                if outgoing.translation.isEmpty {
-                    ProgressView().controlSize(.mini)
-                    Text("Translating draft…").font(.caption).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                } else {
-                    Text(outgoing.translation).font(.footnote.weight(.medium))
-                        .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Use translation", action: state.useDraftTranslation)
-                        .font(.caption.weight(.semibold)).disabled(outgoing.translating)
-                        .buttonStyle(.bordered).controlSize(.small)
-                }
-            } else if state.showsInlineReplies, let original = state.replyAnchorText {
+            if state.showsInlineReplies, let original = state.replyAnchorText {
                 Button(action: state.openReply) {
                     HStack(spacing: 7) {
                         Image(systemName: "arrow.turn.down.right").foregroundStyle(Style.accent)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 1) {
-                            if let title = state.capturedReplyTitle ?? state.savedChatName {
-                                Text(title).font(.caption.weight(.bold)).foregroundStyle(Style.accent).lineLimit(1)
+                            HStack(spacing: 6) {
+                                if let title = state.capturedReplyTitle ?? state.savedChatName {
+                                    Text(title).font(.caption.weight(.bold)).foregroundStyle(Style.accent)
+                                        .truncationMode(.middle)
+                                }
+                                Text(original).font(.footnote)
                             }
-                            Text(original).lineLimit(1).font(.footnote)
-                            if state.capturedReplyTitle == nil, !incoming.translation.isEmpty {
-                                Text(incoming.translation).font(.caption).foregroundStyle(Style.insight).lineLimit(1)
+                            .lineLimit(1)
+                            if let gloss = gloss(for: original) {
+                                Text(gloss).font(.caption.weight(.medium)).foregroundStyle(Style.insight).lineLimit(1)
                             }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Check the message and all three suggestions")
+                .accessibilityHint("Show the full conversation details")
+                if let coaching = chat.coaching, !coaching.replies.isEmpty, !chat.thinking {
+                    Button {
+                        if state.guidanceRequested { state.openReply() }
+                        else { state.requestGuidance() }
+                    } label: {
+                        Image(systemName: state.guidanceRequested ? "lightbulb.fill" : "lightbulb")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(Style.accent)
+                            .frame(width: 34, height: 34)
+                            .background(Style.accentWash, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(state.guidanceRequested ? "Show guidance" : "Help me think it through")
+                }
             } else if let original = state.latestIncoming {
-                let meaning = incoming.translation.isEmpty ? original : incoming.translation
+                let meaning = incoming.source == original && incoming.error == nil && !incoming.translation.isEmpty
+                    ? incoming.translation : original
                 Button(action: state.openReply) {
                     VStack(alignment: .leading, spacing: 1) {
                         if incoming.translating && incoming.translation.isEmpty {
@@ -258,7 +368,7 @@ private struct ReplyPanel: View {
                 }
                 .labelStyle(.iconOnly).buttonBorderShape(.capsule).controlSize(.small)
                 .accessibilityLabel("Paste message and suggest replies")
-                if state.replyInput != nil && !chat.thinking && chat.coaching == nil {
+                if state.replyInput != nil && !chat.thinking && chat.coaching == nil && chat.coachError == nil && chat.error == nil {
                     pill("Suggest reply") { state.reply() }
                 }
                 Spacer(minLength: 0)
@@ -287,8 +397,18 @@ private struct ReplyPanel: View {
             if let input = state.replyAnchorText ?? state.replyInput {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(input).foregroundStyle(.secondary)
-                    if input == state.latestIncoming && !incoming.translation.isEmpty {
-                        Text(incoming.translation).foregroundStyle(Style.ink)
+                    if input == incoming.source, incoming.error == nil, !incoming.translation.isEmpty {
+                        Text(incoming.translation).foregroundStyle(Style.insight)
+                    } else if !state.guidanceRequested, let coaching = chat.coaching, !coaching.replies.isEmpty {
+                        if LanguageDetector.containsArabizi(input) {
+                            DisclosureGroup("What does this mean?") {
+                                Text(coaching.read).foregroundStyle(Style.insight)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .id(input)
+                        } else if chat.replyLanguage != state.preferences.primary {
+                            Text(coaching.read).foregroundStyle(Style.insight)
+                        }
                     }
                 }
                 .font(.caption)
@@ -385,11 +505,13 @@ private struct ReplyPanel: View {
 
     @ViewBuilder private var replyResults: some View {
         if chat.thinking {
-            HStack { ProgressView(); Text("Thinking of replies…").font(.subheadline) }
+            HStack { ProgressView(); Text(state.guidanceRequested ? "Thinking it through…" : "Thinking of replies…").font(.subheadline) }
         }
         if let problem = chat.error ?? chat.coachError {
             Text(problem).font(.callout).foregroundStyle(.red)
-            if state.captureReply != nil {
+            if state.guidanceRequested && !chat.isBusy {
+                Button("Try guidance again", action: state.retry).font(.subheadline)
+            } else if state.captureReply != nil {
                 Text("Capture the chat again to request another reply.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if !chat.isBusy {
@@ -398,6 +520,25 @@ private struct ReplyPanel: View {
             }
         }
         if let coaching = chat.coaching {
+            if coaching.replies.isEmpty {
+                CoachRead(coaching: coaching)
+                Button("Dismiss", action: state.dismissSuggestions).font(.subheadline.weight(.medium))
+            } else if state.guidanceRequested {
+                if !chat.thinking && chat.coachError == nil {
+                    CoachRead(coaching: coaching)
+                        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Style.accentWash, in: RoundedRectangle(cornerRadius: 12))
+                }
+            } else {
+                HStack {
+                    Button("Help me think it through", systemImage: "lightbulb", action: state.requestGuidance)
+                        .accessibilityHint("Ask for perspective using this same conversation")
+                    Spacer()
+                    Button("Dismiss", action: state.dismissSuggestions).foregroundStyle(.secondary)
+                }
+                .font(.footnote.weight(.semibold))
+                .frame(minHeight: 34)
+            }
             let captureID = state.captureReply?.id
             let recipient = state.captureHistoryName ?? state.captureReply?.title ?? state.savedChatName
             ForEach(Array(coaching.replies.enumerated()), id: \.offset) { _, item in
@@ -438,7 +579,6 @@ private struct ReplyPanel: View {
                 .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 6)
                 .background(Style.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            CoachRead(coaching: coaching)
         }
     }
 }
