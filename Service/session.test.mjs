@@ -17,7 +17,8 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
     connectionTimeoutMillis:1500,statement_timeout:2000})
   t.after(()=>pool.end())
   await pool.query('CREATE SCHEMA session_tests')
-  await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
+  const schema = await readFile(new URL('schema.sql',import.meta.url),'utf8')
+  await pool.query(schema)
   const master = randomBytes(32)
   const limits = {free:{reply:10,translation:10},global:100,salesEnabled:false}
   const db = store(pool,master,limits)
@@ -89,6 +90,26 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
       ()=>db.remove(token,async()=>{ revoked = true }),()=>db.logout(token))
     assert.equal(revoked,false)
     assert.equal((await db.account(sibling)).id,id)
+  })
+
+  await t.test('a delayed Apple revocation only retains sessions issued after reauthorization',async()=>{
+    const subject = 'reauthorized'
+    const legacy = await login(subject)
+    const {id} = await db.account(legacy)
+    await pool.query('ALTER TABLE sessions DROP COLUMN issued_at') // Simulate the legacy schema.
+    await pool.query(schema)
+    await pool.query(schema)
+    const old = await login(subject)
+    await pool.query(`UPDATE sessions SET issued_at=now()-interval '2 hours'
+      WHERE account=$1 AND issued_at IS NOT NULL`,[id])
+    const current = await login(subject,'new')
+    const event = {subject,occurredAt:new Date(Date.now()-3600000)}
+    await db.revoked(event)
+    await db.revoked(event)
+    await assert.rejects(db.account(old),unauthorized)
+    await assert.rejects(db.account(legacy),unauthorized)
+    assert.equal((await db.account(current)).id,id)
+    await db.remove(current,async grant=>assert.equal(grant,'new'))
   })
 
   async function duringCheck(subject,action,{count=1,failed=false}={}) {

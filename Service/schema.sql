@@ -44,3 +44,8 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS verified_at timestamptz NOT NULL D
 -- Distinguish later sign-ins after deletion from the former account sharing
 -- the same stable Apple appAccountToken.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS incarnation uuid NOT NULL DEFAULT gen_random_uuid();
+
+-- Prior session issue times are unknown. Only new sessions get an issue time.
+-- Re-running the schema must not make a legacy token look newly authorized.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS issued_at timestamptz;
+ALTER TABLE sessions ALTER COLUMN issued_at SET DEFAULT now();

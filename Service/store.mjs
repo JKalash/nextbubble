@@ -116,9 +116,19 @@ export function store(pool, master, limits) {
       if (!rowCount) throw new Failure(401,'invalid_challenge')
     },
     async revoked({subject,occurredAt}) {
-      // Deletion is idempotent. Late delivery must not remove a newer authorization.
-      await pool.query('DELETE FROM accounts WHERE subject=$1 AND authorized_at<=$2',
-        [keyed('subject:',subject),occurredAt])
+      // Preserve a newer authorization, never its predecessor's sessions.
+      // Serialize with sign-in and deletion before deciding what to retire.
+      await transaction(pool,async db => {
+        const {rows:[user]} = await db.query(`SELECT id,authorized_at<=$2 AS revoked
+          FROM accounts WHERE subject=$1 FOR UPDATE`,[keyed('subject:',subject),occurredAt])
+        if (!user) return
+        if (user.revoked) {
+          await db.query('DELETE FROM accounts WHERE id=$1',[user.id])
+        } else {
+          await db.query('DELETE FROM sessions WHERE account=$1 AND (issued_at IS NULL OR issued_at<=$2)',
+            [user.id,occurredAt])
+        }
+      })
     },
     async signIn({subject,refreshToken}) {
       const hash = keyed('subject:',subject)
