@@ -125,6 +125,7 @@ final class KeyboardState: ObservableObject {
         let after: String?
         let inserted: String
         let original: String
+        let copyVersion: Int?
 
         func matches(_ current: DraftExcerpt) -> Bool {
             guard current.document == document, !current.hasSelection,
@@ -349,7 +350,11 @@ final class KeyboardState: ObservableObject {
         }
         sync(after: applied)
         while !editing && !pendingKeys.isEmpty {
-            guard capture()?.document == field.document else { pendingKeys.removeAll(); return }
+            guard let draftAnchor, draftAnchor.document == field.document, capture() == draftAnchor,
+                  owner?.textDocumentProxy.isSecureTextEntry != true else {
+                pendingKeys.removeAll()
+                return
+            }
             switch pendingKeys.removeFirst() {
             case .type(let text): type(text)
             case .delete: deleteCharacter()
@@ -512,12 +517,17 @@ final class KeyboardState: ObservableObject {
         }
         let field = capture()
         let afterKeyEdit: Bool
-        if let key, contextStarted != nil || undoAnchor != nil {
+        if let key, contextStarted != nil || undoAnchor != nil || !pendingKeys.isEmpty {
             if let previous = draftAnchor ?? anchor ?? undoAnchor, let field {
                 afterKeyEdit = key.matches(field, from: previous)
             } else { afterKeyEdit = false }
         } else { afterKeyEdit = key != nil }
-        if !afterKeyEdit { checkHostDraft(field) }
+        if !afterKeyEdit {
+            // The host may swap the draft inside any one of the queued
+            // writes, even after the correction itself was confirmed.
+            if key != nil { pendingKeys.removeAll() }
+            checkHostDraft(field)
+        }
         if insertionIssue != nil { checkInsertionIssue(field) }
         if undoEdit != nil && (field == nil || owner?.hasFullAccess != true ||
             owner?.textDocumentProxy.isSecureTextEntry == true) { clearUndo() }
@@ -1809,7 +1819,8 @@ final class KeyboardState: ObservableObject {
             let erased = count > 0 ? anchor.source : ""
             let prefix = String((current.before ?? "").dropLast(erased.count))
             let receipt = UndoEdit(document: current.document, expectedBefore: prefix + value, after: current.after,
-                                   inserted: value, original: erased.isEmpty ? original : erased)
+                                   inserted: value, original: erased.isEmpty ? original : erased,
+                                   copyVersion: preferences.suggestsRepliesAutomatically ? clipboard.changeCount : nil)
             performEdit {
                 // The edit runs on the next turn of the main actor. Recheck
                 // before the first deletion, including an explicit replacement.
@@ -1834,7 +1845,7 @@ final class KeyboardState: ObservableObject {
                 let observed = try await self.observeInsertion(after: gap)
                 guard self.profileRevision == revision, self.profileIsCurrent() else { return }
                 guard let confirmed = observed, confirmed != gap, receipt.matches(confirmed) else {
-                    self.reportInsertionIssue(observed, gap: gap, removed: erased)
+                    self.reportInsertionIssue(observed, gap: gap, removed: erased, copyVersion: receipt.copyVersion)
                     return
                 }
                 if isReply, self.chat.coaching?.replies.contains(where: { $0.reply == value }) == true {
@@ -1930,6 +1941,7 @@ final class KeyboardState: ObservableObject {
         fileprivate let started = ContinuousClock.now
         fileprivate let field: DraftExcerpt
         fileprivate let original: String?
+        fileprivate let copyVersion: Int?
         var canRestore: Bool { original != nil }
     }
     @Published private(set) var insertionIssue: InsertionIssue?
@@ -1953,7 +1965,7 @@ final class KeyboardState: ObservableObject {
 
     // Undo and Restore can both put private text back into the composer.
     // Recheck before writing even if a different chat has the same draft.
-    private func canRestoreHere() -> Bool {
+    private func canRestoreHere(since copyVersion: Int?) -> Bool {
         guard !hasWaitingCapture, !readingClipboard, !expireContext(verifySaved: true) else { return false }
         do {
             if let fresh = try ChatCaptureInbox.latest() {
@@ -1961,13 +1973,17 @@ final class KeyboardState: ObservableObject {
                 return false
             }
         } catch { return false }
-        return !preferences.suggestsRepliesAutomatically || automaticPastePaused || !hasUnprocessedCopy
+        // A copy already present when the user explicitly accepted Polish
+        // or a selected-text edit predates the write. Only a newer one can
+        // signal a handoff. Leave the pending copy untouched for the timer.
+        return !preferences.suggestsRepliesAutomatically || automaticPastePaused ||
+            copyVersion == clipboard.changeCount || !hasUnprocessedCopy
     }
 
     private func recovery(for id: UUID) -> InsertionIssue? {
         checkInsertionIssue(capture())
         guard let issue = insertionIssue, issue.id == id else { return nil }
-        guard canRestoreHere() else {
+        guard canRestoreHere(since: issue.copyVersion) else {
             insertionIssue = nil
             return nil
         }
@@ -1983,7 +1999,7 @@ final class KeyboardState: ObservableObject {
         performEdit {
             guard self.recovery(for: id) != nil else { return }
             self.insertionIssue = nil
-            try await self.writeOriginal(original, to: issue.field, using: proxy)
+            try await self.writeOriginal(original, to: issue.field, using: proxy, copyVersion: issue.copyVersion)
         }
     }
 
@@ -2001,23 +2017,24 @@ final class KeyboardState: ObservableObject {
         return nil
     }
 
-    private func reportInsertionIssue(_ observed: DraftExcerpt?, gap: DraftExcerpt, removed: String) {
+    private func reportInsertionIssue(_ observed: DraftExcerpt?, gap: DraftExcerpt, removed: String, copyVersion: Int?) {
         close()
         clearAssist()
         guard let observed, observed == capture(), profileIsCurrent(),
               owner?.hasFullAccess == true, owner?.textDocumentProxy.isSecureTextEntry != true else { return }
         let recoverable = observed == gap && !gap.hasSelection && !removed.isEmpty
-        insertionIssue = InsertionIssue(field: observed, original: recoverable ? removed : nil)
+        insertionIssue = InsertionIssue(field: observed, original: recoverable ? removed : nil, copyVersion: copyVersion)
     }
 
-    private func writeOriginal(_ original: String, to gap: DraftExcerpt, using proxy: UITextDocumentProxy) async throws {
+    private func writeOriginal(_ original: String, to gap: DraftExcerpt, using proxy: UITextDocumentProxy,
+                               copyVersion: Int?) async throws {
         guard !original.isEmpty else { return }
         let receipt = UndoEdit(document: gap.document, expectedBefore: (gap.before ?? "") + original,
-                               after: gap.after, inserted: original, original: "")
+                               after: gap.after, inserted: original, original: "", copyVersion: copyVersion)
         proxy.insertText(original)
         let observed = try await observeInsertion(after: gap)
         if observed == gap || observed.map(receipt.matches) != true {
-            reportInsertionIssue(observed, gap: gap, removed: original)
+            reportInsertionIssue(observed, gap: gap, removed: original, copyVersion: copyVersion)
         }
     }
 
@@ -2025,14 +2042,14 @@ final class KeyboardState: ObservableObject {
         guard profileIsCurrent(), !editing, let receipt = undoEdit,
               let field = undoAnchor, let proxy = owner?.textDocumentProxy else { return }
         guard owner?.hasFullAccess == true, proxy.isSecureTextEntry != true,
-              field == capture(), receipt.matches(field), canRestoreHere() else {
+              field == capture(), receipt.matches(field), canRestoreHere(since: receipt.copyVersion) else {
             clearUndo()
             return
         }
         performEdit {
             guard self.undoAnchor == field, self.capture() == field,
                   self.owner?.hasFullAccess == true, proxy.isSecureTextEntry != true,
-                  self.canRestoreHere() else {
+                  self.canRestoreHere(since: receipt.copyVersion) else {
                 self.clearUndo()
                 return
             }
@@ -2045,13 +2062,13 @@ final class KeyboardState: ObservableObject {
                 }, validateReplacement: {
                     guard self.profileRevision == revision, self.profileIsCurrent(),
                           self.owner?.hasFullAccess == true, proxy.isSecureTextEntry != true,
-                          self.canRestoreHere() else {
+                          self.canRestoreHere(since: receipt.copyVersion) else {
                         throw CancellationError()
                     }
                 })
             self.clearReplyEdit()
             self.close()
-            try await self.writeOriginal(receipt.original, to: gap, using: proxy)
+            try await self.writeOriginal(receipt.original, to: gap, using: proxy, copyVersion: receipt.copyVersion)
         }
     }
 

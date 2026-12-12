@@ -434,6 +434,30 @@ final class SelectionTests: XCTestCase {
         }
     }
 
+    @MainActor func testBufferedInputStopsWhenTheHostSwapsDraftsDuringReplay() async throws {
+        for connected in [true,false] {
+            let f = try HighlightFixture()
+            defer { f.close() }
+            let proxy = f.host.proxy
+            f.host.access = connected
+            for key in "teh" { f.state.type(String(key)) }
+            proxy.nextInsertion = { text in
+                proxy.field.insertText(text)
+                proxy.nextInsertion = { _ in
+                    proxy.field.text = "another conversation"
+                }
+            }
+            f.state.type(" ")
+            XCTAssertTrue(f.state.correctingWord)
+            for key in "private" { f.state.type(String(key)) }
+            try await f.settle { !f.state.editing }
+            XCTAssertEqual(proxy.field.text, "another conversation")
+            f.state.type("!")
+            XCTAssertEqual(proxy.field.text, "another conversation!")
+            XCTAssertTrue(f.requests.isEmpty)
+        }
+    }
+
     @MainActor func testBufferedInputWaitsForDelayedCorrection() async throws {
         let f = try HighlightFixture()
         defer { f.close() }
@@ -1691,6 +1715,31 @@ final class SelectionTests: XCTestCase {
         try await f.settle { f.state.outgoing.finished }
         XCTAssertEqual(f.requests.count,count + 1)
         XCTAssertEqual(f.state.outgoing.source,"Can we meet tomorrow?!")
+    }
+
+    @MainActor func testRestoreAfterPolishOnlyRejectsCopiesNewerThanTheTap() async throws {
+        for newer in [true,false] {
+            let f = try HighlightFixture()
+            defer { f.close() }
+            let draft = "um can we can we meet?"
+            f.state.type(draft)
+            f.state.prepareDraft(polish:true)
+            try await f.settle { f.state.outgoing.finished }
+            f.board.string = "Already copied while reviewing"
+            f.host.proxy.nextInsertion = { _ in }
+            f.state.useDraftTranslation()
+            try await f.settle { !f.state.editing }
+            let issue = try XCTUnwrap(f.state.insertionIssue)
+            if newer { f.board.string = "Something else" }
+            f.state.restoreDraft(issue.id)
+            try await f.settle { !f.state.editing }
+            XCTAssertEqual(f.host.proxy.field.text,newer ? "" : draft)
+            XCTAssertNil(f.state.insertionIssue)
+            XCTAssertEqual(f.requests.count,1)
+            var pending = false
+            f.state.openClipboardIfEnabled { _ in pending = true; return nil }
+            XCTAssertTrue(pending)
+        }
     }
 
     @MainActor func testSwitchingIntoAnExistingDraftPolishesOnlyTheLastLine() async throws {
