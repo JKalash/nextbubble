@@ -34,7 +34,12 @@ final class KeyboardState: ObservableObject {
     @Published private(set) var placement: ReplyPlacement?
     @Published private(set) var pasteReview: PasteReview?
     @Published var preferences = Preferences()
-    @Published var reviewing = false
+    @Published var reviewing = false {
+        didSet { if oldValue != reviewing { pasteRevision &+= 1 } }
+    }
+    // A PasteButton callback can outlive the button that requested it.
+    // Capture only a revision in the view, never the contents of the field.
+    private(set) var pasteRevision = 0
     @Published var isCompact = false
     @Published private(set) var returnAction = KeyboardReturnAction.lineBreak
     @Published private(set) var hasUndo = false
@@ -172,6 +177,7 @@ final class KeyboardState: ObservableObject {
     var capturedReplyTitle: String? { captureReply.map { captureHistoryName ?? $0.title ?? "Chat screenshot" } }
 
     func close() {
+        pasteRevision &+= 1
         placement = nil
         pasteReview = nil
         chat.reset()
@@ -478,6 +484,7 @@ final class KeyboardState: ObservableObject {
     /// Captures the current insertion point before an AI request.
     private func begin(pasted: Bool) -> DraftExcerpt? {
         guard profileIsCurrent(), !editing, placement == nil, let context = capture() else { return nil }
+        pasteRevision &+= 1
         chat.reset()
         guidanceRequested = false
         anchor = context
@@ -494,6 +501,15 @@ final class KeyboardState: ObservableObject {
             chat.error = error.localizedDescription
             return nil
         }
+    }
+
+    func acceptsPaste(_ revision: Int) -> Bool {
+        guard revision == pasteRevision, profileIsCurrent(), !editing,
+              owner?.hasFullAccess == true, owner?.textDocumentProxy.isSecureTextEntry != true else { return false }
+        sync()
+        refreshCapture(force:true)
+        return revision == pasteRevision && capture() != nil && !hasWaitingCapture &&
+            placement == nil && pasteReview == nil && captureReview == nil
     }
 
     func pasteAndSuggest(_ text: String) {
@@ -724,6 +740,11 @@ final class KeyboardState: ObservableObject {
 
     private func scheduleDraft(for context: DraftExcerpt, afterKeyEdit: Bool) {
         guard draftAnchor != context else { return }
+        if !reviewing {
+            pasteRevision &+= 1
+            // A change can leave Paste visible (for example a space or a digit).
+            if !hasEditableDraft && !showsInlineReplies { objectWillChange.send() }
+        }
         let previous = draftAnchor
         manualDraftPreview = false
         polishing = false
@@ -1013,13 +1034,8 @@ final class KeyboardState: ObservableObject {
         } catch { captureNotice = error.localizedDescription }
     }
 
-    func pasteScreenshot(from providers: [NSItemProvider]) {
-        sync()
-        guard replying, let field = capture(), let image = providers.first else { return }
-        guard owner?.hasFullAccess == true else {
-            captureNotice = "Enable Allow Full Access in iOS Settings."
-            return
-        }
+    func pasteScreenshot(from providers: [NSItemProvider], revision: Int) {
+        guard acceptsPaste(revision), replying, let field = capture(), let image = providers.first else { return }
         screenshotJob?.cancel()
         captureNotice = "Reading screenshot…"
         screenshotJob = Task { [weak self] in
@@ -1027,8 +1043,7 @@ final class KeyboardState: ObservableObject {
                 let context = try Vault.captureContext()
                 let capture = try await ChatScreenshotOCR.capture(from: image)
                 try Task.checkCancellation()
-                guard let self, self.profileIsCurrent(), self.replying, self.owner?.hasFullAccess == true,
-                      self.capture() == field, self.owner?.textDocumentProxy.isSecureTextEntry != true else { return }
+                guard let self, self.acceptsPaste(revision), self.replying, self.capture() == field else { return }
                 try context.withCurrent { try ChatCaptureInbox.publish(capture) }
                 self.openCaptureReview()
             } catch {

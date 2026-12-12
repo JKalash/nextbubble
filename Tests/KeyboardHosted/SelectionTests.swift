@@ -437,6 +437,41 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(f.host.proxy.field.text,"Later draft")
     }
 
+    @MainActor func testPasteBelongsToOneFieldAndOneOpeningOfReview() throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        let toolbar = f.state.pasteRevision
+        XCTAssertTrue(f.state.acceptsPaste(toolbar))
+        f.host.proxy.field.text = "123"
+        XCTAssertFalse(f.state.acceptsPaste(toolbar))
+        let replacement = f.state.pasteRevision
+        XCTAssertTrue(f.state.acceptsPaste(replacement))
+        f.state.openReply()
+        let panel = f.state.pasteRevision
+        XCTAssertFalse(f.state.acceptsPaste(replacement))
+        XCTAssertTrue(f.state.acceptsPaste(panel))
+        f.state.backToKeys()
+        f.state.openReply()
+        XCTAssertFalse(f.state.acceptsPaste(panel))
+        XCTAssertTrue(f.state.acceptsPaste(f.state.pasteRevision))
+        f.host.proxy.isSecureTextEntry = true
+        XCTAssertFalse(f.state.acceptsPaste(f.state.pasteRevision))
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
+    @MainActor func testPendingPasteYieldsToScreenshotBeforePoll() throws {
+        let f = try HighlightFixture()
+        let share = ChatCapture(title:"Example", lines:[.init(speaker:.them,text:"Coffee at five?")])
+        defer { _ = try? ChatCaptureInbox.consume(share); f.close() }
+        f.state.openReply()
+        let pending = f.state.pasteRevision
+        try ChatCaptureInbox.publish(share)
+        XCTAssertFalse(f.state.acceptsPaste(pending))
+        XCTAssertEqual(f.state.waitingCapture,share)
+        XCTAssertFalse(f.state.reviewing)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
     @MainActor func testLosingFullAccessHidesPendingScreenshotAndSavedNames() throws {
         let f = try HighlightFixture()
         let share = ChatCapture(title:"Example", lines:[.init(speaker:.them,text:"Coffee at five?")])

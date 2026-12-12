@@ -536,8 +536,8 @@ private struct ReplyContextStrip: View {
                     .foregroundStyle(.secondary).font(state.clipboardNotice == nil ? .footnote : .caption)
                     .lineLimit(2).minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5)
-                PasteButton(payloadType: String.self) { items in
-                    if let text = items.first { state.pasteAndSuggest(text) }
+                PasteButton(payloadType: String.self) { [revision = state.pasteRevision] items in
+                    if let text = items.first, state.acceptsPaste(revision) { state.pasteAndSuggest(text) }
                 }
                 .labelStyle(.titleOnly).buttonBorderShape(.capsule).controlSize(.small).tint(Style.action)
                 .accessibilityLabel("Paste message and suggest replies")
@@ -746,16 +746,18 @@ private struct ReplyPanel: View {
                     if chat.coachError != KeyboardState.missingQuestion {
                         HStack(spacing: 10) {
                             sourceLabel("One message", hint: "Copy their last bubble.", icon: "text.bubble")
-                            PasteButton(payloadType: String.self) { items in
-                                if let text = items.first { state.pasteAndSuggest(text) }
+                            PasteButton(payloadType: String.self) { [revision = state.pasteRevision] items in
+                                if let text = items.first, state.acceptsPaste(revision) { state.pasteAndSuggest(text) }
                             }.accessibilityLabel("Paste message and suggest replies")
                         }
                         Divider()
                     }
                     HStack(spacing: 10) {
                         sourceLabel("Screenshot", hint: "Use Share → NextBubble, or paste a copied image.", icon: "text.viewfinder")
-                        PasteButton(supportedContentTypes: [.image], payloadAction: state.pasteScreenshot)
-                            .accessibilityLabel("Paste screenshot")
+                        PasteButton(supportedContentTypes: [.image]) { [revision = state.pasteRevision] providers in
+                            state.pasteScreenshot(from: providers, revision: revision)
+                        }
+                        .accessibilityLabel("Paste screenshot")
                     }
                     Divider()
                 }
@@ -935,8 +937,8 @@ private struct ReplyPanel: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Reply using this chat’s saved messages")
-            PasteButton(payloadType: String.self) { items in
-                if let text = items.first {
+            PasteButton(payloadType: String.self) { [revision = state.pasteRevision] items in
+                if let text = items.first, state.acceptsPaste(revision) {
                     choosingSavedChat = false
                     state.reply(to: text, savedChat: saved.id)
                 }
