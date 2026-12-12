@@ -38,12 +38,45 @@ export function store(pool, master, limits) {
     return Buffer.concat([cipher.update(data.subarray(28)),cipher.final()]).toString()
   }
 
+  // Compare expiry against wall time even if a transaction had to wait.
   async function account(db, token, lock=false) {
-    const {rows} = await db.query(`SELECT a.id, a.incarnation, a.original_id, a.paid_until, a.checked_at, a.verified_at, s.expires
-      FROM sessions s JOIN accounts a ON a.id=s.account WHERE s.digest=$1 AND s.expires>now()
+    const {rows} = await db.query(`SELECT a.id, a.incarnation, a.original_id, a.paid_until, a.checked_at, a.verified_at, s.expires,
+      a.verified_at<=clock_timestamp()-interval '24 hours' AS due
+      FROM sessions s JOIN accounts a ON a.id=s.account WHERE s.digest=$1 AND s.expires>clock_timestamp()
       ${lock ? 'FOR UPDATE OF a' : ''}`,[digest(token)])
     return allowed(rows[0])
   }
+  // Always lock the account before its session, as in cascading deletion. A
+  // separate statement sees logout even when the join used an earlier snapshot.
+  async function lockSession(db,token,id) {
+    const {rows} = await db.query(`SELECT 1 FROM sessions
+      WHERE digest=$1 AND account=$2 AND expires>clock_timestamp() FOR UPDATE`,[digest(token),id])
+    allowed(rows[0])
+  }
+
+  const checks = new Map()
+  async function verifyGrant({id,incarnation},refreshIdentity) {
+    const {rows:[row]} = await pool.query(`SELECT encrypted_refresh,subject FROM accounts
+      WHERE id=$1 AND incarnation=$2 AND verified_at<=clock_timestamp()-interval '24 hours'`,[id,incarnation])
+    if (!row) return
+    // Release the database connection while waiting for Apple. A concurrent
+    // logout, deletion or new authorization must be able to finish first.
+    const subject = await refreshIdentity(open(row.encrypted_refresh,row.subject)).catch(()=>null)
+    await transaction(pool,async db => {
+      // Only a still-due, identical grant can accept this result. This also
+      // fences off late responses from another replica after a successful check.
+      const result = await db.query(`SELECT 1 FROM accounts WHERE id=$1 AND incarnation=$2
+        AND encrypted_refresh=$3 AND verified_at<=clock_timestamp()-interval '24 hours' FOR UPDATE`,
+        [id,incarnation,row.encrypted_refresh])
+      if (!result.rowCount) return
+      if (!subject || !keyed('subject:',subject).equals(row.subject)) {
+        await db.query('DELETE FROM sessions WHERE account=$1',[id])
+      } else {
+        await db.query('UPDATE accounts SET verified_at=clock_timestamp() WHERE id=$1',[id])
+      }
+    })
+  }
+
   async function allowance(db, user) {
     const {rows:[counts]} = await db.query(`SELECT
       count(*) FILTER(WHERE kind='reply' AND billable)::int AS reply,
@@ -104,30 +137,23 @@ export function store(pool, master, limits) {
     },
     async account(token, refreshIdentity) {
       const current = await account(pool,token)
-      const due = user => user.verified_at <= Date.now()-86400000
-      if (!due(current)) return current
-      // Private staging cannot receive public callbacks. Recheck at first use after 24h.
-      // Serialize across replicas and recheck after locking so parallel requests share one verification.
-      const user = await transaction(pool,async db => {
-        const locked = await account(db,token,true)
-        if (!due(locked)) return locked
-        const {rows:[row]} = await db.query('SELECT encrypted_refresh,subject FROM accounts WHERE id=$1',[locked.id])
-        const subject = await refreshIdentity(open(row.encrypted_refresh,row.subject)).catch(()=>null)
-        if (!subject || !keyed('subject:',subject).equals(row.subject)) {
-          // A temporary Apple failure requires another sign-in. Never delete the account on a network failure.
-          await db.query('DELETE FROM sessions WHERE account=$1',[locked.id])
-          return null
-        }
-        await db.query('UPDATE accounts SET verified_at=now() WHERE id=$1',[locked.id])
-        return locked
-      })
-      return allowed(user)
+      if (!current.due) return current
+      // Share verification within this service, never the caller's authorization.
+      const key = current.incarnation
+      if (!checks.has(key)) {
+        checks.set(key,verifyGrant(current,refreshIdentity).finally(()=>checks.delete(key)))
+      }
+      await checks.get(key)
+      const latest = await account(pool,token)
+      if (latest.due) throw new Failure(401,'sign_in')
+      return latest
     },
     async status(token) { return allowance(pool,await account(pool,token)) },
     async logout(token) { await pool.query('DELETE FROM sessions WHERE digest=$1',[digest(token)]) },
     async remove(token,revoke) {
       await transaction(pool,async db => {
         const {id} = await account(db,token,true)
+        await lockSession(db,token,id)
         const {rows:[row]} = await db.query('SELECT encrypted_refresh,subject FROM accounts WHERE id=$1',[id])
         await revoke(open(row.encrypted_refresh,row.subject))
         await db.query('DELETE FROM accounts WHERE id=$1',[id])
@@ -151,6 +177,8 @@ export function store(pool, master, limits) {
           VALUES ((now() AT TIME ZONE 'UTC')::date,1) ON CONFLICT(day) DO UPDATE
           SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$1`,[limits.global])
         if (!result.rowCount) throw new Failure(503,'capacity')
+        // A logout while waiting for the global budget rolls back both counters.
+        await lockSession(db,token,user.id)
         info.remaining[kind]--
         return info
       })
