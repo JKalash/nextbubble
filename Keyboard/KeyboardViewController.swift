@@ -700,7 +700,7 @@ final class KeyboardState: ObservableObject {
             clearAssist()
             guard let sample = KeyboardPracticeSample.allCases.first(where: { $0.message == message }),
                   (!automatically || preferences.suggestsRepliesAutomatically) else { return }
-            if automatically { KeyboardSetupCheck.recordAutomaticSamplePaste() }
+            KeyboardSetupCheck.recordSamplePaste(automatic: automatically)
             anchor = current
             pasted = true
             showsInlineReplies = true
@@ -2206,6 +2206,7 @@ final class KeyboardState: ObservableObject {
         guard revision == profileRevision, preferences.suggestsRepliesAutomatically, preferences.clipboardOptInChangeCount == baseline,
               practice || preferences.liveRepliesAvailable, copyStillCurrent(version) else { return }
         guard let value else {
+            if practice { KeyboardSetupCheck.invalidateAutomaticSample() }
             skipCopy(version, notice: "Can’t read this copy. Tap Paste or allow paste in Settings.")
             automaticPastePaused = true
             return

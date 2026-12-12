@@ -4,27 +4,38 @@ import Security
 import CryptoKit
 #endif
 
-/// Device-only receipts from keyboard setup. Neither receipt contains message text.
+/// Device-only checks of past keyboard activity. Only dates are stored, never message text.
 struct KeyboardSetupCheck: Equatable {
     private static let service = "NextBubble Setup Check"
     private static let keyboardAccount = "keyboard-with-full-access"
     private static let pasteAccount = "automatic-sample-paste"
+    private static let manualAccount = "manual-sample-paste"
 
     var keyboardAvailableAt: Date?
     var automaticPasteAt: Date?
+    var manualPasteAt: Date?
     var isVerified: Bool { keyboardAvailableAt != nil }
+
+    func checkedSample(automatic: Bool) -> Bool {
+        isVerified && (automatic ? automaticPasteAt : manualPasteAt) != nil
+    }
 
     static func load() -> Self {
         Self(keyboardAvailableAt: try? Vault.load(Date.self, account: keyboardAccount, service: service),
-             automaticPasteAt: try? Vault.load(Date.self, account: pasteAccount, service: service))
+             automaticPasteAt: try? Vault.load(Date.self, account: pasteAccount, service: service),
+             manualPasteAt: try? Vault.load(Date.self, account: manualAccount, service: service))
     }
 
     static func recordKeyboardAvailable() {
         try? Vault.save(Date(), account: keyboardAccount, service: service)
     }
 
-    static func recordAutomaticSamplePaste() {
-        try? Vault.save(Date(), account: pasteAccount, service: service)
+    static func recordSamplePaste(automatic: Bool) {
+        try? Vault.save(Date(), account: automatic ? pasteAccount : manualAccount, service: service)
+    }
+
+    static func invalidateAutomaticSample() {
+        try? Vault.remove(account: pasteAccount, service: service)
     }
 }
 

@@ -420,6 +420,52 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(f.host.field.text, "I need to check first")
     }
 
+    @MainActor func testFailedPracticeReadInvalidatesOnlyAutomaticPractice() throws {
+        let f = try Fixture(automatic:true,connected:false)
+        defer { f.close() }
+        func copy(_ sample: KeyboardPracticeSample) {
+            f.board.setItems([[UTType.utf8PlainText.identifier:sample.message,
+                               KeyboardPracticeSample.marker:Data(sample.rawValue.utf8)]])
+        }
+        copy(.plans)
+        f.state.openClipboardIfEnabled()
+        XCTAssertEqual(f.state.chat.practice,.plans)
+        XCTAssertNotNil(KeyboardSetupCheck.load().automaticPasteAt)
+        // No real clipboard activity is recorded as practice.
+        f.board.string = "Meet tomorrow?"
+        f.state.openClipboardIfEnabled()
+        XCTAssertNotNil(KeyboardSetupCheck.load().automaticPasteAt)
+        copy(.spanish)
+        var attempted = false
+        f.state.openClipboardIfEnabled { _ in attempted = true; return nil }
+        XCTAssertTrue(attempted)
+        XCTAssertNil(KeyboardSetupCheck.load().automaticPasteAt)
+        XCTAssertTrue(KeyboardSetupCheck.load().isVerified)
+        f.state.pasteAndSuggest(KeyboardPracticeSample.spanish.message)
+        XCTAssertEqual(f.state.chat.practice,.spanish)
+        XCTAssertTrue(KeyboardSetupCheck.load().checkedSample(automatic:false))
+        XCTAssertFalse(KeyboardSetupCheck.load().checkedSample(automatic:true))
+        copy(.plans)
+        f.state.openClipboardIfEnabled()
+        XCTAssertEqual(f.state.chat.practice,.plans)
+        XCTAssertNotNil(KeyboardSetupCheck.load().automaticPasteAt)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
+    func testOpeningKeyboardIsNotACompletedSample() {
+        let now = Date()
+        let keyboard = KeyboardSetupCheck(keyboardAvailableAt:now)
+        XCTAssertFalse(keyboard.checkedSample(automatic:true))
+        XCTAssertFalse(keyboard.checkedSample(automatic:false))
+        let auto = KeyboardSetupCheck(keyboardAvailableAt:now,automaticPasteAt:now)
+        XCTAssertTrue(auto.checkedSample(automatic:true))
+        XCTAssertFalse(auto.checkedSample(automatic:false))
+        let manual = KeyboardSetupCheck(keyboardAvailableAt:now,manualPasteAt:now)
+        XCTAssertFalse(manual.checkedSample(automatic:true))
+        XCTAssertTrue(manual.checkedSample(automatic:false))
+        XCTAssertFalse(KeyboardSetupCheck(automaticPasteAt:now).checkedSample(automatic:true))
+    }
+
     @MainActor func testManualPracticeDoesNotContactConfiguredProvider() async throws {
         let f = try Fixture(automatic: false)
         defer { f.close() }
@@ -428,7 +474,9 @@ final class KeyboardTests: XCTestCase {
                            KeyboardPracticeSample.marker: Data(sample.rawValue.utf8)]])
         f.state.openClipboardIfEnabled()
         XCTAssertNil(f.state.chat.practice)
+        let start = Date()
         f.state.pasteAndSuggest(sample.message)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(KeyboardSetupCheck.load().manualPasteAt),start)
         XCTAssertEqual(f.state.chat.practice, .plans)
         f.state.requestGuidance()
         let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
