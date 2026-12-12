@@ -306,7 +306,7 @@ struct QuickSetupView: View {
                 Text("For live replies, NextBubble processes the chat text you choose and relevant writing examples with OpenAI. You always send the final message yourself.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 choice(true, "When I copy", "While the keyboard is open, new copies go to OpenAI for replies. In other languages, paused drafts can also go for translation. iOS may ask to allow paste.")
-                choice(false, "Only when I tap", "Tap Paste or confirm a screenshot to request a reply. Drafts stay on your phone.")
+                choice(false, "Only when I tap", "Paste a message or confirm a screenshot for replies. Highlight your draft and tap Translate or Polish to work on just that text.")
             }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             if let automatic {
@@ -493,7 +493,7 @@ struct KeyboardPracticeView: View {
     }
 
     private var guidance: String {
-        if !draft.isEmpty { return "This is a practice field. Nothing you type here gets sent to a contact." }
+        if !draft.isEmpty { return "Try the smiley next to Space for emoji. Nothing here gets sent to a contact." }
         if copiedVersion == nil {
             return "Copy a message to try prewritten replies. Both samples work without an API key."
         }
