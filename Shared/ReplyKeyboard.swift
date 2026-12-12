@@ -1,3 +1,88 @@
+import Foundation
+
+/// Deliberately small and offline. Leave names, mixed scripts, texting shorthand,
+/// unusual spelling and unknown words alone, even if a dictionary dislikes them.
+struct TypingCorrection {
+    static let preferenceKey = "correctCommonTypos"
+    static let replacements = [
+        "teh": "the", "hte": "the", "thier": "their", "taht": "that",
+        "thsi": "this", "thsoe": "those", "hwo": "how", "whne": "when", "waht": "what",
+        "whta": "what", "coudl": "could", "shoudl": "should", "woudl": "would",
+        "becuase": "because", "beacuse": "because", "alwyas": "always",
+        "wiht": "with", "yuo": "you", "yuor": "your", "yrou": "your",
+        "thansk": "thanks", "tahnks": "thanks", "thnaks": "thanks", "plase": "please",
+        "pleaes": "please", "peopel": "people", "htey": "they", "tommorow": "tomorrow",
+        "tommorrow": "tomorrow", "tomorow": "tomorrow", "tonihgt": "tonight",
+        "rigth": "right", "soem": "some", "tiem": "time", "beleive": "believe",
+        "recieve": "receive", "mesage": "message", "meesage": "message",
+        "qeu": "que", "poruqe": "porque", "puedp": "puedo",
+        "pueds": "puedes", "graicas": "gracias",
+        "gracais": "gracias", "muhcas": "muchas",
+        "tmbien": "también", "ahroa": "ahora",
+        "simepre": "siempre"
+    ]
+
+    struct Change {
+        let remove: String
+        let insert: String
+    }
+
+    private struct Receipt {
+        let document: UUID
+        let expectedHash: Int
+        let undo: Change
+    }
+
+    private var receipt: Receipt?
+    private var candidate = ""
+    private var field: UUID?
+    private static let prefixes = Set(replacements.keys.flatMap { word in
+        (1...word.count).map { String(word.prefix($0)) }
+    })
+
+    /// Only consider a complete word just typed on these keys at the end of
+    /// the field. Never fix existing text, pasted words or an AI suggestion.
+    mutating func key(_ key: String, at draft: DraftExcerpt?) -> Change? {
+        receipt = nil
+        guard let draft, !draft.hasSelection, (draft.after ?? "").isEmpty else {
+            candidate = ""
+            return nil
+        }
+        let before = draft.before ?? ""
+        if field != draft.document || !before.hasSuffix(candidate) { candidate = "" }
+        field = draft.document
+        let prefix = before.dropLast(candidate.count)
+        guard prefix.last?.isWhitespace ?? true else { candidate = ""; return nil }
+        guard key == " " else {
+            let next = candidate + key
+            candidate = key.count == 1 && Self.prefixes.contains(next) ? next : ""
+            return nil
+        }
+        defer { candidate = "" }
+        guard let corrected = Self.replacements[candidate] else { return nil }
+        let common = candidate.commonPrefix(with: corrected).count
+        let tail = String(candidate.dropFirst(common))
+        let replacement = String(corrected.dropFirst(common)) + " "
+        let expected = String(prefix) + corrected + " "
+        receipt = Receipt(document: draft.document, expectedHash: expected.hashValue,
+                          undo: Change(remove: replacement, insert: tail))
+        return Change(remove: tail, insert: replacement)
+    }
+
+    /// Immediate Backspace restores the original spelling, without the space.
+    /// Hitting Space again accepts that original spelling.
+    mutating func backspace(at draft: DraftExcerpt?) -> Change? {
+        defer { self = Self() }
+        guard let receipt, let draft, receipt.document == draft.document,
+              !draft.hasSelection, (draft.after ?? "").isEmpty,
+              let before = draft.before, before.hashValue == receipt.expectedHash,
+              before.hasSuffix(receipt.undo.remove) else { return nil }
+        return receipt.undo
+    }
+}
+
+#if canImport(UIKit)
+
 import SwiftUI
 
 /// The demo and the extension share the same keys, gestures and reply picker.
@@ -246,3 +331,4 @@ struct ReplyPager: View {
                                       : "Insert reply \(index + 1) of \(replies.count) in the draft")
     }
 }
+#endif

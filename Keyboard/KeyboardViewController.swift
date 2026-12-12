@@ -114,14 +114,52 @@ final class KeyboardState: ObservableObject {
                             selected: proxy.selectedText, after: proxy.documentContextAfterInput)
     }
 
+    private var correction = TypingCorrection()
+
+    private func correctionContext(_ proxy: UITextDocumentProxy) -> DraftExcerpt? {
+        guard proxy.isSecureTextEntry != true, proxy.autocorrectionType != .no,
+              (proxy.keyboardType ?? .default) == .default,
+              UserDefaults.standard.object(forKey: TypingCorrection.preferenceKey) as? Bool != false else { return nil }
+        return capture()
+    }
+
     func type(_ text: String) {
-        owner?.textDocumentProxy.insertText(text)
+        guard let proxy = owner?.textDocumentProxy, !editing else { return }
+        let current = correctionContext(proxy)
+        if let change = correction.key(text, at: current), let current {
+            applyKeyChange(change, to: current, proxy: proxy, fallback: { proxy.insertText(text) })
+            return
+        }
+        proxy.insertText(text)
         sync()
     }
 
     func deleteCharacter() {
-        owner?.textDocumentProxy.deleteBackward()
+        guard let proxy = owner?.textDocumentProxy, !editing else { return }
+        let current = correctionContext(proxy)
+        if let change = correction.backspace(at: current), let current {
+            applyKeyChange(change, to: current, proxy: proxy, fallback: proxy.deleteBackward)
+            return
+        }
+        proxy.deleteBackward()
         sync()
+    }
+
+    private func applyKeyChange(_ change: TypingCorrection.Change, to field: DraftExcerpt,
+                                proxy: UITextDocumentProxy, fallback: @escaping () -> Void) {
+        editing = true
+        editTask = Task {
+            defer { editing = false; if !Task.isCancelled { sync() } }
+            guard !Task.isCancelled, capture() == field else { correction = .init(); return }
+            do {
+                try await TextEdit.erase(change.remove, from: field, read: capture, backspace: proxy.deleteBackward,
+                                         restore: proxy.insertText)
+                proxy.insertText(change.insert)
+            } catch {
+                correction = .init()
+                if !Task.isCancelled, capture() == field { fallback() }
+            }
+        }
     }
 
     func sync() {
@@ -772,6 +810,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func disappear() {
+        correction = .init()
         editTask?.cancel()
         undoEdit = nil
         undoAnchor = nil
