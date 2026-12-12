@@ -457,8 +457,8 @@ struct CoreChecks {
         }
         check(updates.isEmpty, "Do not preview an invisible translation")
         let prefix = #"data: {"choices":[{"delta":{"content":"\u200f"}}]}"# + "\n\n"
-        let body = #"data: {"choices":[{"delta":{"content":"أهلا\u0085cafe\u0301\u2028👨‍👧‍👦\u2029ma3 mum"},"finish_reason":"stop"}]}"# + "\n\n"
-        StubHTTP.respond = { _ in (200, Data((prefix + body).utf8)) }
+        let multilingualChunk = #"data: {"choices":[{"delta":{"content":"أهلا\u0085cafe\u0301\u2028👨‍👧‍👦\u2029ma3 mum"},"finish_reason":"stop"}]}"# + "\n\n"
+        StubHTTP.respond = { _ in (200, Data((prefix + multilingualChunk).utf8)) }
         let mixed = try await api.translate(inbound, direction: Direction(from: .es, to: .en)) { updates.append($0) }
         let expected = "\u{200F}أهلا\u{0085}cafe\u{0301}\u{2028}👨‍👧‍👦\u{2029}ma3 mum"
         check(updates == [expected] && mixed.utf8.elementsEqual(expected.utf8),
