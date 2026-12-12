@@ -8,7 +8,7 @@ import { api } from './http.mjs'
 
 const socket = process.env.NB_TEST_SOCKET
 if (!/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/.test(socket)) throw Error('Run via check.sh')
-const pool = new pg.Pool({host:socket,database:'postgres'})
+const pool = new pg.Pool({host:socket,database:'ios_contract'})
 await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
 const free = {reply:3,guidance:1,translation:1}
 const db = store(pool,randomBytes(32),{free,plus:free,global:100})

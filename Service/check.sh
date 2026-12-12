@@ -14,6 +14,9 @@ pg_ctl -D "$work/db" -o "-h '' -k $work" -l "$work/log" start >/dev/null
 export NB_TEST_SOCKET="$work"
 npm test
 if [[ -n "${1:-}" ]]; then
+  # A load test can spend more than the entire iOS fixture's daily budget.
+  # Use a fresh database so the contract always starts with its actual cap.
+  createdb -h "$work" ios_contract
   node bridge.mjs &
   bridge=$!
   for _ in {1..100}; do
