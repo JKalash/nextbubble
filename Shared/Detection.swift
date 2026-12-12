@@ -119,12 +119,13 @@ enum ClipboardFilter {
         #"(?i)\b(?:sk-(?:proj-)?[a-z0-9_-]{6,}|(?:code|c[oó]digo|pin|token|secret|api[ _-]?key|access[ _-]?token)\s*[:=]\s*\S+)"#,
         #"(?i)\bbearer\s+[a-z0-9._~+/-]{8,}"#,
         #"\b\d(?:[\s\p{Pd}]*\d){3,}\b"#,
-        #"(?m)^\h*(?:[A-Z]{5,12}|[A-Za-z0-9_+/=-]{24,})\h*$"#
+        #"(?m)^\h*[A-Za-z0-9_+/=-]{24,}\h*$"#
     ].map { try! NSRegularExpression(pattern: $0) }
 
     // Digit-heavy chat spellings can resemble codes. Keep them out of automatic
     // capture without rejecting them as explicitly chosen style examples.
     private static let ambiguous = [
+        #"(?m)^\h*[A-Z]{5,12}\h*$"#,
         #"(?i)\b(?:[a-z][a-z0-9+.-]*://|www\.|[\w-]+(?:\.[\w-]+)+\b)"#,
         #"(?i)\b(?=[a-z0-9]*[a-z])(?=[a-z0-9]*\d)[a-z0-9]{4,16}\b"#,
         #"(?im)^\h*[a-z0-9_-]*\d[a-z0-9_-]*\h*$"#

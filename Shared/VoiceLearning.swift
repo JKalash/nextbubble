@@ -55,9 +55,49 @@ enum VoiceLearning {
         }
     }
 
+    /// Called at both entry points and again at request time for old records.
+    /// Keep code-switching and digit spellings that the clipboard must review.
+    static func checkedWording(_ raw: String) throws -> String {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...600).contains(text.unicodeScalars.count) else {
+            throw TranslateIssue("Use a shorter example, up to 600 characters.")
+        }
+        let clean = scrub(text)
+        guard clean.unicodeScalars.count <= 600 else {
+            throw TranslateIssue("Use a shorter example.")
+        }
+        guard !ClipboardFilter.containsPrivateValue(clean) else {
+            throw TranslateIssue("Remove passwords or codes from this example.")
+        }
+        return clean
+    }
+
+    /// Check the lines together too. A credential label on one line must not
+    /// leave the value on the next line available as an example.
+    static func generalExamples(_ raw: String) throws -> [String] {
+        let lines = raw.split(maxSplits: 40, whereSeparator: \.isNewline).prefix(40)
+        let clean = try lines.compactMap { line -> String? in
+            let text = line.trimmingCharacters(in: .whitespaces)
+            return text.isEmpty ? nil : try checkedWording(text)
+        }
+        guard !ClipboardFilter.containsPrivateValue(clean.joined(separator: "\n")) else {
+            throw TranslateIssue("Remove passwords or codes from your examples.")
+        }
+        var available = 6_000
+        return Array(clean.prefix { line in
+            available -= line.utf16.count
+            return available >= 0
+        })
+    }
+
+    static func personalExamples(_ examples: [SavedChat.Wording]) -> [String] {
+        examples.suffix(8).compactMap { try? checkedWording($0.text) }
+    }
+
     static func promptSection(_ examples: [SavedChat.Wording]) -> [String] {
-        guard !examples.isEmpty else { return [] }
+        let clean = personalExamples(examples)
+        guard !clean.isEmpty else { return [] }
         return ["", "Examples of my wording saved for this conversation. Use only their style:"]
-            + examples.suffix(8).map { "- " + $0.text.split(whereSeparator: \.isNewline).joined(separator: " ") }
+            + clean.map { "- " + $0.split(whereSeparator: \.isNewline).joined(separator: " ") }
     }
 }

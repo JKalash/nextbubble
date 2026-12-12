@@ -1426,14 +1426,16 @@ final class KeyboardState: ObservableObject {
         guard profileIsCurrent() else { return }
         guard !editing, remembered == nil, let edit = replyEdit, let field = capture(),
               let text = edit.editedText(field) else { sync(); return }
-        let example = SavedChat.Wording(id: UUID(), text: VoiceLearning.scrub(text))
         do {
+            let example = SavedChat.Wording(id: UUID(), text: try VoiceLearning.checkedWording(text))
             let updated = try savedChatStore.remember(example, in: edit.chatID)
             if confirmedChat?.id == updated.id { confirmedChat = updated }
             if preferredChat?.id == updated.id { preferredChat = updated }
             remembered = example
             canRemember = false
             wordingError = nil
+        } catch let issue as TranslateIssue {
+            wordingError = issue.localizedDescription
         } catch { wordingError = "Couldn’t save wording" }
     }
 

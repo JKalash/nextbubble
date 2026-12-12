@@ -148,7 +148,7 @@ struct VoiceSettingsView: View {
             } header: {
                 Text("Across all chats")
             } footer: {
-                Text("Add one text per line. OpenAI can use the first 40 as examples for replies and draft translations.")
+                Text("Add one text per line. OpenAI can use up to 40 for replies and draft translations. Leave out passwords and codes.")
             }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         }
@@ -170,7 +170,12 @@ struct VoiceSettingsView: View {
                 }
                 chats = try SavedChatStore.keychain.list()
             }
-            error = nil
+            do {
+                _ = try VoiceLearning.generalExamples(saved)
+                error = nil
+            } catch {
+                self.error = "Examples across all chats are paused. " + error.localizedDescription
+            }
         } catch {
             owner = nil
             loaded = false
@@ -184,6 +189,10 @@ struct VoiceSettingsView: View {
     private func save() {
         guard let owner else { return }
         do {
+            guard examples.split(maxSplits: 40, whereSeparator: \.isNewline).count <= 40 else {
+                throw TranslateIssue("Keep up to 40 examples, one per line.")
+            }
+            _ = try VoiceLearning.generalExamples(examples)
             try owner.withCurrent {
                 var preferences = try Vault.load()
                 preferences.myTexts = examples
@@ -243,7 +252,7 @@ struct ChatVoiceView: View {
 
     private func add() {
         do {
-            chat = try store.remember(.init(id: UUID(), text: VoiceLearning.scrub(cleaned)), in: chat.id)
+            chat = try store.remember(.init(id: UUID(), text: VoiceLearning.checkedWording(cleaned)), in: chat.id)
             message = ""
             error = nil
         } catch { self.error = error.localizedDescription }

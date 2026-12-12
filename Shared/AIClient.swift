@@ -268,9 +268,7 @@ struct AIClient {
 
     /// Up to 40 of my real messages, so the model copies my voice.
     var voiceExamples: String? {
-        let texts = settings.myTexts.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(40)
-        guard !texts.isEmpty else { return nil }
+        guard let texts = try? VoiceLearning.generalExamples(settings.myTexts), !texts.isEmpty else { return nil }
         return "Real messages I have sent. Copy their voice exactly (length, spelling, slang, punctuation, how direct they are), not their details:\n"
             + texts.map { "- " + $0 }.joined(separator: "\n")
     }

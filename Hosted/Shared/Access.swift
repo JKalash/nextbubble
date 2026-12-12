@@ -131,15 +131,8 @@ extension AIClient {
     func hostedInput(kind: String, language: ChatLanguage, includeVoice: Bool = true) -> Object {
         var input: Object = ["kind":kind,"primary":settings.primary.rawValue,"language":language.rawValue]
         if includeVoice {
-            var examples: [String] = []
-            var available = 6000
-            for line in settings.myTexts.split(whereSeparator: \.isNewline).prefix(40) {
-                let text = String(VoiceLearning.scrub(String(line)).trimmingCharacters(in: .whitespaces).prefix(600))
-                if text.utf16.count > available { break }
-                if !text.isEmpty { examples.append(text); available -= text.utf16.count }
-            }
-            input["examples"] = examples
-            input["personal"] = learned.suffix(8).map { VoiceLearning.scrub($0.text) }
+            input["examples"] = (try? VoiceLearning.generalExamples(settings.myTexts)) ?? []
+            input["personal"] = VoiceLearning.personalExamples(learned)
         }
         return input
     }

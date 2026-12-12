@@ -190,6 +190,19 @@ struct VoiceChecks {
               "Saved examples and prompt size are bounded")
         check(VoiceLearning.scrub("mail me a.b@x.com or +34 612 345 678 www.x.com/y") == "mail me [email] or [phone] [link]",
               "Emails, phone numbers and links are removed before saving")
+        check((try? VoiceLearning.checkedWording("ma ra7 2e2dar abel l 8")) == "ma ra7 2e2dar abel l 8",
+              "An explicit wording example preserves mixed-language spellings")
+        check((try? VoiceLearning.checkedWording("My password: fictional")) == nil,
+              "A credential cannot become reusable wording")
+        check((try? VoiceLearning.generalExamples("ok\naccess token:\nfictional")) == nil,
+              "Splitting examples into lines cannot separate a protected value from its label")
+        var settings = Preferences()
+        settings.myTexts = "ok\ncontraseña: fictional"
+        var legacy = AIClient(settings: settings, voice: nil)
+        legacy.learned = [.init(id:UUID(), text:"otp: fictional"), .init(id:UUID(), text:"omw 7abibi")]
+        let prompt = legacy.voiceSection([]).joined()
+        check(!prompt.contains("fictional") && prompt.contains("omw 7abibi") && legacy.voiceExamples == nil,
+              "Legacy credentials are withheld on the direct route without removing valid per-chat style")
     }
 
     static func flowChecks() async throws {
