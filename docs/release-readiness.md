@@ -126,7 +126,19 @@ With `c8b4dcf`, the unsigned hosted Release simulator package passed inspection 
 
 All 20 generated Vision screenshots passed. The clipping edge cases were checked in Swift. The earlier system handoff and installed layout checks used ordinary-length messages.
 
+### When the host changes the draft
+
+In a synthetic text field, an expanded suggestion could still be inserted after the host changed the draft and cleared it again. A late Paste callback could start a request after the field changed. Revoking Full Access could leave a screenshot open before a request had started.
+
+With `af32e30` and `157c3b4`, changing the field during review cancels the request and closes the old panel. Manual Paste checks that the original field and panel are still current, including after screenshot recognition. A newer shared screenshot takes priority. Losing Full Access hides the pending screenshot and saved names. The keyboard can show the pending item for review again once access returns. The test host uses a private pasteboard and synthetic responses.
+
+The [UI regression test](../Tests/KeyboardUI/KeyboardUI.swift) at `086d8bf` opened a long suggestion, loaded and cleared a different draft through the same host field, verified the earlier reply stayed gone and typed H. All ten distinct keyboard UI cases in this pass succeeded. The isolated hosted suite passed 34 checks. The combined checkout passed 68 developer checks, including six additional clipboard cases outside this series of commits. The unsigned developer build, hosted simulator Release package inspection, local Swift checks and 20 generated Vision examples passed.
+
+The extension cannot detect a chat switch when the host reuses the same field and exposes no change. On a phone, check this with two conversations in one app. Also switch chats during a system paste prompt and while a reply is loading. Check that the quote above a suggestion still belongs to the intended conversation before using it.
+
 ### Portrait keyboard measurements
+
+At `25171c9`, a fixed 440 × 272 point render of the whole keyboard, including its toolbar, passed the 1,320-pixel scan on a 3× iPhone 18 Pro simulator. This uses the same face and gap assertions as the full-screen test below. It checks the extension layout with the reference bottom inset assumed. The installed keyboard check measures that inset separately.
 
 The [installed keyboard check](../scripts/check-installed-keyboard.sh) creates an iPhone 18 Pro Max simulator with iOS 27.2 and adds the packaged extension through Settings. It opens a separate app with a search field and compares the system keyboard and NextBubble on that field with Full Access off. Both passed the same pixel checks against the supplied reference. The system controlled the space below the extension. A tap at the reference center of H entered h, the smiley opened the local palette and returning to letters produced h😂j in the host. A long press of the system globe showed Emoji. Four single taps in a separate run alternated English and NextBubble, skipping Emoji. The system controls that order. This test assumes an English simulator and creates and removes its own device.
 
