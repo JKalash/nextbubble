@@ -50,6 +50,7 @@ jobs:
           bash Service/check.sh "$device"
           bash scripts/check-companion.sh "$device"
           bash scripts/check-keyboard-ui.sh "$device"
+          bash scripts/check-billing.sh "$device"
 
   service:
     runs-on: ubuntu-latest
@@ -74,5 +75,7 @@ jobs:
           "$RUNNER_TEMP/lint/bin/pip" install cfn-lint==1.63.0
           "$RUNNER_TEMP/lint/bin/cfn-lint" -r eu-west-1 -t Deployment/eu-staging.yaml
           "$RUNNER_TEMP/lint/bin/python" Deployment/check-monitoring.py
-      - name: Package the service without publishing
-        run: docker build --tag nextbubble-check Service
+      - name: Build and verify the private pilot image without publishing
+        run: |
+          docker build --platform linux/amd64 --tag nextbubble-check Service
+          bash Deployment/check-image.sh nextbubble-check

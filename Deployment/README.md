@@ -10,6 +10,19 @@ This is a deployment template for a small, free pilot. No resources are provisio
 - Only a confirmed European project can be used. The application sends model requests exclusively to `eu.api.openai.com`. Before setting the confirmation flag, verify project residency, model access, data controls, retention and any applicable pricing. The provider defines Europe as the EEA and Switzerland and excludes some system data from its residency commitment. Apple authentication and network metadata need separate review. There is no promise that all data stays in Ireland. [OpenAI data residency](https://developers.openai.com/api/docs/guides/data-residency) and [API data controls](https://developers.openai.com/api/docs/guides/your-data)
 - Apple cannot call a VPN-only endpoint directly. On the first authenticated use after 24 hours, the service [revalidates the Apple grant](https://developer.apple.com/documentation/signinwithapple/verifying-a-user). An invalid identity ends the sessions and requires a new sign-in. A network failure, rate limit or server error at the token endpoint blocks access until verification succeeds. It leaves the sessions available to retry. This leaves a revocation delay of up to a day for active users. Test notification signatures locally. Verify external deletion delivery through a reviewed relay before public release. An account deletion initiated in the app revokes the Apple token.
 
+## Local image check
+
+With a Docker engine that can run Linux x86-64 containers, run these from the repository root.
+
+```sh
+docker build --platform linux/amd64 --tag nextbubble-check Service
+bash Deployment/check-image.sh nextbubble-check
+```
+
+The build and image pulls require network access. The test containers share an internal network with no published ports. The check runs the packaged entry point as a non-root user on a read-only filesystem with 0.25 CPU and 512 MiB. It generates temporary credentials, applies the schema to a disposable PostgreSQL 17 database and verifies TLS with a restricted database role. It checks refusal to start with a product ID or missing EU confirmation, then checks readiness, a challenge, denial of anonymous use and clean shutdown. No Apple, cloud or AI account is used. On Apple silicon, enable x86-64 emulation before running. Allow extra startup time for emulation.
+
+The pinned Node and PostgreSQL base images need regular updates and vulnerability review. This test does not perform that review.
+
 ## Upgrades
 
 Apply `Service/schema.sql` as database owner before switching to a new image. Reapplying it preserves data. This version requires `sessions.issued_at` for delayed Apple revocations. Sessions created before the migration retain an unknown issue time. A delayed revocation retires those sessions and older grants while preserving a later sign-in. Startup checks the required columns using the runtime role before opening the HTTP listener.

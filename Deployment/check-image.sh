@@ -1,0 +1,122 @@
+#!/bin/bash
+# Inspect and start the exact local image intended for the free pilot.
+# Uses only generated keys, an internal Docker network and a disposable database.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+image=${1:?Specify a locally built NextBubble image}
+image=$(docker image inspect --format '{{.Id}}' "$image")
+[[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}:{{.Config.User}}' "$image")" == linux/amd64:node ]]
+pg=postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+work=$(mktemp -d)
+net=
+database=
+api=
+cleanup() {
+  for container in "$api" "$database"; do
+    if [[ -n "$container" ]]; then docker rm -fv "$container" >/dev/null 2>&1 || true; fi
+  done
+  if [[ -n "$net" ]]; then docker network rm "$net" >/dev/null 2>&1 || true; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+net=$(docker network create --internal "nb-test-$(openssl rand -hex 8)")
+runtime=(--platform linux/amd64 --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges)
+docker run --rm -i "${runtime[@]}" "$image" node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {readdirSync} from 'node:fs'
+assert.equal(process.platform,'linux')
+assert.equal(process.arch,'x64')
+assert.equal(process.versions.node.split('.')[0],'24')
+assert.notEqual(process.getuid(),0)
+assert.equal(process.env.NODE_ENV,'production')
+assert.deepEqual(readdirSync('/app').sort(),['ai.mjs','apple.mjs','config.mjs','http.mjs','node_modules',
+  'package-lock.json','package.json','server.mjs','store.mjs'])
+console.log('PASS  linux/amd64, Node '+process.version+', non-root and expected application files')
+JS
+
+# Keep the TLS private key inside the disposable database. Use the same DNS
+# alias as in the certificate. No bind mounts, exposed ports or outside route.
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" > "$work/pg.env"
+database=$(docker run -d --platform linux/amd64 --network "$net" --network-alias nb-db \
+  --env-file "$work/pg.env" --entrypoint sh "$pg" -ec '
+    openssl req -new -x509 -nodes -days 1 -newkey rsa:2048 -subj /CN=nb-db \
+      -addext basicConstraints=critical,CA:TRUE -addext subjectAltName=DNS:nb-db \
+      -out /tmp/nb.crt -keyout /tmp/nb.key 2>/dev/null
+    chmod 600 /tmp/nb.key
+    chown postgres /tmp/nb.key
+    exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/nb.crt -c ssl_key_file=/tmp/nb.key')
+for _ in {1..60}; do
+  if docker exec "$database" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+password=$(openssl rand -hex 32)
+{
+  cat Service/schema.sql Deployment/runtime.sql
+  printf "ALTER ROLE nb_runtime PASSWORD '%s';\n" "$password"
+} | docker exec -i "$database" psql -X -U postgres -v ON_ERROR_STOP=1 >/dev/null
+{
+  echo NB_STAGE=eu-staging
+  echo NB_EU_PROJECT_CONFIRMED=true
+  echo MAX_DAILY_REQUESTS=100
+  echo MAX_IN_FLIGHT=12
+  echo DB_POOL=4
+  echo "DATABASE_URL=postgresql://nb_runtime:$password@nb-db:5432/postgres"
+  echo "PG_CA_BASE64=$(docker exec "$database" cat /tmp/nb.crt | openssl base64 -A)"
+  echo "MASTER_KEY=$(openssl rand -base64 32)"
+  echo OPENAI_API_KEY=synthetic
+  echo APPLE_BUNDLE_ID=org.example.offline
+  echo APPLE_TEAM_ID=test
+  echo APPLE_SIGN_IN_KEY_ID=test
+  echo "APPLE_SIGN_IN_KEY_BASE64=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 | openssl base64 -A)"
+} > "$work/api.env"
+
+# Use the actual image entrypoint. Reject a misconfigured pilot before it
+# listens, even if a product accidentally leaks into the environment.
+function expect_startup_refusal() {
+  local field="$1" reason="$2" id
+  id=$(docker run -d "${runtime[@]}" --env-file "$work/api.env" -e "$field" "$image")
+  api=$id
+  for _ in {1..20}; do
+    if [[ "$(docker inspect --format '{{.State.Running}}' "$id")" == false ]]; then break; fi
+    sleep 1
+  done
+  [[ "$(docker inspect --format '{{.State.ExitCode}}' "$id")" == 1 ]]
+  docker logs "$id" > "$work/log" 2>&1
+  grep -qF "$reason" "$work/log"
+  docker rm -v "$id" >/dev/null
+  api=
+}
+expect_startup_refusal APPLE_PRODUCT_ID=synthetic 'Remove APPLE_PRODUCT_ID'
+expect_startup_refusal NB_EU_PROJECT_CONFIRMED=false 'Confirm the EU project'
+echo 'PASS  Billing and missing EU confirmation each blocked startup'
+
+api=$(docker run -d "${runtime[@]}" --env-file "$work/api.env" \
+  --memory 512m --cpus 0.25 --health-interval 5s --health-retries 6 "$image")
+for _ in {1..40}; do
+  status=$(docker inspect --format '{{.State.Health.Status}}' "$api")
+  if [[ "$status" == healthy ]]; then break; fi
+  sleep 1
+done
+docker inspect --format 'Readiness probe exit codes: {{range .State.Health.Log}}{{.ExitCode}} {{end}}' "$api"
+[[ "$(docker inspect --format '{{.State.Health.Status}}' "$api")" == healthy ]]
+# Like the staging target group, contact the task at its private IPv4 address.
+ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$api")
+[[ "$ip" =~ ^[0-9.]+$ ]]
+docker run --rm -i "${runtime[@]}" -e "TASK_IP=$ip" "$image" node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+const call = (path,method='GET')=>fetch('http://'+process.env.TASK_IP+':8080/'+path,{method,signal:AbortSignal.timeout(6000)})
+assert.equal((await call('ready')).status,200)
+const response = await call('v1/challenge','POST')
+assert.equal(response.headers.get('cache-control'),'no-store')
+assert.equal((await response.json()).nonce.length,43)
+assert.equal((await call('v1/assist','POST')).status,401)
+JS
+# A restricted pooled connection must actually be using TLS at the server.
+tls=$(docker exec "$database" psql -XAt -U postgres -c \
+  "SELECT bool_and(s.ssl) FROM pg_stat_ssl s JOIN pg_stat_activity a USING(pid) WHERE a.usename='nb_runtime'")
+[[ "$tls" == t ]]
+docker stop --time 15 "$api" >/dev/null
+[[ "$(docker inspect --format '{{.State.ExitCode}}' "$api")" == 0 ]]
+echo "PASS  Private HTTP, readiness, Postgres TLS, challenge, refused anonymous request and graceful shutdown"
+echo "Local image $image"
