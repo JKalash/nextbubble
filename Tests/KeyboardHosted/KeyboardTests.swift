@@ -154,6 +154,28 @@ final class KeyboardTests: XCTestCase {
         XCTAssertNil(f.state.preferredChat)
     }
 
+    @MainActor func testOptInInsertionAndEditCounters() async throws {
+        let f = try Fixture(automatic:false)
+        defer { f.close(); try? LocalMetrics.setEnabled(false) }
+        try LocalMetrics.setEnabled(true)
+        try LocalMetrics.reset()
+        f.state.pasteAndSuggest("Are you free tomorrow?")
+        try await f.waitFor { f.state.chat.coaching != nil }
+        let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(choice, captureID:nil)
+        try await f.waitFor { !f.state.editing }
+        f.state.type("!")
+        f.state.type("!")
+        try await f.waitFor { (try? LocalMetrics.load()?.edited) == 1 }
+        let values = try XCTUnwrap(LocalMetrics.load())
+        XCTAssertEqual(values.inserted,1)
+        XCTAssertEqual(values.replyRequests,1)
+        XCTAssertEqual(values.usableReplies,1)
+        XCTAssertEqual(values.edited,1)
+        try LocalMetrics.setEnabled(false)
+        XCTAssertNil(try LocalMetrics.load())
+    }
+
     @MainActor func testTapOnlyAndRestrictedTyping() async throws {
         let f = try Fixture(automatic: false)
         defer { f.close() }

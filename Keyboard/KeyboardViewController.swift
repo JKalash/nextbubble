@@ -125,6 +125,7 @@ final class KeyboardState: ObservableObject {
 
     func type(_ text: String) {
         guard let proxy = owner?.textDocumentProxy, !editing else { return }
+        if let undoEdit, let field = capture(), undoEdit.matches(field) { chat.recordEdit() }
         let current = correctionContext(proxy)
         if let change = correction.key(text, at: current), let current {
             applyKeyChange(change, to: current, proxy: proxy, fallback: { proxy.insertText(text) })
@@ -136,6 +137,7 @@ final class KeyboardState: ObservableObject {
 
     func deleteCharacter() {
         guard let proxy = owner?.textDocumentProxy, !editing else { return }
+        if let undoEdit, let field = capture(), undoEdit.matches(field) { chat.recordEdit() }
         let current = correctionContext(proxy)
         if let change = correction.backspace(at: current), let current {
             applyKeyChange(change, to: current, proxy: proxy, fallback: proxy.deleteBackward)
@@ -374,6 +376,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func dismissSuggestions() {
+        chat.recordDismissal()
         close()
         clearAssist()
     }
@@ -751,7 +754,9 @@ final class KeyboardState: ObservableObject {
                                                field: current, suggestion: value)
                 }
                 proxy.insertText(value)
+                self.chat.discardInsertion()
                 if isReply {
+                    self.chat.recordInsertion()
                     self.latestIncoming = nil
                     self.incoming.reset()
                 }
@@ -792,6 +797,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func undo() {
+        chat.discardInsertion()
         guard !editing, let receipt = undoEdit, let current = capture(), let proxy = owner?.textDocumentProxy else { return }
         guard receipt.matches(current), undoAnchor == nil || undoAnchor == current else {
             reviewing = true
@@ -827,6 +833,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func disappear() {
+        chat.discardInsertion()
         correction = .init()
         editTask?.cancel()
         undoEdit = nil

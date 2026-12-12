@@ -219,6 +219,7 @@ struct ChatVoiceView: View {
 }
 
 struct CompanionPrivacyView: View {
+    @State private var counts: LocalMetrics?
     @State private var hasLegacyData = false
     @State private var confirmDelete = false
     @State private var error: String?
@@ -236,6 +237,25 @@ struct CompanionPrivacyView: View {
                 NavigationLink("Manage saved conversations", value: CompanionRoute.conversations)
                 NavigationLink("Manage voice examples", value: CompanionRoute.voice)
             }
+            Section {
+                Toggle("Measure replies on this iPhone", isOn: Binding(get: { counts != nil }, set: { enabled in
+                    updateMetrics { try LocalMetrics.setEnabled(enabled) }
+                }))
+                if let counts {
+                    if let seconds = counts.averageReplySeconds {
+                        LabeledContent("Average reply time", value: String(format: "%.2f s", seconds))
+                    }
+                    LabeledContent("Reply requests", value: String(counts.replyRequests))
+                    LabeledContent("Guidance requests", value: String(counts.guidanceRequests))
+                    LabeledContent("Language previews", value: String(counts.translationRequests))
+                    LabeledContent("Inserted", value: String(counts.inserted))
+                    LabeledContent("Edited after insertion", value: String(counts.edited))
+                    LabeledContent("Dismissed", value: String(counts.dismissed))
+                    Button("Reset counts") { updateMetrics { try LocalMetrics.reset() } }
+                }
+            } footer: {
+                Text("Counts and average time from request to suggestions stay here. No messages, names or send activity are recorded. Turning this off erases the counts.")
+            }
             if hasLegacyData {
                 Section {
                     Button("Delete older voice data", role: .destructive) { confirmDelete = true }
@@ -248,6 +268,7 @@ struct CompanionPrivacyView: View {
         .scrollContentBackground(.hidden).background(Style.paper)
         .navigationTitle("Privacy and data").navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            updateMetrics {}
             do { hasLegacyData = try VoiceLearning.hasLegacyData() }
             catch { self.error = error.localizedDescription }
         }
@@ -260,6 +281,11 @@ struct CompanionPrivacyView: View {
                 } catch { self.error = error.localizedDescription }
             }
         }
+    }
+
+    private func updateMetrics(_ change: () throws -> Void) {
+        do { try change(); counts = try LocalMetrics.load(); error = nil }
+        catch { self.error = error.localizedDescription }
     }
 
     private func detail(_ title: String, _ body: String) -> some View {
