@@ -1,0 +1,38 @@
+# Apple identity and paid access
+
+The hosted service can run with Sign in with Apple alone. Leave `APPLE_PRODUCT_ID` unset for a free beta. All keys belong in the service's secret store. Mount files read-only, restrict access to the service identity and keep them outside the repository and app bundle.
+
+## Sign in with Apple
+
+| Variable | Value |
+| --- | --- |
+| `APPLE_BUNDLE_ID` | Native app identifier that has Sign in with Apple enabled, without the team prefix |
+| `APPLE_TEAM_ID` | Developer team ID |
+| `APPLE_SIGN_IN_KEY_ID` | Sign in with Apple key ID |
+| `APPLE_SIGN_IN_KEY_FILE` | Path to its P-256 private key in Apple’s .p8 file |
+
+Pass the challenge from `POST /v1/challenge` unchanged into the native authorization request's nonce. Return the original challenge and authorization code to `POST /v1/sign-in`. Use a new challenge for each attempt. The service consumes it once, [exchanges the code](https://developer.apple.com/documentation/signinwithapplerestapi/generate-and-validate-tokens), and [checks the identity token](https://developer.apple.com/documentation/signinwithapple/verifying-a-user) against Apple’s signing keys, issuer, native app ID, timestamps and nonce. It discards profile data.
+
+Keep the service's master key stable and backed up. It protects the refresh token and derives the account UUID used for purchase restoration. A key change requires migration planning. Deleting the hosted account [revokes the stored Apple token](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple). Customers manage their App Store subscriptions separately.
+
+## StoreKit
+
+Use a separate database, service and bundle configuration for staging. Never accept Sandbox purchases on the paid production service. Restrict key access to the applicable App Store Connect account. Configure one auto-renewable subscription with Family Sharing off.
+
+| Variable | Value |
+| --- | --- |
+| `APPLE_PRODUCT_ID` | Exact auto-renewable product ID in App Store Connect |
+| `APPLE_STORE_ENVIRONMENT` | `Sandbox` for staging or `Production` for paid use |
+| `APPLE_STORE_APP_ID` | Numeric App Store app ID, required for Production |
+| `APPLE_STORE_ISSUER_ID` | App Store Connect issuer ID |
+| `APPLE_STORE_KEY_ID` | In-App Purchase key ID |
+| `APPLE_STORE_KEY_FILE` | Path to its distinct .p8 file |
+| `APPLE_ROOT_CA_FILES` | Comma-separated paths to trusted DER root certificates for Apple’s signing chains. Obtain and verify them from [Apple PKI](https://www.apple.com/certificateauthority/). |
+
+Use the server's account UUID as StoreKit’s [app account token](https://developer.apple.com/documentation/appstoreserverapi/appaccounttoken). Submit the signed transaction JWS to `POST /v1/subscription`. The service checks the certificate chain with online revocation checks, verifies the purchase and queries [current subscription status](https://developer.apple.com/documentation/appstoreserverapi/get-all-subscription-statuses). Both transactions must match the configured product, bundle, environment, account and original purchase. The [status](https://developer.apple.com/documentation/appstoreserverapi/status) must be active or within a signed billing grace period to grant access. Preserve the original transaction ID for server-side checks. An adapter failure grants no new time.
+
+## Verification before release
+
+From `Service`, run `node --test apple.test.mjs` after installing the locked dependencies. Tests use synthetic signatures and mock Apple network responses and certificate trust. They do not prove that live signing, account configuration, server connectivity or App Review purchases work.
+
+Before inviting testers, verify sign-in, a repeat sign-in, a refused or expired challenge, revocation and account deletion on a device. Check how externally revoked Sign in with Apple grants terminate existing sessions. Before enabling sales, exercise a staging purchase, renewal, billing grace, refund, restore after reinstall and restore after account deletion. Confirm a second account cannot restore the first account's purchase and validate the App Review purchase path with Apple. Monitor refresh failures and ensure the service can reach Apple’s token, key, certificate status and StoreKit endpoints. Exclude codes, tokens, receipts, chat content, URL paths containing transaction IDs and Apple response bodies from logs and traces.

@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict'
+import { generateKeyPairSync, randomUUID, X509Certificate } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import { rootCertificates } from 'node:tls'
+import { jwtVerify, SignJWT } from 'jose'
+import { SignedDataVerifier, Status } from '@apple/app-store-server-library'
+import { apple } from './apple.mjs'
+
+const tmp = mkdtempSync(join(tmpdir(), 'apple-test-'))
+after(() => rmSync(tmp, { recursive: true, force: true }))
+const ec = () => generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+const signIn = ec(), store = ec(), purchaseKey = ec()
+const id = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const root = new X509Certificate(rootCertificates[0]).raw
+writeFileSync(join(tmp, 'root.cer'), root)
+for (const [name, pair] of [['auth', signIn], ['store', store]]) {
+  writeFileSync(join(tmp, name), pair.privateKey.export({ type: 'pkcs8', format: 'pem' }))
+}
+const bundle = 'com.example.test'
+const env = {
+  APPLE_BUNDLE_ID: bundle, APPLE_TEAM_ID: 'test-team',
+  APPLE_SIGN_IN_KEY_ID: 'test-auth-key', APPLE_SIGN_IN_KEY_FILE: join(tmp, 'auth'),
+  APPLE_STORE_KEY_FILE: join(tmp, 'store'), APPLE_STORE_KEY_ID: 'test-store-key',
+  APPLE_STORE_ISSUER_ID: 'test-store-issuer', APPLE_STORE_APP_ID: '12345',
+  APPLE_PRODUCT_ID: 'test.monthly', APPLE_STORE_ENVIRONMENT: 'Production',
+  APPLE_ROOT_CA_FILES: join(tmp, 'root.cer')
+}
+
+const auth = 'https://appleid.apple.com'
+const signInRequest = { code: 'fake-code', nonce: randomUUID() }
+const refreshToken = 'synthetic-refresh'
+const denied = { message: 'Apple verification failed' }
+const token = (overrides = {}, key = id.privateKey) => new SignJWT({
+  sub: 'person', aud: bundle, iss: auth, nonce: signInRequest.nonce, email: 'ignored@example.invalid',
+  iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 60, ...overrides
+}).setProtectedHeader({ alg: 'RS256', kid: 'test-id' }).sign(key)
+
+function mockSignIn(t, respond) {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (String(url) === auth + '/auth/keys') {
+      return Response.json({ keys: [{ ...id.publicKey.export({ format: 'jwk' }), kid: 'test-id' }] })
+    }
+    assert.equal(options.method, 'POST')
+    assert.equal(options.redirect, 'error')
+    assert.ok(options.signal)
+    const { client_secret, client_id, ...params } = Object.fromEntries(options.body)
+    assert.equal(client_id, bundle)
+    const { protectedHeader } = await jwtVerify(client_secret, signIn.publicKey, {
+      issuer: env.APPLE_TEAM_ID, subject: bundle, audience: auth, algorithms: ['ES256']
+    })
+    assert.equal(protectedHeader.kid, env.APPLE_SIGN_IN_KEY_ID)
+    return respond(url, params)
+  })
+}
+
+test('Sign in verifies a native Apple code exchange, returns only subject and refresh token', async t => {
+  mockSignIn(t, async (url, params) => {
+    assert.equal(url, auth + '/auth/token')
+    assert.deepEqual(params, { grant_type: 'authorization_code', code: signInRequest.code })
+    return Response.json({ id_token: await token(), refresh_token: refreshToken })
+  })
+  const identity = apple({ ...env, APPLE_PRODUCT_ID: '' })
+  assert.deepEqual(await identity.signIn(signInRequest), { subject: 'person', refreshToken })
+  await assert.rejects(identity.subscription({ transaction: 'sample', accountID: randomUUID() }), denied)
+})
+
+test('Wrong challenge, signature, audience, issuer, expiration, age or missing identity fail closed', async t => {
+  let response
+  mockSignIn(t, () => Response.json(response))
+  const api = apple(env)
+  for (const claims of [
+    { nonce: 'another-challenge' }, { nonce: undefined }, { aud: 'wrong-app' }, { iss: 'other' },
+    { exp: 1 }, { exp: undefined }, { iat: 1 }, { sub: '' }
+  ]) {
+    response = { id_token: await token(claims), refresh_token: refreshToken }
+    await assert.rejects(api.signIn(signInRequest), denied)
+  }
+  response = { id_token: await token({}, generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey),
+    refresh_token: refreshToken }
+  await assert.rejects(api.signIn(signInRequest), denied)
+  response = { id_token: await token() }
+  await assert.rejects(api.signIn(signInRequest), denied)
+})
+
+test('Revocation signs a dedicated request and never surfaces Apple error details', async t => {
+  let ok = true
+  mockSignIn(t, (url, params) => {
+    assert.equal(url, auth + '/auth/revoke')
+    assert.deepEqual(params, { token_type_hint: 'refresh_token', token: refreshToken })
+    return ok ? new Response(null) : Response.json({ error: refreshToken }, { status: 400 })
+  })
+  const api = apple(env)
+  await api.revoke(refreshToken)
+  ok = false
+  await assert.rejects(api.revoke(refreshToken), denied)
+})
+
+const accountID = randomUUID()
+const originalID = '10000001234'
+const ends = Date.now() + 3600000
+const transaction = {
+  type: 'Auto-Renewable Subscription', inAppOwnershipType: 'PURCHASED', bundleId: bundle,
+  environment: 'Production', productId: env.APPLE_PRODUCT_ID, appAccountToken: accountID.toUpperCase(),
+  originalTransactionId: originalID, transactionId: '10000001235', expiresDate: ends
+}
+const x5c = Array(3).fill(root.toString('base64'))
+const jws = (claims, key = purchaseKey.privateKey) => new SignJWT(claims)
+  .setProtectedHeader({ alg: 'ES256', x5c }).sign(key)
+const proof = await jws({ ...transaction, transactionId: originalID, expiresDate: 1 })
+const purchase = { transaction: proof, accountID }
+
+function mockStore(t, result) {
+  // Replace only chain trust and network I/O. Exercise the real SDK's JWS, API and key handling.
+  t.mock.method(SignedDataVerifier.prototype, 'verifyCertificateChain', async function () {
+    assert.equal(this.enableOnlineChecks, true)
+    return purchaseKey.publicKey
+  })
+  return t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(String(url).split('?')[0], 'https://api.storekit.apple.com/inApps/v1/subscriptions/' + originalID)
+    assert.equal(options.redirect, 'error')
+    assert.ok(options.signal)
+    const { payload } = await jwtVerify(options.headers.Authorization.slice(7), store.publicKey, {
+      issuer: env.APPLE_STORE_ISSUER_ID, audience: 'appstoreconnect-v1', algorithms: ['ES256']
+    })
+    assert.equal(payload.bid, bundle)
+    const item = {
+      originalTransactionId: originalID, status: Status.ACTIVE,
+      signedTransactionInfo: await jws(transaction), ...result
+    }
+    return Response.json({ appAppleId: Number(env.APPLE_STORE_APP_ID), bundleId: bundle,
+      environment: 'Production', data: [{ lastTransactions: [item] }] })
+  })
+}
+
+test('Configuration rejects unverified StoreKit environments and unsigned JWS', async t => {
+  for (const environment of ['Xcode', 'LocalTesting', '']) {
+    assert.throws(() => apple({ ...env, APPLE_STORE_ENVIRONMENT: environment }))
+  }
+  assert.throws(() => apple({ ...env, APPLE_STORE_APP_ID: '' }))
+  const fake = t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected request'))
+  await assert.rejects(apple(env).subscription({ transaction: 'unsigned', accountID }), denied)
+  assert.equal(fake.mock.callCount(), 0)
+})
+
+test('Only a matching purchase may query StoreKit. A stale proof uses the latest signed renewal', async t => {
+  const calls = mockStore(t, {})
+  const api = apple(env)
+  for (const fields of [
+    { environment: 'Sandbox' }, { bundleId: 'another.app' }, { productId: 'other' },
+    { appAccountToken: randomUUID() }, { appAccountToken: undefined }, { type: 'Consumable' },
+    { inAppOwnershipType: 'FAMILY_SHARED' }, { originalTransactionId: undefined }
+  ]) {
+    await assert.rejects(api.subscription({ accountID, transaction: await jws({ ...transaction, ...fields }) }), denied)
+  }
+  await assert.rejects(api.subscription({ accountID, transaction: await jws(transaction, store.privateKey) }), denied)
+  assert.equal(calls.mock.callCount(), 0)
+  assert.deepEqual(await api.subscription(purchase), { originalID, expiresAt: new Date(ends) })
+  assert.equal(calls.mock.callCount(), 1)
+})
+
+test('Status changes override old proofs, including revocation, billing retry and billing grace', async t => {
+  const item = {}
+  mockStore(t, item)
+  const api = apple(env)
+  const refresh = () => api.refreshSubscription({ originalID, accountID })
+  for (item.status of [Status.REVOKED, Status.EXPIRED, Status.BILLING_RETRY]) {
+    assert.equal((await refresh()).expiresAt.getTime(), 0)
+  }
+  item.status = Status.ACTIVE
+  for (const change of [{ revocationDate: Date.now() }, { isUpgraded: true }]) {
+    item.signedTransactionInfo = await jws({ ...transaction, ...change })
+    assert.equal((await refresh()).expiresAt.getTime(), 0)
+  }
+  item.signedTransactionInfo = await jws({ ...transaction, expiresDate: 1 })
+  item.status = Status.BILLING_GRACE_PERIOD
+  await assert.rejects(refresh(), denied)
+  item.signedRenewalInfo = await jws({ productId: env.APPLE_PRODUCT_ID, environment: 'Production',
+    originalTransactionId: originalID, gracePeriodExpiresDate: ends })
+  assert.equal((await refresh()).expiresAt.getTime(), ends)
+})
+
+test('Missing, conflicting, expired or untrusted renewal data cannot grant fresh time', async t => {
+  const item = {}
+  mockStore(t, item)
+  const api = apple(env)
+  for (const fields of [
+    { appAccountToken: randomUUID() }, { originalTransactionId: 'other' }, { productId: 'other' },
+    { expiresDate: undefined }
+  ]) {
+    item.signedTransactionInfo = await jws({ ...transaction, ...fields })
+    await assert.rejects(api.subscription(purchase), denied)
+  }
+  item.signedTransactionInfo = await jws(transaction, store.privateKey)
+  await assert.rejects(api.subscription(purchase), denied)
+  item.signedTransactionInfo = proof
+  assert.equal((await api.subscription(purchase)).expiresAt.getTime(), 1)
+  item.originalTransactionId = 'other'
+  await assert.rejects(api.subscription(purchase), denied)
+})

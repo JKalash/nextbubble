@@ -1,0 +1,162 @@
+import { createPrivateKey } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose'
+import {
+  AppStoreServerAPIClient, Environment, InAppOwnershipType, SignedDataVerifier, Status, Type
+} from '@apple/app-store-server-library'
+
+const issuer = 'https://appleid.apple.com'
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+const identifier = /^[a-zA-Z0-9_-]{1,128}$/
+
+function nonempty(value, maxLength) {
+  return typeof value === 'string' && value.length <= maxLength && value.trim().length > 0
+}
+
+function required(env, name) {
+  if (!nonempty(env[name], 4096)) throw new Error('Missing ' + name)
+  return env[name].trim()
+}
+
+function signingKey(env, name) {
+  const key = createPrivateKey(readFileSync(required(env, name)))
+  if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new Error('Invalid ' + name)
+  return key
+}
+
+// Avoid passing Apple response bodies, nested errors or transaction IDs to the HTTP layer.
+function guarded(operation) {
+  return async input => {
+    try {
+      return await operation(input)
+    } catch {
+      throw new Error('Apple verification failed')
+    }
+  }
+}
+
+function check(condition) {
+  if (!condition) throw new Error('Invalid Apple data')
+}
+
+export function apple(env) {
+  const bundle = required(env, 'APPLE_BUNDLE_ID')
+  const team = required(env, 'APPLE_TEAM_ID')
+  const kid = required(env, 'APPLE_SIGN_IN_KEY_ID')
+  const signing = signingKey(env, 'APPLE_SIGN_IN_KEY_FILE')
+  const keys = createRemoteJWKSet(new URL('/auth/keys', issuer))
+  const store = env.APPLE_PRODUCT_ID ? subscriptions(env, bundle) : undefined
+
+  async function post(path, params) {
+    const secret = await new SignJWT({})
+      .setProtectedHeader({ alg: 'ES256', kid })
+      .setSubject(bundle).setIssuer(team).setAudience(issuer)
+      .setIssuedAt().setExpirationTime('5m').sign(signing)
+    const response = await fetch(issuer + path, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+      body: new URLSearchParams({ client_id: bundle, client_secret: secret, ...params })
+    })
+    if (response.status !== 200) {
+      await response.body?.cancel()
+      throw new Error('Apple authorization failed')
+    }
+    return response
+  }
+
+  return {
+    signIn: guarded(async ({ code, nonce }) => {
+      // The caller must consume a one-time server challenge before exchanging the code.
+      check(nonempty(code, 4096) && nonempty(nonce, 256) && nonce.length >= 16)
+      const result = await post('/auth/token', { code, grant_type: 'authorization_code' })
+      const { id_token, refresh_token } = await result.json()
+      const { payload } = await jwtVerify(id_token, keys, {
+        issuer, audience: bundle, algorithms: ['RS256'], maxTokenAge: '5m',
+        requiredClaims: ['sub', 'exp', 'iat', 'nonce']
+      })
+      check(payload.nonce === nonce && payload.aud === bundle)
+      check(nonempty(payload.sub, 256) && nonempty(refresh_token, 8192))
+      return { subject: payload.sub, refreshToken: refresh_token }
+    }),
+    revoke: guarded(async token => {
+      check(nonempty(token, 8192))
+      const response = await post('/auth/revoke', { token, token_type_hint: 'refresh_token' })
+      await response.body?.cancel()
+    }),
+    subscription: guarded(async ({ transaction, accountID }) => {
+      check(store && nonempty(transaction, 65536))
+      const purchase = await store.verify(transaction, accountID)
+      return store.refresh({ originalID: purchase.originalTransactionId, accountID })
+    }),
+    refreshSubscription: guarded(async input => {
+      check(store)
+      return store.refresh(input)
+    })
+  }
+}
+
+// Keep the library's API signing and response validation while bounding transport time.
+class StoreClient extends AppStoreServerAPIClient {
+  async makeFetchRequest(path, query, method, body, headers) {
+    return fetch(this.urlBase + path + '?' + query, {
+      method, body, headers, redirect: 'error', signal: AbortSignal.timeout(8000)
+    })
+  }
+}
+
+function subscriptions(env, bundle) {
+  const product = required(env, 'APPLE_PRODUCT_ID')
+  const environment = required(env, 'APPLE_STORE_ENVIRONMENT')
+  if (![Environment.PRODUCTION, Environment.SANDBOX].includes(environment)) {
+    throw new Error('Invalid APPLE_STORE_ENVIRONMENT')
+  }
+  const production = environment === Environment.PRODUCTION
+  const appID = production ? Number(required(env, 'APPLE_STORE_APP_ID')) : undefined
+  if (production && (!Number.isSafeInteger(appID) || appID < 1)) throw new Error('Invalid APPLE_STORE_APP_ID')
+  const roots = required(env, 'APPLE_ROOT_CA_FILES').split(',').map(path => readFileSync(path.trim()))
+  const verifier = new SignedDataVerifier(roots, true, environment, bundle, appID)
+  const key = signingKey(env, 'APPLE_STORE_KEY_FILE')
+  const client = new StoreClient(key.export({ type: 'pkcs8', format: 'pem' }),
+    required(env, 'APPLE_STORE_KEY_ID'), required(env, 'APPLE_STORE_ISSUER_ID'), bundle, environment)
+
+  async function verify(jws, accountID) {
+    check(typeof accountID === 'string' && uuid.test(accountID))
+    const purchase = await verifier.verifyAndDecodeTransaction(jws)
+    check(purchase.bundleId === bundle && purchase.environment === environment && purchase.productId === product)
+    check(purchase.type === Type.AUTO_RENEWABLE_SUBSCRIPTION && purchase.inAppOwnershipType === InAppOwnershipType.PURCHASED)
+    check(purchase.appAccountToken?.toLowerCase() === accountID.toLowerCase())
+    check(nonempty(purchase.transactionId, 128))
+    return purchase
+  }
+
+  // An old, correctly signed purchase can have been refunded or renewed since signing.
+  async function refresh({ originalID, accountID }) {
+    check(typeof originalID === 'string' && identifier.test(originalID))
+    check(typeof accountID === 'string' && uuid.test(accountID))
+    const result = await client.getAllSubscriptionStatuses(originalID)
+    check(result.environment === environment && result.bundleId === bundle)
+    check(!production || result.appAppleId === appID)
+    const matches = result.data.flatMap(group => group.lastTransactions ?? [])
+      .filter(item => item.originalTransactionId === originalID)
+    check(matches.length === 1)
+    const item = matches[0]
+    const latest = await verify(item.signedTransactionInfo, accountID)
+    check(latest.originalTransactionId === originalID)
+    let end = 0
+    if (latest.revocationDate == null && !latest.isUpgraded) {
+      if (item.status === Status.ACTIVE) {
+        end = latest.expiresDate
+      } else if (item.status === Status.BILLING_GRACE_PERIOD) {
+        const renewal = await verifier.verifyAndDecodeRenewalInfo(item.signedRenewalInfo)
+        check(renewal.originalTransactionId === originalID && renewal.productId === product)
+        check(renewal.environment === environment)
+        check(renewal.appAccountToken == null || renewal.appAccountToken.toLowerCase() === accountID.toLowerCase())
+        end = renewal.gracePeriodExpiresDate
+      } else {
+        check([Status.EXPIRED, Status.BILLING_RETRY, Status.REVOKED].includes(item.status))
+      }
+    }
+    check(Number.isSafeInteger(end) && end >= 0 && end <= 8640000000000000)
+    return { originalID, expiresAt: new Date(end) }
+  }
+  return { verify, refresh }
+}
