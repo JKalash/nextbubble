@@ -720,6 +720,37 @@ final class SelectionTests: XCTestCase {
         }
     }
 
+    @MainActor func testLateHostAndTimerCallbacksCannotProcessAfterDismissal() async throws {
+        let f = try HighlightFixture()
+        var settings = try Vault.load()
+        settings.automaticScreenshotsSince = Date()
+        try Vault.save(settings)
+        let shot = ChatCapture(title:"Ari",lines:[
+            .init(speaker:.me,text:"I finish work at five"),
+            .init(speaker:.them,text:"Coffee by the station?")],clearSharedScreen:true)
+        defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+        f.state.disappear()
+        try ChatCaptureInbox.publish(shot)
+        f.board.string = "New private copy"
+        f.state.refreshPreferences()
+        f.state.refreshCapture(force:true)
+        f.state.openClipboardIfEnabled { _ in
+            XCTFail("Dismissed keyboard read the clipboard")
+            return nil
+        }
+        try await Task.sleep(for:.milliseconds(100))
+        XCTAssertFalse(f.state.preferences.suggestsRepliesAutomatically)
+        XCTAssertNil(f.state.waitingCapture)
+        XCTAssertNil(f.state.captureReply)
+        XCTAssertNil(f.state.chat.replyContext)
+        XCTAssertTrue(f.requests.isEmpty)
+        XCTAssertEqual(try ChatCaptureInbox.latest(),shot)
+        f.state.appear()
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.requests.count,1)
+        XCTAssertFalse(try XCTUnwrap(f.requests.first).contains("New private copy"))
+    }
+
     @MainActor func testTurningOffAutomaticScreenshotsHidesTheOfferBeforeAnyTap() throws {
         let f = try HighlightFixture()
         let (mira,shot) = try matchedScreen(f)

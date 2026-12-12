@@ -154,6 +154,7 @@ final class KeyboardState: ObservableObject {
     }
     #endif
     private var profileRevision = 0
+    private var isVisible = false
 
     // Check at the polling boundary and before actions on existing context.
     // Plain typing must not require a Keychain lookup on each key.
@@ -162,7 +163,7 @@ final class KeyboardState: ObservableObject {
         #if NEXTBUBBLE_HOSTED
         let latest = currentProfile()
         if latest != profile {
-            disappear()
+            clearSession()
             profile = latest
             if latest != nil {
                 preferences = (try? Vault.load()) ?? Preferences()
@@ -1039,7 +1040,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func refreshCapture(force: Bool = false) {
-        guard profileIsCurrent(), !editing else { return }
+        guard isVisible, profileIsCurrent(), !editing else { return }
         checkAccess()
         if reviewing { invalidateChangedReview(capture()) }
         expireContext()
@@ -1757,6 +1758,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func appear() {
+        isVisible = true
         #if NEXTBUBBLE_HOSTED
         profile = currentProfile()
         #endif
@@ -1768,6 +1770,11 @@ final class KeyboardState: ObservableObject {
     }
 
     func disappear() {
+        isVisible = false
+        clearSession()
+    }
+
+    private func clearSession() {
         profileRevision &+= 1
         chat.discardInsertion()
         automaticPastePaused = false
@@ -1789,7 +1796,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func refreshPreferences() {
-        guard profileIsCurrent() else { return }
+        guard isVisible, profileIsCurrent() else { return }
         let current = (try? Vault.load()) ?? Preferences()
         if current != preferences { preferences = current }
         if !current.suggestsRepliesAutomatically {
@@ -1876,7 +1883,7 @@ final class KeyboardState: ObservableObject {
 final class KeyboardViewController: UIInputViewController {
     private let state = KeyboardState()
     private var height: NSLayoutConstraint?
-    private var keyboardTimer: Timer?
+    private var keyboardTimer: AnyCancellable?
     private var panelWatch: AnyCancellable?
     private var hostWatch: AnyCancellable?
 
@@ -1957,14 +1964,15 @@ final class KeyboardViewController: UIInputViewController {
         hostWatch = NotificationCenter.default.publisher(for: .NSExtensionHostDidBecomeActive)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.state.refreshPreferences() }
-        state.openClipboardIfEnabled()
-        keyboardTimer?.invalidate()
-        keyboardTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
-            Task { @MainActor in
+        // A paste prompt can dismiss the keyboard inside the first read.
+        // Install both observers first so disappearance cancels them, and
+        // run each tick on the main run loop without queuing a later Task.
+        keyboardTimer = Timer.publish(every: 0.4, on: .main, in: .default)
+            .autoconnect().sink { [weak self] _ in
                 self?.state.refreshCapture()
                 self?.state.openClipboardIfEnabled()
             }
-        }
+        state.openClipboardIfEnabled()
     }
 
     override func viewWillLayoutSubviews() {
@@ -1980,7 +1988,6 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         hostWatch = nil
-        keyboardTimer?.invalidate()
         keyboardTimer = nil
         state.disappear()
     }
