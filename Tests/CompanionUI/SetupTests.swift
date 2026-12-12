@@ -1,0 +1,146 @@
+import XCTest
+
+/// The host uses local receipt fixtures instead of system permissions and
+/// a real keyboard. No system Settings, clipboard or personal photos in CI.
+@MainActor final class SetupTests: XCTestCase {
+    let app = XCUIApplication()
+
+    private func start(_ fixture: String) {
+        continueAfterFailure = false
+        let trial = UUID().uuidString.lowercased()
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + trial + ".invalid"
+        app.launchEnvironment["SETUP_FIXTURE"] = fixture
+        app.launchEnvironment["SETUP_TRIAL"] = trial
+        app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
+        app.launch()
+    }
+
+    private func tap(_ text: String) {
+        let button = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5), text)
+        button.tap()
+    }
+
+    private func see(_ text: String) {
+        XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 5), text)
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testSettingsReturnAloneDoesNotVerifyInstallation() {
+        start("missing")
+        tap("Finish setup")
+        see("Not added yet")
+        tap("Open Settings")
+        see("Waiting for you to add NextBubble…")
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        tap("Back")
+    }
+
+    func testAddedWithoutAccessCanDeferButDoesNotPass() {
+        start("added")
+        tap("Finish setup")
+        see("Turn on Full Access")
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        tap("Skip for now")
+        app.textFields["Practice typing"].tap()
+        see("Waiting for NextBubble with Full Access…")
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        tap("Skip for now")
+        see("Pin NextBubble to your share sheet")
+        tap("Skip for now")
+        tap("Only when I tap")
+        tap("Continue")
+        tap("Not now, keep practising offline")
+        XCTAssertEqual(app.buttons["Full Access checked"].value as? String, "Pending")
+        XCTAssertEqual(app.buttons["Share sheet practised"].value as? String, "Pending")
+        tap("Start chatting")
+        tap("Finish setup")
+        see("Turn on Full Access")
+        tap("Back")
+        tap("Back")
+    }
+
+    func testGuidedSetupAndResume() {
+        start("interactive")
+        tap("Finish setup")
+        see("Add NextBubble to your keyboards")
+        shot("Setup1")
+        tap("Open Settings")
+        see("NextBubble is added")
+        tap("Continue")
+        see("Turn on Full Access")
+        shot("Setup2")
+        tap("Open Settings")
+        tap("Check on the next step")
+        see("Switch to NextBubble")
+        shot("Setup3")
+        app.textFields["Practice typing"].tap()
+        see("You’re on NextBubble. That’s how you’ll switch in any app.")
+        tap("Continue")
+        see("Let NextBubble read what you copy")
+        shot("Setup4")
+        tap("Copy message")
+        see("Practice message read by NextBubble.")
+        tap("Stop iOS asking every time")
+        see("Make it automatic")
+        shot("Setup4Allow")
+        // The keyboard read a sample. That cannot prove permanent permission.
+        app.terminate()
+        app.launchArguments = ["-companionSeenDemo", "YES"]
+        app.launch()
+        see("Make it automatic")
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        tap("Open Settings")
+        tap("I chose Allow")
+        tap("Continue")
+        see("Pin NextBubble to your share sheet")
+        shot("Setup5")
+        tap("Take a practice screenshot")
+        see("4 messages read on your iPhone. You’ve practised sharing.")
+        tap("Continue")
+        see("When should I help?")
+        shot("SetupMode")
+        tap("Only when I tap")
+        tap("Continue")
+        see("Turn on live replies")
+        shot("SetupSignIn")
+        tap("Sign in with Apple")
+        tap("Simulate sign-in")
+        let consent = app.switches["Allow live replies"].firstMatch
+        XCTAssertTrue(consent.waitForExistence(timeout: 6))
+        XCTAssertEqual(consent.value as? String, "0")
+        consent.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        if app.alerts.buttons["Only when I tap"].waitForExistence(timeout: 2) {
+            app.alerts.buttons["Only when I tap"].tap()
+        }
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: consent)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+        app.navigationBars.buttons.firstMatch.tap()
+        see("You’re ready.")
+        shot("SetupReady")
+        tap("Start chatting")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Replay the tour'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Finish setup'")).firstMatch.exists)
+    }
+
+    func testPracticeNeedsAnActualShare() {
+        start("allowed")
+        tap("Finish setup")
+        tap("Take a practice screenshot")
+        see("Waiting for the practice chat…")
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        shot("PracticeShare")
+    }
+
+    func testReadyHasNoSetupReminder() {
+        start("ready")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Replay the tour'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Finish setup'")).firstMatch.exists)
+    }
+}

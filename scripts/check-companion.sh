@@ -38,6 +38,7 @@ name: CompanionTest
 settings:
   base:
     TRANSLATE_BUNDLE_BASE: org.nextbubble.offline-companion-tests
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NEXTBUBBLE_HOSTED ONBOARDING_TESTS"
 targets:
   NextBubble:
     settings:

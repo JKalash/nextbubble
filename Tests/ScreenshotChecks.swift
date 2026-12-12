@@ -4,7 +4,7 @@ import AppKit
 /// All images are generated in memory. There is intentionally no file or photo-library input.
 private struct Screen {
     enum Layout: String {
-        case chat, online, group, twoNames, twoTitles, unknownSender
+        case chat, practice, online, group, twoNames, twoTitles, unknownSender
         case namedRow, centeredRow, crop, clipped, outgoing, protectedText, timeAnswer, composerInBubble, typing
     }
     let layout: Layout
@@ -63,6 +63,14 @@ private struct Screen {
         }
 
         switch layout {
+        case .practice:
+            draw("A practice chat", .left, 0.16, size: 0.033)
+            for (index, line) in ChatCapture.practiceMessages.enumerated() {
+                draw(line, index == 1 ? .right : .left, 0.22 + 0.07 * CGFloat(index), bubble: true, size: 0.037)
+            }
+            draw("Take a screenshot now.", .left, 0.53, size: 0.035)
+            guard let data = bitmap.representation(using: .png, properties: [:]) else { throw Failure.render }
+            return data
         case .online:
             draw("Sam", .center, 0.071)
             draw("Online", .center, 0.111, size: 0.033)
@@ -117,11 +125,18 @@ private struct Screen {
 
     func check() throws {
         let result = try ChatScreenshotOCR.capture(data: render(), shared: true)
+        if layout == .practice {
+            guard result.isPracticeShare, result.lines.map(\.speaker) == [.them, .me, .them, .them],
+                  !result.canSuggestAutomatically else { throw Failure.unexpectedEligibility }
+            return
+        }
+        guard !result.isPracticeShare else { throw Failure.unexpectedEligibility }
         guard result.lines.contains(where: { $0.text == mine && $0.speaker == .me }),
               result.lines.contains(where: { $0.text == theirs && $0.speaker == .them }) else { throw Failure.transcript }
         let clear = layout == .chat || layout == .online
         guard result.canSuggestAutomatically == clear else { throw Failure.unexpectedEligibility }
         switch layout {
+        case .practice: break
         case .chat, .online, .crop:
             guard result.lines.map(\.text) == [mine, theirs], result.title == (clear ? "Sam" : nil)
             else { throw Failure.transcript }
@@ -148,6 +163,7 @@ private struct Screen {
 struct ScreenshotChecks {
     static func main() {
         let fixtures: [Screen] = [
+            .init(.practice, 750, 1334), .init(.practice, 1320, 2868),
             .init(.chat, 750, 1334), .init(.chat, dark: true),
             .init(.chat, 1125, 2436, spanish: true), .init(.chat, 1290, 2796, spanish: true, dark: true),
             .init(.online), .init(.group), .init(.group, spanish: true, dark: true),

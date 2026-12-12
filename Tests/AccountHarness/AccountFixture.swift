@@ -7,6 +7,13 @@ import Foundation
 // that test while other tests see no account. Never contact an external service.
 final class AccountFixture: URLProtocol {
     static func prepareFirstShare() {
+        // Seed the writable domain. Command-line defaults would mask the
+        // changes made by Next, Replay and Close until the next launch.
+        if let page = ProcessInfo.processInfo.environment["TOUR_PAGE"].flatMap(Int.init) {
+            UserDefaults.standard.set(page, forKey: "nextBubbleTourMoment")
+            UserDefaults.standard.set(false, forKey: "companionSeenDemo")
+            UserDefaults.standard.set(false, forKey: "onboardingSetupActive")
+        }
         if host.hasPrefix("setupcheck-") || host.hasPrefix("freshsetup-") {
             // The simulator retains offline preferences and checks across test runs.
             precondition(LiveSession.current() == nil)
@@ -47,6 +54,8 @@ final class AccountFixture: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     override func startLoading() {
+        precondition(ProcessInfo.processInfo.environment["TOUR_PAGE"] == nil,
+                     "The interactive tour must work without network requests")
         guard let url = request.url, url.host == Self.host, Self.host.hasSuffix(".invalid") else {
             fatalError("The account harness only accepts isolated fixtures")
         }

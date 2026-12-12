@@ -18,7 +18,7 @@ import XCTest
 
     private func openAccount(_ scenario: String) {
         continueAfterFailure = false
-        app.launchArguments = ["-companionSeenDemo", "YES"]
+        app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = scenario + "-" + UUID().uuidString.lowercased() + ".invalid"
         app.launch()
         tap("Settings")
@@ -56,7 +56,7 @@ import XCTest
 
     func testSharedNetworkLimitAndPrivacyBeforeSignIn() {
         continueAfterFailure = false
-        app.launchArguments = ["-companionSeenDemo", "YES"]
+        app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "limited-" + UUID().uuidString.lowercased() + ".invalid"
         app.launch()
         tap("Settings")
