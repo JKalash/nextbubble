@@ -1,3 +1,4 @@
+import Combine
 import UIKit
 import XCTest
 @testable import KeyboardHost
@@ -6,7 +7,8 @@ import XCTest
     private let input = UITextField()
     var text: String { input.text ?? "" }
     var documentIdentifier = UUID()
-    var documentContextBeforeInput: String? { text }
+    var beforeReads = 0
+    var documentContextBeforeInput: String? { beforeReads += 1; return text }
     var documentContextAfterInput: String? { "" }
     var documentInputMode: UITextInputMode? { nil }
     var selectedText: String?
@@ -39,6 +41,36 @@ final class TypingTests: XCTestCase {
     @MainActor private func settle(_ state: KeyboardState) async throws {
         for _ in 0..<100 where state.editing { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertFalse(state.editing)
+    }
+
+    @MainActor func testPlainTypingLeavesIdleTranslationAlone() {
+        let host = TypingHost()
+        host.access = true
+        let state = KeyboardState()
+        state.owner = host
+        state.preferences.automaticReplies = true
+        let key = TypingCorrection.preferenceKey
+        let prior = UserDefaults.standard.object(forKey:key)
+        UserDefaults.standard.set(true,forKey:key)
+        defer { restorePreference(prior); state.disappear() }
+        state.sync()
+        var translationChanges = 0
+        var toolbarChanges = 0
+        let translations = state.outgoing.objectWillChange.sink { translationChanges += 1 }
+        let toolbar = state.objectWillChange.sink { toolbarChanges += 1 }
+        defer { toolbar.cancel(); translations.cancel() }
+        let message = String(repeating:"hello how are you today ",count:5)
+        host.field.beforeReads = 0
+        let start = ContinuousClock.now
+        for key in message { state.type(String(key)) }
+        let duration = start.duration(to:.now)
+        let reads = host.field.beforeReads
+        print("Typing sample \(message.count) keys, \(reads) before reads, \(translationChanges) translation and \(toolbarChanges) toolbar notifications in \(duration)")
+        XCTAssertEqual(host.field.text,message)
+        XCTAssertLessThanOrEqual(reads,2 * message.count)
+        XCTAssertEqual(translationChanges,0)
+        XCTAssertLessThanOrEqual(toolbarChanges,message.count + 2)
+        XCTAssertFalse(state.outgoing.isBusy)
     }
 
     @MainActor func testRapidKeysDuringCorrectionsStayInOrder() async throws {

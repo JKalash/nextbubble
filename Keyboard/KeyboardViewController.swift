@@ -255,15 +255,17 @@ final class KeyboardState: ObservableObject {
         if wordChoices != nil { wordChoices = nil }
     }
 
-    private func suggestWords() {
-        hideWords()
+    private func suggestWords(in field: DraftExcerpt) {
+        // Reuse sync's post-edit snapshot. Taps and the delayed dictionary
+        // lookup still re-read the field before using this word.
+        spellingJob?.cancel()
         guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture,
-              let proxy = owner?.textDocumentProxy, let field = correctionContext(proxy),
+              let proxy = owner?.textDocumentProxy, allowsCorrection(proxy),
               !field.hasSelection, (field.after ?? "").isEmpty,
               let token = field.before?.suffix(33).split(omittingEmptySubsequences:false, whereSeparator:\.isWhitespace).last,
-              (2...32).contains(token.count), token.allSatisfy(\.isLetter) else { return }
+              (2...32).contains(token.count), token.allSatisfy(\.isLetter) else { hideWords(); return }
         let word = String(token)
-        guard !LanguageDetector.preserveOriginalLanguage(word) else { return }
+        guard !LanguageDetector.preserveOriginalLanguage(word) else { hideWords(); return }
         // Keep the row in place between keystrokes while the dictionary
         // catches up. The original spelling is always available immediately.
         wordChoices = WordChoices(typed:word, alternatives:[], field:field)
@@ -355,11 +357,14 @@ final class KeyboardState: ObservableObject {
         }
     }
 
+    private func allowsCorrection(_ proxy: UITextDocumentProxy) -> Bool {
+        proxy.isSecureTextEntry != true && proxy.autocorrectionType != .no &&
+            (proxy.keyboardType ?? .default) == .default &&
+            UserDefaults.standard.object(forKey: TypingCorrection.preferenceKey) as? Bool != false
+    }
+
     private func correctionContext(_ proxy: UITextDocumentProxy) -> DraftExcerpt? {
-        guard proxy.isSecureTextEntry != true, proxy.autocorrectionType != .no,
-              (proxy.keyboardType ?? .default) == .default,
-              UserDefaults.standard.object(forKey: TypingCorrection.preferenceKey) as? Bool != false else { return nil }
-        return capture()
+        allowsCorrection(proxy) ? capture() : nil
     }
 
     func type(_ text: String) {
@@ -371,8 +376,7 @@ final class KeyboardState: ObservableObject {
             return
         }
         proxy.insertText(text)
-        sync(afterKeyEdit: true)
-        if text.count == 1 && text.first?.isLetter == true { suggestWords() }
+        sync(afterKeyEdit: true, offerWords: text.count == 1 && text.first?.isLetter == true)
     }
 
     func deleteCharacter() {
@@ -384,8 +388,7 @@ final class KeyboardState: ObservableObject {
             return
         }
         proxy.deleteBackward()
-        sync(afterKeyEdit: true)
-        suggestWords()
+        sync(afterKeyEdit: true, offerWords: true)
     }
 
     private func applyKeyChange(_ change: TypingCorrection.Change, to field: DraftExcerpt,
@@ -434,7 +437,7 @@ final class KeyboardState: ObservableObject {
         clearAssist()
     }
 
-    func sync(afterKeyEdit: Bool = false) {
+    func sync(afterKeyEdit: Bool = false, offerWords: Bool = false) {
         if reviewing || showsInlineReplies || hasWaitingCapture || highlight != nil {
             guard profileIsCurrent() else { return }
             checkAccess()
@@ -454,7 +457,7 @@ final class KeyboardState: ObservableObject {
             if placement != nil || highlight != nil || hasEditableDraft || manualDraftPreview { close(); clearAssist() }
             return
         }
-        if let options = wordChoices, options.field != context || owner?.textDocumentProxy.isSecureTextEntry == true {
+        if !offerWords, let options = wordChoices, options.field != context || owner?.textDocumentProxy.isSecureTextEntry == true {
             hideWords()
         }
         if !editing, let highlight, highlight.field != context || owner?.hasFullAccess != true || !selectionFieldAllowed() {
@@ -512,6 +515,7 @@ final class KeyboardState: ObservableObject {
             cancelHighlightPreview()
         }
         if !editing { scheduleDraft(for: context, afterKeyEdit: afterKeyEdit) }
+        if offerWords { suggestWords(in: context) }
     }
 
     /// Captures the current insertion point before an AI request.
@@ -884,28 +888,35 @@ final class KeyboardState: ObservableObject {
             if !hasEditableDraft && !showsInlineReplies { objectWillChange.send() }
         }
         let previous = draftAnchor
-        manualDraftPreview = false
-        polishing = false
+        if manualDraftPreview { manualDraftPreview = false }
+        if polishing { polishing = false }
         draftJob?.cancel()
         draftAnchor = context
-        outgoing.reset()
+        // Publishing a reset of an already empty translation invalidates
+        // the keyboard for each plain keystroke.
+        if !outgoing.source.isEmpty || outgoing.isBusy || outgoing.error != nil || outgoing.finished {
+            outgoing.reset()
+        }
         if context.hasSelection {
             if showsInlineReplies && !reviewing { close() }
             trackHighlight(context)
             return
         }
-        // A host can replace text or shift its visible window on cursor movement.
-        // Only a key edit here can start an automatic draft translation.
+        // A host can replace text or shift its visible window. Only our own
+        // edits to an eligible, non-practice draft can start a preview.
         guard afterKeyEdit, let previous, previous.document == context.document,
+              !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, hasEditableDraft,
+              preferences.suggestsRepliesAutomatically,
+              let target = chatLanguage, target != preferences.primary,
               (previous.before ?? "") + (previous.selected ?? "") + (previous.after ?? "") !=
                 (context.before ?? "") + (context.after ?? "") else { return }
-        // Choosing a saved chat can set a translation target while the same
-        // composer still holds a practice reply. Keep those edits offline.
-        guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, canPrepareDraft(context),
-              preferences.suggestsRepliesAutomatically, preferences.liveRepliesAvailable,
-              let target = chatLanguage, target != preferences.primary else { return }
-        let draft = context.source
-        guard ClipboardFilter.allows(draft) else { return }
+        #if NEXTBUBBLE_HOSTED
+        // Use the grant from this keyboard session while typing. The delayed
+        // task revalidates the exact account and grant before sending.
+        guard profile?.consent == true else { return }
+        #else
+        guard preferences.liveRepliesAvailable else { return }
+        #endif
         let expected = preferences
         draftJob = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(550))
@@ -914,6 +925,8 @@ final class KeyboardState: ObservableObject {
                   self.canPrepareDraft(context), self.capture() == context,
                   self.draftAnchor == context, self.chatLanguage == target,
                   !self.expireContext(verifySaved: true) else { return }
+            let draft = context.source
+            guard ClipboardFilter.allows(draft) else { return }
             // The clipboard and screenshot timers can lag behind a new conversation.
             // Never send a pending draft if consent or its context changed meanwhile.
             do {

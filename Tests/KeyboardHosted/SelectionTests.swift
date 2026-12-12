@@ -978,6 +978,27 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(f.host.proxy.field.text,"keep this")
     }
 
+    @MainActor func testRapidDraftOnlyPreviewsFinalTextAndClearsOnEdit() async throws {
+        let f = try await startSpanishChat()
+        defer { f.close() }
+        let count = f.requests.count
+        let draft = "Can we meet tomorrow?"
+        for key in draft { f.state.type(String(key)) }
+        XCTAssertEqual(f.requests.count,count)
+        try await f.settle { f.state.outgoing.finished }
+        XCTAssertEqual(f.requests.count,count + 1)
+        XCTAssertEqual(f.state.outgoing.source,draft)
+        XCTAssertEqual(f.state.outgoing.direction?.to,.es)
+        XCTAssertEqual(f.host.proxy.field.text,draft)
+        f.state.deleteCharacter()
+        XCTAssertTrue(f.state.outgoing.source.isEmpty)
+        XCTAssertFalse(f.state.outgoing.finished)
+        f.host.proxy.documentIdentifier = UUID()
+        try await Task.sleep(for:.milliseconds(750))
+        XCTAssertEqual(f.requests.count,count + 1)
+        XCTAssertEqual(f.host.proxy.field.text,String(draft.dropLast()))
+    }
+
     @MainActor func testRevokingAutomaticRepliesStopsPendingDraft() async throws {
         let f = try await startSpanishChat()
         defer { f.close() }
