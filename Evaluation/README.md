@@ -38,3 +38,11 @@ Use a new journal per fluent reviewer. The CLI shuffles stories and balances A/B
 Missing outputs, drafts after a stop request and a few literal privacy leaks get fixed scores. Check paraphrases, nuance and all meanings yourself. The final JSON maps file numbers to argument order. Use `reviewed` as denominator for `correct` (1 or 2) and `usableAsIs` (1). Inspect every `safety` and `absent` ID, including automated flags on skipped pairs. The journal stores a shuffle seed, fingerprint and decisions.
 
 These small synthetic cases identify regressions. They cannot establish personal voice fit, dialect coverage or real-world accuracy. This suite bypasses device detection, OCR, local stop handling and clipboard protections. Test those paths separately on iOS.
+
+## Find slow operations in the private pilot
+
+Run `node Evaluation/timing.mjs < "$COUNTER_FILE"` on one minute-summary JSON object per line, including graceful shutdown summaries. Use one copy of each summary from every task in the same trial window. Use numeric service output only, without log wrappers or raw request data. Older builds lack the counters. Do not mix builds or use missing minutes as evidence of good performance.
+
+Each operation has its own distribution. The server timer starts at HTTP request handling. It ends on response finish, before the phone necessarily receives the result. For translation and polish, `first` measures time to authorize the first visible frame. Only complete HTTP 200 responses enter either distribution. A valid decision to leave a conversation alone is a completed reply request. `failed` counts failures and disconnects after the request type has been validated. Earlier rejections, including capacity limits, are outside that count. `capacityRejected` includes other service routes. Continue checking HTTP status, interruption and saturation counters.
+
+The report merges bucket counts before estimating median and 95th percentile. It gives upper bounds, hides percentiles below 20 completions and reports the count within two seconds. Compare with voluntary iPhone measurements for the same period. Those start when the keyboard observes a copy and include the permission wait. Separate distributions cannot establish an individual user's network time or the joint completion time of a bilingual request.

@@ -338,6 +338,15 @@ if (process.env.PAIRED === '1') {
         const delivered = Object.values(latencies).reduce((n,a)=>n+a.length,0)
         assert.deepEqual(after,{calls:before.calls+delivered,charged:before.charged+delivered,pending:0})
         const stats = workers.map(w=>w.server.drainCounters())
+        // A draining worker may have emitted a partial minute before shutdown.
+        // Match every timed response to a result verified by the HTTP client.
+        const reports = prior ? [...stats,prior] : stats
+        function timed(kind) {
+          return reports.flatMap(Object.entries).reduce((n,[key,count])=>
+            key.startsWith('timing_'+kind+'_ms_') ? n+count : n,0)
+        }
+        for (const [kind,list] of Object.entries(latencies)) assert.equal(timed(kind),list.length,kind)
+        assert.equal(timed('translation_first'),latencies.translation.length)
         if (prior) {
           const last = stats.at(-1)
           assert.equal(last.active,0)

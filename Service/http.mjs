@@ -3,6 +3,10 @@ import { isIPv4 } from 'node:net'
 import { createServer } from 'node:http'
 import { completion, Failure, forward, requireInput } from './ai.mjs'
 
+// Same upper bounds as the keyboard's optional timing display. Keep the
+// server clock separate from the user's wait, which starts at clipboard read.
+export const timingBounds = Object.freeze([500,1000,1500,2000,2500,3000,4000,5000,7500,10000,15000,30000])
+
 async function read(req) {
   requireInput(req.headers['content-type']?.split(';')[0] === 'application/json')
   let size = 0
@@ -129,7 +133,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     }
     throw new Failure(503,'temporarily_unavailable')
   }
-  async function route(req,res) {
+  async function route(req,res,start) {
     const path = req.method+' '+req.url
     if (path === 'GET /ready') {
       // Concurrent probes share one database round trip under pressure.
@@ -196,6 +200,23 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     res.on('close',()=>cancel.abort())
     const signal = AbortSignal.any([cancel.signal,AbortSignal.timeout(35000)])
     if (res.destroyed) return
+    // completion() has validated these fields. No text, ID, URL or model
+    // output becomes a metric name. Count a partial stream only as a failure,
+    // even if its HTTP 200 and initial bytes have already left the server.
+    const operation = input.polish ? 'polish' : input.kind
+    let first
+    function timing(key,ms) {
+      const bound = timingBounds.find(limit=>ms<=limit) ?? 'over'
+      count('timing_'+key+'_ms_'+bound)
+    }
+    res.once('finish',()=>{
+      if (res.statusCode !== 200) return count('timing_'+operation+'_failed')
+      timing(operation,performance.now()-start)
+      if (first !== undefined) timing(operation+'_first',first)
+    })
+    res.once('close',()=>{
+      if (!res.writableFinished) count('timing_'+operation+'_failed')
+    })
     const info = await db.reserve(token,request,input.kind,signal)
     let charge = false
     try {
@@ -206,7 +227,11 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
         signal.throwIfAborted()
         await db.account(token,identity.refreshIdentity)
         signal.throwIfAborted()
-        if (!res.headersSent) res.setHeader('x-replies-left',info.remaining.reply)
+        if (!res.headersSent) {
+          res.setHeader('x-replies-left',info.remaining.reply)
+          // forward() authorizes the first visible frame after filtering whitespace.
+          if (body.stream) first ??= performance.now()-start
+        }
       })
       charge = true
     } catch (error) {
@@ -252,7 +277,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     }
     if (!probe) peak = Math.max(peak,++active)
     routes++
-    try { await route(req,res) }
+    try { await route(req,res,start) }
     catch (error) {
       if (res.headersSent || res.destroyed) return res.destroy()
       if (error instanceof Failure) json(res,{error:error.message},error.status)
