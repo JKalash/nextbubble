@@ -80,6 +80,11 @@ import XCTest
     func testOfflineTyping() {
         launch("restricted")
         shot("RestrictedKeys")
+        tap("Set up replies")
+        XCTAssertTrue(app.staticTexts["Allow Full Access for replies"].waitForExistence(timeout:3))
+        XCTAssertFalse(app.buttons["Paste message and suggest replies"].exists)
+        shot("AccessGuide")
+        tap("Keep typing")
         app.buttons["a"].tap()
         XCTAssertEqual(app.staticTexts["composer"].label,"a")
         let numbers = app.buttons["Numbers"]

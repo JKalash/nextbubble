@@ -19,7 +19,8 @@ struct KeyboardSurface: View {
         VStack(spacing: 5) {
             if state.reviewing {
                 HStack {
-                    Text(state.captureReview != nil ? "Check who said what" : "Conversation")
+                    Text(state.owner?.hasFullAccess == false ? "Reply setup" :
+                         state.captureReview != nil ? "Check who said what" : "Conversation")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
                     if state.needsKeyboardSwitch { globe }
@@ -151,13 +152,27 @@ struct KeyboardSurface: View {
                         .foregroundStyle(state.wordingError == nil ? Style.accent : Style.insight)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else if state.owner?.hasFullAccess == false {
-                    Text("For replies, enable Full Access in Keyboard settings.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(action: state.openReply) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "keyboard")
+                            Text("Typing only").foregroundStyle(Style.ink)
+                            Spacer()
+                            Text("Set up replies").fontWeight(.semibold)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        }
+                        .font(.footnote).foregroundStyle(Style.accent)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Set up replies")
+                    .accessibilityHint("Show how to allow Full Access. Typing already works.")
                 } else {
                     ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
                 }
-                chromeButton("ellipsis", label: "Conversation context", action: state.openReply)
+                if state.owner?.hasFullAccess != false {
+                    chromeButton("ellipsis", label: "Conversation context", action: state.openReply)
+                }
             }
         }
         .padding(.horizontal, 3).frame(height: state.isCompact ? 35 : 46)
@@ -376,7 +391,7 @@ private struct ReplyPanel: View {
             CaptureReviewPanel(state: state, chat: chat, capture: capture)
         } else if let answer = addingQuestion, answer == state.replyInput, chat.coachError == KeyboardState.missingQuestion {
             LocalKeyboardEditor(state: state, title: "What did you ask?", initial: "",
-                prompt: "The AI will see your question and “\(answer)” for this exchange only.",
+                prompt: "Include your question with “\(answer)” for this exchange. It stays out of your draft.",
                 action: "Suggest", close: { addingQuestion = nil }) { question in
                     state.supplyQuestion(question, for: answer)
                     return true
@@ -419,11 +434,14 @@ private struct ReplyPanel: View {
     private var replyActions: some View {
         VStack(alignment: .leading, spacing: 10) {
             if state.owner?.hasFullAccess == false {
-                Label("Keep typing offline", systemImage: "keyboard").font(.headline)
-                Text("For live replies, open iPhone Settings → General → Keyboard → Keyboards → NextBubble, then turn on Allow Full Access.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Text("This lets the keyboard read copies and reach the AI when you choose to use it.")
+                Text("Allow Full Access for replies").font(.headline)
+                Text("Full Access lets NextBubble reach the AI and read copied messages. You choose whether replies start automatically.")
                     .font(.footnote).foregroundStyle(.secondary)
+                Divider()
+                sourceLabel("Open Settings → General", hint: "On your iPhone, choose Keyboard, then Keyboards.", icon: "1.circle")
+                sourceLabel("Tap NextBubble", hint: "Turn on Allow Full Access, then return to your chat.", icon: "2.circle")
+                Button("Keep typing", action: state.backToKeys)
+                    .buttonStyle(.bordered).tint(Style.accent)
             } else {
                 if state.hasWaitingCapture {
                     Button("Review screenshot", systemImage: "text.viewfinder", action: state.openCaptureReview)
