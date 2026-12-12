@@ -9,7 +9,7 @@ import XCTest
     var documentContextBeforeInput: String? { text }
     var documentContextAfterInput: String? { "" }
     var documentInputMode: UITextInputMode? { nil }
-    var selectedText: String? { nil }
+    var selectedText: String?
     var hasText: Bool { !text.isEmpty }
     var keyboardType: UIKeyboardType = .default
     var autocorrectionType: UITextAutocorrectionType = .default
@@ -599,6 +599,44 @@ extension TypingTests {
         XCTAssertNil(try ChatCaptureInbox.latest())
         try first.save()
         XCTAssertEqual(try ChatCaptureInbox.latest(), screen, "Switching must not consume the old owner's capture")
+    }
+
+    @MainActor func testMixedSelectionReviewCannotCrossConsentOrProfileChanges() throws {
+        for switchAccount in [false,true] {
+            var current = profile()
+            try current.save()
+            let host = TypingHost()
+            host.access = true
+            let board = UIPasteboard.withUniqueName()
+            let state = KeyboardState(pasteboard:board)
+            state.owner = host
+            defer {
+                state.disappear()
+                try? current.remove()
+                UIPasteboard.remove(withName:board.name)
+            }
+            state.appear()
+            let message = "ma ra7 2e2dar abel l 8, dont wait 3layye"
+            host.field.selectedText = message
+            state.sync()
+            state.reviewSelection(try XCTUnwrap(state.highlight))
+            let review = try XCTUnwrap(state.pasteReview)
+            if switchAccount {
+                current = profile()
+                try current.save()
+            } else {
+                current.consent = false
+                try current.update()
+            }
+            state.confirmSelection(review.id,includeReplies:switchAccount)
+            XCTAssertNil(state.pasteReview)
+            XCTAssertNil(state.latestIncoming)
+            XCTAssertFalse(state.reviewing)
+            XCTAssertFalse(state.chat.isBusy)
+            XCTAssertFalse(state.incoming.isBusy)
+            XCTAssertFalse(state.outgoing.isBusy)
+            XCTAssertEqual(host.field.selectedText,message)
+        }
     }
 
     @MainActor func testStalePasteCannotSurviveConsentChangeOrLossOfAccess() throws {
