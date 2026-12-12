@@ -2,7 +2,11 @@ import Foundation
 
 /// Voice examples and the optional two-model reply flow.
 extension AIClient {
-    /// Who I'm writing to, for picking examples. The Grindr mode needs no setup.
+    /// Who I'm writing to, for picking examples. Used only by the optional developer bank.
+    #if NEXTBUBBLE_HOSTED
+    var voiceApp: String? { nil }
+    var voiceRelation: String? { nil }
+    #else
     var voiceApp: String? {
         settings.mode.app ?? (settings.mode.name.localizedCaseInsensitiveContains("grindr") ? "Grindr" : nil)
     }
@@ -12,6 +16,8 @@ extension AIClient {
         if let known = voice?.relation(of: voicePeople) { return known }
         return voiceApp == "Grindr" ? "a guy I'm chatting with on a gay dating app" : nil
     }
+
+    #endif
 
     /// My old chats with the person I'm writing to, matched by the chat's name.
     var voicePeople: Set<Int> { voice?.people(named: voiceChat) ?? [] }

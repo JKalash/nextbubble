@@ -158,3 +158,21 @@ extension AIClient {
         return value
     }
 }
+
+/// Device content and the hosted account have independent lifetimes.
+enum LocalConversationData {
+    static func erase() throws {
+        var settings = try Vault.load()
+        settings.myTexts = ""
+        settings.aboutMe = ""
+        settings.mode = .conversation
+        settings.setAutomaticReplies(false, pasteboardVersion: 0)
+        try Vault.save(settings)
+        try LocalMetrics.setEnabled(false)
+        try VoiceLearning.forgetLegacyData()
+        try SavedChatStore.keychain.removeAll()
+        if let latest = try ChatCaptureInbox.latest(), try !ChatCaptureInbox.consume(latest) {
+            throw TranslateIssue("A newer screenshot arrived. Review or discard it from Home.")
+        }
+    }
+}

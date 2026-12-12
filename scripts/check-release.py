@@ -22,6 +22,8 @@ def validate(app, fixture=False):
     main = plist(app)
     identity = main.get("CFBundleIdentifier", "")
     require(identity, "Missing app identifier")
+    if not fixture:
+        require(identity != "org.example.nextbubble.staging", "Placeholder app identifier")
     plugins = list((app / "PlugIns").glob("*.appex"))
     require(len(plugins) == 2, "Expected the keyboard and Share extensions")
     components = [(app, main)] + [(item, plist(item)) for item in plugins]

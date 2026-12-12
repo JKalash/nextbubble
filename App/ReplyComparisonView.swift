@@ -1,3 +1,4 @@
+#if !NEXTBUBBLE_HOSTED
 import SwiftUI
 
 struct ReplyComparisonView: View {
@@ -170,3 +171,4 @@ struct ReplyComparisonView: View {
         task = nil
     }
 }
+#endif

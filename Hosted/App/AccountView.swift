@@ -73,6 +73,7 @@ struct AccountView: View {
     @State private var message: String?
     @State private var busy = false
     @State private var confirmDelete = false
+    @State private var confirmErase = false
     @State private var product: Product?
     @State private var manage = false
     @Environment(\.colorScheme) private var appearance
@@ -113,6 +114,23 @@ struct AccountView: View {
                 NavigationLink("How your data is used", value: CompanionRoute.privacy)
                 if let url = LiveService.privacy { Link("Privacy policy", destination:url) }
                 Link("Terms of use", destination:URL(string:"https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
+            }
+            Section {
+                Button("Erase chats and wording", role:.destructive) { confirmErase = true }
+                    .confirmationDialog("Erase conversation data on this iPhone?", isPresented:$confirmErase,
+                                        titleVisibility:.visible) {
+                        Button("Erase from this iPhone", role:.destructive) {
+                            do {
+                                try LocalConversationData.erase()
+                                message = "Chats, captures, wording and local counts erased."
+                            } catch { message = error.localizedDescription }
+                        }
+                        Button("Cancel", role:.cancel) {}
+                    } message: {
+                        Text("Removes saved chats, writing examples, the pending capture and local counts. Automatic suggestions turn off. This cannot be undone.")
+                    }
+            } footer: {
+                Text("Your account and allowance stay active. Photos and messages in other apps are unchanged.")
             }
             if let current = session {
                 Section {

@@ -5,6 +5,7 @@ settings:
   base:
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NEXTBUBBLE_HOSTED"
     CURRENT_PROJECT_VERSION: 3
+    TRANSLATE_BUNDLE_BASE: org.example.nextbubble.staging
 targets:
   NextBubble:
     sources: [Hosted/App, Hosted/Shared]

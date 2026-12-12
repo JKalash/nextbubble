@@ -74,6 +74,37 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertThrowsError(try client.makeRequest(system:"ignored",user:"ignored",options:[:]))
     }
 
+    func testEraseOnlyConversationDataInIsolatedHost() throws {
+        let session = fixture(consent:true)
+        try session.save()
+        defer { try? session.remove() }
+        var original = Preferences()
+        original.setAutomaticReplies(true,pasteboardVersion:123)
+        original.automaticScreenshotsSince = Date()
+        original.myTexts = "fictional example"
+        original.apiKey = "excluded"
+        original.mode.name = "old mode"
+        try Vault.save(original)
+        XCTAssertEqual(try Vault.load().apiKey,"")
+        XCTAssertEqual(try Vault.load().mode, .conversation)
+        let item = ChatCapture(title:"Example",lines:[.init(speaker:.them,text:"Coffee?")])
+        try ChatCaptureInbox.publish(item)
+        let chat = try XCTUnwrap(item.conversationToKeep())
+        try SavedChatStore.keychain.save(chat)
+        try SavedChatStore.keychain.remember(.init(id:UUID(),text:"example"),in:chat.id)
+        try LocalMetrics.setEnabled(true)
+        try LocalConversationData.erase()
+        let settings = try Vault.load()
+        XCTAssertTrue(settings.myTexts.isEmpty)
+        XCTAssertFalse(settings.suggestsRepliesAutomatically)
+        XCTAssertNil(settings.automaticScreenshotsSince)
+        XCTAssertNil(try LocalMetrics.load())
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
+        XCTAssertEqual(LiveSession.current()?.token,session.token)
+        try LocalConversationData.erase()
+    }
+
     func testDailyLimitUsesConsumerWording() throws {
         let response = HTTPURLResponse(url:URL(string:"https://synthetic.invalid")!,statusCode:429,
                                       httpVersion:nil,headerFields:nil)!

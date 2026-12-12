@@ -83,6 +83,7 @@ struct SavedChat: Codable, Equatable, Identifiable {
         thread.add(speaker, raw, language: language, now: now)
     }
 
+    #if !NEXTBUBBLE_HOSTED
     // Both the single-chat bookmark and the grouped saver use rows in chronological order.
     static func importGrindr(_ data: Data) throws -> [SavedChat] {
         guard data.count <= importSizeLimit else {
@@ -144,6 +145,7 @@ struct SavedChat: Codable, Equatable, Identifiable {
         let savedAt: String?
         let rows: [[String]]
     }
+    #endif
 }
 
 /// One device-only Keychain item per named chat, separate from preferences and legacy history.
@@ -218,6 +220,13 @@ struct SavedChatStore {
             }
         }
         throw TranslateIssue("This chat is being updated. Try again.")
+    }
+
+    /// Remove by account so a damaged record cannot make its contents undeletable.
+    func removeAll() throws {
+        for account in try Vault.accounts(service: service) {
+            try Vault.remove(account: account, service: service)
+        }
     }
 
     func remove(id: UUID) throws {

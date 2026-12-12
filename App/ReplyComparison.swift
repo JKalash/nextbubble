@@ -1,3 +1,4 @@
+#if !NEXTBUBBLE_HOSTED
 import Foundation
 
 enum ReplyComparison {
@@ -86,3 +87,4 @@ enum ReplyComparison {
                       seconds: Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18)
     }
 }
+#endif

@@ -72,6 +72,7 @@ struct ChatMode: Codable, Equatable {
         replyStyles: ["Natural", "Warmer", "Direct"]
     )
 
+    #if !NEXTBUBBLE_HOSTED
     static let meetUp = ChatMode(
         name: "Grindr – meet up",
         goal: "If he's interested, get to meeting up fast: pics, what he's into, then where and when.",
@@ -104,6 +105,8 @@ struct ChatMode: Codable, Equatable {
         if mode.name == new.name, mode.app == nil, mode.talkingTo == nil { mode.app = new.app; mode.talkingTo = new.talkingTo }
         return mode == new ? Self.conversation : mode
     }
+
+    #endif
 
     /// Always exactly three, padded from the default mode if needed.
     var threeStyles: [String] {
@@ -174,7 +177,18 @@ struct Preferences: Codable, Equatable {
         spanish = (try? c.decodeIfPresent(SpanishVariety.self, forKey: .spanish)) ?? base.spanish
         aboutMe = (try? c.decodeIfPresent(String.self, forKey: .aboutMe)) ?? base.aboutMe
         myTexts = (try? c.decodeIfPresent(String.self, forKey: .myTexts)) ?? base.myTexts
+        #if NEXTBUBBLE_HOSTED
+        // Never import a developer key, dating preset or private biography into the hosted flow.
+        apiKey = ""
+        aboutMe = ""
+        mode = .conversation
+        spanish = .match
+        model = Self.defaultModel
+        plannerModel = Self.defaultPlannerModel
+        thinkFirst = nil
+        #else
         mode = ((try? c.decodeIfPresent(ChatMode.self, forKey: .mode)) ?? base.mode).upgraded()
+        #endif
         if primary == partner { partner = primary == .en ? .es : .en }
     }
 
