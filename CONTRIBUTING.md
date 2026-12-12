@@ -15,3 +15,11 @@ Run `./scripts/check.sh` before submitting changes. Build the NextBubble scheme 
 For keyboard changes, test ordinary typing without Full Access and confirm that tap-only mode waits for a request. For capture changes, try correcting a speaker and discarding a screenshot. Use invented content throughout.
 
 Describe what changed and how you tested it. Review `git diff --cached` for personal data. Report sensitive bugs [privately](SECURITY.md).
+
+## Screenshot gallery
+
+Open `showcase/index.html` locally. Run `python3 scripts/gallery.py` to check the catalog against the UI tests. Add a caption to `showcase/screens.js` and a reviewed WebP to `showcase/screens/` for each new named screenshot. Use only synthetic fixtures.
+
+Run `bash scripts/refresh-gallery.sh` with Xcode, an iPhone simulator, XcodeGen and WebP (`brew install xcodegen webp`). It creates disposable devices. The installed keyboard and share checks require iPhone 18 Pro Max on iOS 27.2. Other runtimes retain the eight reviewed extension images. Settings, Voice and PerPerson come from the earlier walkthrough. Screens without a current test keep their reviewed images.
+
+The Screenshot gallery workflow publishes only `showcase/` to GitHub Pages. Changes to the site or gallery scripts on main deploy the checked-in snapshot. Monday at 06:17 UTC and manual runs with refresh enabled recapture the UI first. A failed suite blocks publication. Refreshes update the hosted site without writing to the branch. Review and commit local captures to update the repository snapshot.
