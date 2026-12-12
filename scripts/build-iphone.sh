@@ -3,12 +3,21 @@
 # DEVELOPMENT_TEAM=... bash scripts/build-iphone.sh <commit-or-tag> <build-number>
 set -euo pipefail
 cd "$(dirname "$0")/.."
-: "${DEVELOPMENT_TEAM:?Set the local Apple development team}"
 [[ $# == 2 && "$2" =~ ^[1-9][0-9]{0,3}$ ]] || {
     echo 'Usage: bash scripts/build-iphone.sh <commit-or-tag> <build-number 1-9999>' >&2
     exit 2
 }
 sha=$(git rev-parse --verify --end-of-options "$1^{commit}")
+# An installed build number must continue to identify the same source.
+tag="iphone-build-$2"
+if git show-ref --verify --quiet "refs/tags/$tag"; then
+    recorded=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+    if [[ "$recorded" != "$sha" ]]; then
+        echo "$tag already identifies $recorded. Choose a new build number for $sha." >&2
+        exit 2
+    fi
+fi
+: "${DEVELOPMENT_TEAM:?Set the local Apple development team}"
 out=$(mktemp -d "${TMPDIR:-/tmp}/nextbubble-device.XXXXXXXX")
 mkdir "$out/source"
 git archive "$sha" | tar -xf - -C "$out/source"
