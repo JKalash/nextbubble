@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+unset PGHOST PGHOSTADDR PGDATABASE PGSERVICE PGPORT PGUSER PGOPTIONS PGSSLMODE PGPASSWORD
 work=$(mktemp -d /tmp/nextbubble-check.XXXXXXXX)
 cleanup() {
   pg_ctl -D "$work/db" -m fast stop >/dev/null 2>&1 || true

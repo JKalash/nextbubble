@@ -30,7 +30,10 @@ const service = api({db, identity:apple(env), generate:provider(required('OPENAI
 await db.clean()
 const timer = setInterval(()=>db.clean().catch(()=>console.error('Cleanup failed')),600000)
 service.listen(integer('PORT',8080),env.BIND_ADDRESS || '127.0.0.1')
+// Aggregate counts only. Avoid URLs, headers, account IDs, raw exceptions and content.
+const report = setInterval(()=>console.log(JSON.stringify(service.drainCounters())),60000)
 function stop() {
+  clearInterval(report)
   clearInterval(timer)
   service.close(()=>pool.end())
 }

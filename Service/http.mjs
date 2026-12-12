@@ -24,6 +24,9 @@ function json(res, value, status=200) {
 export function api({db, identity, generate, productID, plus, concurrency=64}) {
   let active = 0
   const attempts = new Map()
+  const refreshing = new Map()
+  let outcomes = {}
+  function count(event) { outcomes[event] = (outcomes[event] ?? 0) + 1 }
   let period = 0
   function guard(key,limit) {
     const minute = Math.floor(Date.now()/60000)
@@ -38,6 +41,10 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
   }
   async function route(req,res) {
     const path = req.method+' '+req.url
+    if (path === 'GET /ready') {
+      await db.ready()
+      return json(res,{ok:true})
+    }
     if (path === 'GET /health') return json(res,{ok:true})
     if (path === 'POST /v1/apple-events') {
       guard('apple:'+req.socket.remoteAddress,300)
@@ -84,9 +91,15 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
     }
     if (productID && user.original_id && user.checked_at < Date.now()-6*3600000 &&
         user.paid_until > Date.now()-86400000) {
-      const checked = new Date()
-      const result = await identity.refreshSubscription({originalID:user.original_id,accountID:user.id}).catch(()=>null)
-      if (result) await db.subscription(user.id,result,checked)
+      if (!refreshing.has(user.id)) {
+        const checked = new Date()
+        const update = identity.refreshSubscription({originalID:user.original_id,accountID:user.id})
+          .then(result=>db.subscription(user.id,result,checked))
+          .catch(()=>count('subscription_refresh_failed'))
+          .finally(()=>refreshing.delete(user.id))
+        refreshing.set(user.id,update)
+      }
+      await refreshing.get(user.id)
     }
     if (path === 'GET /v1/account') return json(res,await status(token))
     if (path !== 'POST /v1/assist') throw new Failure(404,'unknown_route')
@@ -108,7 +121,15 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       throw error
     }
   }
-  return createServer({requestTimeout:12000,headersTimeout:8000,maxHeaderSize:8192}, async (req,res)=>{
+  const server = createServer({requestTimeout:12000,headersTimeout:8000,maxHeaderSize:8192}, async (req,res)=>{
+    const start = performance.now()
+    res.on('finish', ()=>{
+      count('http_'+res.statusCode)
+      if (req.url === '/v1/assist') {
+        const ms = performance.now()-start
+        count(ms<1000 ? 'under_1s' : ms<2500 ? 'under_2_5s' : ms<5000 ? 'under_5s' : 'over_5s')
+      }
+    })
     res.setHeader('cache-control','no-store')
     if (active >= concurrency && req.url !== '/health') return json(res,{error:'capacity'},503)
     active++
@@ -119,4 +140,10 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       else json(res,{error:'temporarily_unavailable'},503)
     } finally { active-- }
   })
+  server.drainCounters = () => {
+    const snapshot = {...outcomes,active}
+    outcomes = {}
+    return snapshot
+  }
+  return server
 }

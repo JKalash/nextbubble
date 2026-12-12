@@ -123,6 +123,9 @@ export function store(pool, master, limits) {
       // Keep the duplicate and service-wide guards even when the provider failed.
       await pool.query('UPDATE usage SET billable=false WHERE account=$1 AND request=$2',[account,request])
     },
+    async ready() {
+      await pool.query('SELECT 1 FROM accounts LIMIT 1')
+    },
     async clean() {
       await pool.query(`DELETE FROM challenges WHERE expires<=now();
         DELETE FROM sessions WHERE expires<=now();

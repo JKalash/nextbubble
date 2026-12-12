@@ -47,6 +47,7 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
     return fetch(base+path,{method,headers:{'content-type':'application/json','idempotency-key':key,
       authorization:'Bearer '+token},body:JSON.stringify(body)})
   }
+  assert.equal((await fetch(new URL('/ready',base))).status,200)
   const challenge = async()=> (await (await call('challenge')).json()).nonce
   const login = async code=>(await call('sign-in',{code,nonce:await challenge()})).json()
   const message = {kind:'reply',primary:'en',language:'en',history:[{speaker:'them',text:'coffee?'}]}
@@ -99,6 +100,11 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   assert.equal((await call('apple-events',{payload:'new'})).status,200)
   await assert.rejects(db.status(events.token))
   await db.clean()
+  const stats = server.drainCounters()
+  assert.ok(stats.http_200 > 1)
+  assert.equal(stats.http_409,1)
+  assert.doesNotMatch(JSON.stringify(stats),/coffee|subject|fake-refresh/)
+  assert.equal(server.drainCounters().http_200,undefined)
 
   if (process.env.BENCH === '1') {
     const n = 10000

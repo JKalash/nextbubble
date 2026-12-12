@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!server.mjs
+!ai.mjs
+!apple.mjs
+!http.mjs
+!store.mjs

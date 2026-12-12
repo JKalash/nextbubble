@@ -13,3 +13,25 @@ jobs:
       - run: ./scripts/check.sh
       - name: Build app and extensions without signing
         run: xcodebuild -quiet -project NextBubble.xcodeproj -scheme NextBubble -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+      - name: Inspect hosted app with synthetic settings
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec hosted.yml
+          xcodebuild -quiet -project NextBubbleHosted.xcodeproj -scheme NextBubble -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Hosted" NEXTBUBBLE_SERVICE_HOST=synthetic.invalid NEXTBUBBLE_PRIVACY_URL=https://synthetic.invalid/privacy CODE_SIGNING_ALLOWED=NO build
+          python3 scripts/check-release.py --fixture "$RUNNER_TEMP/Hosted/Build/Products/Release-iphonesimulator/NextBubble.app"
+
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the API with isolated PostgreSQL and synthetic fixtures
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          npm ci --prefix Service --ignore-scripts --no-fund
+          bash Service/check.sh
+      - name: Package the service without publishing
+        run: docker build --tag nextbubble-check Service
