@@ -390,6 +390,79 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(field.text,"before after")
     }
 
+    @MainActor func testChangingDraftDuringReplyReviewCancelsPendingResult() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.state.openReply()
+        f.state.reply(to:"Can you meet tomorrow?")
+        XCTAssertTrue(f.state.chat.thinking)
+        f.host.proxy.field.text = "Different conversation"
+        f.state.sync()
+        XCTAssertFalse(f.state.reviewing)
+        XCTAssertFalse(f.state.chat.thinking)
+        XCTAssertNil(f.state.replyAnchorText)
+        try await Task.sleep(for:.milliseconds(150))
+        XCTAssertNil(f.state.chat.coaching)
+        XCTAssertEqual(f.host.proxy.field.text,"Different conversation")
+    }
+
+    @MainActor func testExpandedReplyCannotReturnAfterDraftChangesAndClears() async throws {
+        let f = try await startSpanishChat()
+        defer { f.close() }
+        let old = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.openReply()
+        XCTAssertTrue(f.state.reviewing)
+        f.host.proxy.field.text = "New chat"
+        f.state.sync()
+        f.host.proxy.field.text = ""
+        f.state.sync()
+        f.state.chooseReply(old.reply, captureID:nil)
+        try await f.settle { !f.state.editing }
+        XCTAssertTrue(f.host.proxy.field.text.isEmpty)
+        XCTAssertNil(f.state.latestIncoming)
+        XCTAssertFalse(f.state.incoming.finished)
+        XCTAssertNil(f.state.chat.coaching)
+    }
+
+    @MainActor func testDelayedPasteCannotSubmitForAChangedReviewField() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.state.openReply()
+        f.host.proxy.field.text = "Later draft"
+        f.state.reply(to:"Can you meet tomorrow?")
+        XCTAssertFalse(f.state.reviewing)
+        XCTAssertFalse(f.state.chat.thinking)
+        try await Task.sleep(for:.milliseconds(150))
+        XCTAssertTrue(f.requests.isEmpty)
+        XCTAssertEqual(f.host.proxy.field.text,"Later draft")
+    }
+
+    @MainActor func testLosingFullAccessHidesPendingScreenshotAndSavedNames() throws {
+        let f = try HighlightFixture()
+        let share = ChatCapture(title:"Example", lines:[.init(speaker:.them,text:"Coffee at five?")])
+        defer { _ = try? ChatCaptureInbox.consume(share); f.close() }
+        try ChatCaptureInbox.publish(share)
+        f.state.refreshCapture(force:true)
+        f.state.openCaptureReview()
+        XCTAssertEqual(f.state.captureReview,share)
+        let saved = SavedChat(name:"Example")
+        defer { try? SavedChatStore.keychain.remove(id:saved.id) }
+        try SavedChatStore.keychain.save(saved)
+        f.state.loadSavedChats()
+        XCTAssertTrue(f.state.savedChats.contains { $0.id == saved.id })
+        f.host.access = false
+        f.state.refreshCapture()
+        XCTAssertNil(f.state.captureReview)
+        XCTAssertNil(f.state.waitingCapture)
+        XCTAssertTrue(f.state.savedChats.isEmpty)
+        XCTAssertFalse(f.state.reviewing)
+        f.host.access = true
+        f.state.refreshCapture(force:true)
+        XCTAssertEqual(f.state.waitingCapture,share)
+        XCTAssertNil(f.state.captureReview)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
     @MainActor func testNewScreenshotInvalidatesPendingReplyPlacement() async throws {
         let f = try HighlightFixture()
         let share = ChatCapture(title:"Example", lines:[.init(speaker:.them,text:"Coffee at five?")])

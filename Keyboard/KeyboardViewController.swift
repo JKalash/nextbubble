@@ -377,16 +377,40 @@ final class KeyboardState: ObservableObject {
         }
     }
 
+    // A review can contain names or a shared screenshot before the first
+    // request starts, so it has no contextStarted expiry to rely on yet.
+    private var hadFullAccess = false
+    private func checkAccess() {
+        let allowed = owner?.hasFullAccess == true
+        defer { hadFullAccess = allowed }
+        guard hadFullAccess, !allowed else { return }
+        waitingCapture = nil
+        clearAssist()
+        close()
+    }
+
+    private func invalidateChangedReview(_ field: DraftExcerpt?) {
+        guard !editing, reviewing, replying, let anchor,
+              field != anchor || owner?.textDocumentProxy.isSecureTextEntry == true else { return }
+        // Once the field departs from its original value, returning to an
+        // empty composer must never make this review usable again.
+        close()
+        clearAssist()
+    }
+
     func sync(afterKeyEdit: Bool = false) {
         if reviewing || showsInlineReplies || hasWaitingCapture || highlight != nil {
             guard profileIsCurrent() else { return }
+            checkAccess()
         }
         let action = KeyboardReturnAction.forField(owner?.textDocumentProxy)
         if returnAction != action { returnAction = action }
         if let owner, needsKeyboardSwitch != owner.needsInputModeSwitchKey {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
-        guard let context = capture() else {
+        let field = capture()
+        invalidateChangedReview(field)
+        guard let context = field else {
             hideWords()
             if placement != nil || highlight != nil || hasEditableDraft || manualDraftPreview { close(); clearAssist() }
             return
@@ -789,6 +813,11 @@ final class KeyboardState: ObservableObject {
         guard profileIsCurrent() else { return }
         guard !editing, let context = capture() else { return }
         if showsInlineReplies {
+            guard anchor == context, owner?.textDocumentProxy.isSecureTextEntry != true else {
+                close()
+                clearAssist()
+                return
+            }
             reviewing = true
             replying = true
             return
@@ -896,6 +925,8 @@ final class KeyboardState: ObservableObject {
 
     func refreshCapture(force: Bool = false) {
         guard profileIsCurrent(), !editing else { return }
+        checkAccess()
+        if reviewing { invalidateChangedReview(capture()) }
         expireContext()
         guard owner?.hasFullAccess == true else { return }
         let now = Date()
@@ -984,7 +1015,7 @@ final class KeyboardState: ObservableObject {
 
     func pasteScreenshot(from providers: [NSItemProvider]) {
         sync()
-        guard replying, let document, let image = providers.first else { return }
+        guard replying, let field = capture(), let image = providers.first else { return }
         guard owner?.hasFullAccess == true else {
             captureNotice = "Enable Allow Full Access in iOS Settings."
             return
@@ -996,11 +1027,12 @@ final class KeyboardState: ObservableObject {
                 let context = try Vault.captureContext()
                 let capture = try await ChatScreenshotOCR.capture(from: image)
                 try Task.checkCancellation()
-                guard let self, self.profileIsCurrent(), self.replying, self.capture()?.document == document else { return }
+                guard let self, self.profileIsCurrent(), self.replying, self.owner?.hasFullAccess == true,
+                      self.capture() == field, self.owner?.textDocumentProxy.isSecureTextEntry != true else { return }
                 try context.withCurrent { try ChatCaptureInbox.publish(capture) }
                 self.openCaptureReview()
             } catch {
-                guard !Task.isCancelled, let self, self.replying, self.capture()?.document == document else { return }
+                guard !Task.isCancelled, let self, self.replying, self.capture() == field else { return }
                 self.captureNotice = error.localizedDescription
             }
         }
