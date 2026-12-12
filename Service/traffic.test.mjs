@@ -152,7 +152,7 @@ test('Overlapping readiness probes share a check and a failure never sticks',asy
 
 if (process.env.PAIRED === '1') {
   test('Scheduled bilingual copies with real PostgreSQL and synthetic inference delays',
-    {skip:!socket,timeout:120000},async t=>{
+    {skip:!socket,timeout:180000},async t=>{
       const long = {...message,history:Array.from({length:47},(_,i)=>({
         speaker:i%2 ? 'me':'them',text:('Planes de mañana '+i+' ').padEnd(500,'revisar horarios ')
       })).concat(message.history)}
@@ -173,7 +173,7 @@ if (process.env.PAIRED === '1') {
         tokens.push(...await Promise.all(batch))
       }
       const pilotUsers = await Promise.all(Array.from({length:36},(_,i)=>pilot.login('pilot-'+i)))
-      async function run(workers,users,rate,copies,slots) {
+      async function run(workers,users,rate,copies,slots,routing='balanced',offset=0) {
         const {pool} = workers[0]
         const usage = async()=> (await pool.query(`SELECT count(*)::int AS calls,
           count(*) FILTER(WHERE billable AND NOT pending)::int AS charged,
@@ -181,18 +181,33 @@ if (process.env.PAIRED === '1') {
         const before = await usage()
         const counters = {reply:0,translation:0,guidance:0}
         const latencies = {reply:[],translation:[],guidance:[]}
-        const both = [], late = []
+        const both = [], late = [], routed = workers.map(()=>0)
+        let draining, closingAt, closedAfterMs, prior
         const start = performance.now()
+        function choose(index) {
+          if (routing==='skewed') return index%4===3 ? 1 : 0
+          if (routing==='drain' && performance.now()-start>=4000 && !draining) {
+            // Withdraw the last worker from routing before closing its listener.
+            // Previously accepted translations, replies and usage writes must finish.
+            const retiring = workers.at(-1).server
+            prior = retiring.drainCounters()
+            closingAt = performance.now()
+            draining = retiring.shutdown().then(()=>{ closedAfterMs = Math.round(performance.now()-closingAt) })
+          }
+          return index%(workers.length-(draining ? 1 : 0))
+        }
         await Promise.all(Array.from({length:copies},async (_,i)=>{
           const due = start+i*1000/rate
           await pause(Math.max(0,due-performance.now()))
           late.push(performance.now()-due)
           // Both halves of a copy use one account, even on different instances.
-          const token = users[(i*7919)%users.length]
+          const token = users[((i+offset)*7919)%users.length]
           const ask = i%5===0 ? long : message
           async function send(input,worker) {
             const began = performance.now()
-            const {status,text} = await workers[worker%workers.length].assist(token,input)
+            const target = choose(worker)
+            routed[target]++
+            const {status,text} = await workers[target].assist(token,input)
             const done = performance.now()
             if (status===503) {
               assert.equal(JSON.parse(text).error,'capacity')
@@ -212,17 +227,29 @@ if (process.env.PAIRED === '1') {
           if (reply && translation) both.push(Math.max(reply,translation)-due)
           if (reply && i%10===0) await send({...ask,kind:'guidance'},i+1)
         }))
+        if (routing==='drain') {
+          assert.ok(prior?.active > 0)
+          await draining
+          assert.equal(workers.at(-1).server.listening,false)
+        }
         for (let i=0;i<200 && (await usage()).pending;i++) await pause(5)
         const after = await usage()
         const delivered = Object.values(latencies).reduce((n,a)=>n+a.length,0)
         assert.deepEqual(after,{calls:before.calls+delivered,charged:before.charged+delivered,pending:0})
         const stats = workers.map(w=>w.server.drainCounters())
+        if (prior) {
+          const last = stats.at(-1)
+          assert.equal(last.active,0)
+          last.peak_active = Math.max(last.peak_active,prior.peak_active)
+          last.capacity_rejected = (last.capacity_rejected??0)+(prior.capacity_rejected??0)
+        }
         const peaks = stats.map(s=>s.peak_active)
         assert.ok(peaks.every(p=>p<=slots))
         const dropped = Object.values(counters).reduce((n,c)=>n+c,0)
         assert.equal(stats.reduce((n,s)=>n+(s.capacity_rejected??0),0),dropped)
         const pct = (values,p)=>Math.round(values.sort((a,b)=>a-b)[Math.ceil(values.length*p)-1])
         console.log('PAIRED',JSON.stringify({accounts:users.length,workers:workers.length,slots,
+          routing,routed,retiringActive:prior?.active,closedAfterMs,
           copiesPerSecond:rate,copies,peaks,both:both.length,charged:delivered,rejected:counters,
           p50BothMs:pct(both,0.5),p95BothMs:pct(both,0.95),p95StartLagMs:pct(late,0.95),
           p95ReplyMs:pct(latencies.reply,0.95),p95TranslationMs:pct(latencies.translation,0.95),
@@ -232,6 +259,11 @@ if (process.env.PAIRED === '1') {
       const trial = await run([pilot],pilotUsers,3,36,12)
       const single = await run([main],tokens,30,300,64)
       const paired = await run([main,second],tokens,30,300,64)
+      const skewed = await run([main,second],tokens,30,300,64,'skewed',300)
+      const third = await main.replica()
+      const drain = await run([main,second,third],tokens,30,300,64,'drain',600)
+      assert.ok(skewed.dropped>0)
+      assert.deepEqual(drain,{both:300,dropped:0})
       assert.deepEqual(trial,{both:36,dropped:0})
       assert.ok(single.dropped>0)
       assert.deepEqual(paired,{both:300,dropped:0})
