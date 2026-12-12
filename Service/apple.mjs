@@ -72,6 +72,12 @@ export function apple(env) {
       body: new URLSearchParams({ client_id: bundle, client_secret: secret, ...params })
     }).catch(() => { throw new AppleUnavailable() })
     if (response.status !== 200) {
+      // Only a token-specific rejection is terminal for revocation. A
+      // rejected client secret still needs operator repair and a retry.
+      if (path === '/auth/revoke' && response.status === 400) {
+        const reason = await response.json().catch(()=>null)
+        if (reason?.error === 'invalid_token' || reason?.error === 'invalid_grant') return
+      }
       await response.body?.cancel().catch(() => {})
       if (response.status === 429 || response.status >= 500) throw new AppleUnavailable()
       throw new Error('Apple authorization failed')
@@ -124,7 +130,7 @@ export function apple(env) {
     revoke: guarded(async token => {
       check(nonempty(token, 8192))
       const response = await post('/auth/revoke', { token, token_type_hint: 'refresh_token' })
-      await response.body?.cancel()
+      await response?.body?.cancel()
     }),
     subscription: guarded(async ({ transaction, accountID }) => {
       check(store && nonempty(transaction, 65536))

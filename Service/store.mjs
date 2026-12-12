@@ -104,6 +104,21 @@ export function store(pool, master, limits) {
     })
   }
 
+  // The SQL lease outlasts Apple's eight-second request deadline. A crash
+  // before acknowledgement leaves the sealed grant available for another try.
+  async function deliverRevocation(job,revoke) {
+    try {
+      await revoke(open(job.encrypted_refresh,job.subject))
+      await pool.query(`DELETE FROM pending_revocations
+        WHERE subject=$1 AND encrypted_refresh=$2 AND attempt=$3`,
+        [job.subject,job.encrypted_refresh,job.attempt])
+      return true
+    } catch {
+      // Never log a grant, response body or database arguments.
+      return false
+    }
+  }
+
   async function allowance(db, user) {
     // Take one database timestamp after waiting for the account lock. A
     // transaction can start yesterday, and the burst window crosses midnight.
@@ -145,11 +160,12 @@ export function store(pool, master, limits) {
         a.subscription_applied,s.issued_at
         FROM accounts a JOIN sessions s ON a.id=s.account LIMIT 0`)
       await pool.query('SELECT pending FROM usage LIMIT 0')
+      await pool.query('SELECT subject,encrypted_refresh,queued_at,retry_at,attempt FROM pending_revocations LIMIT 0')
       const expected = keyed('service-binding:v1:', JSON.stringify([stage,team,bundle]))
       // A unique row serializes competing first launches. Read in a new
       // statement so a concurrent winner is visible after ON CONFLICT.
       await pool.query(`INSERT INTO service_binding(tag)
-        SELECT $1::bytea WHERE NOT EXISTS (SELECT FROM accounts)
+        SELECT $1::bytea WHERE NOT EXISTS (SELECT FROM accounts) AND NOT EXISTS (SELECT FROM pending_revocations)
         ON CONFLICT DO NOTHING`,[expected])
       const {rows:[row]} = await pool.query('SELECT tag FROM service_binding WHERE singleton')
       if (!row?.tag.equals(expected)) throw new Error('Database binding mismatch')
@@ -189,6 +205,11 @@ export function store(pool, master, limits) {
         await db.query(`INSERT INTO accounts(id,subject,encrypted_refresh) VALUES ($1,$2,$3)
           ON CONFLICT(subject) DO UPDATE SET encrypted_refresh=EXCLUDED.encrypted_refresh,authorized_at=now(),verified_at=now()`,
           [id.toString('hex'),hash,seal(refreshToken,hash)])
+        // The upsert serializes this subject with deletion. Check in a new
+        // statement so a login waiting behind DELETE sees the committed job.
+        // Never install a fresh session while an old revocation can race it.
+        const pending = await db.query('SELECT 1 FROM pending_revocations WHERE subject=$1',[hash])
+        if (pending.rowCount) throw new Failure(503,'temporarily_unavailable')
         await db.query('INSERT INTO sessions(account,digest) VALUES ($1,$2)',[id.toString('hex'),digest(token)])
       })
       return token
@@ -211,14 +232,36 @@ export function store(pool, master, limits) {
       return info
     },
     async logout(token) { await pool.query('DELETE FROM sessions WHERE digest=$1',[digest(token)]) },
-    async remove(token,revoke) {
-      await transaction(pool,async db => {
+    async remove(token,revoke,onCommitted) {
+      const job = await transaction(pool,async db => {
         const {id} = await account(db,token,true)
         await lockSession(db,token,id)
-        const {rows:[row]} = await db.query('SELECT encrypted_refresh,subject FROM accounts WHERE id=$1',[id])
-        await revoke(open(row.encrypted_refresh,row.subject))
-        await db.query('DELETE FROM accounts WHERE id=$1',[id])
+        const {rows:[queued]} = await db.query(`WITH erased AS (
+            DELETE FROM accounts WHERE id=$1 RETURNING subject,encrypted_refresh
+          ) INSERT INTO pending_revocations(subject,encrypted_refresh)
+          SELECT subject,encrypted_refresh FROM erased RETURNING subject,encrypted_refresh,attempt`,[id])
+        return queued
       })
+      // The response can finish immediately. Keep the first attempt inside
+      // the route's shutdown barrier, with no checked-out database connection.
+      onCommitted?.()
+      return deliverRevocation(job,revoke)
+    },
+    async retryRevocations(revoke) {
+      // Expire only outside a lease. An interrupted or failed attempt backs
+      // off for 1, 2, 4, ... minutes, capped at an hour, across all replicas.
+      const {rowCount:expired} = await pool.query(`DELETE FROM pending_revocations
+        WHERE retry_at<=statement_timestamp() AND queued_at<=statement_timestamp()-interval '7 days'`)
+      const {rows} = await pool.query(`WITH due AS (
+          SELECT subject FROM pending_revocations WHERE retry_at<=statement_timestamp()
+            AND queued_at>statement_timestamp()-interval '7 days'
+          ORDER BY retry_at LIMIT 4 FOR UPDATE SKIP LOCKED
+        ) UPDATE pending_revocations p SET attempt=attempt+1,
+            retry_at=clock_timestamp()+least(60,1 << least(attempt,6))*interval '1 minute'
+          FROM due WHERE p.subject=due.subject
+          RETURNING p.subject,p.encrypted_refresh,p.attempt`)
+      const results = await Promise.all(rows.map(job=>deliverRevocation(job,revoke)))
+      return {expired,deferred:results.filter(done=>!done).length,completed:results.filter(Boolean).length}
     },
     async beginSubscriptionCheck({id,incarnation}) {
       if (limits.salesEnabled !== true) throw new Failure(403,'store_closed')

@@ -163,12 +163,15 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       await db.logout(token)
       return json(res,{ok:true})
     }
+    if (path === 'DELETE /v1/account') {
+      // Deletion requires a valid local session under lock, even if a daily
+      // grant check is overdue. An Apple outage must not delay local erasure.
+      const complete = await db.remove(token,identity.revoke,()=>json(res,{ok:true}))
+      if (!complete) count('apple_revocation_deferred')
+      return
+    }
     const user = await db.account(token,identity.refreshIdentity)
     accountLimit(user.id)
-    if (path === 'DELETE /v1/account') {
-      await db.remove(token,identity.revoke)
-      return json(res,{ok:true})
-    }
     if (path === 'POST /v1/subscription') {
       if (!productID) throw new Failure(403,'store_closed')
       purchaseLimit(user.id)

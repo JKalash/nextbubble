@@ -32,19 +32,31 @@ const pool = new pg.Pool({connectionString:url.href,ssl,
   max:integer('DB_POOL',12),connectionTimeoutMillis:3000,statement_timeout:5000,idle_in_transaction_session_timeout:20000})
 pool.on('error',()=>console.error('Database connection interrupted'))
 const db = store(pool,decodeSecret(required('MASTER_KEY'),'MASTER_KEY'),limits)
-const service = api({db, identity:apple(env), generate:provider(required('OPENAI_API_KEY'),stage),
+const identity = apple(env)
+const service = api({db, identity, generate:provider(required('OPENAI_API_KEY'),stage),
   privateALB, productID, plus:limits.plus, concurrency:integer('MAX_IN_FLIGHT',64)})
 await db.bind({stage,team:required('APPLE_TEAM_ID'),bundle:required('APPLE_BUNDLE_ID')})
   .catch(() => { throw new Error('Check database binding, schema, runtime grants and service configuration') })
 await db.clean().catch(() => { throw new Error('Database initialization failed') })
 const timer = setInterval(()=>db.clean().catch(()=>console.error('Cleanup failed')),600000)
+let retrying
+function retryRevocations() {
+  retrying ??= db.retryRevocations(identity.revoke).then(({expired,deferred,completed})=>{
+    if (expired || deferred || completed) console.log(JSON.stringify({
+      apple_revocation_expired:expired,apple_revocation_deferred:deferred,apple_revocation_completed:completed
+    }))
+  }).catch(()=>console.error('Apple revocation queue unavailable')).finally(()=>{ retrying = undefined })
+}
+retryRevocations()
+const retryTimer = setInterval(retryRevocations,30000)
 service.listen(integer('PORT',8080),env.BIND_ADDRESS || '127.0.0.1')
 // Aggregate counts only. Avoid URLs, headers, account IDs, raw exceptions and content.
 function report() { console.log(JSON.stringify(service.drainCounters())) }
 const reporting = setInterval(report,60000)
 async function stop() {
   clearInterval(timer)
-  await service.shutdown()
+  clearInterval(retryTimer)
+  await Promise.all([service.shutdown(),retrying])
   // Include allowance updates that finished after the last socket closed.
   clearInterval(reporting)
   report()

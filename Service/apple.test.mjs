@@ -98,6 +98,14 @@ test('Revocation signs a dedicated request and never surfaces Apple error detail
   await assert.rejects(api.revoke(refreshToken), denied)
 })
 
+test('revocation accepts only token-specific terminal errors and retries client failures',async t=>{
+  let reason
+  mockSignIn(t,()=>Response.json({error:reason},{status:400}))
+  const api = apple(env)
+  for (reason of ['invalid_token','invalid_grant']) await api.revoke(refreshToken)
+  for (reason of ['invalid_client','invalid_request','unrecognized']) await assert.rejects(api.revoke(refreshToken),denied)
+})
+
 const accountID = randomUUID()
 const originalID = '10000001234'
 const ends = Date.now() + 3600000

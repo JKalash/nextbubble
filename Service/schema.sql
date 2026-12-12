@@ -12,6 +12,16 @@ CREATE TABLE IF NOT EXISTS accounts (
   paid_until timestamptz,
   checked_at timestamptz
 );
+-- The deletion transaction transfers the sealed grant and its authenticated
+-- subject digest here. No foreign key, session, usage or purchase data survives.
+CREATE TABLE IF NOT EXISTS pending_revocations (
+  subject bytea PRIMARY KEY CHECK (octet_length(subject) = 32),
+  encrypted_refresh bytea NOT NULL,
+  queued_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  retry_at timestamptz NOT NULL DEFAULT clock_timestamp() + interval '1 minute',
+  attempt integer NOT NULL DEFAULT 1 CHECK (attempt > 0)
+);
+CREATE INDEX IF NOT EXISTS revocation_due ON pending_revocations(retry_at);
 CREATE TABLE IF NOT EXISTS challenges (
   digest bytea PRIMARY KEY,
   expires timestamptz NOT NULL DEFAULT now() + interval '5 minutes'

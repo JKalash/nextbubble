@@ -147,7 +147,7 @@ docker run --rm -i "${runtime[@]}" "$image" node --input-type=module -e '
 echo 'PASS  Final summary counted a truncated translation and two refunded requests'
 remaining=$(docker exec "$database" psql -XAt -U postgres -v ON_ERROR_STOP=1 -c \
   "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions),
-          (SELECT count(*) FROM usage), (SELECT sum(requests) FROM daily_budget)")
-[[ "$remaining" == '0|0|0|4' ]] || { echo "Inconsistent account removal or service budget" >&2; exit 1; }
+          (SELECT count(*) FROM usage), (SELECT count(*) FROM pending_revocations), (SELECT sum(requests) FROM daily_budget)")
+[[ "$remaining" == '0|0|0|0|4' ]] || { echo "Inconsistent account removal or service budget" >&2; exit 1; }
 echo 'PASS  Synthetic signed login, sales off, reply refund and limit, translation, revocation and account deletion'
 echo "Local image $image"

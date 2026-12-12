@@ -86,7 +86,9 @@ test('Six simultaneous bilingual copies leave room to end sessions before AI del
       const logout = await send('/v1/logout',people[0])
       assert.equal(logout.status,200,'Sign out while all AI requests are waiting')
       deleting = send('/v1/account',people[1],undefined,'DELETE')
-      await Promise.race([removing.promise,deleting.then(early)])
+      assert.equal((await deleting).status,200,'Local erasure must finish before Apple responds')
+      await removing.promise
+      await assert.rejects(db.account(people[1]),{status:401})
       const event = await send('/v1/apple-events',undefined,{payload:'synthetic'})
       assert.equal(event.status,200)
       assert.equal((await send('/v1/account',people[6],undefined,'DELETE')).status,503)
@@ -94,7 +96,6 @@ test('Six simultaneous bilingual copies leave room to end sessions before AI del
       assert.equal((await send('/ready',people[6])).status,503)
       assert.equal((await send('/v1/account',people[6],undefined,'GET')).status,503)
       finishDelete.resolve()
-      assert.equal((await deleting).status,200)
       for (const token of people.slice(0,3)) await assert.rejects(db.account(token),{status:401})
       assert.equal(started,12)
     } finally {

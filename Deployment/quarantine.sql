@@ -13,7 +13,7 @@ BEGIN
     RAISE EXCEPTION 'Isolate the recovered database and disable runtime login first';
   END IF;
 END $$;
-LOCK TABLE accounts, sessions, challenges, usage, daily_budget IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE accounts, sessions, challenges, usage, daily_budget, pending_revocations IN ACCESS EXCLUSIVE MODE;
 DELETE FROM sessions;
 DELETE FROM challenges;
 -- A new Apple sign-in replaces the stored grant. An existing purchase reference

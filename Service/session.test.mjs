@@ -109,7 +109,7 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
     await assert.rejects(db.account(old),unauthorized)
     await assert.rejects(db.account(legacy),unauthorized)
     assert.equal((await db.account(current)).id,id)
-    await db.remove(current,async grant=>assert.equal(grant,'new'))
+    assert.ok(await db.remove(current,async grant=>assert.equal(grant,'new')))
   })
 
   async function duringCheck(subject,action,{count=1,failed=false}={}) {
@@ -153,12 +153,12 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
     let fresh
     await duringCheck('renew',async()=>{fresh = await login('renew','new')},{failed:true})
     await db.account(fresh)
-    await db.remove(fresh,async grant=>assert.equal(grant,'new'))
+    assert.ok(await db.remove(fresh,async grant=>assert.equal(grant,'new')))
   })
   await t.test('deletion and recreation invalidate a delayed check without harming the replacement',async()=>{
     let replacement
     const [result] = await duringCheck('recreate',async(token,previous)=>{
-      await db.remove(token,async grant=>assert.equal(grant,'old'))
+      assert.ok(await db.remove(token,async grant=>assert.equal(grant,'old')))
       replacement = await login('recreate','new')
       assert.notEqual((await db.account(replacement)).incarnation,previous)
     })

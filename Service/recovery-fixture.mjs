@@ -52,10 +52,11 @@ try {
     console.log('PASS  Seeded 10,000 synthetic accounts including four simulated subscriptions')
   } else if (phase === 'after') {
     await db.consume(state.nonce)
-    await db.remove(tokens.erased,async grant=>assert.equal(grant,'fake-erased'))
+    assert.equal(await db.remove(tokens.erased,async()=>{throw new Error('simulated outage')}),false)
+    assert.equal((await query('SELECT count(*)::int AS n FROM pending_revocations')).n,1)
     await db.revoked({subject:'revoked',occurredAt:new Date(Date.now()+500)})
     await db.logout(tokens.signedOut)
-    await db.remove(tokens.rejoined,async grant=>assert.equal(grant,'fake-rejoined'))
+    assert.ok(await db.remove(tokens.rejoined,async grant=>assert.equal(grant,'fake-rejoined')))
     tokens.newSession = await signIn('rejoined')
     // A delayed older notification must not remove the subsequent sign-in.
     await db.revoked({subject:'rejoined',occurredAt:new Date(1)})
@@ -75,6 +76,15 @@ try {
     for (const name of ['erased','revoked']) assert.deepEqual(await matching(name),[])
     assert.deepEqual(await matching('rejoined'),[{original_id:null}])
     for (const token of Object.values(tokens)) await assert.rejects(db.account(token),{status:401})
+    // Quarantine preserves a pending revocation when WAL is complete.
+    // Move the lease forward for the synthetic retry only.
+    await assert.rejects(signIn('erased'),{status:503})
+    await pool.query('UPDATE pending_revocations SET retry_at=now()')
+    const sent = []
+    assert.equal((await db.retryRevocations(async grant=>{sent.push(grant)})).completed,1)
+    assert.deepEqual(sent,['fake-erased'])
+    assert.equal((await query('SELECT count(*)::int AS n FROM pending_revocations')).n,0)
+    console.log('PASS  Recovered a sealed revocation after an outage and acknowledged it without restoring the account')
     for (const nonce of [state.nonce,state.pending]) await assert.rejects(db.consume(nonce),{status:401})
     assert.equal((await query('SELECT count(*)::int AS n FROM sessions')).n,0)
     assert.equal((await query('SELECT count(*)::int AS n FROM challenges')).n,0)
@@ -110,7 +120,7 @@ try {
           assert.equal(account.remaining.reply,99)
           assert.equal(account.remaining.translation,300)
           await assert.rejects(db.reserve(token,state.request,'reply'),{status:409})
-          await db.remove(token,async grant=>assert.equal(grant,'new-subscriber'))
+          assert.ok(await db.remove(token,async grant=>assert.equal(grant,'new-subscriber')))
         }
       }
       assert.deepEqual(probes,[['fake-subscriber',ids.subscriber],['fake-expired',ids.expired]])
