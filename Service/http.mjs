@@ -25,12 +25,17 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
   let active = 0
   const attempts = new Map()
   const refreshing = new Map()
+  const retryAfter = new Map()
   let outcomes = {}
   function count(event) { outcomes[event] = (outcomes[event] ?? 0) + 1 }
   let period = 0
   function guard(key,limit) {
     const minute = Math.floor(Date.now()/60000)
-    if (period !== minute) { attempts.clear(); period = minute }
+    if (period !== minute) {
+      attempts.clear()
+      period = minute
+      for (const [id,until] of retryAfter) if (until <= Date.now()) retryAfter.delete(id)
+    }
     const count = (attempts.get(key) ?? 0)+1
     if (count > limit || attempts.size > 20000) throw new Failure(429,'slow_down')
     attempts.set(key,count)
@@ -39,21 +44,31 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
     const {burst, ...info} = await db.status(token)
     return {...info, productID, plus}
   }
-  // A quarantined recovery clears paid access and the last check, but
-  // retains the original purchase reference for server-side verification.
-  async function recheckPurchase(user) {
-    if (productID && user.original_id && (user.checked_at === null ||
-        (user.checked_at < Date.now()-6*3600000 && user.paid_until > Date.now()-86400000))) {
-      if (!refreshing.has(user.incarnation)) {
-        const checked = new Date()
-        const update = identity.refreshSubscription({originalID:user.original_id,accountID:user.id})
-          .then(result=>db.subscription(user,result,checked))
-          .catch(()=>count('subscription_refresh_failed'))
-          .finally(()=>refreshing.delete(user.incarnation))
-        refreshing.set(user.incarnation,update)
-      }
-      await refreshing.get(user.incarnation)
+  async function recheckPurchase(user,freshLogin=false) {
+    if (!productID || !user.original_id) return
+    const now = Date.now()
+    const checked = user.checked_at?.getTime()
+    const end = user.paid_until?.getTime() ?? 0
+    // Recheck at the first request past the signed end, even after a long
+    // absence. A billing retry or quarantined restore can also become active.
+    const crossedExpiry = checked < end && end <= now
+    const interval = (end > now ? 6 : 1)*3600000
+    if (checked != null && !crossedExpiry && now-checked < interval) return
+    const key = user.incarnation+':'+user.original_id
+    if (!freshLogin && retryAfter.get(key) > now) return
+    if (!refreshing.has(key)) {
+      const update = identity.refreshSubscription({originalID:user.original_id,accountID:user.id})
+        .then(result=>db.subscription(user,result,new Date(now),{refresh:true}))
+        .then(()=>retryAfter.delete(key))
+        .catch(()=>{
+          // Never advance checked_at on failure. Cached time still expires.
+          retryAfter.set(key,Date.now()+60000)
+          count('subscription_refresh_failed')
+        })
+        .finally(()=>refreshing.delete(key))
+      refreshing.set(key,update)
     }
+    await refreshing.get(key)
   }
   async function route(req,res) {
     const path = req.method+' '+req.url
@@ -80,7 +95,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       await db.consume(nonce)
       const user = await identity.signIn({code,nonce}).catch(()=>{throw new Failure(401,'apple_sign_in')})
       const token = await db.signIn(user)
-      if (productID) await recheckPurchase(await db.account(token,identity.refreshIdentity))
+      if (productID) await recheckPurchase(await db.account(token,identity.refreshIdentity),true)
       return json(res,{token, account:await status(token)})
     }
     const token = /^Bearer ([a-zA-Z0-9_-]{43})$/.exec(req.headers.authorization)?.[1]

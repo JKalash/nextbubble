@@ -181,10 +181,15 @@ export function store(pool, master, limits) {
         await db.query('DELETE FROM accounts WHERE id=$1',[id])
       })
     },
-    async subscription({id,incarnation}, {originalID,expiresAt}, checked) {
+    async subscription({id,incarnation}, {originalID,expiresAt}, checked, {refresh=false}={}) {
+      if (limits.salesEnabled !== true) throw new Failure(403,'store_closed')
+      // Polling can only update the chain still on file. A restore may
+      // switch chains only with verified, unexpired time, never an old refund.
       await pool.query(`UPDATE accounts SET original_id=$2,paid_until=$3,checked_at=$4
-        WHERE id=$1 AND incarnation=$5 AND (checked_at IS NULL OR checked_at <= $4)`,
-        [id,originalID,expiresAt,checked,incarnation])
+        WHERE id=$1 AND incarnation=$5
+          AND (checked_at IS NULL OR checked_at <= $4 OR (original_id<>$2 AND paid_until<=clock_timestamp()))
+          AND (original_id=$2 OR (NOT $6::boolean AND (original_id IS NULL OR $3>clock_timestamp())))`,
+        [id,originalID,expiresAt,checked,incarnation,refresh])
     },
     async reserve(token, request, kind, signal) {
       return transaction(pool,async db => {
