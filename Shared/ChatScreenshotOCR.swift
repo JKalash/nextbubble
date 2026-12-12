@@ -116,6 +116,13 @@ enum ChatScreenshotOCR {
         let header = rows.filter {
             (0.057..<bodyTop).contains($0.bounds.midY) && $0.text.contains(where: \.isLetter) && !isChrome($0)
         }
+        // An app or inbox label is UI, even if the host left-aligns it.
+        // Leave the same words alone when they appear in a message.
+        let appLabels: Set<String> = [
+            "messages", "inbox", "chats", "whatsapp", "instagram", "grindr", "telegram", "signal", "messenger",
+            "imessage", "discord", "snapchat", "mensajes", "bandeja de entrada"
+        ]
+        guard !header.contains(where: { appLabels.contains($0.normalized) }) else { return nil }
         let unknown: Set<String> = [
             "unknown", "unknown sender", "unknown number", "unknown contact", "private number",
             "desconocido", "remitente desconocido", "numero desconocido", "contacto desconocido",
@@ -213,7 +220,7 @@ enum ChatScreenshotOCR {
             return true
         }
         guard (0.38...0.62).contains(row.bounds.midX) else { return false }
-        return ["today", "yesterday", "hoy", "ayer", "aujourd’hui", "hier", "grindr", "messages", "inbox"]
+        return ["today", "yesterday", "hoy", "ayer", "aujourd’hui", "hier"]
             .contains(text) || text.range(of: #"^\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?$"#,
                                          options: .regularExpression) != nil
     }

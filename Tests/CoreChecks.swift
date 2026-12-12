@@ -769,6 +769,10 @@ struct CoreChecks {
         check(group.title == nil && !group.canSuggestAutomatically, "A group count precludes identifying one sender")
         let unknownHeader = try read([row("Unknown sender", 0.35, 0.08), mine, theirs, composer])
         check(unknownHeader.title == nil && !unknownHeader.canSuggestAutomatically, "An unknown sender is not a name")
+        for label in ["Messages", "WhatsApp", "Grindr", "Instagram", "Signal", "Telegram"] {
+            let screen = try read([row(label, 0.14, 0.08), mine, theirs, composer])
+            check(screen.title == nil && !screen.canSuggestAutomatically, "A navigation label cannot identify a contact")
+        }
         let clipped = try read(clear + [row("not before...", 0.0, 0.36)])
         check(clipped.lines[1].speaker == .unknown && !clipped.canSuggestAutomatically,
               "Confident fragments at image edges are excluded until review")
