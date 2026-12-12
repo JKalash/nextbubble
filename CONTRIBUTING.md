@@ -18,7 +18,7 @@ Describe what changed and how you tested it. Review `git diff --cached` for pers
 
 ## Screenshot gallery
 
-Open `showcase/index.html` locally. Run `python3 scripts/gallery.py` to check the catalog against the UI tests. Add a caption to `showcase/screens.js` and a reviewed WebP to `showcase/screens/` for each new named screenshot. Use only synthetic fixtures.
+Open `showcase/index.html` locally. Run `python3 scripts/gallery.py` to check the catalog and its images. Refreshes automatically list new named test captures under **New screens**. Move their entries in `showcase/screens.js` into a topic and refine captions when updating the repository snapshot. Use only synthetic fixtures.
 
 Run `bash scripts/refresh-gallery.sh` with Xcode, an iPhone simulator, XcodeGen and WebP (`brew install xcodegen webp`). It creates disposable devices. The installed keyboard and share checks require iPhone 18 Pro Max on iOS 27.2. Other runtimes retain the eight reviewed extension images. Settings, Voice and PerPerson come from the earlier walkthrough. Screens without a current test keep their reviewed images.
 
