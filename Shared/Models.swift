@@ -219,6 +219,41 @@ struct Direction: Equatable {
     }
 }
 
+/// Only copies marked by the companion app and matching a fixed sample can enter practice.
+enum KeyboardPracticeSample: String, CaseIterable, Identifiable {
+    case plans, spanish
+
+    static let marker = "com.jkalash.nextbubble.practice"
+    var id: String { rawValue }
+    var message: String {
+        switch self {
+        case .plans: "Still up for coffee tomorrow?"
+        case .spanish: "¿te apetece quedar luego? sin compromiso"
+        }
+    }
+
+    var coaching: Coaching {
+        switch self {
+        case .plans:
+            Coaching(read: "They’re checking whether tomorrow still works.",
+                     nextMove: "If you’re unsure, leave it open and ask for a time before committing.",
+                     replies: [
+                        Suggestion(style: "Check", reply: "let me check, what time?", meaning: ""),
+                        Suggestion(style: "Interested", reply: "yeah would love to", meaning: ""),
+                        Suggestion(style: "Decline", reply: "gonna pass this time, thanks tho", meaning: "")
+                     ])
+        case .spanish:
+            Coaching(read: "Want to meet up later? No pressure.",
+                     nextMove: "They haven’t suggested a time. Ask when if you’re interested but unsure you can make it.",
+                     replies: [
+                        Suggestion(style: "Ask when", reply: "¿a qué hora?", meaning: "What time?"),
+                        Suggestion(style: "Interested", reply: "me apetece, te confirmo luego", meaning: "I’d like to. I’ll confirm later."),
+                        Suggestion(style: "Decline", reply: "hoy no, gracias", meaning: "Not today, thanks.")
+                     ])
+        }
+    }
+}
+
 struct Suggestion: Codable, Equatable {
     let style: String
     let reply: String

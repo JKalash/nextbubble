@@ -188,7 +188,7 @@ struct KeyboardSurface: View {
 }
 
 private struct GlobeButton: UIViewRepresentable {
-    weak var owner: KeyboardViewController?
+    weak var owner: UIInputViewController?
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
@@ -252,7 +252,7 @@ private struct ReplyContextStrip: View {
         if incoming.source == original, incoming.error == nil, !incoming.translation.isEmpty {
             return incoming.translation
         }
-        guard chat.replyLanguage != state.preferences.primary, !LanguageDetector.containsArabizi(original),
+        guard chat.practice == .spanish || chat.replyLanguage != state.preferences.primary, !LanguageDetector.containsArabizi(original),
               let read = chat.coaching?.read, !read.isEmpty else { return nil }
         return read
     }
@@ -266,7 +266,7 @@ private struct ReplyContextStrip: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
-                                if let title = state.capturedReplyTitle ?? state.savedChatName {
+                                if let title = chat.practice != nil ? "Practice" : (state.capturedReplyTitle ?? state.savedChatName) {
                                     Text(title).font(.caption.weight(.bold)).foregroundStyle(Style.accent)
                                         .truncationMode(.middle)
                                 }
@@ -350,8 +350,10 @@ private struct ReplyPanel: View {
                             Text(notice).font(.caption).foregroundStyle(.secondary)
                         }
                         replyResults
-                        if chat.coaching != nil { Divider() }
-                        replyActions
+                        if chat.practice == nil {
+                            if chat.coaching != nil { Divider() }
+                            replyActions
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(10)
@@ -413,7 +415,9 @@ private struct ReplyPanel: View {
                 }
                 .font(.caption)
             }
-            if let title = state.capturedReplyTitle {
+            if chat.practice != nil {
+                Label("Offline practice", systemImage: "checkmark.shield").font(.caption.weight(.medium))
+            } else if let title = state.capturedReplyTitle {
                 let context = state.captureHistoryName.map { "Using \($0)’s history and screenshot" } ?? "From \(title)"
                 Label(context, systemImage: "text.viewfinder").lineLimit(1)
                     .font(.caption.weight(.semibold))

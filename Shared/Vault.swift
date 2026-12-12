@@ -3,7 +3,6 @@ import Security
 
 /// Device-only receipts from keyboard setup. Neither receipt contains message text.
 struct KeyboardSetupCheck: Equatable {
-    static let sampleMessage = "Still up for coffee tomorrow?"
     private static let service = "NextBubble Setup Check"
     private static let keyboardAccount = "keyboard-with-full-access"
     private static let pasteAccount = "automatic-sample-paste"

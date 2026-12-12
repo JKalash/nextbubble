@@ -36,9 +36,20 @@ final class KeyboardState: ObservableObject {
     @Published private(set) var captureNotice: String?
     @Published private(set) var captureReply: ChatCapture?
     @Published private(set) var captureHistoryName: String?
-    let chat = Conversation()
-    let incoming = Conversation()
-    let outgoing = Conversation()
+    let chat: Conversation
+    let incoming: Conversation
+    let outgoing: Conversation
+    private let injectedBoard: UIPasteboard?
+    private var clipboard: UIPasteboard { injectedBoard ?? .general }
+
+    init(pasteboard: UIPasteboard? = nil,
+         makeClient: @escaping (Preferences) -> AIClient = { AIClient(settings: $0) }) {
+        injectedBoard = pasteboard
+        chat = Conversation(makeClient: makeClient)
+        incoming = Conversation(makeClient: makeClient)
+        outgoing = Conversation(makeClient: makeClient)
+    }
+
     @Published private(set) var latestIncoming: String?
     @Published private(set) var needsKeyboardSwitch = false
     private var draftJob: Task<Void, Never>?
@@ -62,7 +73,7 @@ final class KeyboardState: ObservableObject {
     private var undoEdit: UndoEdit? { didSet { hasUndo = undoEdit != nil } }
     private var undoAnchor: DraftExcerpt?
     private var editTask: Task<Void, Never>?
-    weak var owner: KeyboardViewController?
+    weak var owner: UIInputViewController?
     private var anchor: DraftExcerpt?
     private var pasted = false
     private var document: UUID?
@@ -178,6 +189,19 @@ final class KeyboardState: ObservableObject {
         clearReplyEdit()
         close()
         document = current.document
+        if owner?.hasFullAccess == true, clipboard.contains(pasteboardTypes: [KeyboardPracticeSample.marker]) {
+            // Keep the entire practice exchange offline, including guidance and subsequent edits.
+            clearAssist()
+            guard let sample = KeyboardPracticeSample.allCases.first(where: { $0.message == message }),
+                  (!automatically || preferences.suggestsRepliesAutomatically) else { return }
+            if automatically { KeyboardSetupCheck.recordAutomaticSamplePaste() }
+            anchor = current
+            pasted = true
+            showsInlineReplies = true
+            replyAnchorText = sample.message
+            chat.rehearse(sample)
+            return
+        }
         latestIncoming = message
         // A fresh copy cannot identify its chat. Don't carry an earlier contact's language or voice across.
         preferredChat = nil
@@ -579,6 +603,10 @@ final class KeyboardState: ObservableObject {
         captureHistoryName = nil
         captureNotice = nil
         if let text {
+            if clipboard.contains(pasteboardTypes: [KeyboardPracticeSample.marker]) {
+                receiveIncoming(text, automatically: false)
+                return
+            }
             let latest = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !latest.isEmpty else { return }
             replyInput = latest
@@ -759,17 +787,16 @@ final class KeyboardState: ObservableObject {
     /// Offer replies for newly copied messages after the user enables automatic suggestions.
     func openClipboardIfEnabled() {
         guard !editing, !hasWaitingCapture, captureReview == nil, preferences.suggestsRepliesAutomatically,
-              let baseline = preferences.clipboardOptInChangeCount, owner?.hasFullAccess == true,
-              !preferences.apiKey.isEmpty else { return }
-        let board = UIPasteboard.general
+              let baseline = preferences.clipboardOptInChangeCount, owner?.hasFullAccess == true else { return }
+        let board = clipboard
         let version = board.changeCount
         let key = Self.clipboardVersionKey
         guard version != baseline, UserDefaults.standard.object(forKey: key) as? Int != version,
-              board.hasStrings else { return }
+              board.hasStrings,
+              !preferences.apiKey.isEmpty || board.contains(pasteboardTypes: [KeyboardPracticeSample.marker]) else { return }
         UserDefaults.standard.set(version, forKey: key)
         guard let value = board.string, board.changeCount == version, ClipboardFilter.allows(value),
               value != latestIncoming else { return }
-        if value == KeyboardSetupCheck.sampleMessage { KeyboardSetupCheck.recordAutomaticSamplePaste() }
         receiveIncoming(value, automatically: true)
     }
 
@@ -777,7 +804,7 @@ final class KeyboardState: ObservableObject {
 
     private func markClipboardHandled() {
         guard preferences.clipboardOptInChangeCount != nil else { return }
-        UserDefaults.standard.set(UIPasteboard.general.changeCount, forKey: Self.clipboardVersionKey)
+        UserDefaults.standard.set(clipboard.changeCount, forKey: Self.clipboardVersionKey)
     }
 }
 

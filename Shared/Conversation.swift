@@ -10,6 +10,7 @@ final class Conversation: ObservableObject {
     @Published private(set) var translation = ""
     @Published private(set) var translating = false
     @Published private(set) var coaching: Coaching?
+    @Published private(set) var practice: KeyboardPracticeSample?
     @Published private(set) var thinking = false
     @Published private(set) var replyLanguage = ChatLanguage.en
     @Published var error: String?
@@ -36,6 +37,7 @@ final class Conversation: ObservableObject {
         translation = ""
         translating = false
         coaching = nil
+        practice = nil
         thinking = false
         error = nil
         coachError = nil
@@ -97,6 +99,15 @@ final class Conversation: ObservableObject {
                                       guidance: guidance)
         }
         runReply(guidance: false)
+    }
+
+    func rehearse(_ sample: KeyboardPracticeSample) {
+        reset()
+        practice = sample
+        origin = .incoming
+        source = sample.message
+        replyLanguage = sample == .spanish ? .es : .en
+        coaching = sample.coaching
     }
 
     func requestGuidance() {

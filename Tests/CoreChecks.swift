@@ -937,6 +937,19 @@ struct CoreChecks {
 
     @MainActor
     static func checkFlow(session: URLSession, prefs: Preferences) async throws {
+        let offline = Conversation { _ in preconditionFailure("An offline rehearsal must not create an AI client") }
+        for sample in KeyboardPracticeSample.allCases {
+            offline.rehearse(sample)
+            offline.requestGuidance()
+            check(!offline.isBusy && offline.practice == sample && offline.source == sample.message
+                  && offline.coaching?.replies.count == 3 && offline.coaching?.nextMove.isEmpty == false,
+                  "Practice provides local replies and guidance without a key")
+            check(offline.coaching?.replies.allSatisfy { $0.meaning.isEmpty == (sample == .plans) } == true,
+                  "Only bilingual practice adds a meaning to each reply")
+            offline.reset()
+            check(offline.practice == nil && offline.coaching == nil && offline.source.isEmpty,
+                  "Reset clears the sample before using another conversation")
+        }
         let chat = Conversation(makeClient: { AIClient(settings: $0, session: session) })
         let lock = NSLock()
         var translations = 0
