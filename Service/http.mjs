@@ -115,9 +115,12 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
     try {
       const upstream = await generate(body,signal)
       res.setHeader('x-replies-left',info.remaining.reply)
-      await forward(upstream,res,body.stream,signal)
+      await forward(upstream,res,input,signal)
     } catch (error) {
-      if (!res.headersSent && !cancel.signal.aborted) await db.refund(user.id,request)
+      if (!cancel.signal.aborted && !res.writableEnded) {
+        count('assist_incomplete')
+        await db.refund(user.id,request)
+      }
       throw error
     }
   }

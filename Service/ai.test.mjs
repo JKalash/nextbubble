@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { completion, provider } from './ai.mjs'
+import { completion, provider, forward } from './ai.mjs'
 
 const input = {kind:'reply',primary:'en',language:'es',history:[{speaker:'them',text:'¿a las 3?'}]}
 test('operation fixes the route, output cost and handling of untrusted examples',()=>{
@@ -55,4 +55,50 @@ test('An unavailable regional endpoint never retries on a different host', async
   await assert.rejects(provider('test', 'eu-staging')(completion(input)), /provider_unavailable/)
   assert.equal(calls.mock.callCount(), 1)
   assert.equal(calls.mock.calls[0].arguments[0], 'https://eu.api.openai.com/v1/chat/completions')
+})
+
+function sink() {
+  return {body:'',setHeader(){},write(data){this.body+=data;return true},end(data){this.body+=data}}
+}
+test('Only complete coaching results or a deliberate no-reply decision reach the keyboard',async()=>{
+  const mixed = {...input,language:'en',mixed:true}
+  assert.throws(()=>completion({...mixed,mixed:'yes'}),/invalid_input/)
+  assert.match(completion(mixed).messages[0].content,/nonempty plain-language meaning/)
+  const option = {style:'open',reply:'lemme check',meaning:'Let me check',private:'discard'}
+  const send = async (replies,res=sink())=>{
+    const content = JSON.stringify({read:'Invitation',next_move:'Check',replies,private:'discard'})
+    await forward(Response.json({choices:[{finish_reason:'stop',message:{content}}]}),res,mixed)
+    return res.body
+  }
+  for (const bad of [null,[null,null,null],[option],Array(3).fill({...option,meaning:''})]) {
+    await assert.rejects(send(bad),/incomplete/)
+  }
+  assert.doesNotMatch(await send(Array(3).fill(option)),/private|discard/)
+  assert.deepEqual(JSON.parse(JSON.parse(await send([])).choices[0].message.content).replies,[])
+})
+
+test('Translation handles split UTF-8 bytes and removes diagnostics and usage',async()=>{
+  const encoded = Buffer.from(': keepalive\r\ndata: {"choices":[{"delta":{"content":"café 👋","private":"secret"}}],"usage":12}\r\n\r\n'+
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
+  const stream = new ReadableStream({start(controller){
+    for (const byte of encoded) controller.enqueue(Uint8Array.of(byte))
+    controller.close()
+  }})
+  const res = sink()
+  await forward(new Response(stream),res,{kind:'translation'})
+  assert.match(res.body,/café 👋/)
+  assert.match(res.body,/finish_reason.*stop/)
+  assert.doesNotMatch(res.body,/keepalive|usage|private|secret/)
+})
+
+test('Truncated or refused translation never receives a successful terminator',async()=>{
+  for (const payload of ['[DONE]', 'bad JSON', '{"error":"private"}',
+        '{"choices":[{"delta":{"refusal":"private"}}]}',
+        '{"choices":[{"delta":{"content":"partial"},"finish_reason":"length"}]}',
+        '{"choices":[{"delta":{},"finish_reason":"stop"}]}',
+        '{"choices":[{"delta":{"content":"partial"}}]}']) {
+    const res = sink()
+    await assert.rejects(forward(new Response('data: '+payload+'\n\n'),res,{kind:'translation'}),/incomplete/)
+    assert.doesNotMatch(res.body,/DONE|stop|private/)
+  }
 })

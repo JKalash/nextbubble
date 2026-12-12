@@ -10,7 +10,7 @@ const socket = process.env.NB_TEST_SOCKET
 if (!/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/.test(socket)) throw Error('Run via check.sh')
 const pool = new pg.Pool({host:socket,database:'postgres'})
 await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
-const free = {reply:2,guidance:1,translation:1}
+const free = {reply:3,guidance:1,translation:1}
 const db = store(pool,randomBytes(32),{free,plus:free,global:100})
 const identity = {
   async signIn({code}) {
@@ -26,6 +26,12 @@ async function generate(body) {
     const frame = value => 'data: '+JSON.stringify({choices:[value]})+'\n\n'
     const bytes = frame({delta:{content:'Cof'}})+frame({delta:{content:'fee?'}})+frame({delta:{},finish_reason:'stop'})
     return new Response(bytes+'data: [DONE]\n\n')
+  }
+  if (input.mixed) {
+    if (input.language !== 'en' || !body.messages[0].content.includes('nonempty plain-language meaning')) throw Error()
+    const content = JSON.stringify({read:"They can't make it before 8.",next_move:'Acknowledge',
+      replies:['ok no worries','merci','ok'].map(reply=>({style:'short',reply,meaning:'OK'}))})
+    return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
   }
   if (input.history[0].text !== 'working until five' || input.history.at(-1).speaker !== 'them' ||
       input.personal[0] !== 'sure thing' || input.language !== 'es' || body.store !== false) throw Error()

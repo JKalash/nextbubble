@@ -10,7 +10,7 @@ final class ServiceContractTests: XCTestCase {
         let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-only"])
         XCTAssertNil(login.account.productID)
         XCTAssertFalse(login.account.paid)
-        XCTAssertEqual(login.account.remaining.reply,2)
+        XCTAssertEqual(login.account.remaining.reply,3)
         var current = LiveSession(token:login.token,account:login.account,host:LiveService.host)
         try current.save()
         defer { try? current.remove() }
@@ -31,6 +31,9 @@ final class ServiceContractTests: XCTestCase {
         let translation = try await client.translate(message,direction:Direction(from:.es,to:.en)) { chunks.append($0) }
         XCTAssertEqual(translation,"Coffee?")
         XCTAssertEqual(chunks,["Cof","Coffee?"])
+        let mixed = try await client.coaching(for:thread,language:.en,latest:"ma ra7 2e2dar abel l 8, dont wait 3layye")
+        XCTAssertEqual(mixed.read, "They can't make it before 8.")
+        XCTAssertEqual(mixed.replies.map(\.meaning), ["OK","OK","OK"])
         client.replyIntent = "after work"
         let refined = try await client.coaching(for:thread,language:.es,latest:message)
         XCTAssertEqual(refined.read,"after work")

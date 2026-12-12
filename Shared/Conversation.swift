@@ -79,6 +79,7 @@ final class Conversation: ObservableObject {
                 completion?(result)
             } catch {
                 guard !Task.isCancelled else { return }
+                translation = ""
                 translating = false
                 self.error = error.localizedDescription
             }
