@@ -107,7 +107,7 @@ final class Conversation: ObservableObject {
         job = Task {
             do {
                 try Task.checkCancellation()
-                if client.settings.liveRepliesAvailable, text.count <= 6000, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if client.settings.liveRepliesAvailable, text.unicodeScalars.count <= 6000, text.hasVisibleText {
                     _ = LocalMetrics.Ticket(.translation, store: metrics)
                 }
                 let result = try await client.translate(text, direction: chosen, polish: polish) { partial in

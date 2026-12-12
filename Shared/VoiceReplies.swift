@@ -133,12 +133,12 @@ extension AIClient {
             ? nil : voiceHabit
         let drafts = try await requestChoices(Coaching.self, system: system, user: user, format: coachingFormat,
                                               effort: effort, count: habit == nil ? 1 : Self.draftCount, model: model)
-        if requireRead, let stop = drafts.first(where: { $0.replies.isEmpty && Self.hasText($0.read) && Self.hasText($0.nextMove) }) {
+        if requireRead, let stop = drafts.first(where: { $0.replies.isEmpty && $0.read.hasVisibleText && $0.nextMove.hasVisibleText }) {
             return stop
         }
         let usable = drafts.prefix(Self.draftCount).map { $0.tidied() }.filter { result in
-            result.hasThreeChoices && (!requireRead || (Self.hasText(result.read) && Self.hasText(result.nextMove))) &&
-                result.replies.allSatisfy({ Self.hasText($0.reply) && (!requireMeaning || Self.hasText($0.meaning)) })
+            result.hasThreeChoices && (!requireRead || (result.read.hasVisibleText && result.nextMove.hasVisibleText)) &&
+                result.replies.allSatisfy({ $0.reply.hasVisibleText && (!requireMeaning || $0.meaning.hasVisibleText) })
         }
         guard let first = usable.first else { throw TranslateIssue(unreadable) }
         guard let habit, usable.count > 1 else { return first }
@@ -194,10 +194,6 @@ extension AIClient {
         return result
     }
 
-    fileprivate static func hasText(_ text: String) -> Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
     /// Set effort explicitly for known reasoning models, including streaming translation.
     static func reasoning(_ effort: Any?, model: String) -> String? {
         guard model.hasPrefix("gpt-5") || model.hasPrefix("gpt-6") else { return nil }
@@ -226,8 +222,8 @@ private struct ReplyPlan: Codable {
     }
 
     var isValid: Bool {
-        [read, nextMove].allSatisfy(AIClient.hasText) && (approaches.count == 3 || approaches.isEmpty) &&
-            approaches.allSatisfy(AIClient.hasText) && [facts, unknowns, boundaries].allSatisfy { $0.count <= 6 }
+        [read, nextMove].allSatisfy(\.hasVisibleText) && (approaches.count == 3 || approaches.isEmpty) &&
+            approaches.allSatisfy(\.hasVisibleText) && [facts, unknowns, boundaries].allSatisfy { $0.count <= 6 }
     }
 
     static var format: AIClient.Object {
@@ -255,16 +251,14 @@ extension Coaching {
     var hasThreeChoices: Bool {
         guard replies.count == 3 else { return false }
         let keys = Set(replies.map(\.comparisonKey))
-        return keys.count == 3 && keys.allSatisfy {
-            $0.range(of: #"[^\p{C}\p{M}\s]"#, options: .regularExpression) != nil
-        }
+        return keys.count == 3 && keys.allSatisfy(\.hasVisibleText)
     }
 
     /// Drops media placeholders and stray "Me:" labels the model can copy from my history.
     func tidied() -> Coaching {
         Coaching(read: read, nextMove: nextMove, replies: replies.map {
             Suggestion(style: $0.style, reply: VoiceBank.tidy($0.reply).split(separator: "\n").joined(separator: " "),
-                       meaning: $0.meaning)   // one message per suggestion
+                       meaning: $0.meaning.hasVisibleText ? $0.meaning : "")
         })
     }
 }

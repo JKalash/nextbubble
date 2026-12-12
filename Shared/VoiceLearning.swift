@@ -27,7 +27,7 @@ struct ReplyEdit {
     func editedText(_ field: DraftExcerpt, now: Date = Date()) -> String? {
         guard isCurrent(field, now: now), !field.hasSelection else { return nil }
         let text = ((field.before ?? "") + (field.after ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...600).contains(text.count), text != original.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasVisibleText, text.unicodeScalars.count <= 600, text != original.trimmingCharacters(in: .whitespacesAndNewlines)
         else { return nil }
         return text
     }
@@ -59,7 +59,8 @@ enum VoiceLearning {
     /// Keep code-switching and digit spellings that the clipboard must review.
     static func checkedWording(_ raw: String) throws -> String {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...600).contains(text.unicodeScalars.count) else {
+        guard text.hasVisibleText else { throw TranslateIssue("Enter a message you would send.") }
+        guard text.unicodeScalars.count <= 600 else {
             throw TranslateIssue("Use a shorter example, up to 600 characters.")
         }
         let clean = scrub(text)
@@ -78,7 +79,7 @@ enum VoiceLearning {
         let lines = raw.split(maxSplits: 40, whereSeparator: \.isNewline).prefix(40)
         let clean = try lines.compactMap { line -> String? in
             let text = line.trimmingCharacters(in: .whitespaces)
-            return text.isEmpty ? nil : try checkedWording(text)
+            return text.hasVisibleText ? try checkedWording(text) : nil
         }
         guard !ClipboardFilter.containsPrivateValue(clean.joined(separator: "\n")) else {
             throw TranslateIssue("Remove passwords or codes from your examples.")

@@ -10,7 +10,7 @@ const socket = process.env.NB_TEST_SOCKET
 if (!/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/.test(socket)) throw Error('Run via check.sh')
 const pool = new pg.Pool({host:socket,database:'ios_contract'})
 await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
-const free = {reply:3,guidance:1,translation:1}
+const free = {reply:3,guidance:1,translation:2}
 const db = store(pool,randomBytes(32),{free,plus:free,global:100})
 const identity = {
   async signIn({code}) {
@@ -22,8 +22,14 @@ const identity = {
 async function generate(body) {
   const input = JSON.parse(body.messages[1].content)
   if (input.kind === 'translation') {
-    if (!body.stream || input.language !== 'en' || input.text !== '¿Un café?') throw Error()
+    if (!body.stream || input.language !== 'en') throw Error()
     const frame = value => 'data: '+JSON.stringify({choices:[value]})+'\n\n'
+    if (input.text === 'vacío') return new Response(frame({delta:{content:'\u200d\u2060'},finish_reason:'stop'}))
+    if (input.text === 'mixto') {
+      return new Response(frame({delta:{content:'\u200f'}})+
+        frame({delta:{content:'أهلا\u0085cafe\u0301\u2028👨‍👧‍👦\u2029ma3 mum'},finish_reason:'stop'}))
+    }
+    if (input.text !== '¿Un café?') throw Error()
     const bytes = frame({delta:{content:'Cof'}})+frame({delta:{content:'fee?'}})+frame({delta:{},finish_reason:'stop'})
     return new Response(bytes+'data: [DONE]\n\n')
   }
@@ -38,6 +44,7 @@ async function generate(body) {
   const answers = input.history.at(-1).text === '¿Opciones repetidas?'
     ? ['Me: Hoy no','¿Otro día?','HOY NO!'] : ['¿Después de las cinco?','¿Otro día?','Hoy no, gracias']
   const meaning = ['After five?','Another day?','Not today, thanks']
+  if (input.history.at(-1).text === '¿Sin significado?') meaning[0] = '\u200d'
   const value = { read:input.intent || 'They suggested coffee.',next_move:input.kind,
     replies:answers.map((reply,i)=>({reply,meaning:meaning[i],style:'Option '+i})) }
   return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}]})

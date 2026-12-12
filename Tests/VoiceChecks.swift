@@ -208,6 +208,9 @@ struct VoiceChecks {
               "Emails, phone numbers and links are removed before saving")
         check((try? VoiceLearning.checkedWording("ma ra7 2e2dar abel l 8")) == "ma ra7 2e2dar abel l 8",
               "An explicit wording example preserves mixed-language spellings")
+        check(["\u{200D}", "\u{2067}\u{2069}", "\u{0301}", "\u{3164}", "\u{2800}"].allSatisfy {
+            (try? VoiceLearning.checkedWording($0)) == nil
+        }, "Invisible edits cannot become examples")
         check((try? VoiceLearning.checkedWording("My password: fictional")) == nil,
               "A credential cannot become reusable wording")
         check((try? VoiceLearning.generalExamples("ok\naccess token:\nfictional")) == nil,

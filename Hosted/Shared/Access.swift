@@ -79,6 +79,10 @@ enum LiveService {
         switch (http.statusCode, error) {
         case (503, "capacity"):
             throw TranslateIssue("NextBubble is busy. Try again shortly.")
+        case (400, "empty_text"):
+            throw TranslateIssue("Include visible text in each message and example.", retryable: false)
+        case (502, "incomplete"):
+            throw TranslateIssue("No complete result came through. Try again.")
         case (502, "repeated_choices"):
             throw TranslateIssue("The replies were too similar. Try again.")
         case (_, "daily_limit"):
@@ -157,12 +161,11 @@ extension AIClient {
             let choices: [Choice]
         }
         let meaning = language != settings.primary || Self.isMixed(history)
-        func present(_ raw: String) -> Bool { !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard let raw = try? JSONDecoder().decode(Envelope.self,from:data).choices.first?.message.content,
               let value = try? JSONDecoder().decode(Coaching.self,from:Data(raw.utf8)).tidied(),
-              present(value.read), present(value.nextMove),
+              value.read.hasVisibleText, value.nextMove.hasVisibleText,
               value.replies.isEmpty || (value.hasThreeChoices && value.replies.allSatisfy({
-                  present($0.reply) && (!meaning || present($0.meaning))
+                  $0.reply.hasVisibleText && (!meaning || $0.meaning.hasVisibleText)
               })) else { throw TranslateIssue("Couldn’t read the reply. Try again.") }
         return value
     }

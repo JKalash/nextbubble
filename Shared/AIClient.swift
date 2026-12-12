@@ -74,6 +74,7 @@ struct AIClient {
         var lastCheck = ContinuousClock.now
         #endif
         var output = ""
+        var visible = false
         var finished = false
         for try await line in bytes.lines {
             try Task.checkCancellation()
@@ -91,7 +92,8 @@ struct AIClient {
                 }
                 #endif
                 output += part
-                await update(output)
+                if !visible { visible = part.hasVisibleText }
+                if visible { await update(output) }
             }
             if let reason = choice.finish_reason {
                 guard reason == "stop" else { throw TranslateIssue("The translation was interrupted. Try again.") }
@@ -99,7 +101,7 @@ struct AIClient {
                 break
             }
         }
-        guard finished, !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard finished, visible else {
             throw TranslateIssue("The translation stream was incomplete. Try again.")
         }
         #if NEXTBUBBLE_HOSTED
@@ -189,6 +191,9 @@ struct AIClient {
             try client.validateKey()
             if let latest { try client.validate(latest) }
             guard !turns.isEmpty else { throw TranslateIssue(AIClient.missingContext) }
+            guard turns.allSatisfy(\.text.hasVisibleText) else {
+                throw TranslateIssue("Remove the empty message and try again.", retryable: false)
+            }
             guard !turns.contains(where: { $0.text.unicodeScalars.count > 6_000 }) else {
                 throw TranslateIssue("Select a shorter message.")
             }
@@ -306,7 +311,7 @@ struct AIClient {
     }
 
     private func validate(_ text: String) throws {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard text.hasVisibleText else {
             throw TranslateIssue("Copy a message or enter some text first.")
         }
         guard text.unicodeScalars.count <= 6000 else { throw TranslateIssue("Select a shorter message (up to 6,000 characters).", retryable: false) }

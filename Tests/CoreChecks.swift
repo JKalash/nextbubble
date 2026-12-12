@@ -449,6 +449,20 @@ struct CoreChecks {
         }
         check(updates == ["Fancy ", "Fancy a drink?"], "Publish translation progressively")
         check(translated == "Fancy a drink?", "Complete stream")
+        updates.removeAll()
+        let invisible = #"data: {"choices":[{"delta":{"content":"\u2067\u0301\u200d"},"finish_reason":"stop"}]}"# + "\n\n"
+        StubHTTP.respond = { _ in (200, Data(invisible.utf8)) }
+        await rejected("Reject invisible stream", contains: "incomplete") {
+            _ = try await api.translate(inbound, direction: Direction(from: .es, to: .en)) { updates.append($0) }
+        }
+        check(updates.isEmpty, "Do not preview an invisible translation")
+        let prefix = #"data: {"choices":[{"delta":{"content":"\u200f"}}]}"# + "\n\n"
+        let body = #"data: {"choices":[{"delta":{"content":"أهلا\u0085cafe\u0301\u2028👨‍👧‍👦\u2029ma3 mum"},"finish_reason":"stop"}]}"# + "\n\n"
+        StubHTTP.respond = { _ in (200, Data((prefix + body).utf8)) }
+        let mixed = try await api.translate(inbound, direction: Direction(from: .es, to: .en)) { updates.append($0) }
+        let expected = "\u{200F}أهلا\u{0085}cafe\u{0301}\u{2028}👨‍👧‍👦\u{2029}ma3 mum"
+        check(updates == [expected] && mixed.utf8.elementsEqual(expected.utf8),
+              "Preserve direction, combining accents, separators and emoji without a blank preview")
         StubHTTP.respond = { req in
             let prompts = try messages(req)
             let system = prompts[0]["content"]!
@@ -598,6 +612,16 @@ struct CoreChecks {
             return (200, try envelope(untranslated))
         }
         await rejected("Reject replies without a translation", contains: "suggestions") {
+            _ = try await api.coaching(for: thread, language: .es)
+        }
+        StubHTTP.respond = { _ in
+            var untranslated = coachPayload
+            var rows = coachRows
+            rows[1]["meaning"] = "\u{200D}"
+            untranslated["replies"] = rows
+            return (200, try envelope(untranslated))
+        }
+        await rejected("Reject an invisible required meaning", contains: "suggestions") {
             _ = try await api.coaching(for: thread, language: .es)
         }
     }

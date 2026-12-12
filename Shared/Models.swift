@@ -1,6 +1,24 @@
 import Foundation
 import NaturalLanguage
 
+extension String {
+    /// Match the service's visible-base check without modifying the original
+    /// direction marks, combining characters or joiners in a real message.
+    var hasVisibleText: Bool {
+        unicodeScalars.contains { scalar in
+            guard !scalar.properties.isDefaultIgnorableCodePoint, scalar.value != 0x2800 else { return false }
+            switch scalar.properties.generalCategory {
+            case .control, .format, .privateUse, .surrogate, .unassigned,
+                 .nonspacingMark, .spacingMark, .enclosingMark,
+                 .spaceSeparator, .lineSeparator, .paragraphSeparator:
+                return false
+            default:
+                return true
+            }
+        }
+    }
+}
+
 enum ChatLanguage: String, Codable, CaseIterable, Identifiable {
     case en, es, fr, it, pt, de
     var id: Self { self }

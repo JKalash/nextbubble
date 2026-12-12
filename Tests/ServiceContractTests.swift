@@ -33,8 +33,19 @@ final class ServiceContractTests: XCTestCase {
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("too similar"))
         }
+        do {
+            _ = try await client.coaching(for:thread,language:.es,latest:"¿Sin significado?")
+            XCTFail("Invisible meaning must not be offered")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("complete result")) }
+        do {
+            _ = try await client.translate("vacío",direction:Direction(from:.es,to:.en)) { _ in
+                XCTFail("Invisible translations must not be previewed")
+            }
+            XCTFail("Invisible translations must not count as complete")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("complete result")) }
         let afterRepeat: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
         XCTAssertEqual(afterRepeat.remaining.reply,3)
+        XCTAssertEqual(afterRepeat.remaining.translation,2)
         let message = "¿Un café?"
         let response = try await client.coaching(for:thread,language:.es,latest:message)
         XCTAssertEqual(response.replies.count,3)
@@ -43,6 +54,11 @@ final class ServiceContractTests: XCTestCase {
         let translation = try await client.translate(message,direction:Direction(from:.es,to:.en)) { chunks.append($0) }
         XCTAssertEqual(translation,"Coffee?")
         XCTAssertEqual(chunks,["Cof","Coffee?"])
+        chunks.removeAll()
+        let multilingual = try await client.translate("mixto",direction:Direction(from:.es,to:.en)) { chunks.append($0) }
+        let expected = "\u{200F}أهلا\u{0085}cafe\u{0301}\u{2028}👨‍👧‍👦\u{2029}ma3 mum"
+        XCTAssertTrue(multilingual.utf8.elementsEqual(expected.utf8))
+        XCTAssertEqual(chunks,[expected])
         let mixed = try await client.coaching(for:thread,language:.en,latest:"ma ra7 2e2dar abel l 8, dont wait 3layye")
         XCTAssertEqual(mixed.read, "They can't make it before 8.")
         XCTAssertEqual(mixed.replies.map(\.meaning), ["OK","OK","OK"])
