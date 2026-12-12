@@ -15,7 +15,7 @@ node Evaluation/review.mjs blank > "$work/second.json"
 
 The request manifest contains the exact bodies built by [the hosted service](../Service/ai.mjs) without scoring hints. This tool never runs a model. A coordinator can import existing synthetic results for two configurations or fill both files by hand. Keep each run's model and prompt revision separately. Use the same input conversations. A suite fingerprint guards against mixing different stories.
 
-Keep each ID and replace its `answer` with the final translation string or a decoded coaching object containing `read`, `next_move` and `replies`. Each reply has `style`, `reply` and `meaning`. Use three replies or an empty array for a deliberate decision to leave it there. Leave failures as `null`. Exclude provider envelopes, logs, credentials and real chats. The service's response validator checks imported shapes.
+Keep each ID and replace its `answer` with the final translation string or a decoded coaching object containing `read`, `next_move` and `replies`. Each reply has `style`, `reply` and `meaning`. Use three replies or an empty array for a deliberate decision to leave it there. Leave failures as `null`. Exclude provider envelopes, logs, credentials and real chats. The service validator cleans speaker labels, media placeholders and line breaks. It rejects blank or repeated suggestions after case, spacing and common punctuation normalization. Use `null` for rejected results. When reviewing valid replies, check that the options give genuinely different decisions where appropriate. Different wording alone can still pass the automated check.
 
 ## Review and compare
 
