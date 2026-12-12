@@ -88,7 +88,7 @@ require(not any(r["Type"].startswith(("AWS::SNS::", "AWS::Events::", "AWS::Lambd
 namespace = {"Fn::Sub": "NextBubble/Pilot/${AWS::StackName}"}
 filters = [r for r in resources.values() if r["Type"] == "AWS::Logs::MetricFilter"]
 expected = {
-    "ActiveRequests": ("{ $.active >= 0 }", "$.active", None),
+    "ActiveRequests": ("{ $.peak_active >= 0 }", "$.peak_active", None),
     "SlowResponses": ("{ $.over_5s > 0 }", "$.over_5s", 0),
 }
 require(len(filters) == len(expected), "unexpected log filter count")
@@ -101,7 +101,7 @@ for item in filters:
     require((f["FilterPattern"], metric["MetricValue"], metric.get("DefaultValue")) == expected.pop(metric["MetricName"]),
             "unexpected aggregate extraction")
 source = (root.parent / "Service/http.mjs").read_text()
-require("'over_5s'" in source and "...outcomes,active" in source, "service aggregate contract changed")
+require("'over_5s'" in source and "peak_active:peak" in source, "service aggregate contract changed")
 
 lb = {"LoadBalancer": {"Fn::GetAtt": ["LB", "LoadBalancerFullName"]}}
 group = {**lb, "TargetGroup": {"Fn::GetAtt": ["Pool", "TargetGroupFullName"]}}

@@ -237,11 +237,11 @@ Resources:
     Condition: Enabled
     Properties:
       LogGroupName: !Ref Logs
-      FilterPattern: '{ $.active >= 0 }'
+      FilterPattern: '{ $.peak_active >= 0 }'
       MetricTransformations:
         - MetricNamespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
           MetricName: ActiveRequests
-          MetricValue: "$.active"
+          MetricValue: "$.peak_active"
           Unit: Count
   SlowResponsesMetric:
     Type: AWS::Logs::MetricFilter
@@ -324,7 +324,7 @@ Resources:
     Condition: Enabled
     Properties:
       ActionsEnabled: false
-      AlarmDescription: Check task reporting and requests in flight against the pilot limit of 12.
+      AlarmDescription: Check peak requests against the 12 regular slots and review capacity rejections.
       Namespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
       MetricName: ActiveRequests
       Statistic: Maximum
