@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds an isolated hosted app without any network destination or custom entitlements.
+# Builds an isolated hosted app with simulated Apple authorization and network responses.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 device=${1:?Specify a dedicated iPhone simulator UDID}
@@ -8,7 +8,23 @@ trap 'rm -rf "$out"' EXIT
 cp -R App CaptureShare Hosted Keyboard Shared Tests/CompanionUI project.yml hosted.yml "$out/"
 mkdir -p "$out/Config"
 cp Config/*.plist Config/Shared.entitlements "$out/Config/"
+cp Tests/AccountHarness/AppleFixture.swift "$out/Hosted/App/"
+cp Tests/AccountHarness/AccountFixture.swift "$out/Hosted/Shared/"
 cd "$out"
+# Patch only the temporary copy. Keep release targets completely free of test flags.
+python3 - <<'PYTHON'
+from pathlib import Path
+def replace_once(path, before, after):
+    file = Path(path)
+    body = file.read_text()
+    assert body.count(before) == 1, f"Update fixture for {path}"
+    file.write_text(body.replace(before, after))
+replace_once("Hosted/Shared/Access.swift",
+             'static let host = Bundle.main.object(forInfoDictionaryKey: "NBSERVICE_HOST") as? String ?? ""',
+             'static let host = AccountFixture.host')
+replace_once("Shared/AIClient.swift", 'config.urlCache = nil',
+             'config.protocolClasses = [AccountFixture.self]\n        config.urlCache = nil')
+PYTHON
 cat > ui.yml <<'EOF'
 include:
   - hosted.yml
@@ -21,6 +37,7 @@ targets:
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Config/Shared.entitlements
+        NEXTBUBBLE_PRIVACY_URL: https://privacy.invalid/
   CompanionUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -39,9 +56,11 @@ schemes:
 EOF
 xcodegen generate --spec ui.yml
 result=0
+set --
+if [[ "${ACCOUNT_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/AccountTests; fi
 xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=$device" \
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
-    test > "$out/ui.log" 2>&1 || result=$?
+    "$@" test > "$out/ui.log" 2>&1 || result=$?
 grep -E 'error:|failed|Test Case|TEST SUCCEEDED' "$out/ui.log" | cut -c1-220 | tail -25 || true
 if [[ -n "${SCREENSHOT_DIR:-}" ]]; then
   xcrun xcresulttool export attachments --path "$out/UI.xcresult" --output-path "$SCREENSHOT_DIR" >/dev/null
