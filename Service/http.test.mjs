@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { randomBytes,randomUUID } from 'node:crypto'
+import { createHash,randomBytes,randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -272,6 +272,20 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   if (process.env.BENCH === '1') {
     const n = 10000
     const tokens = []
+    const delivered = new Map()
+    const budget = async()=> (await pool.query('SELECT sum(requests)::int AS n FROM daily_budget')).rows[0].n
+    const priorBudget = await budget(), priorCalls = calls
+    async function request(token) {
+      const key = randomUUID()
+      const response = await call('assist',message,token,key)
+      if (response.ok) {
+        const {choices} = await response.json()
+        const {replies} = JSON.parse(choices[0].message.content)
+        assert.deepEqual(replies.map(item=>item.reply),['let me check','sounds good if i can make it','no thanks'])
+        delivered.set(key,token)
+      }
+      return response
+    }
     const parallel = async (count,fn)=>{
       let cursor = 0
       await Promise.all(Array.from({length:32},async()=>{
@@ -283,9 +297,8 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
     const start = performance.now()
     await parallel(n,async i=>{
       const before = performance.now()
-      const response = await call('assist',message,tokens[i])
+      const response = await request(tokens[i])
       assert.equal(response.status,200)
-      await response.text()
       times.push(performance.now()-before)
     })
     times.sort((a,b)=>a-b)
@@ -298,8 +311,7 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
       const paced = await Promise.all(Array.from({length:500}, async (_,i)=>{
         await pause(Math.max(0,delivery+i*40-performance.now()))
         const start = performance.now()
-        const response = await call('assist',message,tokens[i])
-        await response.text()
+        const response = await request(tokens[i])
         return {ms:performance.now()-start, status:response.status}
       }))
       paced.sort((a,b)=>a.ms-b.ms)
@@ -308,15 +320,39 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
                    p50ms:Math.round(paced[250].ms),p95ms:Math.round(paced[475].ms)})
       assert.equal(failures,0)
       assert.ok(peak<=64)
-      const overload = await Promise.all(tokens.slice(500,580).map(token=>call('assist',message,token)))
+      const overload = await Promise.all(tokens.slice(500,580).map(request))
       const shed = overload.filter(r=>r.status===503)
       console.log({burst:overload.length,success:overload.filter(r=>r.ok).length,capacity:shed.length})
       assert.equal(shed.length,16)
       assert.equal(overload.filter(r=>r.ok).length,64)
       for (const response of shed) assert.equal((await response.json()).error,'capacity')
       delay = 0
-      assert.equal((await call('assist',message,tokens[580])).status,200)
+      assert.equal((await request(tokens[580])).status,200)
     }
+    // A successful HTTP response can precede a failed database update.
+    // Verify every accepted request against its own synthetic login. Rejected
+    // calls must not consume either provider capacity or daily budget.
+    for (let i=0;;i++) {
+      const current = server.drainCounters()
+      assert.equal(current.assist_settlement_failed,undefined)
+      if (!current.active) break
+      assert.ok(i<200,'requests still active after load test')
+      await pause(10)
+    }
+    const {rows} = await pool.query(`SELECT u.request,s.digest FROM usage u
+      JOIN sessions s ON s.account=u.account
+      WHERE u.request=ANY($1::uuid[]) AND u.kind='reply' AND u.billable AND NOT u.pending`,
+      [[...delivered.keys()]])
+    const settled = new Map(rows.map(row=>[row.request,row.digest]))
+    assert.equal(rows.length,delivered.size)
+    assert.equal(settled.size,delivered.size)
+    for (const [key,token] of delivered) {
+      assert.ok(settled.get(key)?.equals(createHash('sha256').update(token).digest()),'incorrect usage owner')
+    }
+    const spent = (await budget())-priorBudget
+    assert.equal(spent,delivered.size)
+    assert.equal(calls-priorCalls,delivered.size)
+    console.log({delivered:delivered.size,settled:settled.size,spent,modelCalls:calls-priorCalls})
   }
   limits.global = 1
   const capped = await login('cap')
