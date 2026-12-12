@@ -174,6 +174,8 @@ final class SelectionTests: XCTestCase {
         f.state.confirmPlacement(id:review.id, replace:false)
         try await f.settle { !f.state.editing }
         XCTAssertEqual(f.host.proxy.field.text, draft + " " + suggestion.reply)
+        // Editing can finish before the opt-in Keychain write on the utility task.
+        try await f.settle { (try? LocalMetrics.load()?.inserted) == 1 }
         XCTAssertEqual(try LocalMetrics.load()?.inserted,1)
         XCTAssertFalse(f.state.canRemember)
         f.state.undo()
