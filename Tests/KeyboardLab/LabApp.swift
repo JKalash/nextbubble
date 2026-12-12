@@ -184,9 +184,9 @@ private final class Fixture: URLProtocol {
         }
         let when = texts.contains("i finish work at 7") ? "7" :
             (share || texts.contains("i finish work at 5") ? "5" : "3")
-        let short = texts.last == "yeah"
+        let short = scenario == "short" || scenario == "shortScreen"
         if short {
-            precondition(texts == ["tea", "yeah"])
+            precondition(texts == ["tea", scenario == "short" ? "yeah 😅" : "yeah"])
             precondition(messages.map { $0["speaker"] } == ["me","them"])
         }
         let content: Coaching
@@ -326,7 +326,7 @@ private final class Fixture: URLProtocol {
         } else if scenario == "failedUpdate" {
             keyboard.pasteAndSuggest("Coffee at three?")
         } else if scenario == "short" {
-            keyboard.pasteAndSuggest("yeah")
+            keyboard.pasteAndSuggest("yeah 😅")
         }
     }
 }
@@ -406,7 +406,8 @@ struct LabScene: View {
             } else if scenario == "spanish" { bubble(KeyboardPracticeSample.spanish.message) }
             else if scenario == "draftIncoming" || scenario.hasPrefix("partial") || scenario.hasPrefix("longReply") { bubble("¿Estás libre mañana?") }
             else if scenario == "failedUpdate" { bubble("Coffee at three?") }
-            else if scenario == "short" || scenario == "shortScreen" { bubble("yeah") }
+            else if scenario == "short" { bubble("yeah 😅") }
+            else if scenario == "shortScreen" { bubble("yeah") }
             else if scenario == "draft" || scenario == "rewrite" {
                 bubble("ready when you are")
                 bubble("today’s a bit tight",mine:true)

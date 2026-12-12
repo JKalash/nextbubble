@@ -4,6 +4,23 @@ import Foundation
 @main enum HostedInputChecks {
     static func main() throws {
         precondition(Bundle.main.object(forInfoDictionaryKey: "TranslateAccessGroup") == nil)
+        // The real keyboard should pause where the lesson does. Check this
+        // before any credentials, provider request or usage record can exist.
+        let pending = Conversation { _ in
+            preconditionFailure("An isolated answer must not start a hosted request")
+        }
+        let answer = "yeah 😅"
+        let prefs = Preferences(preferredLanguages: ["en", "es"])
+        pending.reply(to: answer, with: prefs)
+        precondition(pending.coachError == Conversation.missingQuestion && !pending.isBusy)
+        let screen = try ChatCapture(title: "Sam", lines: [
+            .init(speaker: .unknown, text: "omitted question"),
+            .init(speaker: .them, text: answer)
+        ]).reviewedForKeyboard()
+        pending.reply(to: nil, using: screen.thread, with: prefs)
+        precondition(pending.coachError == Conversation.missingQuestion && !pending.canRetry)
+        precondition(pending.replyContext?.turns.map(\.text) == [answer])
+        print("Isolated answers wait locally after copy or screenshot exclusions")
         var settings = Preferences()
         settings.myTexts = "sure\nabc@example.com\nHELLO\nma3 mum"
         settings.aboutMe = "excluded biography"

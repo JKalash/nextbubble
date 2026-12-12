@@ -693,6 +693,7 @@ import XCTest
         tap("See replies and guidance")
         tap("Messages in this reply")
         XCTAssertTrue(app.staticTexts["tea"].exists)
+        XCTAssertTrue(app.staticTexts["yeah 😅"].exists)
         shot("QuestionContext")
     }
     func testAlreadyTyping() {
