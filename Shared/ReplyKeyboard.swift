@@ -127,6 +127,19 @@ struct TypingCorrection {
     struct Change {
         let remove: String
         let insert: String
+
+        // Accept the exact edit or a matching sliding window. A host may
+        // replace the draft inside insertText without changing document IDs.
+        func matches(_ result: DraftExcerpt, from previous: DraftExcerpt) -> Bool {
+            let before = previous.before ?? ""
+            guard previous.document == result.document, !result.hasSelection,
+                  (previous.after ?? "") == (result.after ?? ""), before.hasSuffix(remove) else { return false }
+            let expected = String(before.dropLast(remove.count)) + insert
+            let observed = result.before ?? ""
+            if observed == expected { return true }
+            let growth = insert.count - remove.count - (previous.selected?.count ?? 0)
+            return ExpectedText(expected, growth: growth).matches(observed)
+        }
     }
 
     /// A fixed-size excerpt can drop a prefix on insertion or reveal one

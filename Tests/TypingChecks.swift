@@ -22,6 +22,18 @@ import CoreGraphics
             return input
         }
 
+        let add = TypingCorrection.Change(remove:"",insert:"!")
+        let long = String(repeating:"a",count:40) + " b"
+        check(add.matches(field("ok!"),from:field("ok")), "accept an ordinary key")
+        check(add.matches(field("ok!",after:" later"),from:field("ok",selection:"?",after:" later")), "replace a selection")
+        check(add.matches(field(String(long.dropFirst()) + "!"),from:field(long)), "allow the host window to slide")
+        check(!add.matches(field("other!"),from:field("ok")), "a matching last key cannot authorize another draft")
+        check(!add.matches(field("ok!",document:UUID()),from:field("ok")), "an identical draft in another field is different")
+        check(!add.matches(field("ok!",after:" changed"),from:field("ok")), "changed trailing text")
+        check(!add.matches(field("ok!",selection:"changed"),from:field("ok")), "unexpected selection")
+        let delete = TypingCorrection.Change(remove:"👩🏽‍💻",insert:"")
+        check(delete.matches(field("x" + long),from:field(long + "👩🏽‍💻")), "emoji deletion revealing older text")
+        check(!delete.matches(field("ab"),from:field("abc")), "a different deletion")
         for (typo, expected) in TypingCorrection.replacements {
             let prefix = "❤️ ma3mum "
             var input = typeWord(typo, prefix: prefix)

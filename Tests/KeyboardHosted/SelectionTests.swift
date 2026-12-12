@@ -434,6 +434,85 @@ final class SelectionTests: XCTestCase {
         }
     }
 
+    @MainActor func testBufferedInputWaitsForDelayedCorrection() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        let proxy = f.host.proxy
+        for key in "teh" { f.state.type(String(key)) }
+        proxy.nextInsertion = { text in
+            Task { @MainActor in
+                try? await Task.sleep(for:.milliseconds(12))
+                proxy.field.insertText(text)
+            }
+        }
+        f.state.type(" ")
+        XCTAssertTrue(f.state.correctingWord)
+        for key in "book" { f.state.type(String(key)) }
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(proxy.field.text, "the book")
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
+    @MainActor func testHostReplacementInsideKeyCannotBecomeAnAutomaticPreview() async throws {
+        for event in ["insert", "delete", "correction"] {
+            let f = try await startSpanishChat()
+            defer { f.close() }
+            let count = f.requests.count
+            let proxy = f.host.proxy
+            let replacement = "My appointment is with the other doctor tomorrow"
+            f.state.type("Can we meet ")
+            switch event {
+            case "insert":
+                proxy.nextInsertion = { text in proxy.field.text = replacement + text }
+                f.state.type("!")
+            case "delete":
+                proxy.afterFirstDeletion = { proxy.field.text = replacement }
+                f.state.deleteCharacter()
+            default:
+                for key in "teh" { f.state.type(String(key)) }
+                proxy.nextInsertion = { _ in proxy.field.text = replacement }
+                f.state.type(" ")
+                XCTAssertTrue(f.state.correctingWord)
+                f.state.type("z")
+                try await f.settle { !f.state.editing }
+            }
+            try await Task.sleep(for:.milliseconds(800))
+            XCTAssertEqual(proxy.field.text, event == "insert" ? replacement + "!" : replacement,event)
+            XCTAssertTrue(f.state.outgoing.source.isEmpty,event)
+            XCTAssertNil(f.state.latestIncoming,event)
+            XCTAssertEqual(f.requests.count,count,event)
+        }
+    }
+
+    @MainActor func testHostReplacementInsideKeyCannotBecomeAnExampleOrEdit() async throws {
+        let mira = recentPerson()
+        defer { try? SavedChatStore.keychain.remove(id:mira.id); try? LocalMetrics.setEnabled(false) }
+        let f = try HighlightFixture()
+        defer { f.close() }
+        try LocalMetrics.setEnabled(true)
+        try LocalMetrics.reset()
+        try SavedChatStore.keychain.save(mira)
+        f.state.openReply()
+        f.state.loadSavedChats()
+        f.state.reply(to:"Coffee tomorrow?", savedChat:mira.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.chooseReply(suggestion.reply,captureID:nil)
+        try await f.settle { !f.state.editing && (try? LocalMetrics.load()?.inserted) == 1 }
+        let proxy = f.host.proxy
+        proxy.nextInsertion = { text in
+            proxy.field.text = "somebody else's draft" + text
+            f.state.sync()
+        }
+        f.state.type("!")
+        XCTAssertFalse(f.state.canRemember)
+        f.state.rememberWording()
+        try await Task.sleep(for:.milliseconds(100))
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:mira.id),mira)
+        XCTAssertEqual(try LocalMetrics.load()?.edited,0)
+        XCTAssertFalse(f.state.hasUndo)
+    }
+
     @MainActor func testCursorAndSynchronousHostCallbacksPreserveTypingContext() async throws {
         let f = try await startSpanishChat()
         defer { f.close() }

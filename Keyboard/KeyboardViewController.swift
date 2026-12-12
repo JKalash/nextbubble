@@ -317,7 +317,7 @@ final class KeyboardState: ObservableObject {
             return
         }
         hideWords()
-        applyKeyChange(change, to:options.field, proxy:proxy, fallback:{})
+        applyKeyChange(change, to:options.field, proxy:proxy)
     }
 
     private var correction = TypingCorrection()
@@ -337,18 +337,17 @@ final class KeyboardState: ObservableObject {
         return true
     }
 
-    private func finishCorrection(in field: DraftExcerpt, completed: Bool) {
+    private func finishCorrection(in field: DraftExcerpt, applied: TypingCorrection.Change?) {
         correctingDocument = nil
         editing = false
-        guard completed, let latest = capture(), latest.document == field.document,
-              !latest.hasSelection, (latest.after ?? "").isEmpty,
+        guard let applied, let latest = capture(), applied.matches(latest, from: field),
               owner?.textDocumentProxy.isSecureTextEntry != true else {
             pendingKeys.removeAll()
             correction = .init()
             sync()
             return
         }
-        sync(afterKeyEdit: true)
+        sync(after: applied)
         while !editing && !pendingKeys.isEmpty {
             guard capture()?.document == field.document else { pendingKeys.removeAll(); return }
             switch pendingKeys.removeFirst() {
@@ -413,48 +412,67 @@ final class KeyboardState: ObservableObject {
         guard !enqueueDuringCorrection(.type(text)), let proxy = owner?.textDocumentProxy else { return }
         let current = keyContext(proxy)
         if let change = correction.key(text, at: current), let current {
-            applyKeyChange(change, to: current, proxy: proxy, fallback: { proxy.insertText(text) })
+            applyKeyChange(change, to: current, proxy: proxy, fallback: .type(text))
             return
         }
         writingKey = true
         proxy.insertText(text)
         writingKey = false
-        sync(afterKeyEdit: true, offerWords: text.count == 1 && text.first?.isLetter == true)
+        sync(after: .init(remove: "", insert: text), offerWords: text.count == 1 && text.first?.isLetter == true)
     }
 
     func deleteCharacter() {
         guard !enqueueDuringCorrection(.delete), let proxy = owner?.textDocumentProxy else { return }
         let current = keyContext(proxy)
         if let change = correction.backspace(at: current), let current {
-            applyKeyChange(change, to: current, proxy: proxy, fallback: proxy.deleteBackward)
+            applyKeyChange(change, to: current, proxy: proxy, fallback: .delete)
             return
         }
         writingKey = true
         proxy.deleteBackward()
         writingKey = false
-        sync(afterKeyEdit: true, offerWords: true)
+        sync(after: deletion(from: draftAnchor ?? anchor ?? undoAnchor), offerWords: true)
+    }
+
+    private func deletion(from field: DraftExcerpt?) -> TypingCorrection.Change {
+        let remove = field?.hasSelection == true ? "" : String(field?.before?.suffix(1) ?? "")
+        return .init(remove: remove, insert: "")
     }
 
     private func applyKeyChange(_ change: TypingCorrection.Change, to field: DraftExcerpt,
-                                proxy: UITextDocumentProxy, fallback: @escaping () -> Void) {
+                                proxy: UITextDocumentProxy, fallback: PendingKey? = nil) {
         hideWords()
         correctingDocument = field.document
         editing = true
         editTask = Task {
-            var completed = false
-            defer { if !Task.isCancelled { finishCorrection(in:field, completed:completed) } }
+            var applied: TypingCorrection.Change?
+            defer { if !Task.isCancelled { finishCorrection(in:field, applied:applied) } }
             guard !Task.isCancelled, capture() == field else { return }
             do {
-                try await TextEdit.erase(change.remove, from: field, read: capture, backspace: proxy.deleteBackward,
-                                         restore: proxy.insertText)
-                guard !Task.isCancelled, capture()?.document == field.document else { return }
+                let gap = try await TextEdit.erase(change.remove, from: field, read: capture,
+                                                   backspace: proxy.deleteBackward, restore: proxy.insertText)
+                guard !Task.isCancelled, capture() == gap, proxy.isSecureTextEntry != true else { return }
                 proxy.insertText(change.insert)
-                completed = true
+                applied = change
+                // Allow a delayed write before deciding whether queued taps
+                // still belong here. Never retry an insertion automatically.
+                if !change.insert.isEmpty {
+                    for _ in 0..<12 {
+                        guard capture() == gap else { break }
+                        try await Task.sleep(for: .milliseconds(4))
+                    }
+                }
             } catch {
                 correction = .init()
-                if !Task.isCancelled, capture() == field {
-                    fallback()
-                    completed = true
+                guard !Task.isCancelled, capture() == field, proxy.isSecureTextEntry != true else { return }
+                switch fallback {
+                case .type(let text):
+                    proxy.insertText(text)
+                    applied = .init(remove: "", insert: text)
+                case .delete:
+                    proxy.deleteBackward()
+                    applied = deletion(from: field)
+                case nil: break
                 }
             }
         }
@@ -481,7 +499,7 @@ final class KeyboardState: ObservableObject {
         clearAssist()
     }
 
-    func sync(afterKeyEdit: Bool = false, offerWords: Bool = false) {
+    func sync(after key: TypingCorrection.Change? = nil, offerWords: Bool = false) {
         guard !writingKey else { return }
         if reviewing || showsInlineReplies || hasWaitingCapture || highlight != nil {
             guard profileIsCurrent() else { return }
@@ -493,6 +511,12 @@ final class KeyboardState: ObservableObject {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
         let field = capture()
+        let afterKeyEdit: Bool
+        if let key, contextStarted != nil || undoAnchor != nil {
+            if let previous = draftAnchor ?? anchor ?? undoAnchor, let field {
+                afterKeyEdit = key.matches(field, from: previous)
+            } else { afterKeyEdit = false }
+        } else { afterKeyEdit = key != nil }
         if !afterKeyEdit { checkHostDraft(field) }
         if insertionIssue != nil { checkInsertionIssue(field) }
         if undoEdit != nil && (field == nil || owner?.hasFullAccess != true ||
