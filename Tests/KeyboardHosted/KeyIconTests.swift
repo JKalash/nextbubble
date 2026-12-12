@@ -90,7 +90,7 @@ final class KeyIconTests: XCTestCase {
             let key = CharacterKey(title: letter, margin: margin / 3, leadingEdge: left == 10,
                                    firstRow: row == 0, outerKey: outer,
                                    variants: KeyVariants(base: letter, uppercase: false, opensLeft: left > 10),
-                                   compact: false, sliding: true) { _ in }
+                                   compact: false, sliding: true, order: KeyPressOrder()) { _ in }
                 .frame(width: (130 + margin) / 3, height: 56)
                 .position(x: (CGFloat(left + 65) + margin / 2) / 3, y: CGFloat(140 + 168 * row + 84) / 3)
             let context = try render(key, height: 160)

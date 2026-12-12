@@ -368,6 +368,9 @@ struct TypingKeys<SwitchKey: View>: View {
     var offersCorrections = false
     var returnAction = KeyboardReturnAction.lineBreak
     @ViewBuilder let switchKey: SwitchKey
+    @State private var presses = KeyPressOrder()
+    @State private var spaceDown = false
+    @Environment(\.isEnabled) private var enabled
     @State private var page = KeyPage.letters
     @State private var emojiGroup: EmojiGroup?
     @State private var shift = ShiftState()
@@ -408,9 +411,10 @@ struct TypingKeys<SwitchKey: View>: View {
                                     firstRow: index == 0, outerKey: edge && index != 2,
                                     variants: KeyVariants(base: base, uppercase: uppercase,
                                                           opensLeft: column * 2 >= row.count - 1),
-                                    compact: compact, sliding: slide == .insert(base)
+                                    compact: compact, sliding: slide == .insert(base), order: presses
                                 ) { value in
-                                    type(value)
+                                    // An overlapping key may still display the preceding one-shot Shift.
+                                    type(uppercase && shift.mode == .off ? value.lowercased() : value)
                                     if page != .letters { page = page.afterTyping(value) }
                                     shift.consumed()
                                 }
@@ -449,6 +453,10 @@ struct TypingKeys<SwitchKey: View>: View {
                 .frame(height: area.size.height / 4)
             }
         }
+        .onDisappear { presses.finish(cancelled: true) }
+        .onChange(of: enabled) { _, available in
+            if !available { presses.finish(cancelled: true) }
+        }
         .coordinateSpace(name: keyboardSpace)
         .environment(\.layoutDirection, .leftToRight)
     }
@@ -463,6 +471,7 @@ struct TypingKeys<SwitchKey: View>: View {
                 .background { KeyCap(fill: slide == nil ? Style.keyAlt : Style.accentWash, compact: compact, atLeftEdge: true) }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(keyboardSpace))
+                    .onChanged { _ in presses.finish() }
                     .updating($slide) { value, state, _ in
                         state = .destination(from: value.startLocation, to: value.location, in: size)
                     }
@@ -495,7 +504,7 @@ struct TypingKeys<SwitchKey: View>: View {
     }
 
     private var deleteKey: some View {
-        DeleteKey(action: delete, compact: compact)
+        DeleteKey(action: { presses.finish(); delete() }, compact: compact)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { KeyCap(fill: Style.keyAlt, compact: compact) }
             .accessibilityHint("Hold to keep deleting")
@@ -522,11 +531,26 @@ struct TypingKeys<SwitchKey: View>: View {
         }
     }
 
+    private func insertSpace() {
+        type(" ")
+        page = page.afterTyping(" ")
+    }
+
     private var space: some View {
-        actionKey(" ", label: "space", fill: Style.key) {
-            type(" ")
-            page = page.afterTyping(" ")
-        }
+        KeyCap(fill: spaceDown ? Style.pressedKey : Style.key, compact: compact, atLeftEdge: false)
+            .overlay {
+                KeyTouchSurface(order: presses, canHold: false, change: { drag, _ in
+                    spaceDown = drag != nil
+                }) { drag, _ in
+                    if abs(drag.height) < 48 && abs(drag.width) < 90 { insertSpace() }
+                }
+            }
+            .contentShape(Rectangle())
+            .sensoryFeedback(.selection, trigger: spaceDown) { _, down in down }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("space")
+            .accessibilityAddTraits(.isKeyboardKey)
+            .accessibilityAction { presses.finish(); insertSpace() }
     }
 
     @ViewBuilder private var modifierKey: some View {
@@ -549,7 +573,10 @@ struct TypingKeys<SwitchKey: View>: View {
     private func actionKey(_ title: String, label: String? = nil, symbol: String? = nil,
                            symbolOffset: CGFloat = 0, atLeftEdge: Bool = false,
                            fill: Color = Style.keyAlt, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            presses.finish()
+            action()
+        } label: {
             Group {
                 if let symbol {
                     // Align the glyph within its face without moving its hit area.
@@ -656,6 +683,141 @@ private struct TypingKeyStyle: ButtonStyle {
     }
 }
 
+/// Only the newest contact can still slide, choose an accent or cancel.
+/// Each earlier key is settled on the next touch-down, even if its thumb
+/// lifts last. The order belongs to one keyboard, never to the process.
+@MainActor final class KeyPressOrder {
+    struct Press {
+        let id: ObjectIdentifier
+        let change: (CGSize?, Bool) -> Void
+        let commit: (CGSize, Bool) -> Void
+        var distance = CGSize.zero
+        var variants = false
+    }
+
+    private var current: Press?
+    private var hold: Task<Void, Never>?
+
+    func begin(_ id: ObjectIdentifier, canHold: Bool,
+               change: @escaping (CGSize?, Bool) -> Void,
+               commit: @escaping (CGSize, Bool) -> Void) {
+        finish()
+        current = Press(id: id, change: change, commit: commit)
+        change(.zero, false)
+        guard canHold else { return }
+        hold = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            guard let self, self.current?.id == id else { return }
+            self.current?.variants = true
+            if let press = self.current { press.change(press.distance, true) }
+        }
+    }
+
+    func move(_ id: ObjectIdentifier, _ distance: CGSize) {
+        guard current?.id == id else { return }
+        current?.distance = distance
+        if let press = current { press.change(distance, press.variants) }
+    }
+
+    func end(_ id: ObjectIdentifier, _ distance: CGSize) {
+        guard current?.id == id else { return }
+        current?.distance = distance
+        finish()
+    }
+
+    func cancel(_ id: ObjectIdentifier) {
+        if current?.id == id { finish(cancelled: true) }
+    }
+
+    func finish(cancelled: Bool = false) {
+        guard let press = current else { return }
+        current = nil
+        hold?.cancel()
+        hold = nil
+        press.change(nil, false)
+        if !cancelled { press.commit(press.distance, press.variants) }
+    }
+}
+
+/// A transparent multi-touch surface keeps each key's actual SwiftUI hit
+/// rectangle, including the extra width of A and L. No second layout map.
+private struct KeyTouchSurface: UIViewRepresentable {
+    let order: KeyPressOrder
+    let canHold: Bool
+    let change: (CGSize?, Bool) -> Void
+    let commit: (CGSize, Bool) -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    init(order: KeyPressOrder, canHold: Bool, change: @escaping (CGSize?, Bool) -> Void,
+         commit: @escaping (CGSize, Bool) -> Void) {
+        self.order = order
+        self.canHold = canHold
+        self.change = change
+        self.commit = commit
+    }
+
+    final class Pad: UIView {
+        var surface: KeyTouchSurface?
+        private var tracked: ObjectIdentifier?
+        private var start = CGPoint.zero
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let surface else { return }
+            for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
+                let id = ObjectIdentifier(touch)
+                tracked = id
+                start = touch.location(in: nil)
+                surface.order.begin(id, canHold: surface.canHold, change: surface.change, commit: surface.commit)
+                UIDevice.current.playInputClick()
+            }
+        }
+
+        private func drag(_ touch: UITouch) -> CGSize {
+            let point = touch.location(in: nil)
+            return CGSize(width: point.x - start.x, height: point.y - start.y)
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches where ObjectIdentifier(touch) == tracked {
+                surface?.order.move(ObjectIdentifier(touch), drag(touch))
+            }
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches where ObjectIdentifier(touch) == tracked {
+                tracked = nil
+                surface?.order.end(ObjectIdentifier(touch), drag(touch))
+            }
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if touches.contains(where: { ObjectIdentifier($0) == tracked }) { cancelPress() }
+        }
+
+        func cancelPress() {
+            if let tracked { surface?.order.cancel(tracked) }
+            tracked = nil
+        }
+    }
+
+    func makeUIView(context: Context) -> Pad {
+        let view = Pad()
+        view.isMultipleTouchEnabled = true
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ pad: Pad, context: Context) {
+        pad.surface = self
+        pad.isUserInteractionEnabled = enabled
+    }
+
+    static func dismantleUIView(_ pad: Pad, coordinator: ()) {
+        pad.cancelPress()
+        pad.surface = nil
+    }
+}
+
 struct CharacterKey: View {
     let title: String
     let margin: CGFloat
@@ -665,8 +827,9 @@ struct CharacterKey: View {
     let variants: KeyVariants
     let compact: Bool
     let sliding: Bool
+    var order: KeyPressOrder
     let type: (String) -> Void
-    @GestureState private var press: CGSize?
+    @State private var press: CGSize?
     @State private var showingVariants = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -685,15 +848,17 @@ struct CharacterKey: View {
                                      atLeftEdge: outerKey && leadingEdge && margin == 0) }
                 .padding(leadingEdge ? .leading : .trailing, margin)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .updating($press) { value, state, _ in state = value.translation }
-                    .onEnded { value in
-                        let open = showingVariants && !variants.choices.isEmpty
-                        guard accepts(value.translation, size: box.size, open: open) else { return }
+                .overlay {
+                    KeyTouchSurface(order: order, canHold: !variants.choices.isEmpty, change: { drag, open in
+                        press = drag
+                        showingVariants = open
+                    }) { drag, open in
+                        guard accepts(drag, size: box.size, open: open) else { return }
                         if open {
-                            type(variants.choices[variants.index(drag: value.translation.width, step: step)])
+                            type(variants.choices[variants.index(drag: drag.width, step: step)])
                         } else { type(title) }
-                    })
+                    }
+                }
                 .overlay(alignment: .top) {
                     ZStack {
                         if active {
@@ -707,14 +872,6 @@ struct CharacterKey: View {
                 }
                 .sensoryFeedback(.selection, trigger: press != nil) { _, down in down }
                 .sensoryFeedback(.selection, trigger: selected) { _, _ in active && open }
-                .task(id: press != nil) {
-                    showingVariants = false
-                    guard press != nil else { return }
-                    UIDevice.current.playInputClick()
-                    guard !variants.choices.isEmpty else { return }
-                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-                    if !Task.isCancelled { showingVariants = true }
-                }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(.isKeyboardKey)
