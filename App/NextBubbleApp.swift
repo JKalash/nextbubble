@@ -3,7 +3,13 @@ import SwiftUI
 @main
 struct NextBubbleApp: App {
     var body: some Scene {
-        WindowGroup { HomeView() }
+        WindowGroup {
+            HomeView()
+                #if NEXTBUBBLE_HOSTED
+                .task { await StoreAccess.listen() }
+                .task { await StoreAccess.recover() }
+                #endif
+        }
     }
 }
 
@@ -50,6 +56,9 @@ struct HomeView: View {
     private var home: some View {
         CompanionPage {
             CaptureConversationView()
+            #if NEXTBUBBLE_HOSTED
+            AllowanceNotice()
+            #endif
             if let nextStep = setupCheck.nextStep(for: preferences) {
                 NavigationLink(value: CompanionRoute.setup) {
                     CompanionRow("Finish keyboard setup", icon: "keyboard", detail: nextStep)
@@ -114,7 +123,11 @@ struct HomeView: View {
         case .settings:
             SettingsView()
         case .connection:
+            #if NEXTBUBBLE_HOSTED
+            AccountView()
+            #else
             DeveloperConnectionView()
+            #endif
         }
     }
 

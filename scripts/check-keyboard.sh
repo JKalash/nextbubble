@@ -8,6 +8,11 @@ trap 'rm -rf "$out"' EXIT
 mkdir "$out/Host"
 cp Shared/*.swift Keyboard/*.swift "$out/Host/"
 cp -R Tests/KeyboardHosted "$out/"
+if [[ "${2:-}" = hosted ]]; then
+  cp Hosted/Shared/Access.swift "$out/Host/"
+  mv "$out/KeyboardHosted/KeyboardTests.swift" "$out/"
+  cp Tests/HostedAccountTests.swift "$out/KeyboardHosted/"
+fi
 cp Config/Shared.entitlements "$out/"
 cd "$out"
 cat > Host/App.swift <<'SWIFT'
@@ -58,6 +63,15 @@ schemes:
     test:
       targets: [KeyboardHosted]
 YML
+if [[ "${2:-}" = hosted ]]; then
+  sed -i '' -e 's/offline-keyboard-tests/hosted-keyboard-tests/' \
+    -e '/    SWIFT_VERSION:/a\
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: NEXTBUBBLE_HOSTED
+' -e '/        TranslateAccessGroup:/a\
+        NBSERVICE_HOST: synthetic.invalid\
+        NBPRIVACY_URL: https://synthetic.invalid/privacy
+' project.yml
+fi
 xcodegen generate
 xcodebuild -project KeyboardHost.xcodeproj -scheme KeyboardHost \
     -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$out/build" \

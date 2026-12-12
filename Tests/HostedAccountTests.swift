@@ -1,0 +1,69 @@
+import XCTest
+@testable import KeyboardHost
+
+final class HostedAccountTests: XCTestCase {
+    private func fixture(consent: Bool = false, host: String = "synthetic.invalid", lifespan: Double = 60) -> LiveSession {
+        let limits = Allowance(reply: 3, guidance: 1, translation: 10)
+        let account = LiveAccount(accountID: UUID(), paid: false, productID: nil, remaining: limits,
+            cap: limits, plus: limits, expires: Date().addingTimeInterval(lifespan), reset: Date())
+        return LiveSession(token: UUID().uuidString, account: account, host: host, consent: consent)
+    }
+
+    func testHostedHasNoPersonalKeyFallbackOrImplicitConsent() throws {
+        var settings = Preferences()
+        settings.apiKey = "developer-fixture"
+        let current = fixture()
+        try current.save()
+        defer { try? current.remove() }
+        XCTAssertFalse(settings.liveRepliesAvailable)
+        XCTAssertThrowsError(try LiveService.assist(["text":"hello"]))
+        var granted = current
+        granted.consent = true
+        try granted.save()
+        XCTAssertTrue(settings.liveRepliesAvailable)
+        let request = try LiveService.assist(["text":"hello"])
+        XCTAssertEqual(request.url?.absoluteString, "https://synthetic.invalid/v1/assist")
+        XCTAssertEqual(request.value(forHTTPHeaderField:"Authorization"), "Bearer " + current.token)
+        XCTAssertNotNil(request.value(forHTTPHeaderField:"Idempotency-Key"))
+        try current.save()
+        XCTAssertThrowsError(try LiveService.assist(["text":"hello"]))
+    }
+
+    func testExpiredOrDifferentDeploymentRequiresNewSignIn() throws {
+        try fixture(consent:true, host:"previous.invalid").save()
+        XCTAssertNil(LiveSession.current())
+        try fixture(consent:true, lifespan:-1).save()
+        XCTAssertNil(LiveSession.current())
+        let restored = fixture()
+        try restored.save()
+        try restored.remove()
+        XCTAssertNil(LiveSession.current())
+    }
+
+    func testOnlyApprovedExamplesAndNoPersonalBank() throws {
+        var settings = Preferences()
+        settings.myTexts = "sure\nabc@example.com"
+        settings.aboutMe = "excluded biography"
+        settings.apiKey = "excluded key"
+        var client = AIClient(settings:settings)
+        client.voiceChat = "excluded title"
+        client.learned = [.init(id:UUID(),text:"see ya")]
+        let incoming = client.hostedInput(kind:"translation",language:.en,includeVoice:false)
+        XCTAssertNil(incoming["personal"])
+        XCTAssertNil(incoming["examples"])
+        let reply = client.hostedInput(kind:"reply",language:.es)
+        XCTAssertEqual(reply["personal"] as? [String],["see ya"])
+        XCTAssertEqual(reply["examples"] as? [String],["sure","[email]"])
+        let data = try JSONSerialization.data(withJSONObject:reply)
+        XCTAssertFalse(String(decoding:data,as:UTF8.self).contains("excluded"))
+    }
+
+    func testDailyLimitUsesConsumerWording() throws {
+        let response = HTTPURLResponse(url:URL(string:"https://synthetic.invalid")!,statusCode:429,
+                                      httpVersion:nil,headerFields:nil)!
+        XCTAssertThrowsError(try LiveService.check(response, Data(#"{"error":"daily_limit"}"#.utf8))) { error in
+            XCTAssertTrue(error.localizedDescription.contains("Daily limit"))
+            XCTAssertFalse(error.localizedDescription.contains("API"))
+        }
+    }
+}

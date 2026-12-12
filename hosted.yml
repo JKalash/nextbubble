@@ -1,0 +1,15 @@
+include:
+  - project.yml
+name: NextBubbleHosted
+settings:
+  base:
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NEXTBUBBLE_HOSTED"
+    CURRENT_PROJECT_VERSION: 3
+targets:
+  NextBubble:
+    sources: [Hosted/App, Hosted/Shared]
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Config/Hosted.entitlements
+  NextBubbleKeyboard:
+    sources: [Hosted/Shared]

@@ -40,5 +40,9 @@
 	</dict>
 	<key>TranslateAccessGroup</key>
 	<string>$(AppIdentifierPrefix)$(TRANSLATE_BUNDLE_BASE).shared</string>
+	<key>NBSERVICE_HOST</key>
+	<string>$(NEXTBUBBLE_SERVICE_HOST)</string>
+	<key>NBPRIVACY_URL</key>
+	<string>$(NEXTBUBBLE_PRIVACY_URL)</string>
 </dict>
 </plist>

@@ -10,7 +10,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 }
 
 struct AIClient {
-    private static let defaultSession: URLSession = {
+    static let defaultSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpCookieStorage = nil
@@ -45,8 +45,14 @@ struct AIClient {
     func translate(_ text: String, direction: Direction,
                    update: (String) async -> Void) async throws -> String {
         try validate(text)
+        #if NEXTBUBBLE_HOSTED
+        var input = hostedInput(kind: "translation", language: direction.to, includeVoice: direction.to != settings.primary)
+        input["text"] = text
+        let request = try LiveService.assist(input)
+        #else
         let request = try makeRequest(system: translationPrompt(direction, text: text), user: text,
                                       options: ["stream": true, "reasoning_effort": "none"])
+        #endif
         let (bytes, response) = try await session.bytes(for: request)
         defer { bytes.task.cancel() }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -134,6 +140,9 @@ struct AIClient {
             remaining -= length
         }
         history.reverse()
+        #if NEXTBUBBLE_HOSTED
+        return try await hostedCoaching(history, language: language, screenTurns: screenTurnsInRequest, guidance: guidance)
+        #else
         if !guidance && (thinkFirst ?? settings.plansReplies) {
             return try await thinkFirstCoaching(history, language: language, screenTurns: screenTurnsInRequest)
         }
@@ -141,6 +150,7 @@ struct AIClient {
                                          user: coachingInput(history, unstitchedScreenTurns: screenTurnsInRequest),
                                          effort: "low", requireMeaning: language != settings.primary || Self.isMixed(history),
                                          model: guidance ? settings.plannerModelName : settings.modelName)
+        #endif
     }
 
     static func isMixed(_ history: [Turn]) -> Bool {
@@ -232,7 +242,7 @@ struct AIClient {
     // MARK: Plumbing
 
     private func validateKey() throws {
-        guard !settings.apiKey.isEmpty else { throw TranslateIssue("Add your OpenAI API key in the NextBubble app.") }
+        guard settings.liveRepliesAvailable else { throw TranslateIssue(Self.connectionHint) }
     }
 
     private func validate(_ text: String) throws {
@@ -261,6 +271,9 @@ struct AIClient {
 
     /// Turns an HTTP failure into a message a person can act on, using OpenAI's own error code when it sends one.
     func check(_ response: URLResponse, body: Data = Data()) throws {
+        #if NEXTBUBBLE_HOSTED
+        try LiveService.check(response, body)
+        #else
         guard let http = response as? HTTPURLResponse else { throw TranslateIssue("No response from OpenAI. Try again.") }
         if (200..<300).contains(http.statusCode) { return }
         struct Failure: Decodable {
@@ -293,5 +306,24 @@ struct AIClient {
         default:
             throw TranslateIssue("OpenAI returned error \(http.statusCode). Try again.")
         }
+        #endif
+    }
+
+    static var connectionHint: String {
+        #if NEXTBUBBLE_HOSTED
+        LiveService.signIn
+        #else
+        "Add your OpenAI API key in the NextBubble app."
+        #endif
+    }
+}
+
+extension Preferences {
+    var liveRepliesAvailable: Bool {
+        #if NEXTBUBBLE_HOSTED
+        LiveService.ready && LiveSession.current()?.consent == true
+        #else
+        !apiKey.isEmpty
+        #endif
     }
 }

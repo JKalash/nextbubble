@@ -216,7 +216,9 @@ private struct InlineReplyStrip: View {
             } else if let problem = chat.error ?? chat.coachError, chat.coaching == nil {
                 Text(problem).font(.caption).lineLimit(2).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                if state.guidanceRequested || state.captureReply == nil {
+                if problem == KeyboardState.missingQuestion {
+                    Button("Add context", action: state.openReply).font(.caption).controlSize(.small)
+                } else if state.guidanceRequested || state.captureReply == nil {
                     Button("Try again", action: state.retry).font(.caption).controlSize(.small)
                 } else {
                     Button("Details", action: state.openReply).font(.caption).controlSize(.small)

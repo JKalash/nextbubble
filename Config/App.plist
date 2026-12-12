@@ -41,5 +41,9 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
+	<key>NBSERVICE_HOST</key>
+	<string>$(NEXTBUBBLE_SERVICE_HOST)</string>
+	<key>NBPRIVACY_URL</key>
+	<string>$(NEXTBUBBLE_PRIVACY_URL)</string>
 </dict>
 </plist>

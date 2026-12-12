@@ -282,7 +282,7 @@ extension KeyboardSetupCheck {
         if preferences.automaticReplies == nil { return "Choose when NextBubble can suggest replies" }
         if !isVerified { return "Add NextBubble and check Full Access" }
         if preferences.suggestsRepliesAutomatically && automaticPasteAt == nil { return "Check automatic paste with a sample" }
-        if preferences.apiKey.isEmpty { return "Connect live replies in this build" }
+        if !preferences.liveRepliesAvailable { return "Connect live replies" }
         return nil
     }
 }
@@ -303,7 +303,7 @@ struct QuickSetupView: View {
             Text("Set up your keyboard").font(.largeTitle.bold()).tracking(-1)
             VStack(alignment: .leading, spacing: 12) {
                 step(1, "Choose when to suggest", done: automatic != nil)
-                Text("For live replies, NextBubble sends the chat text you choose and relevant writing examples to OpenAI. You always send the final message yourself.")
+                Text("For live replies, NextBubble processes the chat text you choose and relevant writing examples with OpenAI. You always send the final message yourself.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 choice(true, "When I copy", "While the keyboard is open, new copies go to OpenAI for replies. In other languages, paused drafts can also go for translation. iOS may ask to allow paste.")
                 choice(false, "Only when I tap", "Tap Paste or confirm a screenshot to request a reply. Drafts stay on your phone.")
@@ -324,16 +324,23 @@ struct QuickSetupView: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 9) {
                     step(3, "Try it here", done: verified.isVerified && (!automatic || verified.automaticPasteAt != nil))
-                    Text("Try two offline messages with the real keyboard. Sample replies work without an API key.")
+                    Text("Try two offline messages with the real keyboard. These practice replies stay on your phone.")
                         .font(.subheadline).foregroundStyle(.secondary)
                     Button("Try the keyboard") { showPractice = true }
                         .buttonStyle(CompanionPrimaryButtonStyle())
+                    #if NEXTBUBBLE_HOSTED
+                    Divider()
+                    step(4, "Connect live replies", done: connected)
+                    NavigationLink(connected ? "Account and allowance" : "Choose what to share", value: CompanionRoute.connection)
+                        .buttonStyle(CompanionPrimaryButtonStyle())
+                    #else
                     if !connected {
                         Text("For live replies, add your OpenAI API key in this development build.")
                             .font(.footnote).foregroundStyle(.secondary)
                         NavigationLink("AI connection", value: CompanionRoute.connection)
                             .font(.subheadline.weight(.semibold))
                     }
+                    #endif
                 }
             }
         }
@@ -383,7 +390,7 @@ struct QuickSetupView: View {
     private func refresh() {
         let current = (try? Vault.load()) ?? preferences
         automatic = current.automaticReplies
-        connected = !current.apiKey.isEmpty
+        connected = current.liveRepliesAvailable
         verified = KeyboardSetupCheck.load()
     }
 }
@@ -452,7 +459,7 @@ struct KeyboardPracticeView: View {
                     .font(.footnote).foregroundStyle(Style.accent)
             }
             if !connected {
-                NavigationLink("Connect live replies with an API key", value: CompanionRoute.connection)
+                NavigationLink("Connect live replies", value: CompanionRoute.connection)
                     .font(.footnote.weight(.semibold))
             }
         }
@@ -462,7 +469,7 @@ struct KeyboardPracticeView: View {
             }
         }
         .navigationTitle("Keyboard practice").navigationBarTitleDisplayMode(.inline)
-        .onAppear { connected = (try? Vault.load().apiKey.isEmpty) == false }
+        .onAppear { connected = (try? Vault.load().liveRepliesAvailable) == true }
         .task {
             while !Task.isCancelled {
                 let latest = KeyboardSetupCheck.load()

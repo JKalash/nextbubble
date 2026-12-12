@@ -264,7 +264,7 @@ final class KeyboardState: ObservableObject {
         draftAnchor = context
         outgoing.reset()
         guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true,
-              !preferences.apiKey.isEmpty, let target = chatLanguage, target != preferences.primary,
+              preferences.liveRepliesAvailable, let target = chatLanguage, target != preferences.primary,
               !context.hasSelection, (context.after ?? "").isEmpty else { return }
         let draft = context.source
         guard draft.contains(where: \.isLetter), ClipboardFilter.allows(draft) else { return }
@@ -329,6 +329,7 @@ final class KeyboardState: ObservableObject {
         sync()
     }
 
+    static let missingQuestion = "What were they answering? Add the earlier exchange."
     private func requestInlineReply(automatically: Bool) {
         sync()
         guard !editing, !chat.thinking, captureReview == nil, let message = latestIncoming else { return }
@@ -340,8 +341,12 @@ final class KeyboardState: ObservableObject {
             showsInlineReplies = false
             return
         }
-        guard !preferences.apiKey.isEmpty else {
-            chat.error = "Open NextBubble → Settings → AI connection."
+        guard preferences.liveRepliesAvailable else {
+            chat.error = AIClient.connectionHint
+            return
+        }
+        if LanguageDetector.needsEarlierMessage(message) {
+            chat.coachError = Self.missingQuestion
             return
         }
         showMeaning(of: message)
@@ -396,10 +401,22 @@ final class KeyboardState: ObservableObject {
         guard waitingCapture != latest else { return }
         // A fresh share supersedes the last copied message. If the companion
         // edited the same capture, the keyboard must review the new labels too.
+        let wasReviewing = reviewing
         waitingCapture = latest
         markClipboardHandled()
         clearAssist()
         close()
+        // Check the latest consent again on handoff. A failed Keychain read always means review.
+        guard !wasReviewing, latest.canSuggestAutomatically, latest.isFresh(),
+              let prefs = try? Vault.load(), prefs.suggestsRepliesAutomatically, prefs.liveRepliesAvailable,
+              let optIn = prefs.automaticScreenshotsSince, latest.capturedAt >= optIn,
+              let field = capture(), !field.hasSelection, (field.before ?? "").isEmpty,
+              (field.after ?? "").isEmpty, owner?.textDocumentProxy.hasText == false,
+              let chats = try? savedChatStore.list(),
+              CaptureContinuation.suggestedChat(for: latest, among: chats) == nil else { return }
+        openCaptureReview()
+        guard captureReview == latest, capture() == field else { return }
+        replyToCapture(id: latest.id)
     }
 
     func discardCapture(id: UUID) {
@@ -533,8 +550,8 @@ final class KeyboardState: ObservableObject {
             return
         }
         guard begin(pasted: true) != nil else { return }
-        guard !preferences.apiKey.isEmpty else {
-            chat.error = "Open NextBubble → Settings → AI connection."
+        guard preferences.liveRepliesAvailable else {
+            chat.error = AIClient.connectionHint
             return
         }
         var selected: SavedChat?
@@ -832,7 +849,7 @@ final class KeyboardState: ObservableObject {
         let key = Self.clipboardVersionKey
         guard version != baseline, UserDefaults.standard.object(forKey: key) as? Int != version,
               board.hasStrings,
-              !preferences.apiKey.isEmpty || board.contains(pasteboardTypes: [KeyboardPracticeSample.marker]) else { return }
+              preferences.liveRepliesAvailable || board.contains(pasteboardTypes: [KeyboardPracticeSample.marker]) else { return }
         UserDefaults.standard.set(version, forKey: key)
         guard let value = board.string, board.changeCount == version, ClipboardFilter.allows(value),
               value != latestIncoming else { return }

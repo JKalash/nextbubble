@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @State private var automatic = false
+    @State private var automaticScreens = false
     @State private var loaded = false
     @State private var error: String?
 
@@ -15,6 +16,13 @@ struct SettingsView: View {
                      ? "While the keyboard is open, new copies go to OpenAI for replies. In chats in another language, drafts can also go to OpenAI for translation as you type."
                      : "Tap Paste or confirm a screenshot to ask for a reply. When enabled, the keyboard sends new copies to OpenAI for replies and can send drafts for translation.")
             }
+            if automatic {
+                Section {
+                    Toggle("Suggest from clear screenshots", isOn: Binding(get: { automaticScreens }, set: setScreens))
+                } footer: {
+                    Text("After you share to NextBubble and choose Use in keyboard, clearly recognized messages can go to OpenAI when you open an empty draft. You’ll review uncertain speakers and possible saved chats first. Back Tap always waits for review.")
+                }
+            }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             Section {
                 row("Your voice", "waveform", .voice)
@@ -26,15 +34,21 @@ struct SettingsView: View {
                 if #available(iOS 18.0, *) { row("Back Tap shortcut", "bolt", .shortcut) }
                 row("Replay the demo", "play.circle", .demo)
             }
+            #if NEXTBUBBLE_HOSTED
+            Section { row("Account and allowance", "person.crop.circle", .connection) }
+            #else
             Section("Development build") {
                 row("AI connection", "key", .connection)
             }
+            #endif
         }
         .scrollContentBackground(.hidden).background(Style.paper)
         .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
         .onAppear {
             do {
-                automatic = try Vault.load().suggestsRepliesAutomatically
+                let prefs = try Vault.load()
+                automatic = prefs.suggestsRepliesAutomatically
+                automaticScreens = prefs.automaticScreenshotsSince != nil
                 loaded = true
                 error = nil
             } catch { loaded = false; self.error = error.localizedDescription }
@@ -45,12 +59,23 @@ struct SettingsView: View {
         NavigationLink(value: route) { Label(title, systemImage: symbol) }
     }
 
+    private func setScreens(_ enabled: Bool) {
+        do {
+            var current = try Vault.load()
+            current.automaticScreenshotsSince = enabled && current.suggestsRepliesAutomatically ? Date() : nil
+            try Vault.save(current)
+            automaticScreens = current.automaticScreenshotsSince != nil
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+
     private func setAutomatic(_ enabled: Bool) {
         do {
             var current = try Vault.load()
             current.setAutomaticReplies(enabled, pasteboardVersion: UIPasteboard.general.changeCount)
             try Vault.save(current)
             automatic = enabled
+            automaticScreens = current.automaticScreenshotsSince != nil
             error = nil
         } catch { self.error = error.localizedDescription }
     }
@@ -245,7 +270,7 @@ struct CompanionPrivacyView: View {
     }
 }
 
-/// Temporary configuration for development builds until the hosted connection is available.
+#if !NEXTBUBBLE_HOSTED
 struct DeveloperConnectionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft = Preferences()
@@ -310,3 +335,4 @@ struct DeveloperConnectionView: View {
         } catch { self.error = error.localizedDescription }
     }
 }
+#endif

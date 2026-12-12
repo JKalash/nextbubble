@@ -46,3 +46,4 @@ VoiceBank.json
 
 # Hosted service dependencies
 node_modules/
+/NextBubbleHosted.xcodeproj/

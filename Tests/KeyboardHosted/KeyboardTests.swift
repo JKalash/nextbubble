@@ -112,6 +112,48 @@ private final class FakeAI: URLProtocol {
 }
 
 final class KeyboardTests: XCTestCase {
+    @MainActor func testSharedScreenRequiresConsentAndEndsOnThem() async throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close() }
+        func share(_ speaker: ChatCapture.Speaker) throws -> ChatCapture {
+            let item = ChatCapture(title:"Example", lines:[
+                .init(speaker:.me,text:"I finish work at five today"),
+                .init(speaker:speaker,text:"Are you free tomorrow?")
+            ],clearSharedScreen:true)
+            try ChatCaptureInbox.publish(item)
+            f.state.refreshCapture(force:true)
+            return item
+        }
+        let first = try share(.them)
+        XCTAssertEqual(f.state.waitingCapture,first)
+        var prefs = try Vault.load()
+        prefs.automaticScreenshotsSince = Date()
+        try Vault.save(prefs)
+        let mine = try share(.me)
+        XCTAssertEqual(f.state.waitingCapture,mine)
+        f.state.type("already typing")
+        let busy = try share(.them)
+        XCTAssertEqual(f.state.waitingCapture,busy)
+        XCTAssertTrue(f.requests.isEmpty)
+        f.host.field.deleteBackward()
+        while f.host.field.hasText { f.host.field.deleteBackward() }
+        let clear = try share(.them)
+        try await f.waitFor { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.captureReply?.id,clear.id)
+        XCTAssertEqual(f.state.replyAnchorText,"Are you free tomorrow?")
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertEqual(f.requests,[Preferences.defaultModel])
+    }
+
+    @MainActor func testIsolatedAcknowledgmentWaitsForContext() throws {
+        let f = try Fixture(automatic:true)
+        defer { f.close() }
+        f.state.pasteAndSuggest("yeah")
+        XCTAssertEqual(f.state.chat.coachError,KeyboardState.missingQuestion)
+        XCTAssertTrue(f.requests.isEmpty)
+        XCTAssertNil(f.state.preferredChat)
+    }
+
     @MainActor func testTapOnlyAndRestrictedTyping() async throws {
         let f = try Fixture(automatic: false)
         defer { f.close() }
