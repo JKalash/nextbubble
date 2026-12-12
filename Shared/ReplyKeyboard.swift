@@ -655,7 +655,7 @@ private struct TypingKeyStyle: ButtonStyle {
     }
 }
 
-private struct CharacterKey: View {
+struct CharacterKey: View {
     let title: String
     let margin: CGFloat
     let leadingEdge: Bool
@@ -752,7 +752,11 @@ private struct CharacterKey: View {
                                            startPoint: .top, endPoint: .bottom),
                             in: RoundedRectangle(cornerRadius: compact ? 10 : 14))
                 .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
-                .offset(x: direction * inset, y: -rise)
+                // The outside keys on row two have odd-width tap areas at 3×.
+                // Position from the leading edge so centering and the margin
+                // don't round two half pixels independently.
+                .offset(x: (width - w) / 2 + direction * inset, y: -rise)
+                .frame(width: width, alignment: .leading)
         }
     }
 
