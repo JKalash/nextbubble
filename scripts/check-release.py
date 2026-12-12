@@ -44,6 +44,10 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
     identity = main.get("CFBundleIdentifier", "")
     require(identity, "Missing app identifier")
     if not fixture:
+        allowance = main.get("NBDailyAllowance")
+        require(isinstance(allowance, str) and allowance.strip()
+                and not any(token in allowance.upper() for token in ("[DAILY ALLOWANCE]", "$(", "${")),
+                "Set NEXTBUBBLE_DAILY_ALLOWANCE for onboarding")
         require(identity != "org.example.nextbubble.staging", "Placeholder app identifier")
         require(bundle_id and identity == bundle_id, "Expected the reviewed Apple bundle ID")
         require(privacy_url and main.get("NBPRIVACY_URL") == privacy_url, "Expected the reviewed privacy notice")

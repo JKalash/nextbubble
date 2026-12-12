@@ -26,6 +26,8 @@ class ArchiveTests(unittest.TestCase):
             fields = dict(CFBundleIdentifier=base+suffix, CFBundleExecutable="Executable",
                           CFBundleVersion="3", TranslateAccessGroup=group, NBSERVICE_HOST=host,
                           NBPRIVACY_URL="https://privacy.nextbubble.internal/policy")
+            if not suffix:
+                fields["NBDailyAllowance"] = "a sample allowance"
             if suffix:
                 kind = "com.apple.share-services" if suffix == ".capture" else "com.apple.keyboard-service"
                 entry, attrs = ("ScreenshotShareViewController",
@@ -58,6 +60,19 @@ class ArchiveTests(unittest.TestCase):
             self.assertIn("Expected the reviewed Apple bundle ID", self.check(bundle=wrong))
         for wrong in (None, "https://privacy.nextbubble.internal/old-policy"):
             self.assertIn("Expected the reviewed privacy notice", self.check(notice=wrong))
+
+    def test_unconfigured_allowance_is_only_for_fixtures(self):
+        path = self.app / "Info.plist"
+        fields = plistlib.loads(path.read_bytes())
+        for value in (None, 42, "  ", "[DAILY ALLOWANCE]", "$(NEXTBUBBLE_DAILY_ALLOWANCE)",
+                      "${NEXTBUBBLE_DAILY_ALLOWANCE} replies"):
+            with self.subTest(value=value):
+                fields.pop("NBDailyAllowance", None)
+                if value is not None:
+                    fields["NBDailyAllowance"] = value
+                path.write_bytes(plistlib.dumps(fields))
+                self.assertIn("Set NEXTBUBBLE_DAILY_ALLOWANCE for onboarding", self.check())
+                self.assertEqual(validate(self.app, fixture=True), [])
 
     def test_signed_components(self):
         self.assertEqual(self.check(), [])
