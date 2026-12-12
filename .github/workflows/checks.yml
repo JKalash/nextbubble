@@ -49,6 +49,7 @@ jobs:
           ./scripts/check-keyboard.sh "$device"
           bash Service/check.sh "$device"
           bash scripts/check-companion.sh "$device"
+          bash scripts/check-keyboard-ui.sh "$device"
 
   service:
     runs-on: ubuntu-latest
