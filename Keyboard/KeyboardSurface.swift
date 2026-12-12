@@ -16,7 +16,8 @@ struct KeyboardSurface: View {
     }
 
     var body: some View {
-        VStack(spacing: 5) {
+        let portraitKeys = !state.isCompact && !state.reviewing && !inspectingDraft
+        VStack(spacing: portraitKeys ? 0 : 5) {
             if state.reviewing {
                 HStack {
                     Text(state.owner?.hasFullAccess == false ? "Reply setup" :
@@ -37,15 +38,18 @@ struct KeyboardSurface: View {
                 assistStrip.disabled(state.editing)
                 if state.showsInlineReplies {
                     InlineReplyStrip(state: state, chat: state.chat)
-                        .frame(height: (state.isCompact ? KeyboardViewController.Heights.repliesLandscape : KeyboardViewController.Heights.replies) - 5)
+                        .frame(height: state.isCompact ? KeyboardViewController.Heights.repliesLandscape - 5 : KeyboardViewController.Heights.replies)
                 }
                 TypingKeys(compact: state.isCompact, type: state.type, delete: state.deleteCharacter,
                            offersCorrections: true) {
                     if state.needsKeyboardSwitch { globe }
                 }
+                .zIndex(1)
             }
         }
-        .padding(.horizontal, 5).padding(.bottom, 5)
+        // At 3x the keyboard uses 10 px margins and 140 + 4 px of chrome.
+        .padding(.horizontal, portraitKeys ? 10.0 / 3 : 5)
+        .padding(.bottom, portraitKeys ? 4.0 / 3 : 5)
         .background(Style.keyboard)
         .tint(Style.accent)
         .disabled(state.editing && !state.correctingWord)
@@ -280,7 +284,7 @@ struct KeyboardSurface: View {
                 }
             }
         }
-        .padding(.horizontal, 3).frame(height: state.isCompact ? 35 : 46)
+        .padding(.horizontal, 3).frame(height: state.isCompact ? 35 : 140.0 / 3)
     }
 
     private var globe: some View {

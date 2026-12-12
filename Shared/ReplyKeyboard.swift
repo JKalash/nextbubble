@@ -290,7 +290,8 @@ enum NumberSlide: Equatable {
     private static let rows = KeyPage.numbers.rows
 
     static func sideWidth(_ width: CGFloat) -> CGFloat { width * 0.15 }
-    static func toggleWidth(_ width: CGFloat) -> CGFloat { min(96, sideWidth(width) * 1.15) }
+    static func toggleWidth(_ width: CGFloat) -> CGFloat { min(96, width / 8) }
+    static func returnWidth(_ width: CGFloat) -> CGFloat { min(130, width / 4) }
 
     static func destination(from start: CGPoint, to point: CGPoint, in size: CGSize) -> Self {
         guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite,
@@ -357,6 +358,7 @@ struct TypingKeys<SwitchKey: View>: View {
     @State private var emojiGroup: EmojiGroup?
     @State private var shift = ShiftState()
     @Namespace private var keyboardSpace
+    @Environment(\.displayScale) private var scale
     @GestureState private var slide: NumberSlide?
     @AppStorage(TypingCorrection.preferenceKey) private var correctTypos = true
 
@@ -364,7 +366,15 @@ struct TypingKeys<SwitchKey: View>: View {
 
     var body: some View {
         GeometryReader { area in
-            let side = NumberSlide.sideWidth(area.size.width)
+            // Keep the 7 letters on the same staggered grid as the 9 above.
+            // Z and M own the additional space beside Shift and Delete.
+            let gutter = visiblePage == .letters ? area.size.width / 50 : 0
+            let side = NumberSlide.sideWidth(area.size.width) - gutter
+            // Share a fractional boundary just once. Independent rounding
+            // otherwise puts a stray pixel between 123 and Emoji.
+            let toggle = NumberSlide.toggleWidth(area.size.width)
+            let snappedToggle = (toggle * scale).rounded(.up) / scale
+            let emoji = max(44, EmojiGroup.keyWidth(area.size.width) - (snappedToggle - toggle))
             VStack(spacing: 0) {
                 if let group = emojiGroup {
                     EmojiPalette(group: group, choose: { emojiGroup = $0 }, type: type)
@@ -375,8 +385,13 @@ struct TypingKeys<SwitchKey: View>: View {
                             if index == 2 { modifierKey.frame(width: side) }
                             ForEach(Array(row.enumerated()), id: \.element) { column, base in
                                 let uppercase = shift.mode != .off && visiblePage == .letters
+                                let edge = column == 0 || column == row.count - 1
+                                let margin = edge && visiblePage == .letters
+                                    ? (index == 1 ? area.size.width / 20 : index == 2 ? gutter : 0) : 0
                                 CharacterKey(
                                     title: uppercase ? base.uppercased() : base,
+                                    margin: margin, leadingEdge: column == 0,
+                                    firstRow: index == 0, outerKey: edge && index != 2,
                                     variants: KeyVariants(base: base, uppercase: uppercase,
                                                           opensLeft: column * 2 >= row.count - 1),
                                     compact: compact, sliding: slide == .insert(base)
@@ -385,26 +400,26 @@ struct TypingKeys<SwitchKey: View>: View {
                                     if page != .letters { page = page.afterTyping(value) }
                                     shift.consumed()
                                 }
+                                .frame(width: visiblePage == .letters ? area.size.width / 10 + margin : nil)
                             }
                             if index == 2 {
                                 deleteKey.frame(width: side)
                             }
                         }
-                        .padding(.horizontal, index == 1 && visiblePage == .letters ? area.size.width / 20 : 0)
                         .frame(height: area.size.height / 4)
                     }
                 }
                 HStack(spacing: 0) {
                     pageToggle(in: area.size)
-                        .frame(width: NumberSlide.toggleWidth(area.size.width))
+                        .frame(width: snappedToggle)
                     switchKey
                     if emojiGroup == nil {
-                        actionKey("Emoji", symbol: "face.smiling") {
+                        actionKey("Emoji", symbol: "face.smiling.inverse") {
                             page = .letters
                             shift.consumed()
                             emojiGroup = .faces
                         }
-                        .frame(width: EmojiGroup.keyWidth(area.size.width))
+                        .frame(width: emoji)
                     }
                     if offersCorrections {
                         space.contextMenu {
@@ -415,11 +430,11 @@ struct TypingKeys<SwitchKey: View>: View {
                     if emojiGroup != nil {
                         deleteKey.frame(width: EmojiGroup.keyWidth(area.size.width))
                     }
-                    actionKey("return") {
+                    actionKey("return", symbol: "return") {
                         type("\n")
                         page = page.afterTyping("\n")
                     }
-                    .frame(width: min(130, side * 1.5))
+                    .frame(width: NumberSlide.returnWidth(area.size.width))
                 }
                 .frame(height: area.size.height / 4)
             }
@@ -431,10 +446,11 @@ struct TypingKeys<SwitchKey: View>: View {
     @ViewBuilder private func pageToggle(in size: CGSize) -> some View {
         if page == .letters && emojiGroup == nil {
             Text(slide == nil ? "123" : "ABC")
-                .font(.system(size: 15))
+                .font(.system(size: compact ? 15 : 18))
+                .offset(y: compact ? 0 : -1)
                 .foregroundStyle(Style.ink)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background { KeyCap(fill: slide == nil ? Style.keyAlt : Style.accentWash, compact: compact) }
+                .background { KeyCap(fill: slide == nil ? Style.keyAlt : Style.accentWash, compact: compact, atLeftEdge: true) }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(keyboardSpace))
                     .updating($slide) { value, state, _ in
@@ -461,7 +477,7 @@ struct TypingKeys<SwitchKey: View>: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { showNumbers() }
         } else {
-            actionKey("ABC", label: "Letters") {
+            actionKey("ABC", label: "Letters", atLeftEdge: true) {
                 page = .letters
                 emojiGroup = nil
             }
@@ -470,7 +486,7 @@ struct TypingKeys<SwitchKey: View>: View {
 
     private var deleteKey: some View {
         DeleteKey(action: delete)
-            .frame(maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { KeyCap(fill: Style.keyAlt, compact: compact) }
             .accessibilityHint("Hold to keep deleting")
     }
@@ -481,7 +497,7 @@ struct TypingKeys<SwitchKey: View>: View {
     }
 
     private var space: some View {
-        actionKey("space", fill: Style.key) {
+        actionKey(" ", label: "space", fill: Style.key) {
             type(" ")
             page = page.afterTyping(" ")
         }
@@ -490,7 +506,7 @@ struct TypingKeys<SwitchKey: View>: View {
     @ViewBuilder private var modifierKey: some View {
         if visiblePage == .letters {
             let symbol = shift.mode == .locked ? "capslock.fill" : (shift.mode == .once ? "shift.fill" : "shift")
-            actionKey("Shift", symbol: symbol, fill: shift.mode == .off ? Style.keyAlt : Style.accentWash) {
+            actionKey("Shift", symbol: symbol, atLeftEdge: true, fill: shift.mode == .off ? Style.keyAlt : Style.accentWash) {
                 shift.tap()
             }
             .accessibilityValue(shift.mode == .locked ? "Caps lock" : (shift.mode == .once ? "On" : "Off"))
@@ -498,14 +514,14 @@ struct TypingKeys<SwitchKey: View>: View {
                 shift.toggleCapsLock()
             }
         } else {
-            actionKey(visiblePage == .numbers ? "#+=" : "123", label: visiblePage == .numbers ? "Symbols" : "Numbers") {
+            actionKey(visiblePage == .numbers ? "#+=" : "123", label: visiblePage == .numbers ? "Symbols" : "Numbers", atLeftEdge: true) {
                 page = page == .numbers ? .symbols : .numbers
             }
         }
     }
 
     private func actionKey(_ title: String, label: String? = nil, symbol: String? = nil,
-                           fill: Color = Style.keyAlt, action: @escaping () -> Void) -> some View {
+                           atLeftEdge: Bool = false, fill: Color = Style.keyAlt, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
                 if let symbol { Image(systemName: symbol).font(.system(size: 19)) }
@@ -514,7 +530,7 @@ struct TypingKeys<SwitchKey: View>: View {
             .foregroundStyle(Style.ink)
             .lineLimit(1).minimumScaleFactor(0.65)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { KeyCap(fill: fill, compact: compact) }
+            .background { KeyCap(fill: fill, compact: compact, atLeftEdge: atLeftEdge) }
             .contentShape(Rectangle())
         }
         .buttonStyle(TypingKeyStyle())
@@ -584,11 +600,17 @@ private struct EmojiPalette: View {
 private struct KeyCap: View {
     let fill: Color
     let compact: Bool
+    var atLeftEdge = false
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 7).fill(fill)
+        RoundedRectangle(cornerRadius: compact ? 7 : 8).fill(fill)
             .shadow(color: Style.keyShadow.opacity(0.35), radius: 0, y: 1)
-            .padding(.horizontal, 2.5).padding(.vertical, compact ? 2.5 : 4)
+            .padding(.horizontal, compact ? 2.5 : 3)
+            // The leading edge rounds inward by one physical pixel.
+            .padding(.leading, atLeftEdge && !compact ? 1 / scale : 0)
+            .padding(.top, compact ? 2.5 : 16.0 / 3)
+            .padding(.bottom, compact ? 2.5 : 17.0 / 3)
             .allowsHitTesting(false)
     }
 }
@@ -606,24 +628,32 @@ private struct TypingKeyStyle: ButtonStyle {
 
 private struct CharacterKey: View {
     let title: String
+    let margin: CGFloat
+    let leadingEdge: Bool
+    let firstRow: Bool
+    let outerKey: Bool
     let variants: KeyVariants
     let compact: Bool
     let sliding: Bool
     let type: (String) -> Void
     @GestureState private var press: CGSize?
     @State private var showingVariants = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { box in
-            let step = max(1, min(42, box.size.width))
+            let step = max(1, min(42, box.size.width - margin))
             let open = showingVariants && !variants.choices.isEmpty
             let selected = open ? variants.index(drag: press?.width ?? 0, step: step) : 0
             let active = sliding || (press.map { accepts($0, size: box.size, open: open) } ?? false)
             Text(title)
-                .font(.system(size: compact ? 19 : 23))
+                .font(.system(size: compact ? 19 : 25))
+                .offset(y: compact || !title.allSatisfy(\.isLowercase) ? 0 : -7.0 / 3)
                 .foregroundStyle(Style.ink)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background { KeyCap(fill: active ? Style.keyAlt : Style.key, compact: compact) }
+                .background { KeyCap(fill: active ? Style.pressedKey : Style.key, compact: compact,
+                                     atLeftEdge: outerKey && leadingEdge && margin == 0) }
+                .padding(leadingEdge ? .leading : .trailing, margin)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($press) { value, state, _ in state = value.translation }
@@ -635,10 +665,15 @@ private struct CharacterKey: View {
                         } else { type(title) }
                     })
                 .overlay(alignment: .top) {
-                    if active {
-                        preview(open: open, selected: selected, step: step)
-                            .allowsHitTesting(false).accessibilityHidden(true)
+                    ZStack {
+                        if active {
+                            preview(open: open, selected: selected, step: step, width: box.size.width)
+                                .transition(reduceMotion ? .identity : .scale(scale: 0.78, anchor: .bottom).combined(with: .opacity))
+                        }
                     }
+                    .animation(reduceMotion ? nil : (active ? .easeOut(duration: 0.065)
+                        : .easeOut(duration: 0.06).delay(0.03)), value: active)
+                    .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 .sensoryFeedback(.selection, trigger: press != nil) { _, down in down }
                 .sensoryFeedback(.selection, trigger: selected) { _, _ in active && open }
@@ -669,16 +704,39 @@ private struct CharacterKey: View {
         return dx > -size.width && dx < limit
     }
 
-    private func preview(open: Bool, selected: Int, step: CGFloat) -> some View {
-        let count = open ? variants.choices.count : 1
+    @ViewBuilder private func preview(open: Bool, selected: Int, step: CGFloat, width: CGFloat) -> some View {
+        let direction: CGFloat = leadingEdge ? 1 : -1
+        if open {
+            accentChoices(selected: selected, step: step)
+                .offset(x: direction * margin / 2)
+        } else {
+            let w: CGFloat = compact ? 50 : 62
+            let h: CGFloat = compact ? 42 : 197.0 / 3
+            let inset = outerKey ? max(margin / 2, (w - width) / 2) : margin / 2
+            // Top-row previews must stay inside the extension's bounds.
+            let rise = firstRow ? (compact ? 38.0 : 46.0) : h - (compact ? 0 : 7.0 / 3)
+            Text(title)
+                .font(.system(size: compact ? 28 : 38))
+                .foregroundStyle(Style.ink)
+                .frame(width: w, height: h)
+                .background(LinearGradient(colors: [Style.previewTop, Style.previewBottom],
+                                           startPoint: .top, endPoint: .bottom),
+                            in: RoundedRectangle(cornerRadius: compact ? 10 : 14))
+                .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
+                .offset(x: direction * inset, y: -rise)
+        }
+    }
+
+    private func accentChoices(selected: Int, step: CGFloat) -> some View {
+        let count = variants.choices.count
         let offset = CGFloat(count - 1) * step / 2
         let height: CGFloat = compact ? 34 : 43
         return HStack(spacing: 0) {
             ForEach(0..<count, id: \.self) { position in
                 let index = variants.opensLeft ? count - 1 - position : position
-                let chosen = open && index == selected
-                Text(open ? variants.choices[index] : title)
-                    .font(.system(size: open ? 22 : 27))
+                let chosen = index == selected
+                Text(variants.choices[index])
+                    .font(.system(size: 22))
                     .foregroundStyle(chosen ? Style.onPrimary : Style.ink)
                     .frame(width: step, height: height)
                     .background(chosen ? Style.primaryFill : Style.key, in: RoundedRectangle(cornerRadius: 8))
@@ -698,7 +756,7 @@ private struct DeleteKey: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "delete.left"), for: .normal)
+        button.setImage(UIImage(systemName: "delete.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)), for: .normal)
         button.tintColor = .label
         button.accessibilityLabel = "Delete"
         button.addTarget(context.coordinator, action: #selector(Coordinator.startRepeating), for: .touchDown)

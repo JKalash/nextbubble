@@ -164,8 +164,10 @@ struct LabScene: View {
                 .padding(12).background(field.highlighted ? Color.blue.opacity(0.18) : Color.secondary.opacity(0.15),in:Capsule()).padding(12)
             KeyboardSurface(state:keyboard)
                 .frame(height:keyboard.reviewing ? H.panel : H.typing + (keyboard.showsInlineReplies ? H.replies : 0))
+            if scenario == "grid" { Style.keyboard.frame(height:75) }
         }
         .background(Style.paper)
+        .ignoresSafeArea(.container, edges: scenario == "grid" ? .bottom : [])
         .safeAreaInset(edge:.bottom, spacing:0) { Color.clear.frame(height:0).background(Style.keyboard) }
     }
     func bubble(_ text:String, mine:Bool = false) -> some View {
@@ -180,7 +182,7 @@ struct LabScene: View {
     var body: some Scene {
         WindowGroup {
             LabScene(keyboard:lab.keyboard,field:lab.host.field,scenario:lab.scenario)
-                .preferredColorScheme(lab.scenario == "screen" ? .dark : .light)
+                .preferredColorScheme(["screen","grid"].contains(lab.scenario) ? .dark : .light)
         }
     }
 }

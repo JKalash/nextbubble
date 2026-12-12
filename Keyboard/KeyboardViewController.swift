@@ -1502,7 +1502,8 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Keep a normal typing height and leave the chat visible when the conversation panel opens.
     enum Heights {
-        static let typing: CGFloat = 290
+        // The system supplies the globe/dictation area below the extension.
+        static let typing: CGFloat = 48 + 4 * 56
         static let replies: CGFloat = 52
         static let panel: CGFloat = 380
         static let typingLandscape: CGFloat = 205

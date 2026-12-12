@@ -148,6 +148,91 @@ import XCTest
         app.buttons["a"].tap()
         XCTAssertEqual(app.staticTexts["composer"].label,"😂a")
     }
+    func testSpellingWhileTypingOffline() {
+        launch("restricted")
+        for letter in ["t","e","h"] { app.buttons[letter].tap() }
+        XCTAssertTrue(app.buttons["Use the"].waitForExistence(timeout:4))
+        shot("LocalWords")
+        app.buttons["space"].tap()
+        XCTAssertTrue(app.staticTexts["composer"].label == "the ")
+        app.buttons["Delete"].tap()
+        XCTAssertEqual(app.staticTexts["composer"].label,"teh")
+        shot("SpellingUndo")
+        app.buttons["space"].tap()
+        for letter in ["t","e","h"] { app.buttons[letter].tap() }
+        tap("Use the")
+        XCTAssertEqual(app.staticTexts["composer"].label,"teh the ")
+        shot("WordUsed")
+    }
+
+    // Accessibility frames include the inter-key tap areas. Also check the
+    // rendered faces against the 3x Pro Max portrait reference, in pixels.
+    private func checkPortraitFaces(_ screenshot: XCUIScreenshot) throws {
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        guard image.width == 1320, image.height == 2868 else { return }
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+                                              bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        func face(_ x: Int, _ y: Int) -> Bool { bytes[(x + image.width * y) * 4 + 1] > 49 }
+        let rows = [
+            [20..<131] + (1...9).map { (19 + $0 * 130)..<(131 + $0 * 130) },
+            (0...8).map { (84 + $0 * 130)..<(196 + $0 * 130) },
+            [20..<170] + (1...7).map { (84 + $0 * 130)..<(196 + $0 * 130) } + [1150..<1301],
+            [20..<164, 182..<326, 344..<976, 994..<1301]
+        ]
+        for (row, keys) in rows.enumerated() {
+            let top = 1983 + 168 * row
+            let mismatches = (0..<image.width).filter { x in
+                face(x, top + 67) != keys.contains { $0.contains(x) }
+            }
+            XCTAssertEqual(mismatches, [], "Unexpected face or gap on row \(row)")
+            for key in keys {
+                let x = key.lowerBound + key.count / 2
+                XCTAssertFalse(face(x, top - 1))
+                XCTAssertTrue(face(x, top))
+                XCTAssertTrue(face(x, top + 134))
+                XCTAssertFalse(face(x, top + 135))
+            }
+        }
+    }
+
+    func testPortraitKeyboardGeometry() throws {
+        launch("grid")
+        let h = app.buttons["h"]
+        XCTAssertTrue(h.waitForExistence(timeout: 5))
+        shot("Grid")
+        try checkPortraitFaces(app.screenshot())
+        let size = app.frame.size
+        // The layout host reserves the system's 75 pt below the keys.
+        let column = (size.width - 20.0 / 3) / 10
+        let baseline = size.height - 75 - 28 - 4.0 / 3
+        for (index, row) in ["qwertyuiop", "asdfghjkl", "zxcvbnm"].enumerated() {
+            for (position, letter) in row.enumerated() {
+                let key = app.buttons[String(letter)].frame
+                // The outside keys also own the passive margins.
+                if index == 0 || (position > 0 && position < row.count - 1) {
+                    let distance = CGFloat(position) - CGFloat(row.count - 1) / 2
+                    XCTAssertEqual(key.midX, size.width / 2 + distance * column, accuracy: 0.6, String(letter))
+                }
+                XCTAssertEqual(key.midY, baseline - CGFloat(3 - index) * 56, accuracy: 0.6, String(letter))
+            }
+        }
+        h.press(forDuration: 1.5)
+        XCTAssertEqual(app.staticTexts["composer"].label, "h")
+    }
+
+    func testOuterLetterTargets() {
+        launch("restricted")
+        XCTAssertTrue(app.buttons["a"].waitForExistence(timeout:4))
+        let left = app.buttons["a"].frame.midY
+        let root = app.coordinate(withNormalizedOffset: .zero)
+        root.withOffset(CGVector(dx:9,dy:left)).tap()
+        root.withOffset(CGVector(dx:app.frame.width-9,dy:left)).tap()
+        XCTAssertEqual(app.staticTexts["composer"].label,"al")
+    }
     func testOfflineTyping() {
         launch("restricted")
         shot("RestrictedKeys")

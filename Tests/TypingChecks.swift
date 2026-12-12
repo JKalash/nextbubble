@@ -212,7 +212,7 @@ import CoreGraphics
         for width: CGFloat in [310, 385, 780, 1024] {
             let emoji = EmojiGroup.keyWidth(width)
             let toggle = NumberSlide.toggleWidth(width)
-            let enter = min(130, NumberSlide.sideWidth(width) * 1.5)
+            let enter = NumberSlide.returnWidth(width)
             let spaceWithGlobe = width - toggle - 39 - emoji - enter
             check(emoji >= 44 && spaceWithGlobe >= 100, "space stays usable with emoji and globe")
             let size = CGSize(width: width, height: 200)

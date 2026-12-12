@@ -8,7 +8,7 @@ enum Style {
     static let panel = adaptive(light: 0xFFFFFF, dark: 0x17181D)
     static let field = adaptive(light: 0xEEEFEA, dark: 0x202228)
     static let border = adaptive(light: 0xDEDFDA, dark: 0x2A2C33)
-    static let keyboard = adaptive(light: 0xE7E9E5, dark: 0x15161B)
+    static let keyboard = adaptive(light: 0xE7E9E5, dark: 0x202020)
     static let accent = adaptive(light: 0x005B55, dark: 0x6EE7C5)
     static let accentWash = adaptive(light: 0xE1F1EC, dark: 0x1B3530)
     static let accentEdge = adaptive(light: 0xA9D3C8, dark: 0x2F5F53)
@@ -20,9 +20,12 @@ enum Style {
     /// What they mean, and translation direction.
     static let insight = adaptive(light: 0x9A4A1F, dark: 0xFFB48A)
     static let onInsight = adaptive(light: 0xFFFFFF, dark: 0x0E0F12)
-    static let key = adaptive(light: 0xFFFFFF, dark: 0x2A2C33)
-    static let keyAlt = adaptive(light: 0xD5D8D1, dark: 0x1E1F25)
-    static let keyShadow = adaptive(light: 0x8C9088, dark: 0x000000)
+    static let key = adaptive(light: 0xFFFFFF, dark: 0x434343)
+    static let keyAlt = adaptive(light: 0xD5D8D1, dark: 0x434343)
+    static let pressedKey = adaptive(light: 0xC6C9CE, dark: 0x676767)
+    static let previewTop = adaptive(light: 0xFFFFFF, dark: 0x4B4B4B)
+    static let previewBottom = adaptive(light: 0xF5F5F5, dark: 0x606060)
+    static let keyShadow = adaptive(light: 0x8C9088, dark: 0x202020)
 
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in rgb(traits.userInterfaceStyle == .dark ? dark : light) })
