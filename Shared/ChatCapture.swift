@@ -9,7 +9,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
     struct Line: Codable, Equatable, Identifiable, Sendable {
         let id: UUID
         var speaker: Speaker
-        let text: String
+        var text: String
 
         init(speaker: Speaker, text: String) {
             id = UUID()
@@ -27,7 +27,14 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
     let capturedAt: Date
     var lines: [Line]
 
-    init(title: String?, lines: [Line], capturedAt: Date = Date()) {
+    // A missing value (including older handoffs) always requires review.
+    private struct Review: Codable, Equatable, Sendable {
+        var eligible: Bool
+        let excludedLines: Bool
+    }
+    private var review: Review?
+
+    init(title: String?, lines: [Line], capturedAt: Date = Date(), clearSharedScreen: Bool = false) {
         id = UUID()
         let name = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.title = name.isEmpty ? nil : String(name.prefix(80))
@@ -36,6 +43,60 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
             let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? nil : Line(speaker: line.speaker, text: String(text.prefix(Self.maxLineLength)))
         }.suffix(Self.maxLines))
+        if clearSharedScreen, lines.count == self.lines.count,
+           lines.allSatisfy({ $0.text.count <= Self.maxLineLength }) {
+            review = Review(eligible: true, excludedLines: false)
+        }
+    }
+
+    /// Eligibility only. The keyboard must independently check permission, context and freshness.
+    var canSuggestAutomatically: Bool {
+        guard review?.eligible == true, lines.last?.speaker == .them,
+              lines.allSatisfy({ $0.speaker != .unknown && ClipboardFilter.allows($0.text) }) else { return false }
+        let rows = lines.flatMap { $0.text.components(separatedBy: .newlines) }
+        return rows.allSatisfy(ClipboardFilter.allows) && ClipboardFilter.allows(rows.joined(separator: " "))
+    }
+
+    /// Review strips excluded text before handoff. Preserve gaps as metadata so
+    /// that two messages around an omission can't establish an archive match.
+    func reviewedForKeyboard() throws -> Self {
+        var checked = self
+        checked.lines.removeAll { $0.speaker == .unknown }
+        for index in checked.lines.indices {
+            let text = checked.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { throw TranslateIssue("Edit or exclude the empty message.") }
+            guard text.count <= Self.maxLineLength else {
+                throw TranslateIssue("Shorten each message to \(Self.maxLineLength) characters or fewer.")
+            }
+            checked.lines[index].text = text
+        }
+        guard checked.lines.contains(where: { $0.speaker == .them }) else {
+            throw TranslateIssue("Choose at least one message from them to reply to.")
+        }
+        checked.review = Review(eligible: true, excludedLines: hasGaps)
+        return checked
+    }
+
+    /// Opening a text field in the companion can invoke our own keyboard.
+    /// Suspend automatic use of the original while the user corrects it.
+    func requiringReview() -> Self {
+        var copy = self
+        copy.review?.eligible = false
+        return copy
+    }
+
+    fileprivate var hasGaps: Bool {
+        review?.excludedLines == true || lines.contains { $0.speaker == .unknown }
+    }
+
+    mutating func swapSpeakers() {
+        for index in lines.indices {
+            switch lines[index].speaker {
+            case .them: lines[index].speaker = .me
+            case .me: lines[index].speaker = .them
+            case .unknown: break
+            }
+        }
     }
 
     func isFresh(now: Date = Date()) -> Bool {
@@ -80,7 +141,7 @@ struct CaptureContinuation {
         let visible = capture.thread
         // An unknown row leaves a gap. It can be omitted from this request, but the
         // surrounding messages cannot establish an ordered, attributable archive update.
-        let match = visible.turns.count == capture.lines.count
+        let match = !capture.hasGaps && visible.turns.count == capture.lines.count
             ? findMatch(in: archive, visible: visible.turns.map(Anchor.init))
             : nil
         switch match {
@@ -96,7 +157,7 @@ struct CaptureContinuation {
 
     static func suggestedChat(for capture: ChatCapture, among chats: [SavedChat]) -> UUID? {
         let visible = capture.thread.turns.map(Anchor.init)
-        guard visible.count == capture.lines.count else { return nil }
+        guard !capture.hasGaps, visible.count == capture.lines.count else { return nil }
         let matches = chats.filter { findMatch(in: $0.thread, visible: visible) != nil }
         guard matches.count == 1, let match = matches.first else { return nil }
         guard let title = capture.title, normalized(title) == normalized(match.name) else { return nil }
@@ -211,7 +272,7 @@ enum ChatCaptureInbox {
                 continue
             }
             // A slower OCR job cannot replace a newer capture, even if the newer one was just used.
-            if current.value.capturedAt > capture.capturedAt, current.value.capturedAt <= now {
+            if current.value.capturedAt >= capture.capturedAt, current.value.capturedAt <= now {
                 throw TranslateIssue("A newer screenshot is already available. Capture again to use this screen.")
             }
             if try replace(next, revision: current.revision) { return }

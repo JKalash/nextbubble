@@ -27,38 +27,62 @@ private struct ScreenshotShareView: View {
     let providers: [NSItemProvider]
     let finish: () -> Void
     @State private var error: String?
-    @State private var captured = false
+    @State private var preview: ChatCapture?
+    @State private var closing = false
 
     var body: some View {
         VStack(spacing: 16) {
             if let error {
                 Label("Couldn’t read this screenshot", systemImage: "exclamationmark.circle").font(.headline)
                 Text(error).font(.subheadline).foregroundStyle(.secondary)
-                Button("Close", action: finish).buttonStyle(.bordered)
-            } else if captured {
-                Label("Screenshot ready", systemImage: "checkmark.circle.fill").font(.headline)
-                Text("Return to the chat to review it in NextBubble.")
+                Button("Close", action: close).buttonStyle(.bordered)
+            } else if let preview {
+                Label(preview.title ?? "Conversation", systemImage: "text.viewfinder")
+                    .font(.headline).lineLimit(1)
+                Text(preview.lines.count == 1 ? "Read 1 line on this device" : "Read \(preview.lines.count) lines on this device")
                     .font(.subheadline).foregroundStyle(.secondary)
-                Button("Done", action: finish).buttonStyle(.borderedProminent)
+                if preview.canSuggestAutomatically, let target = preview.lines.last {
+                    Text("Reply to “\(target.text)”").font(.body).lineLimit(4)
+                    Text("If automatic screenshot replies are on, the keyboard can send this text to AI for suggestions.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("Check the text and speakers in the keyboard before asking for a reply.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Button(preview.canSuggestAutomatically ? "Use in keyboard" : "Review in keyboard") {
+                    do {
+                        try ChatCaptureInbox.publish(preview)
+                        close()
+                    } catch { self.error = error.localizedDescription }
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Cancel", role: .cancel, action: close)
             } else {
                 ProgressView("Reading screenshot…")
-                Button("Cancel", role: .cancel, action: finish)
+                Button("Cancel", role: .cancel, action: close)
             }
         }
+        .disabled(closing)
         .multilineTextAlignment(.center).padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(.regularMaterial)
         .task { await prepare() }
     }
 
+    private func close() {
+        guard !closing else { return }
+        closing = true
+        finish()
+    }
+
     private func prepare() async {
         do {
-            guard let image = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }) else {
+            let images = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+            guard images.count == 1, let image = images.first else {
                 throw TranslateIssue("Share one screenshot that shows the conversation.")
             }
-            let capture = try await ChatScreenshotOCR.capture(from: image)
+            let capture = try await ChatScreenshotOCR.capture(from: image, shared: true)
             try Task.checkCancellation()
-            try ChatCaptureInbox.publish(capture)
-            captured = true
+            if !closing { preview = capture }
         } catch is CancellationError {
             return
         } catch { self.error = error.localizedDescription }

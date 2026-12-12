@@ -11,6 +11,7 @@ enum ChatScreenshotOCR {
     struct TextRow {
         var text: String
         var bounds: CGRect
+        var confidence: Float
 
         var normalized: String {
             text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
@@ -18,7 +19,8 @@ enum ChatScreenshotOCR {
         }
     }
 
-    static func capture(from provider: NSItemProvider) async throws -> ChatCapture {
+    static func capture(from provider: NSItemProvider, shared: Bool = false) async throws -> ChatCapture {
+        let capturedAt = Date()
         guard let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .image) == true }) else {
             throw TranslateIssue("Choose one chat screenshot.")
         }
@@ -29,13 +31,13 @@ enum ChatScreenshotOCR {
                     let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                     guard size <= maximumImageBytes else { throw TranslateIssue("Choose a screenshot under 15 MB.") }
                     let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                    continuation.resume(returning: try capture(data: data))
+                    continuation.resume(returning: try capture(data: data, capturedAt: capturedAt, shared: shared))
                 } catch { continuation.resume(throwing: error) }
             }
         }
     }
 
-    static func capture(data: Data, capturedAt: Date = Date()) throws -> ChatCapture {
+    static func capture(data: Data, capturedAt: Date = Date(), shared: Bool = false) throws -> ChatCapture {
         guard !data.isEmpty, data.count <= maximumImageBytes else {
             throw TranslateIssue("Choose a chat screenshot under 15 MB.")
         }
@@ -65,17 +67,19 @@ enum ChatScreenshotOCR {
 
         // Convert Vision's bottom-left coordinates before sorting in display order.
         let rows: [TextRow] = (recognition.results ?? []).compactMap { observation in
-            guard let candidate = observation.topCandidates(1).first, candidate.confidence >= 0.23 else { return nil }
+            guard let candidate = observation.topCandidates(1).first else { return nil }
             let text = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
             let box = observation.boundingBox
             guard !text.isEmpty else { return nil }
             return TextRow(text: text, bounds: CGRect(x: box.minX, y: 1 - box.maxY,
-                                                       width: box.width, height: box.height))
+                                                       width: box.width, height: box.height),
+                           confidence: candidate.confidence)
         }
-        return try reconstruct(rows, aspect: aspect, capturedAt: capturedAt)
+        return try reconstruct(rows, aspect: aspect, capturedAt: capturedAt, shared: shared)
     }
 
-    static func reconstruct(_ observations: [TextRow], aspect: Double, capturedAt: Date) throws -> ChatCapture {
+    static func reconstruct(_ observations: [TextRow], aspect: Double, capturedAt: Date,
+                            shared: Bool = false) throws -> ChatCapture {
         let rows = observations.sorted { ($0.bounds.midY, $0.bounds.minX) < ($1.bounds.midY, $1.bounds.minX) }
         let looksLikeFullPhoneScreen = (1.65...2.7).contains(aspect)
         let bodyTop = looksLikeFullPhoneScreen ? (aspect >= 1.95 ? 0.145 : 0.126) : 0
@@ -85,7 +89,7 @@ enum ChatScreenshotOCR {
         }
         var bubbles: [(row: TextRow, speaker: ChatCapture.Speaker)] = []
         for row in visible {
-            let speaker = speaker(at: row.bounds)
+            let speaker: ChatCapture.Speaker = row.confidence >= 0.23 ? speaker(at: row.bounds) : .unknown
             if let previous = bubbles.last, previous.speaker == speaker, speaker != .unknown,
                row.text != previous.row.text,
                abs(row.bounds.minX - previous.row.bounds.minX) < 0.03,
@@ -105,8 +109,34 @@ enum ChatScreenshotOCR {
                 row.text.contains(where: \.isLetter) && !isChrome(row) &&
                 row.normalized.range(of: #"^\d.*\b(?:km|mi|ft|m|meters|metres|feet|away|metros)\b"#,
                                      options: .regularExpression) == nil
-        }.max { $0.bounds.height < $1.bounds.height }?.text
-        return ChatCapture(title: title, lines: lines, capturedAt: capturedAt)
+        }.max { $0.bounds.height < $1.bounds.height }
+        let clear = shared && (title?.confidence ?? 0) >= 0.9 && lines.last?.speaker == .them &&
+            lines.contains { $0.speaker == .me } && hasClearLayout(rows, visible: visible, bodyBottom: bodyBottom)
+        return ChatCapture(title: title?.text, lines: lines, capturedAt: capturedAt, clearSharedScreen: clear)
+    }
+
+    /// Require an empty composer and a conventional exchange on both sides.
+    /// Crops, notices, one-sided chats and visible keyboards stay review-only.
+    /// Test each Vision row before merging so a weak continuation cannot hide.
+    private static func hasClearLayout(_ rows: [TextRow], visible: [TextRow], bodyBottom: CGFloat) -> Bool {
+        guard bodyBottom > 0.77, rows.contains(where: {
+            abs($0.bounds.minY - 0.008 - bodyBottom) < 0.001 && $0.confidence >= 0.9 &&
+                (composerLabels.contains($0.normalized) || $0.normalized == "message")
+        }) else { return false }
+        var previousBottom: CGFloat = 0
+        for row in visible {
+            let box = row.bounds
+            guard row.confidence >= 0.9, box.minY >= previousBottom, box.height >= 0.01,
+                  box.minX > 0.01, box.maxX < 0.99,
+                  // Validate other scripts separately before inferring sides from this layout.
+                  row.text.range(of: #"[\p{L}&&[^\p{Latin}]]|[\u200E\u200F\u202A-\u202E\u2066-\u2069]"#,
+                                 options: .regularExpression) == nil else { return false }
+            let left = box.minX <= 0.18 && box.maxX <= 0.70
+            let right = box.minX >= 0.30 && box.maxX >= 0.82
+            guard left || right else { return false }
+            previousBottom = box.maxY
+        }
+        return true
     }
 
     private static func speaker(at box: CGRect) -> ChatCapture.Speaker {

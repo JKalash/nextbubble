@@ -681,6 +681,79 @@ struct CoreChecks {
               "Comparison uses exactly three requests with the configured models")
     }
 
+    static func checkScreenTrust() async throws {
+        typealias Row = ChatScreenshotOCR.TextRow
+        let date = Date()
+        func row(_ message: String, _ x: CGFloat, _ y: CGFloat, width: CGFloat = 0.33, score: Float = 0.98) -> Row {
+            Row(text: message, bounds: CGRect(x: x, y: y, width: width, height: 0.025), confidence: score)
+        }
+        let title = row("Sam", 0.4, 0.08, width: 0.2)
+        let mine = row("I work until five", 0.56, 0.28)
+        let theirs = row("Coffee at six?", 0.09, 0.44)
+        let composer = row("Type a message", 0.15, 0.90)
+        let clear = [title, mine, theirs, composer]
+        func read(_ rows: [Row], shared: Bool = true, aspect: Double = 2.1) throws -> ChatCapture {
+            try ChatScreenshotOCR.reconstruct(rows, aspect: aspect, capturedAt: date, shared: shared)
+        }
+        let good = try read(clear)
+        check(good.canSuggestAutomatically && good.title == "Sam" && good.lines.map(\.speaker) == [.me, .them],
+              "A clear full-screen share can qualify for automatic screenshot suggestions")
+        check(!good.requiringReview().canSuggestAutomatically,
+              "Opening an edit field cannot automatically use the original screen")
+        check(try !read(clear + [row("مرحبا", 0.10, 0.67)]).canSuggestAutomatically,
+              "Unverified right-to-left layouts require speaker review")
+        check(try !read(clear, shared: false).canSuggestAutomatically,
+              "Shortcut and paste require review even for a clear chat")
+        check(try !read(clear, aspect: 1.3).canSuggestAutomatically,
+              "Crops require confirmation of their speakers")
+        check(try !read([title, theirs, composer]).canSuggestAutomatically, "One-sided chats require review")
+        check(try !read([mine, theirs, composer]).canSuggestAutomatically, "An unidentified screen requires review")
+        check(try !read([title, mine, theirs]).canSuggestAutomatically, "A missing composer requires review")
+        check(try !read(clear + [row("I'm coming", 0.57, 0.67)]).canSuggestAutomatically,
+              "The last visible message must belong to them")
+        check(try !read(clear + [row("maybe", 0.10, 0.67, score: 0.55)]).canSuggestAutomatically,
+              "An uncertain transcription requires review")
+        let weak = try read(clear + [row("private", 0.10, 0.67, score: 0.09)])
+        check(!weak.canSuggestAutomatically && weak.lines.last?.speaker == .unknown,
+              "Very weak OCR remains locally reviewable and starts excluded")
+        check(try !read(clear + [row("later?", 0.20, 0.70)]).canSuggestAutomatically,
+              "Borderline alignment cannot trigger an automatic suggestion")
+        check(try !read(clear + [row("unrelated", 0.10, 0.28)]).canSuggestAutomatically,
+              "Side-by-side text requires confirmation")
+        check(try !read(clear + [row("qwerty", 0.22, 0.70, width: 0.5)]).canSuggestAutomatically,
+              "A keyboard in the screenshot can hide the composer and needs review")
+        check(try !read(clear + [row("pin 349101", 0.10, 0.47)]).canSuggestAutomatically,
+              "Sensitive text anywhere on screen blocks automatic use")
+        let encoded = try JSONEncoder().encode(good)
+        let roundTrip = try JSONDecoder().decode(ChatCapture.self, from: encoded)
+        check(roundTrip.canSuggestAutomatically, "Recognition eligibility survives the handoff")
+        var old = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+        old.removeValue(forKey: "review")
+        let legacy = try JSONDecoder().decode(ChatCapture.self, from: JSONSerialization.data(withJSONObject: old))
+        check(!legacy.canSuggestAutomatically, "Pre-upgrade screenshots need review")
+
+        var draft = screen("Sam", [(.them, "I work untl five"), (.unknown, "private"), (.me, "Coffee at six?")])
+        draft.swapSpeakers()
+        check(draft.lines.map(\.speaker) == [.me, .unknown, .them], "Swap sides preserves exclusions")
+        draft.lines[0].text = "  I work until five  "
+        let checked = try draft.reviewedForKeyboard()
+        check(checked.id == draft.id && checked.lines.map(\.id) == [draft.lines[0].id, draft.lines[2].id] &&
+              checked.lines.map(\.text) == ["I work until five", "Coffee at six?"] && checked.canSuggestAutomatically,
+              "Corrections retain identity, remove excluded text and allow handoff")
+        let saved = SavedChat(name: "Sam", thread: good.thread)
+        let again = try checked.requiringReview().reviewedForKeyboard()
+        check(CaptureContinuation.suggestedChat(for: again, among: [saved]) == nil &&
+              CaptureContinuation.build(archive: saved.thread, capture: again).outcome == .noReliableOverlap,
+              "Omitting a private line cannot create an archive match on a second review")
+        draft.lines[0].text = "Token 829481"
+        check(try !draft.reviewedForKeyboard().canSuggestAutomatically,
+              "Explicit correction cannot bypass sensitive text checks")
+        draft.lines[0].text = "   "
+        await rejected("Empty edits must be excluded", contains: "empty") { _ = try draft.reviewedForKeyboard() }
+        draft.lines[0].text = String(repeating: "a", count: ChatCapture.maxLineLength + 1)
+        await rejected("Edits are never silently truncated", contains: "Shorten") { _ = try draft.reviewedForKeyboard() }
+    }
+
     static func checkScreenCapture(_ api: AIClient) async throws {
         let capturedAt = Date(timeIntervalSince1970: 100_000)
         var capture = ChatCapture(title: "  Sample contact  ", lines: [
@@ -698,9 +771,9 @@ struct CoreChecks {
               !capture.isFresh(now: capturedAt.addingTimeInterval(-1)),
               "Screen capture has a ten-minute window and rejects future timestamps")
         let cropped = try ChatScreenshotOCR.reconstruct([
-            .init(text: "Are you still on the train?", bounds: CGRect(x: 0.18, y: 0.06, width: 0.42, height: 0.05)),
-            .init(text: "Nearly there", bounds: CGRect(x: 0.59, y: 0.36, width: 0.20, height: 0.05)),
-            .init(text: "Unread messages", bounds: CGRect(x: 0.37, y: 0.82, width: 0.24, height: 0.05))
+            .init(text: "Are you still on the train?", bounds: CGRect(x: 0.18, y: 0.06, width: 0.42, height: 0.05), confidence: 1),
+            .init(text: "Nearly there", bounds: CGRect(x: 0.59, y: 0.36, width: 0.20, height: 0.05), confidence: 1),
+            .init(text: "Unread messages", bounds: CGRect(x: 0.37, y: 0.82, width: 0.24, height: 0.05), confidence: 1)
         ], aspect: 1.2, capturedAt: capturedAt)
         check(cropped.thread.turns.map(\.text) == ["Are you still on the train?", "Nearly there"] &&
               cropped.lines.map(\.speaker) == [.them, .me, .unknown],
@@ -1005,6 +1078,7 @@ struct CoreChecks {
         try await checkCoaching(api)
         try await checkThinkFirst(session: session, prefs: prefs)
         try await checkReplyComparison(session: session, prefs: prefs)
+        try await checkScreenTrust()
         try await checkScreenCapture(api)
         try await checkContextBounds(api)
         try await checkCapturedReply(api)
