@@ -56,7 +56,12 @@ final class KeyboardState: ObservableObject {
     @Published private(set) var preferredChat: SavedChat?
     @Published private(set) var waitingCapture: ChatCapture?
     var hasWaitingCapture: Bool { waitingCapture != nil }
-    @Published private(set) var captureReview: ChatCapture?
+    @Published var editingCaptureLineID: UUID?
+    @Published private(set) var captureReview: ChatCapture? {
+        didSet {
+            if editingCaptureLineID != nil { editingCaptureLineID = nil }
+        }
+    }
     @Published private(set) var captureAttachment: CaptureAttachment?
     @Published private(set) var captureNotice: String?
     @Published private(set) var captureReply: ChatCapture?
@@ -1629,7 +1634,16 @@ final class KeyboardViewController: UIInputViewController {
         @MainActor static func height(for state: KeyboardState, compact: Bool) -> CGFloat {
             let keys = compact ? typingLandscape : typing
             if state.placement != nil { return keys }
-            if state.reviewing { return compact ? panelLandscape : panel }
+            if state.reviewing {
+                if compact { return panelLandscape }
+                // A short, single message fits the normal keyboard footprint.
+                // Keep the taller review for editing, warnings and longer chats.
+                if let screen = state.captureReview, screen.lines.count == 1,
+                   let line = screen.lines.first, line.text.count <= 40, screen.sizeNotice == nil,
+                   state.editingCaptureLineID == nil, state.captureAttachment == nil,
+                   state.captureNotice == nil { return keys }
+                return panel
+            }
             return keys + (state.showsInlineReplies ? (compact ? repliesLandscape : replies) : 0)
         }
     }
@@ -1656,6 +1670,8 @@ final class KeyboardViewController: UIInputViewController {
         panelWatch = state.$reviewing.removeDuplicates()
             .combineLatest(state.$showsInlineReplies.removeDuplicates(),
                            state.$placement.map { $0 != nil }.removeDuplicates())
+            .combineLatest(state.$captureReview, state.$editingCaptureLineID,
+                           state.$captureAttachment.combineLatest(state.$captureNotice))
             .dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.resize(animated: true) }
     }

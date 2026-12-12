@@ -330,8 +330,14 @@ extension TypingTests {
         try ChatCaptureInbox.publish(shot)
         state.appear()
         state.openCaptureReview()
+        typealias Heights = KeyboardViewController.Heights
+        XCTAssertEqual(Heights.height(for:state, compact:false), Heights.typing)
+        state.editingCaptureLineID = shot.lines[0].id
+        XCTAssertEqual(Heights.height(for:state, compact:false), Heights.panel)
+        state.editingCaptureLineID = nil
         state.replyToCapture(id:shot.id)
         XCTAssertTrue(state.reviewing)
+        XCTAssertEqual(Heights.height(for:state, compact:false), Heights.panel)
         XCTAssertEqual(state.replyInput, "¡Sí!")
         XCTAssertEqual(state.chat.coachError, KeyboardState.missingQuestion)
         XCTAssertFalse(state.chat.isBusy || state.incoming.isBusy || state.chat.canRetry)

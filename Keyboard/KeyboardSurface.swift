@@ -1083,7 +1083,6 @@ private struct CaptureReviewPanel: View {
     let capture: ChatCapture
     @Binding var addingQuestion: String?
     @State private var choosingSavedChat = false
-    @State private var editingLine: ChatCapture.Line?
     @State private var keep = false
 
     private var canKeep: Bool {
@@ -1093,10 +1092,10 @@ private struct CaptureReviewPanel: View {
 
     var body: some View {
         Group {
-            if let editingLine {
+            if let editingLine = capture.lines.first(where: { $0.id == state.editingCaptureLineID }) {
                 LocalKeyboardEditor(state: state, title: "Edit message", initial: editingLine.text,
                     prompt: "Tap to move the cursor. Your chat draft stays untouched.",
-                    action: "Done", close: { self.editingLine = nil }) { text in
+                    action: "Done", close: { state.editingCaptureLineID = nil }) { text in
                         state.editLine(in: capture, lineID: editingLine.id, text: text)
                 }
             } else {
@@ -1105,8 +1104,8 @@ private struct CaptureReviewPanel: View {
         }
         .onAppear { state.loadSavedChats() }
         .onChange(of: state.captureAttachment?.chat.id) { _, _ in keep = false }
-        .onChange(of: capture.id) { _, _ in keep = false; choosingSavedChat = false; editingLine = nil }
-        .onChange(of: capture.lines) { _, _ in keep = false; editingLine = nil }
+        .onChange(of: capture.id) { _, _ in keep = false; choosingSavedChat = false }
+        .onChange(of: capture.lines) { _, _ in keep = false }
     }
 
     private var review: some View {
@@ -1114,7 +1113,8 @@ private struct CaptureReviewPanel: View {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(capture.title ?? "Chat screenshot").font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text("\(capture.lines.count) lines · \(capture.capturedAt.formatted(date: .omitted, time: .shortened))")
+                    let count = capture.lines.count == 1 ? "1 message" : "\(capture.lines.count) messages"
+                    Text("\(count) · \(capture.capturedAt.formatted(date: .omitted, time: .shortened))")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -1187,7 +1187,7 @@ private struct CaptureReviewPanel: View {
                         .tint(line.speaker == .them ? Style.accent : line.speaker == .me ? Style.insight : .secondary)
                         .fixedSize(horizontal: true, vertical: false)
                         .accessibilityHint("Cycles through Them, Me, and Exclude")
-                        Button { editingLine = line } label: {
+                        Button { state.editingCaptureLineID = line.id } label: {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(line.text).font(.subheadline).multilineTextAlignment(.leading)
                                     .foregroundStyle(line.speaker == .unknown ? .secondary : .primary)

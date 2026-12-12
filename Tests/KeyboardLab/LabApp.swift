@@ -189,13 +189,18 @@ private final class Fixture: URLProtocol {
             host.field.returnKeyType = .search
             host.field.enablesReturnKeyAutomatically = true
         }
-        if scenario.hasPrefix("share") { prefs.automaticScreenshotsSince = Date() }
+        if scenario.hasPrefix("share") || scenario == "shortScreen" { prefs.automaticScreenshotsSince = Date() }
         try! Vault.save(prefs)
         if scenario == "screen" || scenario == "screenDraft" {
             let item = ChatCapture(title:"Mira",lines:[
                 .init(speaker:.them,text:"still around this afternoon?"),
                 .init(speaker:.me,text:scenario == "screenDraft" ? "i finish work at 5" : "i finish work at 3"),
                 .init(speaker:.them,text:"coffee at 3 by the station?")])
+            try! ChatCaptureInbox.publish(item)
+        }
+        if scenario == "shortScreen" {
+            let item = try! ChatCapture(title:"Mira",lines:[
+                .init(speaker:.unknown,text:"excluded"), .init(speaker:.them,text:"yeah")]).reviewedForKeyboard()
             try! ChatCaptureInbox.publish(item)
         }
         keyboard.appear()
@@ -261,7 +266,7 @@ struct LabScene: View {
             } else if scenario == "spanish" { bubble(KeyboardPracticeSample.spanish.message) }
             else if scenario == "draftIncoming" || scenario.hasPrefix("partial") { bubble("¿Estás libre mañana?") }
             else if scenario == "failedUpdate" { bubble("Coffee at three?") }
-            else if scenario == "short" { bubble("yeah") }
+            else if scenario == "short" || scenario == "shortScreen" { bubble("yeah") }
             else if scenario == "draft" || scenario == "rewrite" {
                 bubble("ready when you are")
                 bubble("today’s a bit tight",mine:true)

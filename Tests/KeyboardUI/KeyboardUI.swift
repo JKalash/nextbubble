@@ -260,6 +260,28 @@ import XCTest
         tap("Help me think it through")
         shot("GuidanceKeys")
     }
+    func testIsolatedScreenAnswer() {
+        launch("shortScreen")
+        tap("Review screenshot")
+        XCTAssertTrue(app.staticTexts["What were they answering when they said “yeah”?"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Suggest reply"].exists)
+        XCTAssertFalse(app.buttons["Edit message, excluded"].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH '1 message ·'")).firstMatch.exists)
+        shot("AnswerScreen")
+        tap("Edit message, yeah")
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 3))
+        app.buttons["Cancel"].tap()
+        tap("Add my question")
+        XCTAssertTrue(app.staticTexts["What did you ask?"].waitForExistence(timeout: 4))
+        for key in ["t","e","a"] { app.buttons[key].tap() }
+        shot("AnswerQuestion")
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+        tap("Suggest")
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'what kind of tea?'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+        shot("AnswerReply")
+    }
     func testEmptyAndShort() {
         launch("empty")
         shot("EmptyKeys")
