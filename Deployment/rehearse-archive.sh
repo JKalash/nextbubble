@@ -25,6 +25,19 @@ trap 'exit 143' TERM
 mkdir "$work/archive" "$work/empty"
 conn=(-h "$work" -p 5432 -U nb_rehearsal -w)
 sql() { only psql -X -qAt -v ON_ERROR_STOP=1 "${conn[@]}" -d postgres "$@"; }
+# Bash 3.2 on macOS does not reliably apply errexit to a bare [[ ... ]].
+# Check both psql's exit status and the returned value explicitly.
+expect_sql() {
+  local actual
+  if ! actual=$(sql -c "$2"); then
+    echo "Recovery query failed: $2" >&2
+    exit 1
+  fi
+  if [ "$actual" != "$1" ]; then
+    echo "Recovery check failed: $2 (expected $1, got $actual)" >&2
+    exit 1
+  fi
+}
 start() {
   only pg_ctl -D "$work/$1" -l "$work/$1.log" -w -t 25 \
     -o "-h '' -p 5432 -k $work -c unix_socket_permissions=0700" start >/dev/null
@@ -48,7 +61,7 @@ only pg_verifybackup "$work/base"
 sql -c "SELECT pg_switch_wal()" >/dev/null
 only node recovery-fixture.mjs "$work" after
 sql -c 'ALTER ROLE nb_runtime NOLOGIN'
-[[ "$(sql -c "SELECT count(*) FROM pg_stat_activity WHERE usename='nb_runtime'")" = 0 ]]
+expect_sql 0 "SELECT count(*) FROM pg_stat_activity WHERE usename='nb_runtime'"
 marker="cutover_$(only node -p "require('node:crypto').randomUUID().replaceAll('-','')")"
 segment=$(sql -c "SELECT pg_walfile_name(pg_create_restore_point('$marker'))")
 sql -c 'SELECT pg_switch_wal()' >/dev/null
@@ -79,13 +92,25 @@ grep -q 'recovery ended before configured recovery target was reached' "$work/in
 echo 'PASS  Missing archive refused promotion before cutover'
 prepare recovered archive
 start recovered
+# pg_ctl can return while the server is still finishing WAL replay. With
+# hot standby disabled, wait for the private socket to accept queries.
+await_promotion() {
+  local attempt
+  for attempt in {1..100}; do
+    if only pg_isready -q -t 1 -h "$work" -p 5432 -U nb_rehearsal -d postgres; then return 0; fi
+    sleep 0.1
+  done
+  echo 'Recovered database did not accept connections in time' >&2
+  exit 1
+}
+await_promotion
 grep -q "recovery stopping at restore point.*$marker" "$work/recovered.log"
-[[ "$(sql -c 'SELECT pg_is_in_recovery()')" = f ]]
-[[ "$(sql -c "SELECT rolcanlogin FROM pg_roles WHERE rolname='nb_runtime'")" = f ]]
+expect_sql f 'SELECT pg_is_in_recovery()'
+expect_sql f "SELECT rolcanlogin FROM pg_roles WHERE rolname='nb_runtime'"
 sql -f ../Deployment/quarantine.sql
-[[ "$(sql -c 'SELECT count(*) FROM sessions')" = 0 ]]
-[[ "$(sql -c 'SELECT count(*) FROM challenges')" = 0 ]]
-[[ "$(sql -c 'SELECT count(*) FROM accounts WHERE paid_until IS NOT NULL OR checked_at IS NOT NULL')" = 0 ]]
+expect_sql 0 'SELECT count(*) FROM sessions'
+expect_sql 0 'SELECT count(*) FROM challenges'
+expect_sql 0 'SELECT count(*) FROM accounts WHERE paid_until IS NOT NULL OR checked_at IS NOT NULL'
 # Private test socket only, after quarantine. Never run this script against a deployment.
 sql -c 'ALTER ROLE nb_runtime LOGIN'
 only node recovery-fixture.mjs "$work" verify

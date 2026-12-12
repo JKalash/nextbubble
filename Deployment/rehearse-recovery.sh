@@ -70,7 +70,12 @@ try {
   const tokens = []
   for (const person of accounts) tokens.push(await live.signIn(fixture(person)))
   const nonce = await live.challenge()
-  for (const token of tokens.slice(0,3)) await live.reserve(token,randomUUID(),'reply')
+  const completeReply = async token => {
+    const request = randomUUID()
+    await live.reserve(token,request,'reply')
+    await live.complete(await live.account(token),request)
+  }
+  for (const token of tokens.slice(0,3)) await completeReply(token)
   const args = ['-h',socket,'-p','5432','-U',owner,'-w','--no-owner','--no-privileges']
   const file = socket+'/fixture.dump'
   execFileSync('pg_dump',[...args,'-Fc','-f',file,'pilot_source'])
@@ -82,7 +87,7 @@ try {
   assert.ok(revoked)
   await live.revoked({subject:'revoked',occurredAt:new Date(Date.now()+1000)})
   await live.logout(tokens[2])
-  await live.reserve(tokens[3],randomUUID(),'reply')
+  await completeReply(tokens[3])
   for (const token of tokens.slice(0,3)) await rejected(live,token)
   const survivingID = (await live.account(tokens[3])).id
   assert.equal(await budget(source),4)
@@ -95,6 +100,7 @@ try {
   for (const token of tokens) await restored.account(token)
   await restored.consume(nonce)
   assert.equal(await budget(archive),3)
+  assert.equal((await archive.query('SELECT 1 FROM usage WHERE billable AND NOT pending')).rowCount,3)
   console.log('PASS  Isolated restore reproduces four stale sessions, a replayable challenge and an undercount')
 
   // Only reconciled aggregate totals cross the boundary. The source remains available in this fixture.
