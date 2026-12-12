@@ -138,7 +138,7 @@ function coaching(response, input) {
 async function translation(upstream, res, signal, beforeDelivery) {
   res.setHeader('content-type','text/event-stream')
   res.setHeader('x-accel-buffering','no')
-  let pending = '', total = 0, visible = false
+  let pending = '', prefix = '', total = 0, visible = false
   for await (const chunk of upstream.body.pipeThrough(new TextDecoderStream('utf-8',{fatal:true}))) {
     total += chunk.length
     if (total > 8388608) throw incomplete()
@@ -156,13 +156,18 @@ async function translation(upstream, res, signal, beforeDelivery) {
       const reason = choice?.finish_reason
       if (!choice?.delta || choice.delta.refusal || (text != null && typeof text !== 'string') ||
           (reason != null && reason !== 'stop')) throw incomplete()
-      if (text) {
+      if (!visible && text && !text.trim()) {
+        // Do not open the stream or authorize delivery for whitespace alone.
+        prefix += text
+        if (prefix.length > 65536) throw incomplete()
+      } else if (text) {
         if (beforeDelivery) {
           await beforeDelivery()
           beforeDelivery = null
         }
-        visible ||= !!text.trim()
-        const data = JSON.stringify({choices:[{delta:{content:text}}]})
+        visible = true
+        const data = JSON.stringify({choices:[{delta:{content:prefix+text}}]})
+        prefix = ''
         if (!res.write('data: '+data+'\n\n')) await once(res,'drain',{signal})
       }
       if (reason === 'stop') {

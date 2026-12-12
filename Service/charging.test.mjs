@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { setTimeout as pause } from 'node:timers/promises'
 import { readFile } from 'node:fs/promises'
 import pg from 'pg'
 import { api } from './http.mjs'
@@ -35,6 +36,106 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
     t.after(()=>{server.close();server.closeAllConnections()})
     return server
   }
+  async function idle(server) {
+    const until = performance.now()+3000
+    while (server.drainCounters().active) {
+      assert.ok(performance.now()<until,'expected request accounting to finish')
+      await pause(5)
+    }
+  }
+  await t.test('an upgrade preserves prior charges and refunds and requires the migration before startup',async()=>{
+    const binding = {stage:'eu-staging',team:'synthetic',bundle:'org.example.offline'}
+    await db.bind(binding)
+    const token = await login('upgrade')
+    const user = await db.account(token)
+    await pool.query('ALTER TABLE usage DROP COLUMN IF EXISTS pending')
+    await pool.query(`INSERT INTO usage(account,request,kind,billable,started)
+      SELECT $1,gen_random_uuid(),'reply',v,now()-interval '10 minutes' FROM (VALUES(true),(false)) x(v)`,[user.id])
+    try { await assert.rejects(db.bind(binding),{code:'42703'}) }
+    finally { await pool.query(schema) }
+    await pool.query(schema)
+    await db.bind(binding)
+    await db.clean()
+    const {rows} = await pool.query('SELECT pending,billable FROM usage WHERE account=$1 ORDER BY billable',[user.id])
+    assert.deepEqual(rows,[{pending:false,billable:false},{pending:false,billable:true}])
+  })
+  await t.test('cancellation before delivery refunds the caller, preserving duplicate and global guards',async()=>{
+    const token = await login('cancel')
+    const key = randomUUID()
+    const before = await total()
+    const started = Promise.withResolvers()
+    const replica = await listen(async (_,signal)=>{
+      started.resolve()
+      await once(signal,'abort')
+      signal.throwIfAborted()
+    })
+    const cancel = new AbortController()
+    const result = send(replica,token,key,'reply',cancel.signal)
+    await Promise.race([started.promise,result.then(()=>assert.fail('provider never called'))])
+    cancel.abort()
+    await assert.rejects(result,{name:'AbortError'})
+    await idle(replica)
+    assert.equal((await db.status(token)).remaining.reply,2)
+    assert.equal((await send(replica,token,key)).status,409)
+    assert.equal(await total(),before+1)
+  })
+  for (const disconnect of [false,true]) {
+    await t.test(disconnect ? 'closing after visible output cannot bypass the allowance' :
+      'a provider interruption after partial output returns the allowance',async()=>{
+      const token = await login('stream-'+disconnect)
+      const key = randomUUID()
+      const before = await total()
+      let stream
+      const replica = await listen(async (_,signal)=>new Response(new ReadableStream({start(controller){
+        stream = controller
+        controller.enqueue(Buffer.from('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'))
+        signal.addEventListener('abort',()=>controller.error(signal.reason),{once:true})
+      }})))
+      const cancel = new AbortController()
+      const response = await send(replica,token,key,'translation',cancel.signal)
+      const reader = response.body.getReader()
+      assert.match(new TextDecoder().decode((await reader.read()).value),/partial/)
+      if (disconnect) cancel.abort()
+      else stream.error(new Error('interrupted'))
+      await assert.rejects(reader.read())
+      await idle(replica)
+      assert.equal((await db.status(token)).remaining.translation,disconnect?1:2)
+      const {rows} = await pool.query('SELECT pending,billable FROM usage WHERE request=$1',[key])
+      assert.deepEqual(rows,[{pending:false,billable:disconnect}])
+      assert.equal(await total(),before+1)
+    })
+  }
+  await t.test('a crashed worker’s abandoned request stops consuming quota without allowing a replay',async()=>{
+    const token = await login('crash')
+    const user = await db.account(token)
+    const key = randomUUID()
+    const before = await total()
+    await db.reserve(token,key,'reply')
+    assert.equal((await db.status(token)).remaining.reply,1)
+    await pool.query("UPDATE usage SET started=started-interval '3 minutes' WHERE request=$1",[key])
+    assert.equal((await db.status(token)).remaining.reply,2)
+    await db.clean()
+    await db.complete(user,key)
+    const {rows} = await pool.query('SELECT pending,billable FROM usage WHERE request=$1',[key])
+    assert.deepEqual(rows,[{pending:false,billable:false}])
+    await assert.rejects(db.reserve(token,key,'reply'),{status:409})
+    assert.equal(await total(),before+1)
+  })
+  await t.test('a terminal result cannot be changed by a late or duplicate settlement',async()=>{
+    const token = await login('settle')
+    const user = await db.account(token)
+    const success = randomUUID(), failure = randomUUID()
+    await db.reserve(token,success,'reply')
+    await db.reserve(token,failure,'reply')
+    await pool.query(schema)
+    await db.complete(user,success)
+    await db.refund(user,failure)
+    await db.refund(user,success)
+    await db.complete(user,failure)
+    const {rows} = await pool.query('SELECT request,billable,pending FROM usage WHERE account=$1 ORDER BY billable',[user.id])
+    assert.deepEqual(rows,[{request:failure,billable:false,pending:false},{request:success,billable:true,pending:false}])
+    assert.equal((await db.status(token)).remaining.reply,1)
+  })
   await t.test('simultaneous duplicate deliveries across two sessions and replicas spend only once',async()=>{
     const tokens = [await login('duplicate'),await login('duplicate')]
     const key = randomUUID()
@@ -51,6 +152,9 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
     assert.equal(results.filter(r=>r.status===200).length,1)
     assert.equal(results.filter(r=>r.status===409).length,15)
     assert.equal(calls,1)
+    await Promise.all(replicas.map(idle))
+    const {rows} = await pool.query('SELECT pending,billable FROM usage WHERE request=$1',[key])
+    assert.deepEqual(rows,[{pending:false,billable:true}])
     assert.equal(await total(),before+1)
     assert.equal((await db.status(tokens[0])).remaining.reply,1)
   })

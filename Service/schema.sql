@@ -49,3 +49,8 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS incarnation uuid NOT NULL DEFAULT 
 -- Re-running the schema must not make a legacy token look newly authorized.
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS issued_at timestamptz;
 ALTER TABLE sessions ALTER COLUMN issued_at SET DEFAULT now();
+
+-- Prior charges and refunds are final, including requests from older workers
+-- during rollout. Only new code marks work pending before contacting AI.
+ALTER TABLE usage ADD COLUMN IF NOT EXISTS pending boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS usage_pending ON usage(started) WHERE pending;

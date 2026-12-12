@@ -88,12 +88,15 @@ export function store(pool, master, limits) {
   async function allowance(db, user) {
     // Take one database timestamp after waiting for the account lock. A
     // transaction can start yesterday, and the burst window crosses midnight.
+    // The provider deadline is 35 seconds. Release a stranded reservation
+    // after two minutes even if periodic cleanup has not run yet.
     const {rows:[counts]} = await db.query(`SELECT statement_timestamp() AS observed,
       count(*) FILTER(WHERE kind='reply' AND charged)::int AS reply,
       count(*) FILTER(WHERE kind='guidance' AND charged)::int AS guidance,
       count(*) FILTER(WHERE kind='translation' AND charged)::int AS translation,
       count(*) FILTER(WHERE started>statement_timestamp()-interval '1 minute')::int AS burst
-      FROM (SELECT kind,started,billable AND started>=date_trunc('day',statement_timestamp(),'UTC') AS charged
+      FROM (SELECT kind,started,billable AND started>=date_trunc('day',statement_timestamp(),'UTC')
+          AND (NOT pending OR started>statement_timestamp()-interval '2 minutes') AS charged
         FROM usage WHERE account=$1 AND started>=least(date_trunc('day',statement_timestamp(),'UTC'),
           statement_timestamp()-interval '1 minute')) recent`,[user.id])
     const now = counts.observed.getTime()
@@ -114,6 +117,7 @@ export function store(pool, master, limits) {
       // binding or serving traffic. No account data is returned.
       await pool.query(`SELECT a.incarnation,a.authorized_at,a.verified_at,s.issued_at
         FROM accounts a JOIN sessions s ON a.id=s.account LIMIT 0`)
+      await pool.query('SELECT pending FROM usage LIMIT 0')
       const expected = keyed('service-binding:v1:', JSON.stringify([stage,team,bundle]))
       // A unique row serializes competing first launches. Read in a new
       // statement so a concurrent winner is visible after ON CONFLICT.
@@ -203,8 +207,8 @@ export function store(pool, master, limits) {
       return transaction(pool,async db => {
         const user = await account(db,token,true)
         const {observed,...info} = await allowance(db,user)
-        const {rowCount} = await db.query(`INSERT INTO usage(account,request,kind,started)
-          VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[user.id,request,kind,observed])
+        const {rowCount} = await db.query(`INSERT INTO usage(account,request,kind,started,pending)
+          VALUES ($1,$2,$3,$4,true) ON CONFLICT DO NOTHING`,[user.id,request,kind,observed])
         if (!rowCount) throw new Failure(409,'duplicate')
         if (info.burst >= 24) throw new Failure(429,'slow_down')
         if (!info.remaining[kind]) throw new Failure(429,'daily_limit')
@@ -219,9 +223,16 @@ export function store(pool, master, limits) {
         return info
       })
     },
+    async complete({id,incarnation},request) {
+      // Only a live reservation can settle. A delayed worker must not
+      // reactivate a charge already released after a crash or deletion.
+      await pool.query(`UPDATE usage SET pending=false WHERE account=$1 AND request=$2
+        AND pending AND started>statement_timestamp()-interval '2 minutes'
+        AND EXISTS(SELECT FROM accounts WHERE id=$1 AND incarnation=$3)`,[id,request,incarnation])
+    },
     async refund({id,incarnation},request) {
       // Keep the duplicate and service-wide guards even when the provider failed.
-      await pool.query(`UPDATE usage SET billable=false WHERE account=$1 AND request=$2
+      await pool.query(`UPDATE usage SET pending=false,billable=false WHERE account=$1 AND request=$2 AND pending
         AND EXISTS(SELECT FROM accounts WHERE id=$1 AND incarnation=$3)`,[id,request,incarnation])
     },
     async ready() {
@@ -230,6 +241,7 @@ export function store(pool, master, limits) {
     async clean() {
       await pool.query(`DELETE FROM challenges WHERE expires<=now();
         DELETE FROM sessions WHERE expires<=now();
+        UPDATE usage SET pending=false,billable=false WHERE pending AND started<=now()-interval '2 minutes';
         DELETE FROM usage WHERE started<now()-interval '48 hours';
         DELETE FROM daily_budget WHERE day<(now() AT TIME ZONE 'UTC')::date-30`)
     }

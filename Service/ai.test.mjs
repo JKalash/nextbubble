@@ -114,3 +114,12 @@ test('Truncated or refused translation never receives a successful terminator',a
     assert.doesNotMatch(res.body,/DONE|stop|private/)
   }
 })
+
+test('Leading whitespace cannot trigger authorization or count as delivered text',async()=>{
+  const prefix = 'data: {"choices":[{"delta":{"content":" "}}]}\n\n'
+  const res = sink()
+  let started = 0
+  await assert.rejects(forward(new Response(prefix),res,{kind:'translation'},undefined,()=>started++),/incomplete/)
+  assert.equal(res.body,'')
+  assert.equal(started,0)
+})

@@ -62,6 +62,7 @@ try {
     assert.equal((await db.account(tokens.newSession)).id,ids.rejoined)
     state.request = randomUUID()
     await db.reserve(tokens.subscriber,state.request,'reply')
+    await db.complete(await db.account(tokens.subscriber),state.request)
     const refunded = randomUUID()
     await db.reserve(tokens.subscriber,refunded,'translation')
     await db.refund(await db.account(tokens.subscriber),refunded)

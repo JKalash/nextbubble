@@ -136,10 +136,9 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
     const signal = AbortSignal.any([cancel.signal,AbortSignal.timeout(35000)])
     if (res.destroyed) return
     const info = await db.reserve(token,request,input.kind,signal)
-    let dispatched = false
+    let charge = false
     try {
       signal.throwIfAborted()
-      dispatched = true
       const upstream = await generate(body,signal)
       await forward(upstream,res,input,signal,async()=>{
         // A provider can return headers long before the first usable content.
@@ -148,12 +147,21 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
         signal.throwIfAborted()
         res.setHeader('x-replies-left',info.remaining.reply)
       })
+      charge = true
     } catch (error) {
-      if ((!dispatched || !cancel.signal.aborted) && !res.writableEnded) {
-        count('assist_incomplete')
-        await db.refund(user,request)
-      }
+      // Provider interruptions are refundable, even mid-stream. A caller
+      // closing a stream after visible output cannot use that as a free retry.
+      charge = res.writableEnded || (cancel.signal.aborted && res.headersSent)
+      if (!charge) count('assist_incomplete')
       throw error
+    } finally {
+      try {
+        if (charge) await db.complete(user,request)
+        else await db.refund(user,request)
+      } catch {
+        // An interrupted write leaves only a bounded pending reservation.
+        count('assist_settlement_failed')
+      }
     }
   }
   const server = createServer({requestTimeout:12000,headersTimeout:8000,maxHeaderSize:8192}, async (req,res)=>{
