@@ -1,0 +1,110 @@
+r"""Check the first, stopped eu-staging.yaml change set without AWS access.
+
+From the repo root, use independently reviewed, non-secret values. Keep your
+file outside the checkout. Use the same hostname as scripts/check-release.py.
+
+  python3 Deployment/preflight.py --region eu-west-1 --account "$PILOT_ACCOUNT" \
+    --service-host "$NEXTBUBBLE_SERVICE_HOST" --private-zone "$PILOT_ZONE_ID" \
+    --image "$REVIEWED_ECR_IMAGE_WITH_DIGEST" "$PARAMETERS_FILE"
+
+The file is the AWS CLI --parameters JSON list. Include all 13 parameters
+once as strings, including {"ParameterKey":"EnableAfterReview","ParameterValue":"no"},
+EuropeanProjectVerified set to "false" and DailyRequests (usually "100").
+RuntimeSecret takes the full staging secret ARN only. Never supply its contents.
+See https://docs.aws.amazon.com/cli/latest/reference/cloudformation/create-change-set.html
+
+Compare the printed file checksum again before a separate change-set review.
+This checks syntax and consistency only. Verify the actual AWS identity,
+ownership, private zone visibility, certificate coverage, VPC routing, subnet
+availability zones, group membership and image provenance independently.
+No login, DNS lookup, resource change, activation or approval occurs here.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+
+
+KEYS = set("Vpc PrivateA PrivateB TesterGroup OperatorGroup Certificate Host PrivateZone Image "
+           "RuntimeSecret EnableAfterReview EuropeanProjectVerified DailyRequests".split())
+
+
+def require(valid, reason):
+    if not valid:
+        raise ValueError(reason)
+
+
+def unique(pairs):
+    require(len(dict(pairs)) == len(pairs), "Duplicate JSON field")
+    return dict(pairs)
+
+
+def validate(raw, *, region, account, service_host, private_zone, image):
+    require(region == "eu-west-1", "Expected the Ireland pilot region")
+    require(re.fullmatch("[0-9]{12}", account), "Expected a twelve-digit pilot account ID")
+    entries = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    require(isinstance(entries, list), "Expected a JSON parameter list")
+    values = {}
+    for entry in entries:
+        require(isinstance(entry, dict) and set(entry) == {"ParameterKey", "ParameterValue"},
+                "Use explicit ParameterKey and ParameterValue entries only")
+        key, value = entry["ParameterKey"], entry["ParameterValue"]
+        require(isinstance(key, str) and key in KEYS and key not in values, "Unknown or duplicate parameter")
+        require(isinstance(value, str) and 0 < len(value) <= 512, f"Expected a short string for {key}")
+        values[key] = value
+    require(values.keys() == KEYS, "Missing " + ", ".join(sorted(KEYS - values.keys())))
+    require(values["EnableAfterReview"] == "no" and values["EuropeanProjectVerified"] == "false",
+            "Initial change set must keep both activation flags off")
+    require(re.fullmatch("[1-9][0-9]{0,2}|1000", values["DailyRequests"]), "DailyRequests must be 1 through 1000")
+
+    labels = service_host.split(".")
+    blocked = ("invalid", "test", "example", "local", "localhost", "example.com", "example.net", "example.org")
+    require(values["Host"] == service_host and len(service_host) <= 253 and len(labels) >= 2
+            and re.fullmatch("[a-z]{2,63}", labels[-1])
+            and all(re.fullmatch("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)
+            and not any(service_host == d or service_host.endswith("." + d) for d in blocked),
+            "Host must match the reviewed lowercase pilot hostname")
+    require(values["PrivateZone"] == private_zone and re.fullmatch("Z[A-Z0-9]{1,31}", private_zone),
+            "Expected the reviewed private hosted zone ID")
+    for key, prefix in (("Vpc", "vpc"), ("PrivateA", "subnet"), ("PrivateB", "subnet"),
+                        ("TesterGroup", "sg"), ("OperatorGroup", "sg")):
+        require(re.fullmatch(prefix + "-(?:[a-f0-9]{8}|[a-f0-9]{17})", values[key]), f"Invalid ID for {key}")
+    require(values["PrivateA"] != values["PrivateB"], "Use distinct private subnets")
+    require(values["TesterGroup"] != values["OperatorGroup"], "Separate tester and operator groups")
+
+    cert = f"arn:aws:acm:{region}:{account}:certificate/"
+    require(re.fullmatch(cert + "[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}", values["Certificate"]),
+            "Expected a pilot account ACM certificate ARN in Ireland")
+    secret = f"arn:aws:secretsmanager:{region}:{account}:secret:nextbubble/staging/"
+    require(re.fullmatch(secret + "[a-zA-Z0-9_-]+-[a-zA-Z0-9]{6}", values["RuntimeSecret"]),
+            "Expected a full pilot account staging secret ARN in Ireland")
+    registry = f"{account}.dkr.ecr.{region}.amazonaws.com/"
+    path, _, digest = image.partition("@")
+    repository = path.removeprefix(registry)
+    require(values["Image"] == image and path.startswith(registry) and 2 <= len(repository) <= 256
+            and all(re.fullmatch(r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*", part) for part in repository.split("/"))
+            and re.fullmatch("sha256:[0-9a-f]{64}", digest),
+            "Expected the reviewed digest-pinned pilot ECR image in Ireland")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name in ("region", "account", "service-host", "private-zone", "image"):
+        parser.add_argument("--" + name, required=True)
+    parser.add_argument("parameters", type=Path)
+    args = vars(parser.parse_args())
+    try:
+        with args.pop("parameters").open("rb") as source:
+            raw = source.read(65537)
+        require(len(raw) <= 65536, "Parameter file exceeds 64 KiB")
+        validate(raw, **args)
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError):
+        parser.error("Cannot read the UTF-8 parameter list")
+    except ValueError as error:
+        parser.error(str(error))
+    print("Offline pilot inputs passed with activation disabled. Parameter file SHA-256", hashlib.sha256(raw).hexdigest())
+
+
+if __name__ == "__main__":
+    main()
