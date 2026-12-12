@@ -61,6 +61,14 @@ A manual restore and an automatic status check can run on different workers for 
 
 A poll applies only to the original purchase it checked. If a delayed restore reports active time after a different inactive purchase was recorded, the service verifies the proof again before granting time. A second conflict returns HTTP 503 so the app can retry the unfinished transaction later. This orders requests across service instances. It cannot detect a change that Apple has yet to report.
 
+## Local subscription rehearsal
+
+With the service dependencies installed and a disposable simulator running, use `bash Service/check.sh "$DEVICE" --billing-only` from the repository root. It runs the [purchase, renewal, restore and refund test](../Tests/BillingContractTests.swift) with an isolated Xcode catalogue, PostgreSQL and a temporary loopback port. Normal `bash Service/check.sh "$DEVICE"` includes this test. Run `bash scripts/check-billing.sh "$DEVICE"` separately for transient errors, mismatched logins, interrupted delivery and duplicate checks.
+
+In the sales build, a temporary verification failure leaves the purchase unfinished. The app retries the same proof after waits of 3, 15 and 60 seconds while it can run. A later foreground check, account refresh or explicit restore can recover unfinished deliveries. The retry never starts a purchase. Switching logins prevents the old task from submitting a receipt for the new session.
+
+The Xcode adapter is confined to the test process and excluded from the service image. It checks simulated product and account fields without establishing Apple certificate trust. Use [Apple’s StoreKit test session](https://developer.apple.com/documentation/storekittest/sktestsession) only in the isolated simulator. Do not configure production or staging with the test transport.
+
 ## Verification before release
 
 From `Service`, run `node --test apple.test.mjs` after installing the locked dependencies. Tests use synthetic signatures and mock Apple network responses and certificate trust. They do not prove that live signing, account configuration, server connectivity or App Review purchases work.
