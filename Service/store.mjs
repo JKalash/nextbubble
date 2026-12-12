@@ -115,7 +115,8 @@ export function store(pool, master, limits) {
     async bind({stage, team, bundle}) {
       // Resolve the migration columns as the runtime role before creating a
       // binding or serving traffic. No account data is returned.
-      await pool.query(`SELECT a.incarnation,a.authorized_at,a.verified_at,s.issued_at
+      await pool.query(`SELECT a.incarnation,a.authorized_at,a.verified_at,a.subscription_attempt,
+        a.subscription_applied,s.issued_at
         FROM accounts a JOIN sessions s ON a.id=s.account LIMIT 0`)
       await pool.query('SELECT pending FROM usage LIMIT 0')
       const expected = keyed('service-binding:v1:', JSON.stringify([stage,team,bundle]))
@@ -193,15 +194,31 @@ export function store(pool, master, limits) {
         await db.query('DELETE FROM accounts WHERE id=$1',[id])
       })
     },
-    async subscription({id,incarnation}, {originalID,expiresAt}, checked, {refresh=false}={}) {
+    async beginSubscriptionCheck({id,incarnation}) {
+      if (limits.salesEnabled !== true) throw new Failure(403,'store_closed')
+      // Serialize only the allocation. Release the connection before calling Apple.
+      const {rows} = await pool.query(`UPDATE accounts SET subscription_attempt=subscription_attempt+1
+        WHERE id=$1 AND incarnation=$2 RETURNING subscription_attempt AS attempt,clock_timestamp() AS checked`,
+        [id,incarnation])
+      return allowed(rows[0])
+    },
+    async subscription({id,incarnation}, {originalID,expiresAt}, {attempt,checked}, {refresh=false}={}) {
       if (limits.salesEnabled !== true) throw new Failure(403,'store_closed')
       // Polling can only update the chain still on file. A restore may
       // switch chains only with verified, unexpired time, never an old refund.
-      await pool.query(`UPDATE accounts SET original_id=$2,paid_until=$3,checked_at=$4
-        WHERE id=$1 AND incarnation=$5
-          AND (checked_at IS NULL OR checked_at <= $4 OR (original_id<>$2 AND paid_until<=clock_timestamp()))
+      const {rowCount} = await pool.query(`UPDATE accounts SET original_id=$2,paid_until=$3,checked_at=$4,
+          subscription_applied=$7
+        WHERE id=$1 AND incarnation=$5 AND subscription_applied<$7 AND $7<=subscription_attempt
           AND (original_id=$2 OR (NOT $6::boolean AND (original_id IS NULL OR $3>clock_timestamp())))`,
-        [id,originalID,expiresAt,checked,incarnation,refresh])
+        [id,originalID,expiresAt,checked,incarnation,refresh,attempt])
+      if (rowCount || refresh) return
+      // An inactive restore of a different purchase may have finished first.
+      // Check the old proof again before granting time. It could have been
+      // refunded while the account switched between purchases.
+      const other = await pool.query(`SELECT 1 FROM accounts WHERE id=$1 AND incarnation=$2
+        AND original_id<>$3 AND paid_until<=clock_timestamp() AND $4::timestamptz>clock_timestamp()
+        AND subscription_applied>$5`,[id,incarnation,originalID,expiresAt,attempt])
+      if (other.rowCount) return 'recheck'
     },
     async reserve(token, request, kind, signal) {
       return transaction(pool,async db => {

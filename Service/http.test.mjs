@@ -207,6 +207,7 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
     identity.refreshSubscription = check
   })
   const previous = await db.account(token)
+  const priorCheck = await db.beginSubscriptionCheck(previous)
   const sibling = await login(auth.code)
   assert.equal((await call('account',undefined,token,undefined,'DELETE')).status,200)
   assert.equal(revoked,'fake-refresh')
@@ -220,7 +221,8 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   })
   await t.test('late verification and refunds cannot cross account deletion and recreation',async()=>{
     assert.notEqual((await db.account(replacement.token)).incarnation,previous.incarnation)
-    await db.subscription(previous,{originalID:'old-purchase',expiresAt:new Date(Date.now()+3600000)},new Date())
+    await db.subscription(previous,{originalID:'old-purchase',expiresAt:new Date(Date.now()+3600000)},priorCheck)
+    await assert.rejects(db.beginSubscriptionCheck(previous),{status:401})
     assert.equal((await db.account(replacement.token)).original_id,null)
     await db.reserve(replacement.token,first,'reply')
     await db.refund(previous,first)

@@ -45,6 +45,11 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS verified_at timestamptz NOT NULL D
 -- the same stable Apple appAccountToken.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS incarnation uuid NOT NULL DEFAULT gen_random_uuid();
 
+-- Order overlapping StoreKit checks across replicas without holding a lock
+-- while waiting on Apple. Failed attempts never advance the applied counter.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS subscription_attempt bigint NOT NULL DEFAULT 0;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS subscription_applied bigint NOT NULL DEFAULT 0;
+
 -- Prior session issue times are unknown. Only new sessions get an issue time.
 -- Re-running the schema must not make a legacy token look newly authorized.
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS issued_at timestamptz;

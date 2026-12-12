@@ -37,7 +37,7 @@ try {
       const user = await db.account(tokens[name])
       ids[name] = user.id
       if (['erased','rejoined','subscriber','expired'].includes(name)) {
-        await db.subscription(user,purchase('fake-'+name),new Date())
+        await db.subscription(user,purchase('fake-'+name),await db.beginSubscriptionCheck(user))
       }
     }
     await db.reserve(tokens.erased,randomUUID(),'reply')

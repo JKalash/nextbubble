@@ -62,8 +62,11 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
     const key = user.incarnation+':'+user.original_id
     if (!freshLogin && retryAfter.get(key) > now) return
     if (!refreshing.has(key)) {
-      const update = identity.refreshSubscription({originalID:user.original_id,accountID:user.id})
-        .then(result=>db.subscription(user,result,new Date(now),{refresh:true}))
+      const update = db.beginSubscriptionCheck(user)
+        .then(async check=>{
+          const result = await identity.refreshSubscription({originalID:user.original_id,accountID:user.id})
+          await db.subscription(user,result,check,{refresh:true})
+        })
         .then(()=>retryAfter.delete(key))
         .catch(()=>{
           // Never advance checked_at on failure. Cached time still expires.
@@ -74,6 +77,19 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       refreshing.set(key,update)
     }
     await refreshing.get(key)
+  }
+  async function restorePurchase(user,transaction) {
+    // At most one extra verification if a different, inactive purchase won a race.
+    for (let n=0;n<2;n++) {
+      const check = await db.beginSubscriptionCheck(user)
+      const result = await identity.subscription({transaction,accountID:user.id})
+        .catch(error=>{
+          if (error?.retryable === true) throw new Failure(503,'temporarily_unavailable')
+          throw new Failure(422,'verify_purchase')
+        })
+      if (await db.subscription(user,result,check) !== 'recheck') return
+    }
+    throw new Failure(503,'temporarily_unavailable')
   }
   async function route(req,res) {
     const path = req.method+' '+req.url
@@ -122,13 +138,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       guard('store:'+user.id,8)
       const {transaction} = await read(req)
       requireInput(typeof transaction === 'string' && transaction.length>0 && transaction.length<64000)
-      const checked = new Date()
-      const result = await identity.subscription({transaction,accountID:user.id})
-        .catch(error=>{
-          if (error?.retryable === true) throw new Failure(503,'temporarily_unavailable')
-          throw new Failure(422,'verify_purchase')
-        })
-      await db.subscription(user,result,checked)
+      await restorePurchase(user,transaction)
       return json(res,await status(token))
     }
     await recheckPurchase(user)
