@@ -34,6 +34,7 @@ jobs:
         run: |
           export PATH="$(pg_config --bindir):$PATH"
           npm ci --prefix Service --ignore-scripts --no-fund
+          node --test Evaluation/*.test.mjs
           bash Service/check.sh
           bash Service/smoke.sh
           bash Deployment/rehearse-recovery.sh
