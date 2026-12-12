@@ -775,6 +775,24 @@ import XCTest
         XCTAssertEqual(app.staticTexts["composer"].label, "a\n")
     }
 
+    func testSpaceSettingsDoNotInsertSpace() {
+        launch("grid")
+        XCTAssertTrue(app.buttons["space"].waitForExistence(timeout:4))
+        app.buttons["space"].press(forDuration:0.9)
+        XCTAssertTrue(app.descendants(matching:.any)["Correct common typos"].firstMatch.waitForExistence(timeout:3))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+    }
+
+    func testCancelLetterAndTypeAfterShift() {
+        launch("grid")
+        XCTAssertTrue(app.buttons["e"].waitForExistence(timeout:4))
+        let start = app.buttons["e"].coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+        start.press(forDuration:0.08,thenDragTo:start.withOffset(CGVector(dx:0,dy:125)))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+        for key in ["Shift","A","b","space","c"] { app.buttons[key].tap() }
+        XCTAssertEqual(app.staticTexts["composer"].label,"Ab c")
+    }
+
     func testPlainHoldAndDeliberateAccents() {
         launch("grid")
         XCTAssertTrue(app.buttons["e"].waitForExistence(timeout:4))
