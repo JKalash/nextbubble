@@ -306,6 +306,14 @@ At `f25d72d`, the logical export omitted source tags while keeping the schema. Q
 
 At `d0ef449` and `6d1e02f`, the simulator distinguished a busy network at both login steps from a spent daily reply allowance. All 47 hosted keyboard and account checks passed. Three [companion walkthroughs](../Tests/CompanionUI/AccountTests.swift) verified the privacy summary while signed out, tap-only, automatic and after consent withdrawal. The signed-out walkthrough expanded the service records, checked the cleanup periods, returned to the account and confirmed that retrying sign-in left consent off. The developer device build, 20 generated Vision examples and the hosted Release simulator fixture passed. The hosted screens have not been tested with a live Apple account.
 
+### When the chat refuses a reply
+
+A chat can accept every deletion and then refuse the replacement. Before `5416d06`, a refused suggestion counted as inserted, and typing the same words later could let Undo erase them. The keyboard now checks the active document, cursor and visible text after insertion. It reads once on an immediate change and retries an unchanged field up to 16 times at five millisecond intervals. An unconfirmed write offers no Undo or Remember. Opt-in diagnostics count an insertion only on confirmation and count the first observed change on our keys in the same field. These counts cannot establish a send. A slow or limited text window can cause an undercount. Start a fresh measurement window on this version when using the [pilot calculator](../Evaluation/pilot.html).
+
+If the original excerpt was removed and the field still shows the exact gap, **Restore draft** can put those words back for up to 30 seconds. The keyboard keeps the excerpt in memory and checks again immediately before writing. It never deletes additional text on restore. If the host shows only part of the requested replacement, check the draft manually. A late host write can still occur after the last check. On a device, test the character limit, a cursor move, switching chats and a slow field with a disposable draft.
+
+At `99594fc`, six [keyboard walkthroughs](../Tests/KeyboardUI/KeyboardUI.swift) passed on the review simulator. The refusal case restored “running a little late” with one tap. The [proxy tests](../Tests/KeyboardHosted/SelectionTests.swift) also covered delayed, clipped and redirected writes, repeated refusal during Undo, access loss, secure fields, a new copy, and a fresh screenshot. All 106 isolated developer tests, 112 with the separate paste changes and 47 hosted tests passed. The unsigned iPhone build, 20 generated Vision samples, hosted simulator Release package inspection and nine evaluation tests passed. These checks used synthetic data.
+
 ## Reproduce
 
 Use Xcode and XcodeGen on macOS, Node 24, PostgreSQL 17 tools and OpenSSL 3. Set `DEVICE` to an isolated iPhone simulator UDID. These tests use no paid provider calls.
