@@ -182,10 +182,16 @@ if (process.env.PAIRED === '1') {
         const counters = {reply:0,translation:0,guidance:0}
         const latencies = {reply:[],translation:[],guidance:[]}
         const both = [], late = [], routed = workers.map(()=>0)
+        const outstanding = workers.map(()=>0)
         let draining, closingAt, closedAfterMs, prior
         const start = performance.now()
         function choose(index) {
-          if (routing==='skewed') return index%4===3 ? 1 : 0
+          if (routing==='skewed' || routing==='least') {
+            // Same 3:1 preference for both runs. In the second, break
+            // ties with that preference but always pick the lighter queue.
+            const preferred = index%4===3 ? 1 : 0
+            return routing==='least' && outstanding[preferred]>outstanding[1-preferred] ? 1-preferred : preferred
+          }
           if (routing==='drain' && performance.now()-start>=4000 && !draining) {
             // Withdraw the last worker from routing before closing its listener.
             // Previously accepted translations, replies and usage writes must finish.
@@ -207,7 +213,8 @@ if (process.env.PAIRED === '1') {
             const began = performance.now()
             const target = choose(worker)
             routed[target]++
-            const {status,text} = await workers[target].assist(token,input)
+            outstanding[target]++
+            const {status,text} = await workers[target].assist(token,input).finally(()=>{ outstanding[target]-- })
             const done = performance.now()
             if (status===503) {
               assert.equal(JSON.parse(text).error,'capacity')
@@ -260,9 +267,11 @@ if (process.env.PAIRED === '1') {
       const single = await run([main],tokens,30,300,64)
       const paired = await run([main,second],tokens,30,300,64)
       const skewed = await run([main,second],tokens,30,300,64,'skewed',300)
+      const least = await run([main,second],tokens,30,300,64,'least',900)
       const third = await main.replica()
       const drain = await run([main,second,third],tokens,30,300,64,'drain',600)
       assert.ok(skewed.dropped>0)
+      assert.deepEqual(least,{both:300,dropped:0})
       assert.deepEqual(drain,{both:300,dropped:0})
       assert.deepEqual(trial,{both:36,dropped:0})
       assert.ok(single.dropped>0)

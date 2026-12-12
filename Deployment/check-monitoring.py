@@ -70,6 +70,9 @@ for rule in [
     require(rule in checks, "missing pilot activation or network rule")
 require(template["Parameters"]["EuropeanProjectVerified"]["Default"] == "false", "unverified EU project")
 container, = properties("Task")["ContainerDefinitions"]
+require(properties("Pool").get("TargetGroupAttributes") == [
+    {"Key": "load_balancing.algorithm.type", "Value": "least_outstanding_requests"}
+], "check request distribution when multiple tasks are healthy")
 require(container.get("StopTimeout") == 75, "check shutdown grace period for in-flight requests and refunds")
 require(container["Image"] == ref("Image") and container["ReadonlyRootFilesystem"] is True and
         not {"Command", "EntryPoint", "EnvironmentFiles"} & container.keys(), "unexpected pilot container")

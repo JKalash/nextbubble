@@ -142,6 +142,8 @@ Resources:
       Protocol: HTTP
       TargetType: ip
       HealthCheckPath: /ready
+      TargetGroupAttributes:
+        - {Key: load_balancing.algorithm.type, Value: least_outstanding_requests}
       VpcId: !Ref Vpc
   Listener:
     Type: AWS::ElasticLoadBalancingV2::Listener
