@@ -1023,6 +1023,39 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(f.requests.count,1)
     }
 
+    @MainActor func testSavedChatCannotAutoTranslateEditsToPracticeDraft() async throws {
+        let f = try HighlightFixture()
+        var chat = SavedChat(name:"Mira")
+        chat.add(.them,"¿Estás libre mañana?",language:.es)
+        defer { try? SavedChatStore.keychain.remove(id:chat.id); f.close() }
+        try SavedChatStore.keychain.save(chat)
+
+        let sample = KeyboardPracticeSample.plans
+        f.board.setItems([["public.utf8-plain-text":sample.message, KeyboardPracticeSample.marker:Data([1])]])
+        f.state.pasteAndSuggest(sample.message)
+        XCTAssertEqual(f.state.chat.practice,sample)
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(suggestion,captureID:nil)
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text,suggestion.reply)
+        XCTAssertTrue(f.requests.isEmpty)
+
+        // Explicitly using history authorizes the chat, not the practice text in the field.
+        f.state.openReply()
+        f.state.loadSavedChats()
+        f.state.reply(savedChat:chat.id)
+        try await f.settle { f.state.incoming.finished && f.state.chat.coaching != nil }
+        f.state.backToKeys()
+        let count = f.requests.count
+        XCTAssertGreaterThan(count,0)
+        f.state.type(" Can we meet tomorrow?")
+        XCTAssertFalse(f.state.hasEditableDraft)
+        try await Task.sleep(for:.milliseconds(800))
+        XCTAssertEqual(f.requests.count,count)
+        XCTAssertTrue(f.state.outgoing.source.isEmpty)
+        XCTAssertFalse(f.requests.contains { $0.contains(suggestion.reply) })
+    }
+
     @MainActor func testSelectingAPracticeReplyStaysOffline() async throws {
         let f = try HighlightFixture(automatic:true)
         defer { f.close() }

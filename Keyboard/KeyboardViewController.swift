@@ -784,19 +784,20 @@ final class KeyboardState: ObservableObject {
         guard afterKeyEdit, let previous, previous.document == context.document,
               (previous.before ?? "") + (previous.selected ?? "") + (previous.after ?? "") !=
                 (context.before ?? "") + (context.after ?? "") else { return }
-        guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, selectionFieldAllowed(),
-              preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true,
-              preferences.liveRepliesAvailable, let target = chatLanguage, target != preferences.primary,
-              !context.hasSelection, (context.after ?? "").isEmpty else { return }
+        // Choosing a saved chat can set a translation target while the same
+        // composer still holds a practice reply. Keep those edits offline.
+        guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, canPrepareDraft(context),
+              preferences.suggestsRepliesAutomatically, preferences.liveRepliesAvailable,
+              let target = chatLanguage, target != preferences.primary else { return }
         let draft = context.source
-        guard draft.contains(where: \.isLetter), ClipboardFilter.allows(draft) else { return }
+        guard ClipboardFilter.allows(draft) else { return }
         let expected = preferences
         draftJob = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(550))
             guard let self, !Task.isCancelled, self.profileIsCurrent(), !self.editing,
                   !self.reviewing, !self.showsInlineReplies, !self.hasWaitingCapture,
-                  self.owner?.hasFullAccess == true, self.selectionFieldAllowed(),
-                  self.capture() == context, self.draftAnchor == context, self.chatLanguage == target,
+                  self.canPrepareDraft(context), self.capture() == context,
+                  self.draftAnchor == context, self.chatLanguage == target,
                   !self.expireContext(verifySaved: true) else { return }
             // The clipboard and screenshot timers can lag behind a new conversation.
             // Never send a pending draft if consent or its context changed meanwhile.
