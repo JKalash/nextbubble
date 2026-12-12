@@ -122,6 +122,32 @@ import CoreGraphics
             check(end(start.x, -1) == .cancel && end(size.width, 0) == .cancel, "slide off keyboard cancels")
         }
         check(NumberSlide.destination(from: .zero, to: .zero, in: .zero) == .cancel, "empty keyboard has no keys")
+        check(EmojiGroup.faces.items.first == "😂" && EmojiGroup.hearts.items.first == "❤️", "quick reactions")
+        check(EmojiGroup.hearts.items.contains("❤️‍🔥"), "keep joined heart in one key")
+        check(EmojiGroup.faces.items.contains("😮‍💨"), "keep joined face in one key")
+        for group in EmojiGroup.allCases {
+            let items = group.items
+            check(!items.isEmpty && Set(items).count == items.count, "distinct \(group.rawValue) keys")
+            check(items.allSatisfy { $0.count == 1 && $0.unicodeScalars.first?.properties.isEmoji == true },
+                  "one emoji grapheme per key in \(group.rawValue)")
+            for item in items {
+                var typo = typeWord("teh")
+                check(typo.key(item, at: field("teh")) == nil && typo.key(" ", at: field("teh" + item)) == nil,
+                      "emoji \(item) never rewrites adjacent text")
+            }
+        }
+        check(EmojiGroup.rowCount(86) == 2 && EmojiGroup.rowCount(132) == 3, "compact and portrait emoji rows")
+        for width: CGFloat in [310, 385, 780, 1024] {
+            let emoji = EmojiGroup.keyWidth(width)
+            let toggle = NumberSlide.toggleWidth(width)
+            let enter = min(130, NumberSlide.sideWidth(width) * 1.5)
+            let spaceWithGlobe = width - toggle - 39 - emoji - enter
+            check(emoji >= 44 && spaceWithGlobe >= 100, "space stays usable with emoji and globe")
+            let size = CGSize(width: width, height: 200)
+            let gesture = NumberSlide.destination(from: CGPoint(x: toggle / 2, y: 180),
+                                                  to: CGPoint(x: toggle + emoji / 2, y: 180), in: size)
+            check(gesture == .cancel, "123 slide cannot activate emoji")
+        }
         print("Passed \(count) typing checks")
     }
 }
