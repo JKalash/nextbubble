@@ -1,0 +1,37 @@
+import { X509Certificate } from 'node:crypto'
+
+// Buffer.from accepts malformed base64. Only accept canonical, single-line encoding.
+export function decodeSecret(encoded, name) {
+  if (typeof encoded !== 'string' || !encoded || encoded.length > 65536) throw new Error('Invalid ' + name)
+  const bytes = Buffer.from(encoded, 'base64')
+  if (bytes.toString('base64') !== encoded) throw new Error('Invalid ' + name)
+  return bytes
+}
+
+function databaseCA(encoded) {
+  const bundle = decodeSecret(encoded, 'PG_CA_BASE64').toString('utf8')
+  const certs = bundle.match(/-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----/g)
+  try {
+    if (certs?.join('').replace(/\s/g, '') === bundle.replace(/\s/g, '') &&
+        certs.every(cert => new X509Certificate(cert).ca)) return bundle
+  } catch { /* Do not surface certificate bytes in startup diagnostics. */ }
+  throw new Error('Invalid PG_CA_BASE64')
+}
+
+export function serviceConfig(env) {
+  const stage = env.NB_STAGE ?? (env.NODE_ENV === 'production' ? undefined : 'global')
+  if (stage !== 'global' && stage !== 'eu-staging') throw new Error('Set NB_STAGE to global or eu-staging')
+  if (env.NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new Error('TLS verification is required')
+  if (stage === 'eu-staging') {
+    // This is an operator attestation, not a way to enable residency on an API key.
+    // https://developers.openai.com/api/docs/guides/data-residency
+    if (env.NB_EU_PROJECT_CONFIRMED !== 'true') throw new Error('Confirm the EU project with NB_EU_PROJECT_CONFIRMED')
+    if (env.APPLE_PRODUCT_ID !== undefined) throw new Error('Remove APPLE_PRODUCT_ID for eu-staging')
+    if (!env.PG_CA_BASE64) throw new Error('Missing PG_CA_BASE64 for eu-staging')
+  } else if (env.NB_EU_PROJECT_CONFIRMED !== undefined) {
+    throw new Error('NB_EU_PROJECT_CONFIRMED requires NB_STAGE=eu-staging')
+  }
+  const ssl = {rejectUnauthorized:true}
+  if (env.PG_CA_BASE64 !== undefined) ssl.ca = databaseCA(env.PG_CA_BASE64)
+  return {stage, ssl, productID:env.APPLE_PRODUCT_ID || undefined}
+}

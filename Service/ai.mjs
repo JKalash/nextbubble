@@ -84,9 +84,14 @@ When that mix is unknown prefer my base language for mixed messages. Explain the
   }
 }
 
-export function provider(apiKey) {
+// The destination is fixed at startup. Never retry a regional request on another endpoint.
+export function provider(apiKey, stage) {
+  if (stage !== 'global' && stage !== 'eu-staging') throw new Error('Invalid provider stage')
+  const destination = stage === 'eu-staging'
+    ? 'https://eu.api.openai.com/v1/chat/completions'
+    : 'https://api.openai.com/v1/chat/completions'
   return async (body, signal) => {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetch(destination, {
       method:'POST', redirect:'error', signal,
       headers:{'Content-Type':'application/json',Authorization:'Bearer ' + apiKey},
       body:JSON.stringify(body)

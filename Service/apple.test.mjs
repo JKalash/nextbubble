@@ -224,3 +224,16 @@ test('External Apple revocation and deletion events verify against the app and p
   const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
   await assert.rejects(api.verifyNotification({ payload: await token(claims, key) }), denied)
 })
+
+test('Inline Apple sign-in key works without a file and rejects malformed or ambiguous configuration', async t => {
+  const { APPLE_SIGN_IN_KEY_FILE, ...inline } = env
+  const pem = signIn.privateKey.export({ type: 'pkcs8', format: 'pem' })
+  inline.APPLE_SIGN_IN_KEY_BASE64 = Buffer.from(pem).toString('base64')
+  mockSignIn(t, async () => Response.json({ id_token: await token(), refresh_token: refreshToken }))
+  assert.deepEqual(await apple(inline).signIn(signInRequest), { subject:'person', refreshToken })
+  assert.throws(() => apple({ ...inline, APPLE_SIGN_IN_KEY_FILE }), /Set only one/)
+  for (const value of ['', inline.APPLE_SIGN_IN_KEY_BASE64 + '?', Buffer.from('fake key').toString('base64')]) {
+    assert.throws(() => apple({ ...inline, APPLE_SIGN_IN_KEY_BASE64:value }),
+      { message:'Invalid APPLE_SIGN_IN_KEY_BASE64' })
+  }
+})

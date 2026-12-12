@@ -1,3 +1,4 @@
+import { decodeSecret } from './config.mjs'
 import { createPrivateKey } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose'
@@ -18,10 +19,15 @@ function required(env, name) {
   return env[name].trim()
 }
 
-function signingKey(env, name) {
-  const key = createPrivateKey(readFileSync(required(env, name)))
-  if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new Error('Invalid ' + name)
-  return key
+function signingKey(env, name, inlineName) {
+  const inline = inlineName && env[inlineName] !== undefined
+  if (inline && env[name] !== undefined) throw new Error('Set only one of ' + name + ' or ' + inlineName)
+  try {
+    const pem = inline ? decodeSecret(env[inlineName], inlineName) : readFileSync(required(env, name))
+    const key = createPrivateKey(pem)
+    if (key.asymmetricKeyDetails?.namedCurve === 'prime256v1') return key
+  } catch { /* Keep key material out of diagnostics. */ }
+  throw new Error('Invalid ' + (inline ? inlineName : name))
 }
 
 // Avoid passing Apple response bodies, nested errors or transaction IDs to the HTTP layer.
@@ -43,7 +49,7 @@ export function apple(env) {
   const bundle = required(env, 'APPLE_BUNDLE_ID')
   const team = required(env, 'APPLE_TEAM_ID')
   const kid = required(env, 'APPLE_SIGN_IN_KEY_ID')
-  const signing = signingKey(env, 'APPLE_SIGN_IN_KEY_FILE')
+  const signing = signingKey(env, 'APPLE_SIGN_IN_KEY_FILE', 'APPLE_SIGN_IN_KEY_BASE64')
   const keys = createRemoteJWKSet(new URL('/auth/keys', issuer))
   const store = env.APPLE_PRODUCT_ID ? subscriptions(env, bundle) : undefined
 
