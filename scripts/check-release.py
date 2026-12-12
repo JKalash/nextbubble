@@ -76,13 +76,24 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
                     require("Default" in ent.get("com.apple.developer.applesignin", []), "Missing signed Apple login capability")
             except (OSError, ValueError, plistlib.InvalidFileException, subprocess.SubprocessError):
                 issues.append(f"{item.name} signature or entitlements invalid")
+        require("NSMicrophoneUsageDescription" not in fields and "NSSpeechRecognitionUsageDescription" not in fields,
+                "Unexpected audio permissions in the keyboard pilot")
         if item != app:
             ext = fields.get("NSExtension", {})
             kind = "com.apple.share-services" if identifier == identity+".capture" else "com.apple.keyboard-service"
             require(ext.get("NSExtensionPointIdentifier") == kind, "Extension point mismatch")
+            attributes = ext.get("NSExtensionAttributes", {})
             if kind == "com.apple.keyboard-service":
-                require(ext.get("NSExtensionAttributes", {}).get("RequestsOpenAccess") is True,
-                        "Missing keyboard network entitlement request")
+                require(attributes.get("RequestsOpenAccess") is True, "Missing keyboard network entitlement request")
+                require(attributes.get("IsASCIICapable") is True and attributes.get("PrimaryLanguage") == "en-US",
+                        "Unexpected default keyboard layout")
+                expected_class = "KeyboardViewController"
+            else:
+                require(attributes.get("NSExtensionActivationRule") == {"NSExtensionActivationSupportsImageWithMaxCount": 1},
+                        "Share extension must accept a single screenshot")
+                expected_class = "ScreenshotShareViewController"
+            require(ext.get("NSExtensionPrincipalClass", "").endswith("." + expected_class),
+                    "Unexpected extension entry point")
         exe = item / fields.get("CFBundleExecutable","")
         if exe.is_file() and exe.parent == item and not exe.is_symlink():
             binary = exe.read_bytes()
@@ -94,6 +105,12 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
         host = fields.get("NBSERVICE_HOST", "")
         require(host == main.get("NBSERVICE_HOST") and valid_host(host, fixture), "Invalid service hostname")
         if identifier == identity+".capture":
+            # Share reads an image locally. It should have no tracking or collection declaration.
+            if (item/"PrivacyInfo.xcprivacy").exists():
+                share_manifest = plist(item,"PrivacyInfo.xcprivacy")
+                require(not any(share_manifest.get(k) for k in ("NSPrivacyTracking", "NSPrivacyTrackingDomains",
+                                                               "NSPrivacyCollectedDataTypes")),
+                        "Unexpected tracking or collection in screenshot handoff")
             continue
         try:
             privacy = urlparse(fields.get("NBPRIVACY_URL",""))
@@ -103,8 +120,19 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
         except ValueError:
             issues.append("Malformed privacy URL")
         manifest = plist(item,"PrivacyInfo.xcprivacy")
-        require(not any(row.get("NSPrivacyCollectedDataType") == "NSPrivacyCollectedDataTypePurchaseHistory"
-                        for row in manifest.get("NSPrivacyCollectedDataTypes",[])), "Unexpected purchase history in free pilot")
+        # Compare the built bundle to the pilot's reviewed data flow. An
+        # empty manifest or a change to linkage or purpose warrants review.
+        expected = {"NSPrivacyCollectedDataType" + name for name in
+                    ("UserID", "EmailsOrTextMessages", "OtherUserContent", "ProductInteraction")}
+        rows = manifest.get("NSPrivacyCollectedDataTypes", [])
+        require(len(rows) == len(expected) and {row.get("NSPrivacyCollectedDataType") for row in rows} == expected,
+                "Unexpected or missing pilot data collection declarations")
+        require(not manifest.get("NSPrivacyTracking") and not manifest.get("NSPrivacyTrackingDomains")
+                and all(row.get("NSPrivacyCollectedDataTypeTracking") is False for row in rows),
+                "Tracking is outside the pilot data flow")
+        require(all(row.get("NSPrivacyCollectedDataTypeLinked") is True and
+                    row.get("NSPrivacyCollectedDataTypePurposes") == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+                    for row in rows), "Pilot data linkage or purpose changed")
         require(any(row.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
                     and "CA92.1" in row.get("NSPrivacyAccessedAPITypeReasons",[])
                     for row in manifest.get("NSPrivacyAccessedAPITypes",[])), "Missing UserDefaults declaration")

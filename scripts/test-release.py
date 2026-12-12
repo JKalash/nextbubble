@@ -28,15 +28,19 @@ class ArchiveTests(unittest.TestCase):
                           NBPRIVACY_URL="https://privacy.nextbubble.internal/policy")
             if suffix:
                 kind = "com.apple.share-services" if suffix == ".capture" else "com.apple.keyboard-service"
+                entry, attrs = ("ScreenshotShareViewController",
+                                {"NSExtensionActivationRule":{"NSExtensionActivationSupportsImageWithMaxCount":1}}) \
+                    if suffix == ".capture" else ("KeyboardViewController",
+                                                dict(RequestsOpenAccess=True,IsASCIICapable=True,PrimaryLanguage="en-US"))
                 fields["NSExtension"] = dict(NSExtensionPointIdentifier=kind,
-                                             NSExtensionAttributes=dict(RequestsOpenAccess=True))
+                                             NSExtensionPrincipalClass="Pilot."+entry,
+                                             NSExtensionAttributes=attrs)
             self.signatures[bundle] = {
                 "com.apple.developer.team-identifier":team, "application-identifier":team+"."+base+suffix,
                 "keychain-access-groups":[group], "com.apple.developer.applesignin":["Default"]
             }
-            manifest = dict(NSPrivacyAccessedAPITypes=[
-                dict(NSPrivacyAccessedAPIType="NSPrivacyAccessedAPICategoryUserDefaults",
-                     NSPrivacyAccessedAPITypeReasons=["CA92.1"])])
+            manifest = {} if suffix == ".capture" else plistlib.loads(
+                (Path(__file__).resolve().parents[1]/"Hosted/Shared/PrivacyInfo.xcprivacy").read_bytes())
             (bundle/"Info.plist").write_bytes(plistlib.dumps(fields))
             (bundle/"PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest))
             (bundle/"Executable").write_bytes(b"fixture")
@@ -80,6 +84,50 @@ class ArchiveTests(unittest.TestCase):
             fields["NBSERVICE_HOST"] = wrong
             path.write_bytes(plistlib.dumps(fields))
             self.assertIn("Invalid service hostname", self.check())
+
+    def test_draft_and_screenshot_capabilities(self):
+        for bundle in (self.app,self.keyboard,self.share):
+            path = bundle/"Info.plist"
+            original = path.read_bytes()
+            fields = plistlib.loads(original)
+            fields["NSMicrophoneUsageDescription"] = "Example"
+            path.write_bytes(plistlib.dumps(fields))
+            self.assertIn("Unexpected audio permissions in the keyboard pilot",self.check())
+            path.write_bytes(original)
+        for bundle,attr in [(self.share,"NSExtensionActivationRule"),(self.keyboard,"PrimaryLanguage"),
+                            (self.keyboard,"RequestsOpenAccess")]:
+            path = bundle/"Info.plist"
+            original = path.read_bytes()
+            fields = plistlib.loads(original)
+            fields["NSExtension"]["NSExtensionAttributes"].pop(attr)
+            path.write_bytes(plistlib.dumps(fields))
+            self.assertTrue(self.check())
+            path.write_bytes(original)
+            fields = plistlib.loads(original)
+            fields["NSExtension"]["NSExtensionPrincipalClass"] = "Pilot.Wrong"
+            path.write_bytes(plistlib.dumps(fields))
+            self.assertIn("Unexpected extension entry point",self.check())
+            path.write_bytes(original)
+
+    def test_review_pilot_disclosures(self):
+        self.assertEqual(self.check(), [])
+        for bundle in (self.app,self.keyboard):
+            path = bundle/"PrivacyInfo.xcprivacy"
+            original = path.read_bytes()
+            for mutation in ("empty","tracking","domains","purpose","linkage","unexpected"):
+                info = plistlib.loads(original)
+                rows = info["NSPrivacyCollectedDataTypes"]
+                if mutation == "empty": rows.clear()
+                if mutation == "tracking": rows[0]["NSPrivacyCollectedDataTypeTracking"] = True
+                if mutation == "domains": info["NSPrivacyTrackingDomains"] = ["example.invalid"]
+                if mutation == "purpose": rows[0]["NSPrivacyCollectedDataTypePurposes"] = []
+                if mutation == "linkage": rows[0]["NSPrivacyCollectedDataTypeLinked"] = False
+                if mutation == "unexpected": rows[0]["NSPrivacyCollectedDataType"] = "NSPrivacyCollectedDataTypePurchaseHistory"
+                path.write_bytes(plistlib.dumps(info))
+                self.assertTrue(self.check(),mutation)
+            path.write_bytes(original)
+        (self.share/"PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking":True}))
+        self.assertIn("Unexpected tracking or collection in screenshot handoff",self.check())
 
     def test_domain_rules(self):
         valid = validate.__globals__["valid_host"]
