@@ -845,14 +845,17 @@ private struct DeleteKey: UIViewRepresentable {
 struct ReplyPager: View {
     let replies: [String]
     var meanings: [String] = []
-    var expand: (() -> Void)? = nil
+    var selection: Binding<Int>? = nil
+    var expand: ((Int) -> Void)? = nil
     let insert: (Int) -> Void
-    @State private var selected = 0
+    @State private var localSelection = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let page = selection ?? $localSelection
+        let selected = page.wrappedValue
         HStack(spacing: 0) {
-            TabView(selection: $selected) {
+            TabView(selection: page) {
                 ForEach(Array(replies.enumerated()), id: \.offset) { index, text in
                     let meaning = meanings.indices.contains(index) ? meanings[index] : ""
                     // If the wording or its meaning would be clipped, show the full
@@ -870,7 +873,7 @@ struct ReplyPager: View {
             if replies.count > 1 {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
-                        selected = (selected + 1) % replies.count
+                        page.wrappedValue = (selected + 1) % replies.count
                     }
                 } label: {
                     HStack(spacing: 5) {
@@ -890,13 +893,13 @@ struct ReplyPager: View {
         .overlay {
             RoundedRectangle(cornerRadius: 13).strokeBorder(Style.accentEdge).allowsHitTesting(false)
         }
-        .onChange(of: replies) { _, _ in selected = 0 }
+        .onChange(of: replies) { _, _ in page.wrappedValue = 0 }
     }
 
     private func replyButton(_ text: String, meaning: String, index: Int, preview: Bool) -> some View {
         let opensPanel = preview && expand != nil
         return Button {
-            if opensPanel { expand?() }
+            if opensPanel { expand?(index) }
             else { insert(index) }
         } label: {
             HStack(spacing: 8) {

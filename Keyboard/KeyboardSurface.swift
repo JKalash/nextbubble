@@ -4,11 +4,24 @@ import UniformTypeIdentifiers
 struct KeyboardSurface: View {
     @ObservedObject var state: KeyboardState
     @ObservedObject private var outgoing: Conversation
+    @ObservedObject private var chat: Conversation
     @State private var inspectingDraft = false
+    @State private var replyPage = 0
+    @State private var inspectingReply = false
 
     init(state: KeyboardState) {
         self.state = state
         outgoing = state.outgoing
+        chat = state.chat
+    }
+
+    // Retain only the page number. Resolve all text from the current exchange.
+    private var reviewedReply: Suggestion? {
+        guard inspectingReply, state.showsInlineReplies, state.placement == nil,
+              state.pasteReview == nil, state.captureReview == nil, !state.hasWaitingCapture,
+              !chat.thinking, chat.error == nil, chat.coachError == nil,
+              let replies = chat.coaching?.replies, replies.indices.contains(replyPage) else { return nil }
+        return replies[replyPage]
     }
 
     private var hasDraft: Bool {
@@ -23,6 +36,9 @@ struct KeyboardSurface: View {
                     if state.placement != nil {
                         Button("Back to replies", systemImage: "chevron.left", action: state.cancelPlacement)
                             .font(.subheadline.weight(.semibold))
+                    } else if reviewedReply != nil {
+                        Button("All replies", systemImage: "chevron.left") { inspectingReply = false }
+                            .font(.subheadline.weight(.semibold))
                     } else {
                         Text(state.owner?.hasFullAccess == false ? "Reply setup" :
                              state.captureReview != nil ? "Check who said what" : "Conversation")
@@ -34,16 +50,28 @@ struct KeyboardSurface: View {
                         .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle)
                 }
                 .padding(.horizontal, 6).frame(height: 36)
-                ReplyPanel(state: state, chat: state.chat, incoming: state.incoming)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .cardSurface(radius: 18)
+                Group {
+                    if let reviewedReply, let replies = chat.coaching?.replies {
+                        FullReplyReview(state: state, incoming: state.incoming, suggestion: reviewedReply,
+                                        index: replyPage, count: replies.count)
+                    } else {
+                        ReplyPanel(state: state, chat: chat, incoming: state.incoming)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .cardSurface(radius: 18)
             } else if inspectingDraft && outgoing.finished && !state.hasWaitingCapture {
                 draftReview
             } else {
                 assistStrip.disabled(state.editing)
                 if state.showsInlineReplies {
-                    InlineReplyStrip(state: state, chat: state.chat)
-                        .frame(height: state.isCompact ? KeyboardViewController.Heights.repliesLandscape - 5 : KeyboardViewController.Heights.replies)
+                    InlineReplyStrip(state: state, chat: chat, page: $replyPage) { index in
+                        state.openReply()
+                        guard state.reviewing else { return }
+                        replyPage = index
+                        inspectingReply = true
+                    }
+                    .frame(height: state.isCompact ? KeyboardViewController.Heights.repliesLandscape - 5 : KeyboardViewController.Heights.replies)
                 }
                 TypingKeys(compact: state.isCompact, type: state.type, delete: state.deleteCharacter,
                            offersCorrections: true, returnAction: state.returnAction) {
@@ -59,6 +87,13 @@ struct KeyboardSurface: View {
         .tint(Style.accent)
         .disabled(state.editing && !state.correctingWord)
         .onChange(of: outgoing.source) { _, _ in inspectingDraft = false }
+        .onChange(of: chat.coaching) { _, _ in
+            replyPage = 0
+            inspectingReply = false
+        }
+        .onChange(of: state.reviewing) { _, open in
+            if !open { inspectingReply = false }
+        }
     }
 
     private var draftReview: some View {
@@ -336,6 +371,8 @@ private struct GlobeButton: UIViewRepresentable {
 private struct InlineReplyStrip: View {
     @ObservedObject var state: KeyboardState
     @ObservedObject var chat: Conversation
+    @Binding var page: Int
+    let review: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 5) {
@@ -366,7 +403,7 @@ private struct InlineReplyStrip: View {
                 } else {
                     let captureID = state.captureReply?.id
                     ReplyPager(replies: replies.map(\.reply), meanings: replies.map(\.meaning),
-                               expand: state.openReply) { index in
+                               selection: $page, expand: review) { index in
                         state.applyInline(replies[index], captureID: captureID)
                     }
                 }
@@ -505,6 +542,59 @@ private struct ReplyContextStrip: View {
                 .labelStyle(.titleOnly).buttonBorderShape(.capsule).controlSize(.small).tint(Style.action)
                 .accessibilityLabel("Paste message and suggest replies")
             }
+        }
+    }
+}
+
+/// A clipped suggestion opens on the exact option tapped. The action follows
+/// the full wording and gloss, even when either takes more than one screen.
+private struct FullReplyReview: View {
+    @ObservedObject var state: KeyboardState
+    @ObservedObject var incoming: Conversation
+    let suggestion: Suggestion
+    let index: Int
+    let count: Int
+
+    var body: some View {
+        let captureID = state.captureReply?.id
+        let name = state.capturedReplyTitle ?? state.savedChatName
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if let original = state.replyAnchorText {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "arrow.turn.down.right").foregroundStyle(Style.accent)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(original).foregroundStyle(.secondary).lineLimit(2)
+                            if incoming.source == original, incoming.finished {
+                                Text(incoming.translation).foregroundStyle(Style.insight).lineLimit(2)
+                            }
+                        }
+                    }
+                    .font(.footnote)
+                    Divider()
+                }
+                HStack {
+                    Text("Reply \(index + 1) of \(count)")
+                    if let name { Text("· \(name)").lineLimit(1).truncationMode(.middle) }
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(Style.accent)
+                Text(suggestion.reply).font(.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                if !suggestion.meaning.isEmpty {
+                    Text(suggestion.meaning).font(.subheadline).foregroundStyle(Style.insight)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button {
+                    state.chooseReply(suggestion.reply, captureID: captureID)
+                } label: {
+                    Text(state.highlight == nil ? "Use reply" : "Replace selection")
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.borderedProminent).tint(Style.action).buttonBorderShape(.capsule)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
         }
     }
 }
