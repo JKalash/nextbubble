@@ -21,6 +21,8 @@ bash Deployment/check-image.sh nextbubble-check
 
 The build and image pulls require network access. The test containers share an internal network with no published ports. The check runs the packaged entry point as a non-root user on a read-only filesystem with 0.25 CPU and 512 MiB. It generates temporary credentials, applies the schema to a disposable PostgreSQL 17 database and verifies TLS with a restricted database role. It checks refusal to start with a product ID or missing EU confirmation, then checks readiness, a challenge, denial of anonymous use and clean shutdown. No Apple, cloud or AI account is used. On Apple silicon, enable x86-64 emulation before running. Allow extra startup time for emulation.
 
+A second read-only container runs the [session test](check-session.mjs) from standard input. It imports the packaged server with synthetic Apple and model responses. The client uses HTTP over loopback. A generated signing key exercises token verification. A duplicate answer leaves the one-reply allowance intact. One valid reply exhausts it. The next request must stop before contacting the provider. The test also streams a translation, checks the closed store, deletes the account and verifies that the old session no longer works. A direct database query checks that deletion removed account, session and per-user usage records while all three attempted provider calls still count against the service budget. The test code stays outside the distributable image.
+
 The pinned Node and PostgreSQL base images need regular updates and vulnerability review. This test does not perform that review.
 
 ## Upgrades

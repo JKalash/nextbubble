@@ -119,4 +119,14 @@ tls=$(docker exec "$database" psql -XAt -U postgres -c \
 docker stop --time 15 "$api" >/dev/null
 [[ "$(docker inspect --format '{{.State.ExitCode}}' "$api")" == 0 ]] || { echo "Service did not shut down cleanly" >&2; exit 1; }
 echo "PASS  Private HTTP, readiness, Postgres TLS, challenge, refused anonymous request and graceful shutdown"
+# A second process imports the same packaged server. Only outbound Apple and
+# model responses are simulated. No test provider ships in the image.
+docker run --rm -i "${runtime[@]}" --env-file "$work/api.env" --memory 512m --cpus 0.25 \
+  -e BIND_ADDRESS=127.0.0.1 -e FREE_REPLIES=1 -e FREE_TRANSLATIONS=1 \
+  "$image" node --input-type=module < Deployment/check-session.mjs
+remaining=$(docker exec "$database" psql -XAt -U postgres -v ON_ERROR_STOP=1 -c \
+  "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions),
+          (SELECT count(*) FROM usage), (SELECT sum(requests) FROM daily_budget)")
+[[ "$remaining" == '0|0|0|3' ]] || { echo "Inconsistent account removal or service budget" >&2; exit 1; }
+echo 'PASS  Synthetic signed login, sales off, reply refund and limit, translation, revocation and account deletion'
 echo "Local image $image"
