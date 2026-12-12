@@ -41,6 +41,8 @@ try {
       }
     }
     await db.reserve(tokens.erased,randomUUID(),'reply')
+    await db.admitLogin('198.51.100.10',300)
+    assert.equal((await query('SELECT count(*)::int AS n FROM login_windows')).n,1)
     state.nonce = await db.challenge()
     state.pending = await db.challenge()
     // A population of 10,000 accounts at backup time. No real Apple calls.
@@ -51,6 +53,7 @@ try {
     assert.equal((await snapshot()).accounts,10000)
     console.log('PASS  Seeded 10,000 synthetic accounts including four simulated subscriptions')
   } else if (phase === 'after') {
+    await db.admitLogin('198.51.100.11',300)
     await db.consume(state.nonce)
     assert.equal(await db.remove(tokens.erased,async()=>{throw new Error('simulated outage')}),false)
     assert.equal((await query('SELECT count(*)::int AS n FROM pending_revocations')).n,1)
@@ -88,6 +91,7 @@ try {
     for (const nonce of [state.nonce,state.pending]) await assert.rejects(db.consume(nonce),{status:401})
     assert.equal((await query('SELECT count(*)::int AS n FROM sessions')).n,0)
     assert.equal((await query('SELECT count(*)::int AS n FROM challenges')).n,0)
+    assert.equal((await query('SELECT count(*)::int AS n FROM login_windows')).n,0)
     assert.equal((await query('SELECT count(*)::int AS n FROM accounts WHERE original_id IS NOT NULL')).n,2)
     console.log('PASS  9,998 accounts recovered in order with no old sessions or challenges')
 

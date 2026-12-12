@@ -69,6 +69,8 @@ try {
   const accounts = ['deleted','revoked','logged-out','active']
   const tokens = []
   for (const person of accounts) tokens.push(await live.signIn(fixture(person)))
+  await live.admitLogin('198.51.100.10',300)
+  assert.equal((await source.query('SELECT 1 FROM login_windows')).rowCount,1)
   const nonce = await live.challenge()
   const completeReply = async token => {
     const request = randomUUID()
@@ -78,7 +80,7 @@ try {
   for (const token of tokens.slice(0,3)) await completeReply(token)
   const args = ['-h',socket,'-p','5432','-U',owner,'-w','--no-owner','--no-privileges']
   const file = socket+'/fixture.dump'
-  execFileSync('pg_dump',[...args,'-Fc','-f',file,'pilot_source'])
+  execFileSync('pg_dump',[...args,'--exclude-table-data=public.login_windows','-Fc','-f',file,'pilot_source'])
 
   // Changes deliberately occur AFTER the backup, including one more billable reservation.
   await live.consume(nonce)
@@ -96,6 +98,8 @@ try {
   execFileSync('pg_restore',[...args,'--exit-on-error','--single-transaction','-d','quarantined_restore',file])
   // A local owner deliberately reproduces the hazard. No service is attached to this restore.
   await restored.bind(binding)
+  assert.equal((await archive.query('SELECT 1 FROM login_windows')).rowCount,0)
+  console.log('PASS  Logical backup contains the login counter schema with no source tags')
   await assert.rejects(store(archive,randomBytes(32),limits).bind(binding),/binding mismatch/)
   for (const token of tokens) await restored.account(token)
   await restored.consume(nonce)
@@ -104,7 +108,7 @@ try {
   console.log('PASS  Isolated restore reproduces four stale sessions, a replayable challenge and an undercount')
 
   // Only reconciled aggregate totals cross the boundary. The source remains available in this fixture.
-  for (const table of ['accounts','sessions','challenges','usage','daily_budget']) {
+  for (const table of ['accounts','sessions','challenges','usage','daily_budget','login_windows']) {
     assert.equal((await candidate.query('SELECT 1 FROM '+table+' LIMIT 1')).rowCount,0)
   }
   const totals = (await source.query('SELECT day::text, requests FROM daily_budget')).rows

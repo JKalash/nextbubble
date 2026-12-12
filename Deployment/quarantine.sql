@@ -13,9 +13,10 @@ BEGIN
     RAISE EXCEPTION 'Isolate the recovered database and disable runtime login first';
   END IF;
 END $$;
-LOCK TABLE accounts, sessions, challenges, usage, daily_budget, pending_revocations IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE accounts, sessions, challenges, usage, daily_budget, pending_revocations, login_windows IN ACCESS EXCLUSIVE MODE;
 DELETE FROM sessions;
 DELETE FROM challenges;
+DELETE FROM login_windows;
 -- A new Apple sign-in replaces the stored grant. An existing purchase reference
 -- permits rechecking with Apple. No cached subscription can authorize a request.
 UPDATE accounts SET checked_at=NULL, paid_until=NULL;
