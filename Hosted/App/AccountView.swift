@@ -53,7 +53,8 @@ struct AllowanceNotice: View {
         Group {
             if let left, left <= 5 {
                 NavigationLink(value: CompanionRoute.connection) {
-                    CompanionRow(left == 0 ? "Daily reply limit reached" : "\(left) reply requests left today",
+                    CompanionRow(left == 0 ? "Daily reply limit reached" :
+                                  left == 1 ? "1 reply request left today" : "\(left) reply requests left today",
                                  icon:"clock", detail:"View your allowance and reset time")
                 }.buttonStyle(.plain).cardSurface()
             } else { Color.clear.frame(height: 0).accessibilityHidden(true) }
@@ -83,14 +84,21 @@ struct AccountView: View {
             if let current = session {
                 Section {
                     Toggle("Allow live replies", isOn: Binding(get:{ session?.consent == true }, set:setConsent))
-                } footer: { disclosure }
-                allowance(current.account)
-                if let id = current.account.productID { subscription(current.account, id:id) }
+                        .disabled(busy && !current.consent)
+                    disclosure
+                } header: {
+                    Text("Signed in")
+                } footer: {
+                    Text(current.consent ? "The keyboard can suggest replies. You choose what to insert and send."
+                         : "Live replies are off. Turn them on for suggestions in the keyboard.")
+                }
+                allowance(current.account).disabled(busy)
+                if let id = current.account.productID { subscription(current.account, id:id).disabled(busy) }
             } else {
                 Section {
-                    Text("Bring the conversation with you").font(.title2.bold())
-                    Text("Sign in for a daily allowance. You can try the samples and type without signing in.")
                     if LiveService.ready {
+                        Text("Get replies in your voice").font(.title2.bold())
+                        Text("Sign in for a free daily allowance. Then choose whether to share chat text. You can always type and try the samples offline.")
                         if let challenge = nonce {
                             SignInWithAppleButton(.continue) { request in
                                 request.nonce = challenge
@@ -103,10 +111,11 @@ struct AccountView: View {
                             Button("Try connecting again") { run { try await load() } }
                         }
                     } else {
+                        Text("Try it offline").font(.title2.bold())
                         Text("Live replies aren’t configured in this build. You can still practice offline.")
                             .foregroundStyle(.secondary)
                     }
-                } footer: { disclosure }
+                }.disabled(busy)
             }
             if busy { ProgressView() }
             if let message { Text(message).font(.callout).accessibilityLabel(message) }
@@ -117,8 +126,8 @@ struct AccountView: View {
             }
             Section {
                 Button("Erase chats and wording", role:.destructive) { confirmErase = true }
-                    .confirmationDialog("Erase conversation data on this iPhone?", isPresented:$confirmErase,
-                                        titleVisibility:.visible) {
+                    .disabled(busy)
+                    .alert("Erase conversation data on this iPhone?", isPresented:$confirmErase) {
                         Button("Erase from this iPhone", role:.destructive) {
                             do {
                                 try LocalConversationData.erase()
@@ -130,31 +139,46 @@ struct AccountView: View {
                         Text("Removes saved chats, writing examples, the pending capture and local counts. Automatic suggestions turn off. This cannot be undone.")
                     }
             } footer: {
-                Text("Your account and allowance stay active. Photos and messages in other apps are unchanged.")
+                Text(session == nil
+                     ? "Photos and messages in other apps are unchanged."
+                     : "You stay signed in. Your allowance, photos and messages in other apps are unchanged.")
             }
             if let current = session {
                 Section {
                     Button("Sign out") { run { try await disconnect(current, delete:false) } }
                     Button("Delete account", role:.destructive) { confirmDelete = true }
                 } footer: {
-                    Text("Saved chats and wording stay on this iPhone. Manage them in Privacy and data. Deleting your account doesn’t cancel an Apple subscription.")
-                }
+                    Text("Saved chats and wording stay on this iPhone. Use Erase chats and wording to remove them.")
+                    if showsBilling { Text("Deleting your account doesn’t cancel an Apple subscription.") }
+                }.disabled(busy)
             }
         }
+        .scrollContentBackground(.hidden).background(Style.paper)
         .navigationTitle("Live replies").navigationBarTitleDisplayMode(.inline)
-        .disabled(busy)
         .task { if LiveService.ready { await perform { try await load() } } }
         .manageSubscriptionsSheet(isPresented:$manage)
-        .confirmationDialog("Delete your NextBubble account and usage records?", isPresented:$confirmDelete, titleVisibility:.visible) {
-            Button("Delete account",role:.destructive) {
+        .alert("Delete your NextBubble account and usage records?", isPresented:$confirmDelete) {
+            Button("Permanently delete account",role:.destructive) {
                 if let current = session { run { try await disconnect(current, delete:true) } }
             }
             Button("Cancel",role:.cancel) {}
-        } message: { Text("This signs you out on all devices. Cancel any subscription separately in the App Store.") }
+        } message: {
+            Text(showsBilling
+                 ? "This signs you out on all devices. Chats and wording stay on this iPhone. Cancel subscriptions separately in the App Store."
+                 : "This signs you out on all devices. Chats and wording stay on this iPhone.")
+        }
+    }
+
+    private var showsBilling: Bool {
+        session?.account.productID != nil || session?.account.paid == true
     }
 
     private var disclosure: some View {
-        Text("With your permission, NextBubble sends selected messages and relevant writing examples through our service to OpenAI. Automatic suggestions can also send new copies and paused drafts. Screenshots are read on your iPhone. Only the extracted text can leave it. Share only messages you have permission to use.")
+        VStack(alignment: .leading, spacing: 8) {
+            Text("NextBubble sends selected text and writing examples through our service to OpenAI. Screenshots are read on your iPhone. Only the extracted text can be sent.")
+            Text("Automatic suggestions can also send new copies and paused drafts. Share only what you have permission to use.")
+        }
+        .font(.subheadline)
     }
 
     private func allowance(_ account: LiveAccount) -> some View {
@@ -225,6 +249,7 @@ struct AccountView: View {
                 if error.localizedDescription == LiveService.signIn {
                     try current.remove()
                     session = nil
+                    message = "Your session ended. Sign in again to use live replies."
                     try await load()
                     return
                 }
@@ -255,12 +280,18 @@ struct AccountView: View {
     }
 
     private func setConsent(_ enabled: Bool) {
-        guard var current = LiveSession.current(), current.token == session?.token else { return }
+        guard var current = LiveSession.current(), current.token == session?.token else {
+            run { try await load() }
+            return
+        }
         do {
-            var prefs = try Vault.load()
-            if prefs.suggestsRepliesAutomatically { prefs.clipboardOptInChangeCount = UIPasteboard.general.changeCount }
-            if prefs.automaticScreenshotsSince != nil { prefs.automaticScreenshotsSince = Date() }
-            try Vault.save(prefs)
+            // Withdrawing permission must never depend on reading or writing unrelated preferences.
+            if enabled {
+                var prefs = try Vault.load()
+                if prefs.suggestsRepliesAutomatically { prefs.clipboardOptInChangeCount = UIPasteboard.general.changeCount }
+                if prefs.automaticScreenshotsSince != nil { prefs.automaticScreenshotsSince = Date() }
+                try Vault.save(prefs)
+            }
             current.consent = enabled
             try current.save()
             session = current
@@ -273,6 +304,7 @@ struct AccountView: View {
         try current.remove()
         session = nil
         product = nil
+        message = delete ? "Account deleted. Chats and wording stay on this iPhone." : "You’re signed out."
         try await load()
     }
 }
