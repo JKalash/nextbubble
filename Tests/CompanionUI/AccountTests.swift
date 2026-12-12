@@ -58,6 +58,7 @@ import XCTest
         openAccount("free")
         XCTAssertEqual(consent.value as? String, "0")
         toggleConsent(true)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Only text you ask the keyboard'")).firstMatch.exists)
         shot("ConsentOn")
         tap("Refresh allowance")
         XCTAssertTrue(app.staticTexts["Reply requests, 1 of 10 left"].waitForExistence(timeout: 5))
@@ -101,6 +102,10 @@ import XCTest
         tap("Simulate sign-in")
         XCTAssertTrue(consent.waitForExistence(timeout: 5))
         XCTAssertEqual(consent.value as? String, "0")
+        let disclosure = app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'new copies' AND label CONTAINS 'paused drafts'")).firstMatch
+        XCTAssertTrue(disclosure.waitForExistence(timeout:4))
+        XCTAssertFalse(disclosure.label.contains("highlighted text"))
+        XCTAssertFalse(disclosure.label.contains("clear screenshots"))
         toggleConsent(true, choice:nil)
     }
 
