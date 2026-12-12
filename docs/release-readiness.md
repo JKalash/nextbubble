@@ -255,6 +255,14 @@ The dedicated simulator passed 126 developer and 50 hosted keyboard tests. Two k
 
 The six setup steps check keyboard installation, Full Access, a switch in the practice field, a marked paste, a practice share, then reply mode and connection. A settings visit alone cannot pass the keyboard check. The user confirms **I chose Allow** because the app cannot inspect that setting. Sharing the practice conversation verifies the extension received it. The app cannot verify whether the extension is pinned to Favorites.
 
+On 13 December a fresh iOS 27.2 simulator still showed “Not added yet” after Settings had installed the keyboard and enabled Full Access. The app now describes that state as unconfirmed. **I added NextBubble** leads to the access step, with verification deferred until the extension opens. In the [installed setup run](onboarding-device-check.md#simulator-rehearsal) the real keyboard read the cinema sample and the Share extension read four practice messages from a screenshot of the running app. Relaunch returned to the skipped permanent paste setting. The test used a separate app to present the share sheet. It did not confirm pinning or use Apple sign-in.
+
+All seven [guided setup UI tests](../Tests/CompanionUI/SetupTests.swift) passed with simulated permissions. The [first step and Settings return](../showcase/screens.js) are in the local 146-screen gallery. The six account privacy checks and nine distribution checks passed.
+
+In two ordinary Share runs the long-press keyboard picker left the installed keyboard visible but inaccessible to XCUITest. The host accessibility tree had no keys or review button. Reopening the host made the same pending capture accessible with its private line excluded. A new install using a single globe tap passed the full handoff in 56 seconds including Settings setup. The [test](../Tests/InstalledKeyboard/Checks/Share.swift) tries that tap first for ordinary sharing and exercises the picker separately during setup. Neither the cause nor the effect on VoiceOver on a physical iPhone has been established. Verify both switch paths before release.
+
+At `500ebf6`, a missing line and a scrolled practice screen both prompted for a fresh screenshot instead of opening a real conversation. The reader flags incomplete exercises when it detects at least two distinct sample lines alongside the practice title or setup instructions. An ordinary chat with the same opening messages still opened normally. All 27 [Vision checks](../Tests/ScreenshotChecks.swift) passed on macOS, along with the offline Swift suites. Check cropped screenshots and larger text on an iPhone.
+
 A new hosted account previously asked twice when to suggest replies. The current setup choice now appears on the consent screen after simulated Apple sign-in. The choice applies only to the same signed-out session. Leaving the consent screen discards the proposal. A returning account keeps its own settings. The user must still allow live replies. Automatic screenshots and highlighted text have separate consent.
 
 At `bb1962c`, six targeted UI cases passed on the iPhone 18 Pro simulator. They covered automatic and tap-only setup, relaunch during paste permission, leaving consent without enabling it, revocation, sign-out and an unconfigured hosted build. The gallery validator checked 145 images. The unsigned iPhone Debug and hosted simulator Release builds each included all six onboarding font files and both OFL notices. Neither extension bundled the fonts. Six account privacy checks and nine distribution checks passed, including rejection of unresolved allowance text in a simulated distribution export.
@@ -431,6 +439,7 @@ bash scripts/check-companion.sh "$DEVICE"
 bash scripts/check-keyboard-ui.sh "$DEVICE"
 bash scripts/check-installed-keyboard.sh
 SHARE_HANDOFF=1 bash scripts/check-installed-keyboard.sh
+GUIDED_SETUP=1 bash scripts/check-installed-keyboard.sh
 bash scripts/check-billing.sh "$DEVICE"
 docker build --platform linux/amd64 --tag nextbubble-check Service
 bash Deployment/check-image.sh nextbubble-check

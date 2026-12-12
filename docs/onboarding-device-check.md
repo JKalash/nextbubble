@@ -14,11 +14,20 @@ Run this before merging. Record the build number, commit, iPhone model, iOS vers
 
 ## Guided setup
 
-- [ ] Add NextBubble in Settings and return. If iOS hides the keyboard identifier, use **Already added it?** to proceed to the practice check. Returning alone must never pass the check.
+- [ ] Add NextBubble in Settings and return. If the app cannot confirm the installation, tap **I added NextBubble**. You should reach Full Access without another visit to the keyboard list. Neither returning nor tapping that button should pass the check.
 - [ ] Turn on Full Access. Hold the globe in the real practice field and select NextBubble. Verify the app confirms the switch. Repeat without Full Access to make sure that setup stays incomplete.
 - [ ] Copy the cinema message. This replaces the clipboard. Use the actual keyboard’s **Paste** control and accept the system prompt if it appears. Only confirm **I chose Allow** after choosing **Allow** in Settings. Quit and reopen during setup to check the first unfinished step.
-- [ ] Take the practice screenshot. Check that taking it alone has no effect. Add NextBubble to Favorites, share the screenshot to it and choose **Finish practice**. Return and check for four messages read. No Photos permission, saved chat or pending real capture should appear.
+- [ ] Take the practice screenshot. Check that taking it alone has no effect. Add NextBubble to Favorites, share the screenshot to it and choose **Finish practice**. Return and check for four messages read. No Photos permission, saved chat or pending real capture should appear. Repeat with the title scrolled off the screen and only the last two messages and screenshot instructions visible. Expect a request for a new screenshot.
 - [ ] Choose a mode. With the connection deferred, unfinished checks are gold and Home shows **Finish setup**. Reconnect for the final step. The hosted build uses Apple sign-in and explicit consent. The development build uses an API key.
 - [ ] On a new hosted test account, choose **When I copy**. Check the disclosure about new copies and paused drafts. Signing in alone must leave **Allow live replies** off. Enabling it should not ask for a mode again. Repeat with **Only when I tap** on a fresh test profile.
 - [ ] Leave the consent screen without enabling live replies. Check that the app asks again before enabling them. Signing out and back in should preserve the account’s saved mode with live replies off.
 - [ ] Check that the reminder disappears only after all checks pass and that **Replay the tour** remains available. Leave sales off.
+- [ ] With VoiceOver enabled, share a fictional non-practice chat, hide the name and exclude a line. Open a chat field on the system keyboard. Hold the globe, select NextBubble and check that VoiceOver can reach **Review screenshot** and the letter keys immediately. Check that the review omits both private details. Repeat after a fresh launch with a single globe tap. Record whether either path requires reopening the host.
+
+## Simulator rehearsal
+
+For the setup UI with simulated permissions and Apple sign-in, run `SETUP_ONLY=1 bash scripts/check-companion.sh "$DEVICE"` with a dedicated test simulator identifier.
+
+Run `GUIDED_SETUP=1 bash scripts/check-installed-keyboard.sh` on a Mac with the iPhone 18 Pro Max and iOS 27.2 simulator runtime. The script creates and deletes its own simulator. It enables the installed keyboard and Full Access in Settings, switches using the globe when needed, pastes the marked cinema message and skips the permanent paste setting. A separate test app shares a JPEG of the on-screen exercise through the system share sheet. After **Finish practice**, the companion must show the four-message receipt. On relaunch it must return to the unconfirmed paste setting.
+
+The simulator does not press the phone’s screenshot buttons, pin Favorites, confirm permanent paste access or sign in. Use the iPhone checklist above for those steps.
