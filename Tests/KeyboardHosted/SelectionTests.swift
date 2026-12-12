@@ -1025,6 +1025,127 @@ final class SelectionTests: XCTestCase {
         XCTAssertTrue(f.state.outgoing.source.isEmpty)
     }
 
+    @MainActor func testNewCopyStopsEarlierReplyActionsBeforeClipboardPoll() async throws {
+        for action in ["insert","expanded","guidance","refine","between tap and insertion","placement","screenshot"] {
+            let f = try HighlightFixture()
+            defer { f.close() }
+            let draft = action == "placement" ? "My existing draft" : ""
+            if !draft.isEmpty { f.state.type(draft) }
+            var screenID: UUID?
+            if action == "screenshot" {
+                screenID = try await expandedScreenshot(f).id
+            } else {
+                f.state.pasteAndSuggest("Coffee at five?")
+                try await f.settle { f.state.chat.coaching != nil }
+            }
+            let old = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            let count = f.requests.count
+            if ["expanded","refine"].contains(action) { f.state.openReply() }
+            if ["placement","between tap and insertion"].contains(action) {
+                f.state.applyInline(old,captureID:nil)
+            }
+            let placement = f.state.placement
+            let newer = "Please stop contacting me."
+            f.board.string = newer
+            switch action {
+            case "insert": f.state.applyInline(old,captureID:nil)
+            case "expanded","screenshot": f.state.chooseReply(old.reply,captureID:screenID)
+            case "guidance": f.state.requestGuidance()
+            case "refine": f.state.refineReply("ask about the park")
+            case "placement": f.state.confirmPlacement(id:try XCTUnwrap(placement).id,replace:true)
+            default: break
+            }
+            try await f.settle { !f.state.editing && !f.state.chat.thinking }
+            XCTAssertEqual(f.host.proxy.field.text,draft,action)
+            XCTAssertFalse(f.state.reviewing,action)
+            XCTAssertNil(f.state.chat.coaching,action)
+            XCTAssertNil(f.state.replyAnchorText,action)
+            XCTAssertNil(f.state.latestIncoming,action)
+            XCTAssertEqual(f.requests.count,count,action)
+            // Resolving an old tap must not read or consume the newer copy.
+            f.state.openClipboardIfEnabled()
+            XCTAssertEqual(f.state.latestIncoming,newer,action)
+            XCTAssertEqual(f.requests.count,count,action)
+            XCTAssertEqual(f.host.proxy.field.text,draft,action)
+        }
+    }
+
+    @MainActor func testManualRepliesIgnoreUnrelatedClipboardChanges() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        var settings = try Vault.load()
+        settings.setAutomaticReplies(false,pasteboardVersion:f.board.changeCount)
+        try Vault.save(settings)
+        f.state.refreshPreferences()
+        f.state.pasteAndSuggest("Coffee at five?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.board.string = "Something else"
+        f.state.applyInline(choice,captureID:nil)
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text,choice.reply)
+    }
+
+    @MainActor func testInterruptionBetweenTapAndReplacementPreservesDraft() async throws {
+        for event in ["share","copy","protected","access","cancel"] {
+            let f = try HighlightFixture()
+            let shot = ChatCapture(title:"Ari",lines:[.init(speaker:.them,text:"Coffee later?")])
+            defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+            let original = "keep my words"
+            f.state.type(original)
+            f.state.pasteAndSuggest("Are you free tomorrow?")
+            try await f.settle { f.state.chat.coaching != nil }
+            let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            f.state.applyInline(suggestion,captureID:nil)
+            let choice = try XCTUnwrap(f.state.placement)
+            f.state.confirmPlacement(id:choice.id,replace:true)
+            XCTAssertTrue(f.state.editing)
+            switch event {
+            case "share": try ChatCaptureInbox.publish(shot)
+            case "copy": f.board.string = "New topic"
+            case "protected": f.host.proxy.isSecureTextEntry = true
+            case "access": f.host.access = false
+            default: f.state.dismissSuggestions()
+            }
+            try await f.settle { !f.state.editing }
+            XCTAssertEqual(f.host.proxy.field.text,original,event)
+            XCTAssertFalse(f.state.hasUndo,event)
+            XCTAssertNil(f.state.chat.coaching,event)
+            if event == "share" {
+                XCTAssertEqual(f.state.waitingCapture,shot)
+                XCTAssertEqual(try ChatCaptureInbox.latest(),shot)
+            }
+        }
+    }
+
+    @MainActor func testNewCopyDoesNotChangeTheSelectedMessage() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.select("¿Estás libre mañana?")
+        let item = try XCTUnwrap(f.state.highlight)
+        f.state.answerHighlight(item)
+        try await f.settle { f.state.chat.coaching != nil }
+        let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.board.string = "A separate message"
+        f.state.applyInline(choice,captureID:nil)
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text,"before " + choice.reply + " after")
+    }
+
+    @MainActor func testNewCopyStopsAnAutomaticDraftPreviewFromReplacingText() async throws {
+        let f = try await startSpanishChat()
+        defer { f.close() }
+        let original = "Can we meet tomorrow?"
+        f.state.type(original)
+        try await f.settle { f.state.outgoing.finished }
+        f.board.string = "Are you still working?"
+        f.state.useDraftTranslation()
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text,original)
+        XCTAssertFalse(f.state.outgoing.finished)
+        XCTAssertFalse(f.state.hasUndo)
+    }
+
     @MainActor func testNewCopySupersedesPendingDraftBeforeNextPoll() async throws {
         let f = try await startSpanishChat()
         defer { f.close() }

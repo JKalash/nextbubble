@@ -959,9 +959,24 @@ final class KeyboardState: ObservableObject {
             clipboard.hasStrings
     }
 
+    /// A tap can beat the next automatic clipboard poll. Retire the earlier
+    /// context without reading or consuming the new string. An explicit
+    /// selection, offline practice and tap-only help don't follow the board.
+    private func canReuseMessage() -> Bool {
+        guard owner?.hasFullAccess == true else { return false }
+        guard preferences.suggestsRepliesAutomatically, !automaticPastePaused,
+              highlight == nil, practiceField == nil, contextStarted != nil,
+              hasUnprocessedCopy else { return true }
+        close()
+        clearAssist()
+        clipboardNotice = "New copy. Previous suggestions cleared."
+        return false
+    }
+
     func useDraftTranslation() {
         guard let draftAnchor, draftAnchor == capture(), outgoing.finished,
-              owner?.hasFullAccess == true, selectionFieldAllowed() else { return }
+              owner?.hasFullAccess == true, selectionFieldAllowed(),
+              manualDraftPreview || canReuseMessage() else { return }
         anchor = draftAnchor
         pasted = false
         apply(outgoing.translation)
@@ -1031,7 +1046,8 @@ final class KeyboardState: ObservableObject {
     private func requestInlineReply(automatically: Bool, copyObserved: ContinuousClock.Instant? = nil,
                                     translateMixedSelection: Bool = false) {
         sync()
-        guard !editing, !chat.thinking, captureReview == nil, let message = latestIncoming else { return }
+        guard !editing, !chat.thinking, captureReview == nil, let message = latestIncoming,
+              canReuseMessage() else { return }
         showsInlineReplies = true
         replyInput = message
         replyAnchorText = message
@@ -1090,7 +1106,7 @@ final class KeyboardState: ObservableObject {
         guard !editing, owner?.hasFullAccess == true, owner?.textDocumentProxy.isSecureTextEntry != true,
               !hasWaitingCapture, captureReview == nil, pasteReview == nil, placement == nil,
               showsInlineReplies || (reviewing && replying), let anchor, anchor == capture(),
-              (replyAnchorText ?? replyInput) == incoming.source, contextStarted != nil,
+              (replyAnchorText ?? replyInput) == incoming.source, contextStarted != nil, canReuseMessage(),
               let settings = try? Vault.load(), settings.liveRepliesAvailable,
               settings.primary == incoming.direction?.to else { return }
         incoming.retryIncomingTranslation(id)
@@ -1100,7 +1116,8 @@ final class KeyboardState: ObservableObject {
         sync()
         refreshCapture(force: true)
         guard owner?.hasFullAccess == true, !editing, !chat.thinking, !hasWaitingCapture,
-              let anchor, anchor == capture(), let coaching = chat.coaching, !coaching.replies.isEmpty else { return }
+              let anchor, anchor == capture(), let coaching = chat.coaching, !coaching.replies.isEmpty,
+              canReuseMessage() else { return }
         reviewing = true
         replying = true
         if guidanceRequested && chat.coachError == nil { return }
@@ -1167,7 +1184,7 @@ final class KeyboardState: ObservableObject {
         clearAssist()
         close()
         // Check the latest consent again on handoff. A failed Keychain read always means review.
-        guard !wasReviewing, automaticCaptureAllowed(latest),
+        guard !wasReviewing, !editing, automaticCaptureAllowed(latest),
               let field = capture(), !field.hasSelection, (field.before ?? "").isEmpty,
               (field.after ?? "").isEmpty, owner?.textDocumentProxy.hasText == false,
               let chats = try? savedChatStore.list() else { return }
@@ -1509,7 +1526,7 @@ final class KeyboardState: ObservableObject {
         guard profileIsCurrent() else { return }
         sync()
         // A system paste callback may arrive after the compose field changed.
-        guard reviewing, pasteReview == nil else { return }
+        guard reviewing, pasteReview == nil, text != nil || canReuseMessage() else { return }
         let preview = savedChats.first { $0.id == id } ?? preferredChat.flatMap { $0.id == id ? $0 : nil }
         guard id == nil || preview != nil else { return }
         if let text, !approved, needsPasteReview(text, recipient: preview) { return }
@@ -1588,7 +1605,7 @@ final class KeyboardState: ObservableObject {
         guard reviewing, replying, !editing, !hasWaitingCapture, captureReview == nil,
               chat.coachError == Self.missingQuestion, replyInput == answer,
               !question.isEmpty, question.unicodeScalars.count <= 600,
-              let anchor, anchor == capture(), begin(pasted: true) != nil else { return }
+              let anchor, anchor == capture(), canReuseMessage(), begin(pasted: true) != nil else { return }
         guard preferences.liveRepliesAvailable else {
             chat.error = AIClient.connectionHint
             return
@@ -1613,7 +1630,7 @@ final class KeyboardState: ObservableObject {
         sync()
         refreshCapture(force: true)
         guard reviewing, replying, !editing, owner?.hasFullAccess == true, !hasWaitingCapture,
-              let anchor, anchor == capture(), chat.practice == nil, !chat.thinking else { return }
+              let anchor, anchor == capture(), chat.practice == nil, !chat.thinking, canReuseMessage() else { return }
         followUp = nil
         guidanceRequested = false
         chat.refine(direction)
@@ -1624,7 +1641,7 @@ final class KeyboardState: ObservableObject {
         refreshCapture(force: true)
         guard reviewing, replying, !editing, owner?.hasFullAccess == true, !hasWaitingCapture,
               owner?.textDocumentProxy.isSecureTextEntry != true,
-              let anchor, anchor == capture(), placement == nil else { return }
+              let anchor, anchor == capture(), placement == nil, canReuseMessage() else { return }
         chat.restoreReplies(id)
     }
 
@@ -1632,7 +1649,7 @@ final class KeyboardState: ObservableObject {
         sync()
         refreshCapture(force: true)
         guard !editing, owner?.hasFullAccess == true, !hasWaitingCapture, let anchor, anchor == capture() else { return }
-        guard !chat.retryBlocked else { return }
+        guard !chat.retryBlocked, canReuseMessage() else { return }
         if guidanceRequested { requestGuidance(); return }
         if chat.canRetry { chat.retryApprovedContext(); return }
         if capturedReplyTitle != nil { return }
@@ -1652,7 +1669,8 @@ final class KeyboardState: ObservableObject {
         refreshCapture(force: true)
         return !hasWaitingCapture && captureID == captureReply?.id &&
             (showsInlineReplies || (reviewing && replying)) &&
-            chat.coaching?.replies.contains(where: { $0.reply == value || $0.meaning == value }) == true
+            chat.coaching?.replies.contains(where: { $0.reply == value || $0.meaning == value }) == true &&
+            canReuseMessage()
     }
 
     func chooseReply(_ value: String, captureID: UUID?) {
@@ -1687,13 +1705,6 @@ final class KeyboardState: ObservableObject {
     /// Only confirmed replacements may erase the excerpt shown in the review.
     private func apply(_ value: String, captureID: UUID? = nil, replacing: Bool = false) {
         guard profileIsCurrent(), !expireContext(verifySaved: true), captureID == captureReply?.id else { return }
-        if captureID != nil {
-            expireCaptureResult()
-            guard captureReply != nil else { return }
-            do { updateCaptureAvailability(try ChatCaptureInbox.latest()) }
-            catch { clearCapturedResult("Couldn’t check the screenshot. Capture the chat again.") }
-            guard captureID == captureReply?.id else { return }
-        }
         guard !editing, let anchor, let current = capture(), let proxy = owner?.textDocumentProxy else { return }
         let isReply = showsInlineReplies || (reviewing && replying)
         do {
@@ -1704,7 +1715,22 @@ final class KeyboardState: ObservableObject {
             let receipt = UndoEdit(document: current.document, expectedBefore: prefix + value, after: current.after,
                                    inserted: value, original: erased.isEmpty ? original : erased)
             performEdit {
-                guard self.capture() == current else { throw TranslateIssue("The draft changed. Try again from the current chat.") }
+                // The edit runs on the next turn of the main actor. Recheck
+                // before the first deletion, including an explicit replacement.
+                guard self.anchor == anchor else { return }
+                guard self.owner?.hasFullAccess == true, proxy.isSecureTextEntry != true,
+                      self.capture() == current else {
+                    self.close()
+                    self.clearAssist()
+                    return
+                }
+                self.expireCaptureResult()
+                guard captureID == self.captureReply?.id else { return }
+                if let fresh = try ChatCaptureInbox.latest() {
+                    self.updateCaptureAvailability(fresh)
+                    return
+                }
+                guard (!isReply && self.manualDraftPreview) || self.canReuseMessage() else { return }
                 try await TextEdit.erase(erased, from: current, read: self.capture, backspace: proxy.deleteBackward,
                                          restore: proxy.insertText)
                 self.clearReplyEdit()
