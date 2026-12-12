@@ -22,10 +22,24 @@ import XCTest
         shot("Handoff")
         tap("Review screenshot")
         shot("ReviewKeys")
+        tap("Swap speakers")
+        XCTAssertEqual(app.buttons.matching(identifier:"Me").count,2)
+        tap("Swap speakers")
+        tap("Edit message, i finish work at 3")
+        app.buttons["Delete"].tap()
+        app.buttons["Numbers"].tap()
+        app.buttons["5"].tap()
+        shot("Correction")
+        XCTAssertEqual(app.staticTexts["composer"].label,"Message")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Edit message, i finish work at 5"].waitForExistence(timeout:3))
+        shot("Corrected")
         tap("Suggest reply")
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'coffee after 5?'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout:4))
         shot("ScreenReply")
-        tap("coffee after 3?")
-        XCTAssertEqual(app.staticTexts["composer"].label,"coffee after 3?")
+        answer.tap()
+        XCTAssertEqual(app.staticTexts["composer"].label,"coffee after 5?")
     }
     func testSpanish() {
         launch("spanish")
@@ -42,6 +56,8 @@ import XCTest
         launch("empty")
         shot("EmptyKeys")
         tap("Conversation context")
+        XCTAssertFalse(app.buttons["Review screenshot"].exists)
+        XCTAssertTrue(app.staticTexts["What are you replying to?"].exists)
         shot("EmptyPanel")
         tap("Back to keyboard")
         launch("short")
@@ -54,5 +70,12 @@ import XCTest
         shot("RestrictedKeys")
         app.buttons["a"].tap()
         XCTAssertEqual(app.staticTexts["composer"].label,"a")
+        let numbers = app.buttons["Numbers"]
+        let destination = app.buttons["u"].coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+        numbers.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+            .press(forDuration:0.2,thenDragTo:destination)
+        XCTAssertEqual(app.staticTexts["composer"].label,"a7")
+        app.buttons["b"].tap()
+        XCTAssertEqual(app.staticTexts["composer"].label,"a7b")
     }
 }

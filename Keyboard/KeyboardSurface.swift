@@ -19,7 +19,8 @@ struct KeyboardSurface: View {
         VStack(spacing: 5) {
             if state.reviewing {
                 HStack {
-                    Text("Conversation").font(.subheadline.weight(.semibold))
+                    Text(state.captureReview != nil ? "Check who said what" : "Conversation")
+                        .font(.subheadline.weight(.semibold))
                     Spacer()
                     if state.needsKeyboardSwitch { globe }
                     Button("Back to keyboard", systemImage: "xmark", action: state.backToKeys)
@@ -420,35 +421,68 @@ private struct ReplyPanel: View {
     }
 
     private var replyActions: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                PasteButton(payloadType: String.self) { items in
-                    if let text = items.first { state.pasteAndSuggest(text) }
+        VStack(alignment: .leading, spacing: 10) {
+            if state.owner?.hasFullAccess == false {
+                Label("Keep typing offline", systemImage: "keyboard").font(.headline)
+                Text("For live replies, open iPhone Settings → General → Keyboard → Keyboards → NextBubble, then turn on Allow Full Access.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Text("This lets the keyboard read copies and reach the AI when you choose to use it.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                if state.hasWaitingCapture {
+                    Button("Review screenshot", systemImage: "text.viewfinder", action: state.openCaptureReview)
+                        .buttonStyle(.borderedProminent).tint(Style.action)
+                } else if state.replyInput == nil && state.replyAnchorText == nil && state.preferredChat == nil {
+                    Text("What are you replying to?").font(.headline).padding(.top, 4)
                 }
-                .labelStyle(.iconOnly).buttonBorderShape(.capsule).controlSize(.small)
-                .accessibilityLabel("Paste message and suggest replies")
                 if state.replyInput != nil && !chat.thinking && chat.coaching == nil && chat.coachError == nil && chat.error == nil {
                     pill("Suggest reply") { state.reply() }
                 }
-                Spacer(minLength: 0)
-                pill("Saved chats", icon: "bubble.left.and.bubble.right") {
+                if !state.hasWaitingCapture {
+                    HStack(spacing: 10) {
+                        sourceLabel("One message", hint: "Copy their last bubble.", icon: "text.bubble")
+                        PasteButton(payloadType: String.self) { items in
+                            if let text = items.first { state.pasteAndSuggest(text) }
+                        }.accessibilityLabel("Paste message and suggest replies")
+                    }
+                    Divider()
+                    HStack(spacing: 10) {
+                        sourceLabel("Screenshot", hint: "Use Share → NextBubble, or paste a copied image.", icon: "text.viewfinder")
+                        PasteButton(supportedContentTypes: [.image], payloadAction: state.pasteScreenshot)
+                            .accessibilityLabel("Paste screenshot")
+                    }
+                    Divider()
+                }
+                Button {
                     state.loadSavedChats()
                     choosingSavedChat = true
+                } label: {
+                    HStack(spacing: 10) {
+                        sourceLabel("Saved chats", hint: "Choose whose history to include.", icon: "bubble.left.and.bubble.right")
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                            .foregroundStyle(Style.accent).padding(.trailing, 7)
+                    }
+                    .contentShape(Rectangle())
                 }
-            }
-            HStack(spacing: 8) {
-                Button(state.hasWaitingCapture ? "Screenshot ready" : "Review screenshot",
-                       systemImage: "text.viewfinder", action: state.openCaptureReview)
-                    .buttonStyle(.bordered).controlSize(.small)
-                PasteButton(supportedContentTypes: [.image], payloadAction: state.pasteScreenshot)
-                    .labelStyle(.iconOnly).buttonBorderShape(.capsule).controlSize(.small)
-                    .accessibilityLabel("Paste screenshot")
-            }
-            if !state.hasWaitingCapture && state.replyInput == nil && state.replyAnchorText == nil {
-                Text("Share a chat screenshot to NextBubble, or paste it here.")
-                    .font(.caption).foregroundStyle(.secondary)
+                .buttonStyle(.plain)
             }
         }
+        .labelStyle(.titleOnly).controlSize(.small).buttonBorderShape(.capsule)
+    }
+
+    private func sourceLabel(_ title: String, hint: String, icon: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundStyle(Style.accent)
+                .frame(width: 34, height: 34).background(Style.accentWash, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(hint).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(minHeight: 44)
     }
 
     private var replySource: some View {
@@ -677,13 +711,128 @@ private struct ReplyPanel: View {
     }
 }
 
+/// Keeps corrections inside the extension. Using a real first responder here
+/// would target the host's compose field or summon a second keyboard.
+private struct ScreenshotCorrection: View {
+    @ObservedObject var state: KeyboardState
+    let original: ChatCapture
+    let line: ChatCapture.Line
+    let close: () -> Void
+    @State private var text: String
+    @State private var caret: Int
+
+    init(state: KeyboardState, original: ChatCapture, line: ChatCapture.Line, close: @escaping () -> Void) {
+        self.state = state
+        self.original = original
+        self.line = line
+        self.close = close
+        _text = State(initialValue: line.text)
+        _caret = State(initialValue: line.text.count)
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Button("Cancel", action: close)
+                Spacer()
+                Text("Edit message").foregroundStyle(Style.ink)
+                Spacer()
+                Button("Done") {
+                    if state.editLine(in: original, lineID: line.id, text: text) { close() }
+                }
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .font(.footnote.weight(.semibold)).padding(.horizontal, 6)
+            HStack(spacing: 3) {
+                CorrectionText(text: text, caret: $caret)
+                    .frame(height: state.isCompact ? 31 : 62)
+                    .background(Style.field, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityLabel("Corrected message").accessibilityValue(text)
+                    .accessibilityAdjustableAction { step in
+                        caret = min(text.count, max(0, caret + (step == .increment ? 1 : -1)))
+                    }
+                Button("Clear message", systemImage: "xmark.circle.fill") { text = ""; caret = 0 }
+                    .labelStyle(.iconOnly).foregroundStyle(.secondary).frame(width: 32, height: 32)
+            }
+            if let error = state.captureNotice {
+                Text(error).font(.caption).lineLimit(2).foregroundStyle(Style.insight)
+            } else if !state.isCompact {
+                Text(text.count >= ChatCapture.maxLineLength ? "Message limit reached." : "Tap to move the cursor. Your chat draft stays untouched.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            TypingKeys(compact: true, type: { key in
+                let index = text.index(text.startIndex, offsetBy: caret)
+                let updated = String(text[..<index]) + key + String(text[index...])
+                guard updated.count <= ChatCapture.maxLineLength else { return }
+                caret = min(updated.count, (String(text[..<index]) + key).count)
+                text = updated
+            }, delete: {
+                guard caret > 0 else { return }
+                text.remove(at: text.index(text.startIndex, offsetBy: caret - 1))
+                caret = min(text.count, caret - 1)
+            }) { EmptyView() }
+        }.padding(6)
+    }
+}
+
+private struct CorrectionText: UIViewRepresentable {
+    let text: String
+    @Binding var caret: Int
+
+    final class Editor: UITextView {
+        let marker = UIView()
+        var place: ((Int) -> Void)?
+        override var canBecomeFirstResponder: Bool { false }
+
+        @objc func tapped(_ gesture: UITapGestureRecognizer) {
+            guard let position = closestPosition(to: gesture.location(in: self)) else { return }
+            let distance = offset(from: beginningOfDocument, to: position)
+            // UIKit counts UTF-16 offsets. Never split a grapheme (emoji, accents).
+            var units = 0, characters = 0
+            for character in text {
+                units += character.utf16.count
+                if units > distance { break }
+                characters += 1
+            }
+            place?(characters)
+        }
+    }
+
+    func makeUIView(context: Context) -> Editor {
+        let view = Editor()
+        view.backgroundColor = .clear
+        view.isEditable = false
+        view.isSelectable = false
+        view.font = .preferredFont(forTextStyle: .subheadline)
+        view.adjustsFontForContentSizeCategory = true
+        view.textColor = .label
+        view.textContainerInset = UIEdgeInsets(top: 5, left: 3, bottom: 5, right: 3)
+        view.marker.backgroundColor = .systemTeal
+        view.marker.isUserInteractionEnabled = false
+        view.addSubview(view.marker)
+        view.addGestureRecognizer(UITapGestureRecognizer(target: view, action: #selector(Editor.tapped(_:))))
+        return view
+    }
+
+    func updateUIView(_ view: Editor, context: Context) {
+        view.place = { caret = $0 }
+        if view.text != text { view.text = text }
+        let offset = text.prefix(caret).utf16.count
+        view.layoutIfNeeded()
+        guard let position = view.position(from: view.beginningOfDocument, offset: offset) else { return }
+        var rect = view.caretRect(for: position)
+        rect.size.width = 2
+        view.marker.frame = rect
+        view.scrollRectToVisible(rect.insetBy(dx: 0, dy: -4), animated: false)
+    }
+}
+
 private struct CaptureReviewPanel: View {
     @ObservedObject var state: KeyboardState
     @ObservedObject var chat: Conversation
     let capture: ChatCapture
     @State private var choosingSavedChat = false
-    @State private var draftingDirection = false
-    @State private var direction = ""
+    @State private var editingLine: ChatCapture.Line?
     @State private var keep = false
 
     private var canKeep: Bool {
@@ -692,25 +841,40 @@ private struct CaptureReviewPanel: View {
     }
 
     var body: some View {
+        Group {
+            if let editingLine {
+                ScreenshotCorrection(state:state, original:capture, line:editingLine) { self.editingLine = nil }
+            } else {
+                review
+            }
+        }
+        .onAppear { state.loadSavedChats() }
+        .onChange(of: state.captureAttachment?.chat.id) { _, _ in keep = false }
+        .onChange(of: capture.id) { _, _ in keep = false; choosingSavedChat = false; editingLine = nil }
+        .onChange(of: capture.lines) { _, _ in keep = false; editingLine = nil }
+    }
+
+    private var review: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(capture.title ?? "Chat screenshot").font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text("Captured at \(capture.capturedAt.formatted(date: .omitted, time: .shortened))")
+                    Text("\(capture.lines.count) lines · \(capture.capturedAt.formatted(date: .omitted, time: .shortened))")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if !choosingSavedChat {
+                    Button("Swap speakers", systemImage: "arrow.up.arrow.down") {
+                        state.swapCaptureSpeakers(in: capture)
+                    }
+                    .labelStyle(.iconOnly).frame(minWidth: 32, minHeight: 32)
                     Button("Discard screenshot", systemImage: "trash", role: .destructive) {
                         state.discardCapture(id: capture.id)
                     }
                     .labelStyle(.iconOnly).frame(minWidth: 32, minHeight: 32)
+                } else {
+                    Button("Back") { choosingSavedChat = false }.font(.subheadline)
                 }
-                Button("Back") {
-                    if choosingSavedChat { choosingSavedChat = false }
-                    else { state.closeCaptureReview() }
-                }
-                .font(.subheadline)
             }
             if choosingSavedChat {
                 savedChatPicker
@@ -720,7 +884,7 @@ private struct CaptureReviewPanel: View {
                 } else if capture.title != nil,
                           let id = CaptureContinuation.suggestedChat(for: capture, among: state.savedChats),
                           let match = state.savedChats.first(where: { $0.id == id }) {
-                    Button("Add \(match.name)’s history") {
+                    Button("Use \(match.name)’s context") {
                         _ = state.attachCaptureChat(id: id, to: capture.id)
                     }
                     .font(.footnote.weight(.semibold)).lineLimit(1)
@@ -743,16 +907,12 @@ private struct CaptureReviewPanel: View {
             }
         }
         .padding(10)
-        .onAppear { state.loadSavedChats() }
-        .onChange(of: state.captureAttachment?.chat.id) { _, _ in keep = false }
-        .onChange(of: capture.id) { _, _ in keep = false; choosingSavedChat = false }
-        .onChange(of: capture.lines) { _, _ in keep = false }
     }
 
     private var capturedMessages: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Check who said what. Tap a speaker to change it or exclude the line.")
+                Text("Tap the speaker to change or exclude a line. Tap text to edit.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(capture.lines) { line in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -760,11 +920,21 @@ private struct CaptureReviewPanel: View {
                             state.changeCaptureSpeaker(in: capture.id, lineID: line.id)
                         }
                         .buttonStyle(.bordered).controlSize(.small)
+                        .tint(line.speaker == .them ? Style.accent : line.speaker == .me ? Style.insight : .secondary)
                         .fixedSize(horizontal: true, vertical: false)
                         .accessibilityHint("Cycles through Them, Me, and Exclude")
-                        Text(line.text).font(.subheadline)
-                            .foregroundStyle(line.speaker == .unknown ? .secondary : .primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button { editingLine = line } label: {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(line.text).font(.subheadline).multilineTextAlignment(.leading)
+                                    .foregroundStyle(line.speaker == .unknown ? .secondary : .primary)
+                                    .strikethrough(line.speaker == .unknown)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: "pencil").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(minHeight: 36).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Edit message, " + line.text)
                     }
                 }
             }
@@ -849,11 +1019,13 @@ private struct CaptureReviewPanel: View {
                     state.replyToCapture(id: capture.id, keep: canKeep && keep)
                 }
                 .buttonStyle(.borderedProminent).tint(Style.action)
-                Button("Add saved chat") {
-                    state.loadSavedChats()
-                    choosingSavedChat = true
+                if !state.savedChats.isEmpty || state.savedChatsError != nil {
+                    Button("Add saved chat") {
+                        state.loadSavedChats()
+                        choosingSavedChat = true
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
             }
         }
         .controlSize(.small)
