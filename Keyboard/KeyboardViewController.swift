@@ -1159,11 +1159,14 @@ final class KeyboardState: ObservableObject {
             incoming.reset()
             return
         }
-        showMeaning(of: message, translateMixedSelection:translateMixedSelection)
+        // Local guidance can cover several bubbles. Translating just the
+        // final fragment could reverse the request and spend an allowance.
+        showMeaning(of: message, translateMixedSelection:translateMixedSelection,
+                    leaveHere: chat.coaching?.replies.isEmpty == true)
     }
 
-    private func showMeaning(of message: String, translateMixedSelection: Bool = false) {
-        if LanguageDetector.explicitStop(message) {
+    private func showMeaning(of message: String, translateMixedSelection: Bool = false, leaveHere: Bool = false) {
+        if leaveHere || LanguageDetector.explicitStop(message) {
             chatLanguage = nil
             draftJob?.cancel()
             outgoing.reset()
@@ -1539,7 +1542,8 @@ final class KeyboardState: ObservableObject {
             captureReply = receipt
             chatLanguage = LanguageDetector.containsArabizi(incomingLine.text) ? nil : history.languageForReply
             chat.reply(to: nil, using: history, with: preferences, unstitchedScreenTurns: unstitchedScreenTurns,
-                       savedChat: selected)
+                       reviewedScreen: screen, savedChat: selected)
+            if chat.replyContext?.mixed == true { chatLanguage = nil }
             showReplyMeaning(incomingLine.text)
             showsInlineReplies = true
             reviewing = chat.coachError == Self.missingQuestion

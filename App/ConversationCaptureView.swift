@@ -480,8 +480,8 @@ private struct GroupDraftView: View {
                 return try Vault.load()
             }
             guard prefs.liveRepliesAvailable else { throw TranslateIssue(AIClient.connectionHint) }
-            var brief = capture
-            brief.lines.removeAll { $0.speaker == .unknown || !included.contains($0.id) }
+            let excluded = capture.lines.filter { $0.speaker == .unknown || !included.contains($0.id) }
+            let brief = try capture.forShare(excluding: Set(excluded.map(\.id)), allowAutomatic: false, includeTitle: false)
             guard !brief.lines.isEmpty, brief.lines.allSatisfy({
                 !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.text.count <= ChatCapture.maxLineLength
             }) else { throw TranslateIssue("Use nonempty messages up to 600 characters each.") }

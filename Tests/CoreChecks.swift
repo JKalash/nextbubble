@@ -572,6 +572,9 @@ struct CoreChecks {
                 "I don’t want any more texts from you tonight", "No quiero que me escribas más tarde.",
                 "Quiero cerrar esto. ¿Te pido que no vuelvas a escribirme?", "Me dijo que no me contactes más."]
                 .contains(where: LanguageDetector.explicitStop), "Keep attributed, negated and time-limited speech in context")
+        let indirect = try await api.coaching(for: ChatThread(), language: .en, latest: "I would prefer we end this here.")
+        check(indirect.replies.isEmpty, "A model can also recognize an indirect request to stop")
+        StubHTTP.respond = { _ in fatalError("A direct request to stop must stay local") }
         let stop = try await api.coaching(for: ChatThread(), language: .en, latest: "please stop messaging me")
         check(stop.replies.isEmpty && !stop.nextMove.isEmpty, "A no-contact response has no insertable replies")
     }

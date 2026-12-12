@@ -43,6 +43,19 @@ enum LanguageDetector {
         return plain.range(of:stopRequest, options:.regularExpression) != nil
     }
 
+    // Keep split negation and reported speech in context. A separate
+    // complete stop still stands after unrelated conversation.
+    static func explicitStop(in incoming: ArraySlice<Turn>) -> Bool {
+        guard let last = incoming.last else { return false }
+        guard let previous = incoming.dropLast().last else { return explicitStop(last.text) }
+        if explicitStop(incoming.map(\.text).joined(separator:" ")) { return true }
+        guard explicitStop(last.text) else { return false }
+        let lead = previous.text.lowercased().replacingOccurrences(of:"’",with:"'")
+            .trimmingCharacters(in:.whitespacesAndNewlines.union(CharacterSet(charactersIn:":,.“\"")))
+        return lead.range(of: #"(?:^|\s)(?:don'?t|do not|never|he said|she said|they said|he wrote|she wrote|they wrote|told me|me dijo|me escribió|me dijo que)$"#,
+                          options:.regularExpression) == nil
+    }
+
     private static let stopRequest: String = {
         // Keep the introduction narrow. Dropping an arbitrary first sentence
         // could turn reported speech into an instruction to the sender.

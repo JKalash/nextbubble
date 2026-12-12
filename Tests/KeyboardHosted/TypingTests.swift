@@ -421,6 +421,52 @@ extension TypingTests {
         XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
     }
 
+    @MainActor func testAutomaticSplitStopNeverStartsAHostedRequest() throws {
+        let user = profile()
+        try user.save()
+        let field = TypingHost()
+        field.access = true
+        let board = UIPasteboard.withUniqueName()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BusyService.self]
+        let session = URLSession(configuration:config)
+        let state = KeyboardState(pasteboard:board) { prefs in
+            XCTFail("Neither a reply nor a translation should be requested")
+            return AIClient(settings:prefs, session:session, voice:nil)
+        }
+        state.owner = field
+        let marker = "lastAutomaticPasteboardVersion"
+        let prior = UserDefaults.standard.object(forKey:marker)
+        defer {
+            state.disappear()
+            session.invalidateAndCancel()
+            UserDefaults.standard.set(prior,forKey:marker)
+            UIPasteboard.remove(withName:board.name)
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? user.remove()
+        }
+        var settings = Preferences(preferredLanguages:["en","es"])
+        settings.setAutomaticReplies(true, pasteboardVersion:board.changeCount)
+        settings.automaticScreenshotsSince = Date().addingTimeInterval(-5)
+        try Vault.save(settings)
+        let screen = ChatCapture(title:"Example", lines:[
+            .init(speaker:.me,text:"¿Podemos hablar?"),
+            .init(speaker:.them,text:"No quiero que"),
+            .init(speaker:.them,text:"me escribas más")
+        ], clearSharedScreen:true)
+        XCTAssertTrue(screen.canSuggestAutomatically)
+        try ChatCaptureInbox.publish(screen)
+        state.appear()
+        XCTAssertTrue(state.showsInlineReplies)
+        XCTAssertEqual(state.chat.coaching?.replies.count,0)
+        XCTAssertNil(state.chat.replyContext)
+        XCTAssertFalse(state.incoming.isBusy || state.chat.isBusy || state.chat.canRetry)
+        XCTAssertTrue(state.incoming.translation.isEmpty)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
+        XCTAssertTrue(field.field.text.isEmpty)
+    }
+
     @MainActor func testQuestionForIsolatedScreenOnlyUsesTheApprovedExchange() throws {
         let user = profile()
         try user.save()

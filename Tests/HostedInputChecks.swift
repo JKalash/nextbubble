@@ -22,6 +22,7 @@ import Foundation
         precondition(pending.replyContext?.turns.map(\.text) == [answer])
         print("Isolated answers wait locally after copy or screenshot exclusions")
         checkMixedBubbles()
+        try checkSplitBoundaries()
         var settings = Preferences()
         settings.myTexts = "sure\nabc@example.com\nHELLO\nma3 mum"
         settings.aboutMe = "excluded biography"
@@ -52,6 +53,75 @@ import Foundation
         print("Hosted inputs passed for replies, guidance, incoming translation and outgoing drafts")
     }
 
+    @MainActor static func checkSplitBoundaries() throws {
+        func shot(_ lines: [String]) -> ChatCapture {
+            ChatCapture(title:"Example",lines:lines.map { .init(speaker:.them,text:$0) })
+        }
+        func request(_ thread: ChatThread) -> AIClient.ReplyContext {
+            AIClient.ReplyContext(thread,language:.en)
+        }
+        let split = shot(["Please don't", "contact me again"])
+        let chat = Conversation { _ in preconditionFailure("An explicit stop must stay on the phone") }
+        let prefs = Preferences(preferredLanguages:["es"])
+        chat.reply(to:nil,using:split.thread,with:prefs)
+        chat.retryApprovedContext()
+        chat.requestGuidance()
+        chat.refine("please try again")
+        precondition(chat.coaching?.replies.isEmpty == true && chat.coaching?.read.contains("escribirle") == true)
+        precondition(!chat.isBusy && !chat.canRetry && chat.replyContext == nil)
+        let saved = try JSONDecoder().decode(ChatThread.self,from:JSONEncoder().encode(split.thread))
+        precondition(request(saved).explicitStop)
+        chat.draftGroupRequest(from:saved,with:prefs)
+        precondition(chat.coaching?.replies.isEmpty == true && !chat.isBusy)
+        let first = saved.prefix(1)
+        precondition(!AIClient.ReplyContext(first,language:.en,latest:"contact me again").explicitStop)
+        precondition(!AIClient.ReplyContext(saved,language:.en,screenTurns:1).explicitStop)
+        let later = shot(["contact me again"])
+        precondition(!AIClient.ReplyContext(saved,language:.en,reviewedScreen:later.thread).explicitStop)
+        precondition(request(shot(["no", "no me escribas más"]).thread).explicitStop)
+        precondition(request(shot(["we're done", "please stop messaging me"]).thread).explicitStop)
+        for parts in [["he wrote", "please don’t", "contact me again"],
+                      ["he said:", "stop messaging me"], ["don’t", "stop texting me"],
+                      ["me dijo", "no me escribas más"],
+                      ["don’t", "contact me again?"], ["do not", "text me until 5"],
+                      ["no quiero que", "me escribas más tarde"], ["no dejes", "de escribirme"]] {
+            precondition(!request(shot(parts).thread).explicitStop)
+        }
+        var interrupted = shot(["please don't","private","contact me again"])
+        interrupted.lines[1].speaker = .me
+        precondition(!request(interrupted.thread).explicitStop)
+        interrupted.lines[1].speaker = .unknown
+        precondition(!request(interrupted.thread).explicitStop)
+        let excluded = try interrupted.reviewedForKeyboard()
+        let stored = try JSONDecoder().decode(ChatThread.self,from:JSONEncoder().encode(excluded.thread))
+        precondition(!request(stored).explicitStop)
+        let privateFirst = shot(["private", "please don’t", "contact me again"])
+        let filtered = try privateFirst.forShare(excluding:[privateFirst.lines[0].id], allowAutomatic:false)
+        let retained = try filtered.reviewedForKeyboard()
+        precondition(request(retained.thread).explicitStop)
+        let twoGaps = shot(["please don’t","private one","private two","contact me again"])
+        let firstGap = try twoGaps.forShare(excluding:[twoGaps.lines[1].id], allowAutomatic:false)
+        let secondGap = try firstGap.forShare(excluding:[twoGaps.lines[2].id], allowAutomatic:false)
+        let encoded = try JSONEncoder().encode(secondGap)
+        let payload = String(decoding:encoded,as:UTF8.self)
+        precondition(!payload.contains("private") && !payload.contains(twoGaps.lines[2].id.uuidString))
+        let reloaded = try JSONDecoder().decode(ChatCapture.self,from:encoded)
+        precondition(!request(reloaded.thread).explicitStop)
+        var legacy = ChatThread()
+        for turn in split.thread.turns {
+            legacy.add(turn.speaker,turn.text,language:nil,now:split.capturedAt)
+        }
+        precondition(!request(legacy).explicitStop)
+        precondition(AIClient.ReplyContext(legacy,language:.en,reviewedScreen:split.thread).explicitStop)
+        let original = ChatCapture(title:"Example",lines:[
+            .init(speaker:.me,text:"could we talk about yesterday?"), .init(speaker:.them,text:"please don’t")])
+        var extended = original
+        extended.lines.append(.init(speaker:.them,text:"contact me again"))
+        let joined = CaptureContinuation.build(archive:original.thread,capture:extended)
+        precondition(joined.outcome == .extended(added:1) && request(joined.thread).explicitStop)
+        print("Split stop requests respect review, copy, exclusion, speaker and saved-chat boundaries")
+    }
+
     static func checkMixedBubbles() {
         let captured = Date(timeIntervalSince1970: 1_800_000_000)
         func context(_ rows: [(ChatCapture.Speaker, String)], screen: Int? = nil,
@@ -73,6 +143,7 @@ import Foundation
         precondition(!context([(.me,first), (.them,second)]).mixed)
         precondition(!context([(.them,"7abibi"), (.them,"did you find the book?")]).mixed)
         precondition(!context([(.them,"3am"), (.them,"meet at 8")]).mixed)
+        precondition(!context([(.them,first), (.unknown,"excluded"), (.them,second)]).mixed)
         var archive = ChatThread()
         archive.add(.them,first,language:nil,now:captured)
         archive.add(.them,second,language:nil,now:captured.addingTimeInterval(3600))

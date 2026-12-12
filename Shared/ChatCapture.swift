@@ -47,6 +47,8 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
     private struct Review: Codable, Equatable, Sendable {
         var eligible: Bool
         let excludedLines: Bool
+        // IDs of retained lines only. Nil on older handoffs with unknown gaps.
+        var afterGap: Set<UUID>?
     }
     private var review: Review?
 
@@ -118,6 +120,24 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         return name.isEmpty ? nil : String(name.prefix(80))
     }
 
+    // Carry a break forward if the first line after an earlier exclusion
+    // is also removed. Do not retain the text or IDs of discarded lines.
+    private func breaks(excluding ids: Set<UUID>) -> Set<UUID> {
+        let prior = review?.afterGap ?? []
+        let unknownGaps = review?.excludedLines == true && review?.afterGap == nil
+        var result = Set<UUID>()
+        var interrupted = false
+        for line in lines {
+            if ids.contains(line.id) {
+                interrupted = true
+                continue
+            }
+            if unknownGaps || interrupted || prior.contains(line.id) { result.insert(line.id) }
+            interrupted = false
+        }
+        return result
+    }
+
     /// Review strips excluded text before handoff. Preserve gaps as metadata so
     /// that two messages around an omission can't establish an archive match.
     func reviewedForKeyboard(titled name: String? = nil) throws -> Self {
@@ -135,7 +155,9 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         guard checked.lines.contains(where: { $0.speaker == .them }) else {
             throw TranslateIssue("Choose at least one message from them to reply to.")
         }
-        checked.review = Review(eligible: withinSizeLimits, excludedLines: hasGaps)
+        let removed = Set(lines.filter { $0.speaker == .unknown }.map(\.id))
+        checked.review = Review(eligible: withinSizeLimits, excludedLines: hasGaps,
+                                afterGap: hasGaps ? breaks(excluding: removed) : nil)
         return checked
     }
 
@@ -146,7 +168,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         if !ids.isEmpty {
             copy.lines.removeAll { ids.contains($0.id) }
             guard !copy.lines.isEmpty else { throw TranslateIssue("Choose at least one message.") }
-            copy.review = Review(eligible: false, excludedLines: true)
+            copy.review = Review(eligible: false, excludedLines: true, afterGap: breaks(excluding: ids))
         }
         if !includeTitle { copy.title = nil }
         return allowAutomatic && includeTitle && copy.canSuggestAutomatically ? copy : copy.requiringReview()
@@ -189,6 +211,9 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
 
     var thread: ChatThread {
         var thread = ChatThread()
+        let excluded = Set(lines.filter { $0.speaker == .unknown }.map(\.id))
+        let detached = breaks(excluding: excluded)
+        var previousIncoming = false
         for line in lines {
             let speaker: Turn.Speaker
             switch line.speaker {
@@ -196,7 +221,9 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
             case .me: speaker = .me
             case .unknown: continue
             }
-            thread.add(speaker, line.text, language: nil, now: capturedAt, deduplicate: false)
+            thread.add(speaker, line.text, language: nil, now: capturedAt, deduplicate: false,
+                       followsIncoming: previousIncoming && !detached.contains(line.id) && line.shortened != true)
+            previousIncoming = speaker == .them && line.shortened != true
         }
         return thread
     }
@@ -324,7 +351,8 @@ struct CaptureContinuation {
     private static func combining(_ archive: ChatThread, _ visible: ArraySlice<Turn>) -> ChatThread {
         var thread = archive
         for turn in visible {
-            thread.add(turn.speaker, turn.text, language: turn.language, now: turn.at, deduplicate: false)
+            thread.add(turn.speaker, turn.text, language: turn.language, now: turn.at, deduplicate: false,
+                       followsIncoming: turn.followsIncoming == true)
         }
         return thread
     }

@@ -7,6 +7,9 @@ struct Turn: Codable, Equatable {
     let text: String
     var language: ChatLanguage?
     let at: Date
+    // Only a reviewed sequence can establish adjacency. Older archives and
+    // independent copies carry no such evidence, even with identical dates.
+    var followsIncoming: Bool?
 }
 
 /// The most recent attributable messages for one conversation.
@@ -20,7 +23,7 @@ struct ChatThread: Codable, Equatable {
     var isEmpty: Bool { turns.isEmpty }
 
     mutating func add(_ speaker: Turn.Speaker, _ raw: String, language: ChatLanguage?, now: Date = Date(),
-                      deduplicate: Bool = true) {
+                      deduplicate: Bool = true, followsIncoming: Bool = false) {
         let text = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxTextLength))
         guard !text.isEmpty else { return }
         updated = max(updated, now)
@@ -29,7 +32,9 @@ struct ChatThread: Codable, Equatable {
             if let language { turns[turns.count - 1].language = language }
             return
         }
-        turns.append(Turn(speaker: speaker, text: text, language: language, at: now))
+        let adjacent = followsIncoming && speaker == .them && turns.last?.speaker == .them
+        turns.append(Turn(speaker: speaker, text: text, language: language, at: now,
+                          followsIncoming: adjacent ? true : nil))
         if turns.count > Self.maxTurns { turns.removeFirst(turns.count - Self.maxTurns) }
     }
 

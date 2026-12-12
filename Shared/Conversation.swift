@@ -130,19 +130,12 @@ final class Conversation: ObservableObject {
         }
     }
 
-    private func shouldLeaveHere(_ incoming: String?, primary: ChatLanguage) -> Bool {
-        guard let incoming, LanguageDetector.explicitStop(incoming) else { return false }
-        coaching = primary == .es
-            ? Coaching(read: "Te pide que dejes de escribirle.", nextMove: "Respeta su petición. No hace falta responder.", replies: [])
-            : Coaching(read: "They asked you to stop messaging.", nextMove: "Respect their request and leave it here.", replies: [])
-        return true
-    }
-
     static let missingQuestion = "What were they answering? Add the earlier exchange."
 
     /// Use the latest pasted message, a deliberately selected history, or both.
     func reply(to incoming: String?, using history: ChatThread? = nil, with prefs: Preferences,
-               unstitchedScreenTurns: Int? = nil, thinkFirst: Bool? = nil, savedChat: SavedChat? = nil,
+               unstitchedScreenTurns: Int? = nil, reviewedScreen: ChatThread? = nil,
+               thinkFirst: Bool? = nil, savedChat: SavedChat? = nil,
                copyObserved: ContinuousClock.Instant? = nil) {
         let started = ContinuousClock.now
         reset()
@@ -164,10 +157,12 @@ final class Conversation: ObservableObject {
         let language = replyLanguage
         let latest = trimmed.isEmpty ? nil : trimmed
         let target = latest ?? thread.turns.last(where: { $0.speaker == .them })?.text
-        // Check the line shown above the keys before applying either history limit.
-        guard !shouldLeaveHere(target, primary: prefs.primary) else { return }
         let context = AIClient.ReplyContext(thread, language: language, latest: latest,
-                                            screenTurns: unstitchedScreenTurns)
+                                            screenTurns: unstitchedScreenTurns, reviewedScreen: reviewedScreen)
+        if let advice = context.localAdvice(primary: prefs.primary) {
+            coaching = advice
+            return
+        }
         if target != nil && !context.turns.contains(where: { $0.speaker == .them }) {
             coachError = "Their message didn’t fit. Copy it or share a shorter exchange."
             retryBlocked = true
@@ -210,7 +205,10 @@ final class Conversation: ObservableObject {
             return
         }
         replyContext = context
-        guard !shouldLeaveHere(context.turns.last(where: { $0.speaker == .them })?.text, primary: prefs.primary) else { return }
+        if let advice = context.localAdvice(primary: prefs.primary) {
+            coaching = advice
+            return
+        }
         var client = makeClient(neutral)
         client.voice = nil
         client.voiceChat = nil

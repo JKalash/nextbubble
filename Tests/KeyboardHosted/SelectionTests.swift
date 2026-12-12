@@ -184,6 +184,31 @@ final class SelectionTests: XCTestCase {
         f.state.openClipboardIfEnabled()
     }
 
+    @MainActor func testSplitStopOnScreenshotSkipsRepliesAndAutomaticTranslation() async throws {
+        for lines in [["please don’t","contact me again"], ["no vuelvas","a escribirme","por favor"],
+                      ["No quiero que","me escribas más"], ["Please stop messaging me","please"]] {
+            let f = try HighlightFixture()
+            let shot = ChatCapture(title:"Example", lines:[.init(speaker:.me,text:"can we talk?")] +
+                lines.map { .init(speaker:.them,text:$0) })
+            defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+            try ChatCaptureInbox.publish(shot)
+            f.state.refreshCapture(force:true)
+            f.state.openCaptureReview()
+            f.state.replyToCapture(id:shot.id)
+            try await f.settle { !f.state.chat.isBusy && !f.state.incoming.isBusy }
+            f.state.requestGuidance()
+            f.state.chat.retryApprovedContext()
+            f.state.chat.refine("try again")
+            try await f.settle { !f.state.chat.isBusy && !f.state.incoming.isBusy }
+            XCTAssertEqual(f.state.chat.coaching?.replies.count,0,lines.joined(separator:" / "))
+            XCTAssertEqual(f.requests.count,0)
+            XCTAssertTrue(f.state.incoming.translation.isEmpty)
+            XCTAssertNil(f.state.chat.replyContext)
+            XCTAssertEqual(f.host.proxy.field.text,"")
+            XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
+        }
+    }
+
     @MainActor func testSamNeedsTheQuestionUntilTheScreenshotIsReviewed() async throws {
         let f = try HighlightFixture()
         let answer = "yeah 😅"

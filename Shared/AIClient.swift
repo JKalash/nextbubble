@@ -151,10 +151,20 @@ struct AIClient {
         let screenTurns: Int?
         let omitted: Int
         let mixed: Bool
+        let explicitStop: Bool
         private let latest: String?
 
-        init(_ thread: ChatThread, language: ChatLanguage, latest: String? = nil, screenTurns unstitchedScreenTurns: Int? = nil) {
+        init(_ thread: ChatThread, language: ChatLanguage, latest: String? = nil,
+             screenTurns unstitchedScreenTurns: Int? = nil, reviewedScreen: ChatThread? = nil) {
             self.latest = latest
+            // A new copy stands alone. For a screenshot use the actual reviewed
+            // rows, even if some of them overlap a previously saved exchange.
+            let source = (reviewedScreen ?? thread).turns
+            let count = max(0, unstitchedScreenTurns ?? source.count)
+            let visible = source.suffix(count)
+            // Check before trimming. Our own later messages can exhaust the model budget.
+            explicitStop = latest.map(LanguageDetector.explicitStop) ??
+                LanguageDetector.explicitStop(in: Self.incomingRun(in: visible))
             var total = thread.turns.count
             // Selecting a faster route must never drop an agreed time or change a reviewed screen.
             let turnLimit = 48
@@ -186,22 +196,27 @@ struct AIClient {
             self.turns = history
             screenTurns = screenTurnsInRequest.flatMap { $0 < history.count ? $0 : nil }
             omitted = max(0, total - history.count)
-            // A new copy stands alone for language detection, even when the
-            // user explicitly adds a saved chat for facts and style.
-            let count = latest != nil ? 1 : (screenTurns ?? history.count)
-            mixed = Self.incomingMix(in: history.suffix(count))
+            // Only classify language from turns that still fit. Keep the
+            // individual messages intact in the request and its review.
+            let approved = latest == nil ? visible.suffix(history.count) : history.suffix(1)
+            mixed = LanguageDetector.containsArabizi(Self.incomingRun(in: approved).map(\.text).joined(separator:"\n"))
         }
 
-        private static func incomingMix(in visible: ArraySlice<Turn>) -> Bool {
-            guard let end = visible.lastIndex(where: { $0.speaker == .them }) else { return false }
-            // ChatCapture.thread gives every line from one screenshot the same
-            // capture date. Only combine consecutive bubbles from that sender.
-            // Keep the actual transcript untouched, including the bubble breaks.
-            let last = visible[end]
-            let incoming = visible[...end].reversed().prefix {
-                $0.speaker == .them && $0.at == last.at
+        private static func incomingRun(in visible: ArraySlice<Turn>) -> ArraySlice<Turn> {
+            guard let end = visible.lastIndex(where: { $0.speaker == .them }) else { return [] }
+            var start = end
+            while start > visible.startIndex, visible[start].followsIncoming == true,
+                  visible[start - 1].speaker == .them {
+                start -= 1
             }
-            return LanguageDetector.containsArabizi(incoming.reversed().map(\.text).joined(separator: "\n"))
+            return visible[start...end]
+        }
+
+        func localAdvice(primary: ChatLanguage) -> Coaching? {
+            guard explicitStop else { return nil }
+            return primary == .es
+                ? Coaching(read: "Te pide que dejes de escribirle.", nextMove: "Respeta su petición. No hace falta responder.", replies: [])
+                : Coaching(read: "They asked you to stop messaging.", nextMove: "Respect their request and leave it here.", replies: [])
         }
 
         func validate(for client: AIClient) throws {
@@ -218,6 +233,7 @@ struct AIClient {
     }
 
     func coaching(_ context: ReplyContext, language: ChatLanguage, thinkFirst: Bool?, guidance: Bool) async throws -> Coaching {
+        if let advice = context.localAdvice(primary: settings.primary) { return advice }
         try context.validate(for: self)
         #if NEXTBUBBLE_HOSTED
         return try await hostedCoaching(context, language: language, guidance: guidance)
