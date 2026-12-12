@@ -621,18 +621,52 @@ final class KeyboardState: ObservableObject {
         refreshCapture(force: true)
     }
 
+    // A correction updates only the one temporary screenshot. It retains the
+    // original expiry and can never re-enable automatic suggestions on return.
+    @discardableResult
+    private func updateReview(_ expected: ChatCapture, change: (inout ChatCapture) -> Void) -> Bool {
+        sync()
+        refreshCapture(force:true)
+        guard owner?.hasFullAccess == true, reviewing, !editing, captureReview == expected,
+              waitingCapture == expected else { return false }
+        var updated = expected.requiringReview()
+        change(&updated)
+        do {
+            try ChatCaptureInbox.updateReview(updated, replacing: expected)
+            waitingCapture = updated
+            captureReview = updated
+            captureNotice = nil
+            // Approval to attach history was based on the earlier version.
+            captureAttachment = nil
+            return true
+        } catch {
+            refreshCapture(force:true)
+            captureNotice = error.localizedDescription
+            return false
+        }
+    }
+
     func changeCaptureSpeaker(in captureID: UUID, lineID: UUID) {
-        guard var review = captureReview, review.id == captureID,
+        guard let review = captureReview, review.id == captureID,
               let index = review.lines.firstIndex(where: { $0.id == lineID }) else { return }
-        switch review.lines[index].speaker {
-        case .them: review.lines[index].speaker = .me
-        case .me: review.lines[index].speaker = .unknown
-        case .unknown: review.lines[index].speaker = .them
+        updateReview(review) { screen in
+            switch screen.lines[index].speaker {
+            case .them: screen.lines[index].speaker = .me
+            case .me: screen.lines[index].speaker = .unknown
+            case .unknown: screen.lines[index].speaker = .them
+            }
         }
-        captureReview = review
-        if let attached = captureAttachment {
-            captureAttachment = makeCaptureAttachment(chat: attached.chat, review: review)
-        }
+    }
+
+    func swapCaptureSpeakers(in review: ChatCapture) {
+        updateReview(review) { $0.swapSpeakers() }
+    }
+
+    func editLine(in review: ChatCapture, lineID: UUID, text: String) -> Bool {
+        let cleaned = text.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !cleaned.isEmpty, cleaned.count <= ChatCapture.maxLineLength,
+              let index = review.lines.firstIndex(where: { $0.id == lineID }) else { return false }
+        return updateReview(review) { $0.lines[index].text = cleaned }
     }
 
     func attachCaptureChat(id: UUID, to captureID: UUID) -> Bool {

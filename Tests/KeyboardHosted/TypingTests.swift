@@ -98,6 +98,54 @@ extension TypingTests {
         return LiveSession(token: UUID().uuidString, account: account, host: LiveService.host, consent: true)
     }
 
+    @MainActor func testCorrectingAScreenshotStaysLocalAndCannotOverwriteNewerContent() throws {
+        let user = profile()
+        try user.save()
+        let field = TypingHost()
+        field.access = true
+        let board = UIPasteboard.withUniqueName()
+        let state = KeyboardState(pasteboard:board)
+        state.owner = field
+        defer {
+            state.disappear()
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? user.remove()
+            UIPasteboard.remove(withName:board.name)
+        }
+        let item = ChatCapture(title:"Mira", lines:[
+            .init(speaker:.me,text:"i finish work at 3"),
+            .init(speaker:.them,text:"coffee at 3 by the station?"),
+            .init(speaker:.unknown,text:"excluded")])
+        try ChatCaptureInbox.publish(item)
+        state.appear()
+        state.openCaptureReview()
+        let line = item.lines[0]
+        XCTAssertFalse(state.editLine(in:item, lineID:line.id, text:"  "))
+        XCTAssertFalse(state.editLine(in:item, lineID:line.id, text:String(repeating:"a", count:601)))
+        XCTAssertTrue(state.editLine(in:item, lineID:line.id, text:"  i finish work at 5  "))
+        let fixed = try XCTUnwrap(state.captureReview)
+        XCTAssertEqual(fixed.thread.turns.map(\.text),["i finish work at 5","coffee at 3 by the station?"])
+        XCTAssertFalse(state.editLine(in:item, lineID:line.id, text:"late editor"))
+        state.swapCaptureSpeakers(in:fixed)
+        XCTAssertEqual(state.captureReview?.lines.map(\.speaker),[.them,.me,.unknown])
+        XCTAssertEqual(try ChatCaptureInbox.latest(),state.captureReview)
+        XCTAssertEqual(state.captureReview?.capturedAt,item.capturedAt)
+        XCTAssertFalse(try XCTUnwrap(state.captureReview).canSuggestAutomatically)
+        state.backToKeys()
+        state.openCaptureReview()
+        XCTAssertEqual(state.captureReview?.lines[0].text,"i finish work at 5")
+        XCTAssertEqual(field.field.text,"")
+        XCTAssertFalse(state.chat.isBusy)
+        XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
+        let swapped = try XCTUnwrap(state.captureReview)
+        let fresh = ChatCapture(title:"Another chat",lines:[.init(speaker:.them,text:"hello")])
+        try ChatCaptureInbox.publish(fresh)
+        XCTAssertFalse(state.editLine(in:swapped, lineID:line.id, text:"ignore me"))
+        XCTAssertNil(state.captureReview)
+        XCTAssertEqual(state.waitingCapture, fresh)
+        XCTAssertEqual(try ChatCaptureInbox.latest(), fresh)
+    }
+
     @MainActor func testSwitchWhileReviewingClearsAllPriorContext() throws {
         let first = profile(), second = profile()
         let field = TypingHost()
