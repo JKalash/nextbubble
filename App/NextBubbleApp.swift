@@ -140,9 +140,20 @@ struct HomeView: View {
 
     private var home: some View {
         CompanionPage {
+            #if NEXTBUBBLE_HOSTED
+            let current = LiveSession.current()
+            if !setupActive && path.isEmpty && current?.pendingDeletion == true {
+                NavigationLink(value: CompanionRoute.connection) {
+                    CompanionRow("Account deletion unconfirmed", icon: "exclamationmark.circle",
+                                 detail: "Live replies are off. Review your options.")
+                }.buttonStyle(.plain).cardSurface()
+            }
+            #endif
             capturePage
             #if NEXTBUBBLE_HOSTED
-            if !setupActive && path.isEmpty && LiveSession.current() != nil { AllowanceNotice() }
+            if !setupActive && path.isEmpty && current != nil && current?.pendingDeletion != true {
+                AllowanceNotice()
+            }
             #endif
             if !setupComplete {
                 NavigationLink(value: CompanionRoute.setup) {

@@ -93,6 +93,7 @@ struct AccountView: View {
     @State private var busy = false
     @State private var chooseMode = false
     @State private var confirmDelete = false
+    @State private var deleteTarget: LiveSession?
     @State private var deletionUnconfirmed = false
     @State private var confirmErase = false
     @State private var unassignedData = false
@@ -107,7 +108,9 @@ struct AccountView: View {
 
     var body: some View {
         Form {
-            if let current = session {
+            if let current = session, current.pendingDeletion == true {
+                deletionReminder(current)
+            } else if let current = session {
                 Section {
                     Toggle("Allow live replies", isOn: Binding(get:{ session?.consent == true }, set:{ setConsent($0) }))
                         .disabled(busy && !current.consent)
@@ -206,9 +209,13 @@ struct AccountView: View {
             if let current = session {
                 Section {
                     Button("Sign out") { run { try await disconnect(current, delete:false) } }
-                    Button("Delete account", role:.destructive) { confirmDelete = true }
+                    if current.pendingDeletion != true {
+                        Button("Delete account", role:.destructive) { requestDeletion(current) }
+                    }
                 } footer: {
-                    Text("Sign out to hide your chats and wording. Sign back in with the same account on this iPhone to use them again.")
+                    Text(current.pendingDeletion == true
+                         ? "Signing out removes this reminder. It won’t retry deletion."
+                         : "Sign out to hide your chats and wording. Sign back in with the same account on this iPhone to use them again.")
                     if showsBilling { Text("Deleting your account doesn’t cancel an Apple subscription.") }
                 }.disabled(busy)
             }
@@ -237,9 +244,10 @@ struct AccountView: View {
         #endif
         .alert("Delete your NextBubble account and usage records?", isPresented:$confirmDelete) {
             Button("Permanently delete account",role:.destructive) {
-                if let current = session { run { try await disconnect(current, delete:true) } }
+                if let target = deleteTarget { run { try await disconnect(target, delete:true) } }
+                deleteTarget = nil
             }
-            Button("Cancel",role:.cancel) {}
+            Button("Cancel",role:.cancel) { deleteTarget = nil }
         } message: {
             Text("This erases your chats, wording and settings on this iPhone immediately, even offline. Connect to delete the account and sign out everywhere. We keep an encrypted token and a coded ID until Apple disconnects or cleanup runs after seven days of retries. Signing in again may have to wait."
                  + (showsBilling ? " Cancel subscriptions separately in the App Store." : ""))
@@ -256,6 +264,32 @@ struct AccountView: View {
                  ? "This account’s data was erased from this iPhone. Your session ended. Sign in again to check the account."
                  : "This account’s data was erased from this iPhone. Live replies are off. Check your connection and try again.")
         }
+    }
+
+    private func requestDeletion(_ current: LiveSession) {
+        deleteTarget = current
+        confirmDelete = true
+    }
+
+    private func deletionReminder(_ current: LiveSession) -> some View {
+        Section {
+            Text("Account deletion unconfirmed").font(.headline)
+            Text("Live replies are off. We won’t retry automatically. Reconnect and try again to finish deleting your account.")
+            Button("Try deleting again", role: .destructive) { requestDeletion(current) }
+            Button("Dismiss reminder") {
+                run {
+                    session = try current.markingDeletionPending(false)
+                    proposedMode = nil
+                    sources = try? automaticSources()
+                    try await load()
+                }
+            }
+            #if NEXTBUBBLE_SALES
+            if showsBilling { Button("Manage subscription") { manage = true } }
+            #endif
+        } footer: {
+            Text("Dismissing this reminder won’t undo a deletion or turn on live replies. The reminder lasts only while you’re signed in.")
+        }.disabled(busy)
     }
 
     private var showsBilling: Bool {
@@ -392,6 +426,9 @@ struct AccountView: View {
 
     private func load() async throws {
         if let current = LiveSession.current() {
+            // An unconfirmed deletion must remain actionable offline. Do not
+            // refresh the balance, restore a purchase or retry on appearance.
+            if current.pendingDeletion == true { session = current; return }
             #if NEXTBUBBLE_SALES
             await StoreAccess.recover()
             #endif
@@ -469,7 +506,9 @@ struct AccountView: View {
 
     private func disconnect(_ current: LiveSession, delete: Bool) async throws {
         // Stop sharing immediately, even when the network is unavailable.
-        let paused = try current.settingConsent(false, pasteboardVersion: 0)
+        let paused = delete
+            ? try current.markingDeletionPending(true)
+            : try current.settingConsent(false, pasteboardVersion: 0)
         session = paused
         if delete {
             // Deleting remotely first can strand the only copy of the account

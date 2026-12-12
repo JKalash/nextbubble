@@ -154,6 +154,81 @@ import XCTest
         shot("Deleted")
     }
 
+    func testOfflineDeletionSurvivesRelaunchAndRequiresConfirmation() {
+        openAccount("offlineerase")
+        toggleConsent(true, choice: "When I copy")
+        app.swipeUp()
+        tap("Delete account")
+        tap("Permanently delete account")
+        XCTAssertTrue(app.alerts.buttons["Later"].waitForExistence(timeout: 5))
+        tap("Later")
+        app.terminate()
+        app.launchEnvironment["ACCOUNT_RECONNECTED"] = "1"
+        app.launch()
+
+        let reminder = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Account deletion unconfirmed'")).firstMatch
+        XCTAssertTrue(reminder.waitForExistence(timeout: 6))
+        reminder.tap()
+        let retry = app.buttons["Try deleting again"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertFalse(consent.exists)
+        assertNoSales()
+        shot("DeletionReminder")
+        retry.tap()
+        XCTAssertTrue(app.alerts.buttons["Cancel"].waitForExistence(timeout: 4))
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(retry.exists)
+        retry.tap()
+        tap("Permanently delete account")
+        XCTAssertTrue(app.staticTexts["Account deleted. This account’s data was erased from this iPhone."].waitForExistence(timeout: 6))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Finish setup'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(reminder.exists)
+    }
+
+    func testDismissingDeletionReminderDoesNotRestoreConsent() {
+        openAccount("offlineerase")
+        toggleConsent(true, choice: "When I copy")
+        app.swipeUp()
+        tap("Delete account")
+        tap("Permanently delete account")
+        XCTAssertTrue(app.alerts.buttons["Later"].waitForExistence(timeout: 5))
+        tap("Later")
+        app.swipeDown()
+        tap("Dismiss reminder")
+        XCTAssertTrue(consent.waitForExistence(timeout: 5))
+        XCTAssertEqual(consent.value as? String, "0")
+        XCTAssertFalse(app.buttons["Try deleting again"].exists)
+        app.terminate()
+        app.launch()
+        tap("Settings")
+        app.openAccountRow()
+        XCTAssertTrue(consent.waitForExistence(timeout: 5))
+        XCTAssertEqual(consent.value as? String, "0")
+        XCTAssertFalse(app.buttons["Try deleting again"].exists)
+    }
+
+    func testSetupReturnsToUnconfirmedDeletionBeforeModeChoice() {
+        openAccount("offlineerase")
+        app.swipeUp()
+        tap("Delete account")
+        tap("Permanently delete account")
+        XCTAssertTrue(app.alerts.buttons["Later"].waitForExistence(timeout: 5))
+        tap("Later")
+        app.terminate()
+        app.launchEnvironment["SETUP_FIXTURE"] = "shared"
+        app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "YES"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Review account"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["When should I help?"].exists)
+        tap("Review account")
+        XCTAssertTrue(app.buttons["Try deleting again"].waitForExistence(timeout: 5))
+        tap("Dismiss reminder")
+        XCTAssertTrue(consent.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["When should I help?"].waitForExistence(timeout: 5))
+    }
+
     func testPendingAllowanceDoesNotClaimDailyLimit() {
         openAccount("held")
         toggleConsent(true)

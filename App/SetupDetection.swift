@@ -27,6 +27,7 @@ struct SetupDetection: Equatable {
     var shared = false
     var automatic: Bool?
     var signedIn = false
+    var pendingDeletion = false
     var live = false
     var owner: Vault.CaptureContext?
 
@@ -60,7 +61,9 @@ struct SetupDetection: Equatable {
             result.automatic = preferences.automaticReplies
             result.live = preferences.liveRepliesAvailable
             #if NEXTBUBBLE_HOSTED
-            result.signedIn = LiveSession.current() != nil
+            let session = LiveSession.current()
+            result.signedIn = session != nil
+            result.pendingDeletion = session?.pendingDeletion == true
             #endif
         }
         #if ONBOARDING_TESTS

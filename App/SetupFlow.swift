@@ -115,14 +115,25 @@ struct SetupFlow: View {
         case .sample: sample
         case .permission: permission
         case .share: share
-        case .mode: mode
-        case .signIn: signIn
+        case .mode, .signIn:
+            if state.pendingDeletion {
+                heading("Account", "Account deletion unconfirmed",
+                        "Live replies are off. Review your account before choosing when to get suggestions.")
+                Spacer(minLength: 0)
+                NavigationLink("Review account", value: CompanionRoute.connection)
+                    .buttonStyle(TourPill()).tourHalo(true, radius: 48)
+                link("Not now, keep practising offline") { go(.done) }
+            } else if stage == .mode { mode }
+            else { signIn }
         case .done: done
         }
     }
 
     private func refresh() {
         let next = SetupDetection.current(fieldOpened: focused && stage == .switching ? fieldOpened : nil)
+        if state.pendingDeletion && !next.pendingDeletion && stage == .signIn && next.automatic == nil {
+            go(.mode)
+        }
         if state.owner != next.owner { automatic = next.automatic ?? true }
         if next != state {
             withAnimation(.easeInOut(duration: 0.2)) { state = next }
@@ -146,6 +157,7 @@ struct SetupFlow: View {
 
     private func back() {
         if stage == .done { go(.mode) }
+        else if stage == .signIn && state.pendingDeletion { go(.share) }
         else if let last = SetupStage(rawValue: stage.rawValue - 1) { go(last) }
         else { onFinish() }
     }
@@ -597,7 +609,8 @@ struct SetupFlow: View {
                 row("Switching practised", state.switched, .switching)
                 row("Paste allowed", state.allowed, state.pasted ? .permission : .sample)
                 row("Share sheet practised", state.shared, .share)
-                row(state.live ? "Live replies on" : "Offline practice (connect later)", state.live, .signIn)
+                row(state.pendingDeletion ? "Review account deletion" :
+                    state.live ? "Live replies on" : "Offline practice (connect later)", state.live, .signIn)
             }.padding(.horizontal, 16).padding(.vertical, 6).tourCard()
             Spacer(minLength: 0)
             link("Replay the tour", replay)

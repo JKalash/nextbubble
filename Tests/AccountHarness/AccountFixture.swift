@@ -138,6 +138,14 @@ final class AccountFixture: URLProtocol {
             send(["choices":[["message":["content":content]]]])
         case ("POST", "/v1/logout") where authorized && Self.host.hasPrefix("low-"):
             send(["ok":true])
+        case ("DELETE", "/v1/account") where authorized && Self.host.hasPrefix("offlineerase-"):
+            precondition(LiveSession.current()?.consent == false)
+            precondition((try! Vault.load()).automaticReplies == nil)
+            if ProcessInfo.processInfo.environment["ACCOUNT_RECONNECTED"] == "1" {
+                send(["ok":true])
+            } else {
+                client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            }
         case ("DELETE", "/v1/account") where authorized && Self.host.hasPrefix("free-"):
             precondition(LiveSession.current()?.consent == false)
             precondition((try! Vault.load()).automaticReplies == nil)
