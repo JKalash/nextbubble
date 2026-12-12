@@ -862,20 +862,24 @@ private struct ReplyPanel: View {
         if let problem = chat.error ?? chat.coachError {
             Text(problem).font(.callout)
                 .foregroundStyle(problem == KeyboardState.missingQuestion ? Style.ink : Color.red)
-            if chat.retryBlocked {
-                // A fresh request cannot restore an exhausted allowance.
-                EmptyView()
-            } else if state.guidanceRequested && !chat.isBusy {
+            if let id = chat.previousRepliesID {
+                Text("Your update didn’t go through.").font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Button("Show previous replies") { state.restoreReplies(id) }
+                    if !chat.retryBlocked { Button("Retry update", action: state.retry) }
+                }
+                .buttonStyle(.bordered).controlSize(.small).font(.footnote.weight(.medium))
+            } else if state.guidanceRequested && !chat.isBusy && !chat.retryBlocked {
                 Button("Try guidance again", action: state.retry).font(.subheadline)
             } else if problem == KeyboardState.missingQuestion {
                 if let answer = state.replyInput {
                     Button("Add my question", systemImage: "plus.bubble") { addingQuestion = answer }
                         .buttonStyle(.borderedProminent).tint(Style.action).controlSize(.small)
                 }
-            } else if !chat.canRetry && state.captureReply != nil {
+            } else if !chat.retryBlocked && !chat.canRetry && state.captureReply != nil {
                 Text("Capture the chat again to request another reply.")
                     .font(.caption).foregroundStyle(.secondary)
-            } else if !chat.isBusy {
+            } else if !chat.retryBlocked && !chat.isBusy {
                 Button(state.savedChatName.map { "Retry for \($0)" } ?? (chat.canRetry ? "Retry replies" : "Try again"), action: state.retry)
                     .font(.subheadline)
             }

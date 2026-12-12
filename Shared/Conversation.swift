@@ -30,6 +30,19 @@ final class Conversation: ObservableObject {
     private var eligibleForMetrics = false
     private var offered: LocalMetrics.Ticket?
     private var insertion: LocalMetrics.Ticket?
+    // Keep only the last successful set during a revision. It can express
+    // the opposite of the new direction, so restoring it must be explicit.
+    private struct PreviousReplies {
+        let id = UUID()
+        let coaching: Coaching
+        let intent: String?
+        let offered: LocalMetrics.Ticket?
+    }
+    private var previous: PreviousReplies?
+    var previousRepliesID: UUID? {
+        guard !thinking, coachError != nil, coaching == nil else { return nil }
+        return previous?.id
+    }
 
     init(metrics: LocalMetrics.Store = .keychain, makeClient: @escaping (Preferences) -> AIClient = { AIClient(settings: $0) }) {
         self.metrics = metrics
@@ -48,6 +61,7 @@ final class Conversation: ObservableObject {
         request = nil
         replyContext = nil
         replyIntent = nil
+        previous = nil
         eligibleForMetrics = false
         offered = nil
         source = ""
@@ -207,12 +221,23 @@ final class Conversation: ObservableObject {
 
     func refine(_ direction: String) {
         let cleaned = direction.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !thinking, request != nil, coaching?.replies.isEmpty == false,
-              (1...600).contains(cleaned.count) else { return }
+        guard !thinking, request != nil, let coaching, !coaching.replies.isEmpty,
+              (1...600).contains(cleaned.unicodeScalars.count) else { return }
+        previous = PreviousReplies(coaching: coaching, intent: replyIntent, offered: offered)
         replyIntent = cleaned
-        coaching = nil
+        self.coaching = nil
         offered = nil
         runReply(guidance: false)
+    }
+
+    func restoreReplies(_ id: UUID) {
+        guard id == previousRepliesID, let previous else { return }
+        self.previous = nil
+        coachError = nil
+        retryBlocked = false
+        replyIntent = previous.intent
+        offered = previous.offered
+        coaching = previous.coaching
     }
 
     func retryApprovedContext() {
@@ -259,6 +284,7 @@ final class Conversation: ObservableObject {
                 var ticket = eligibleForMetrics ? LocalMetrics.Ticket(guidance ? .guidance : .reply, store: metrics) : nil
                 let result = try await request(guidance, replyIntent)
                 try Task.checkCancellation()
+                previous = nil
                 coaching = result
                 if result.replies.isEmpty {
                     offered = nil

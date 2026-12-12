@@ -1307,6 +1307,15 @@ final class KeyboardState: ObservableObject {
         chat.refine(direction)
     }
 
+    func restoreReplies(_ id: UUID) {
+        sync()
+        refreshCapture(force: true)
+        guard reviewing, replying, !editing, owner?.hasFullAccess == true, !hasWaitingCapture,
+              owner?.textDocumentProxy.isSecureTextEntry != true,
+              let anchor, anchor == capture(), placement == nil else { return }
+        chat.restoreReplies(id)
+    }
+
     func retry() {
         sync()
         refreshCapture(force: true)

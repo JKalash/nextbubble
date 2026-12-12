@@ -220,6 +220,29 @@ import XCTest
         XCTAssertTrue(button(containing:"Are you free tomorrow?").waitForExistence(timeout: 3))
     }
 
+    func testFailedUpdatePreservesEarlierChoices() {
+        launch("failedUpdate")
+        let answer = button(containing:"coffee after 3?")
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        tap("See replies and guidance")
+        tap("Tell it what you want to say")
+        for letter in "later" { app.buttons[String(letter)].tap() }
+        tap("Update")
+        let previous = app.buttons["Show previous replies"]
+        XCTAssertTrue(previous.waitForExistence(timeout: 5))
+        XCTAssertFalse(answer.exists)
+        XCTAssertEqual(app.staticTexts["composer"].label, "Message")
+        shot("UpdateFailed")
+        previous.tap()
+        XCTAssertTrue(answer.waitForExistence(timeout: 3))
+        XCTAssertTrue(button(containing:"Tell it what you want to say").exists)
+        XCTAssertFalse(previous.exists)
+        XCTAssertEqual(app.staticTexts["composer"].label, "Message")
+        shot("UpdateRestored")
+        answer.tap()
+        XCTAssertEqual(app.staticTexts["composer"].label, "coffee after 3?")
+    }
+
     func testSpanish() {
         launch("spanish")
         shot("SpanishKeys")

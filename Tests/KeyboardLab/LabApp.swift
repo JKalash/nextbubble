@@ -101,6 +101,21 @@ private final class Fixture: URLProtocol {
         let messages = body["history"] as! [[String:String]]
         let texts = messages.map { $0["text"]! }
         let scenario = ProcessInfo.processInfo.environment["LAB_SCENARIO"] ?? ""
+        if scenario == "failedUpdate" {
+            precondition(texts == ["Coffee at three?"])
+            let count = Self.lock.withLock {
+                Self.calls["reply",default:0] += 1
+                return Self.calls["reply"]!
+            }
+            precondition(count <= 2 && (count == 1 || body["intent"] as? String == "later"))
+            if count == 2 {
+                let response = HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(#"{"error":"capacity"}"#.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+                return
+            }
+        }
         if scenario == "screenDraft" {
             precondition(texts == ["still around this afternoon?", "i finish work at 5", "coffee at 3 by the station?"])
             precondition(!String(decoding:data!, as:UTF8.self).contains("running a little late"))
@@ -191,6 +206,8 @@ private final class Fixture: URLProtocol {
             let sample = KeyboardPracticeSample.spanish
             board.setItems([["public.utf8-plain-text":sample.message, KeyboardPracticeSample.marker:Data([1])]])
             keyboard.pasteAndSuggest(sample.message)
+        } else if scenario == "failedUpdate" {
+            keyboard.pasteAndSuggest("Coffee at three?")
         } else if scenario == "short" {
             keyboard.pasteAndSuggest("yeah")
         }
@@ -266,6 +283,7 @@ struct LabScene: View {
                 bubble("coffee at 3 by the station?")
             } else if scenario == "spanish" { bubble(KeyboardPracticeSample.spanish.message) }
             else if scenario == "draftIncoming" || scenario.hasPrefix("partial") { bubble("¿Estás libre mañana?") }
+            else if scenario == "failedUpdate" { bubble("Coffee at three?") }
             else if scenario == "short" { bubble("yeah") }
             else if scenario == "draft" || scenario == "rewrite" {
                 bubble("ready when you are")

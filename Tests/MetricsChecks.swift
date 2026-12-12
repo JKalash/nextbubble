@@ -155,6 +155,38 @@ private final class MetricsHTTP: URLProtocol {
         check(Set(object.keys) == ["generation", "replyRequests", "guidanceRequests", "translationRequests",
                                    "usableReplies", "inserted", "edited", "dismissed", "totalSeconds"], "aggregate fields only")
         check(object.values.compactMap { $0 as? String }.allSatisfy { UUID(uuidString: $0) != nil }, "no stored free text")
+        try store.reset()
+        try MetricsHTTP.respond(with: KeyboardPracticeSample.plans.coaching)
+        chat.reply(to: "When are you free?", with: prefs)
+        try await wait { !chat.isBusy }
+        chat.refine("only after five")
+        try await wait { !chat.isBusy }
+        MetricsHTTP.answer = Data("invalid response".utf8)
+        chat.refine("actually decline")
+        check(chat.previousRepliesID == nil && chat.coaching == nil, "old replies stay hidden during the update")
+        try await wait { !chat.isBusy }
+        let failed = chat.previousRepliesID!
+        check(chat.canRetry && chat.coaching == nil, "failed revision cannot silently offer the opposite choice")
+        chat.restoreReplies(UUID())
+        check(chat.previousRepliesID == failed, "ignore a stale restore action")
+        chat.restoreReplies(failed)
+        check(chat.coaching?.replies.count == 3 && chat.replyIntent == "only after five" && chat.coachError == nil,
+              "restore the matching previous intent and replies together")
+        chat.recordInsertion()
+        try await wait { try snapshot().inserted == 1 && snapshot().replyRequests == 3 }
+        check(try snapshot().usableReplies == 2, "restoring a result preserves its ticket without another generation")
+        chat.refine("a different direction")
+        try await wait { !chat.isBusy }
+        let stale = chat.previousRepliesID!
+        try MetricsHTTP.respond(with: Coaching(read: "Stop", nextMove: "Do not reply", replies: []))
+        chat.retryApprovedContext()
+        try await wait { !chat.isBusy }
+        chat.restoreReplies(stale)
+        check(chat.coaching?.replies.isEmpty == true && chat.previousRepliesID == nil,
+              "successful no-reply guidance permanently retires the earlier choices")
+        chat.reset()
+        chat.restoreReplies(stale)
+        check(chat.coaching == nil && chat.replyIntent == nil, "a closed conversation cannot restore anything")
         try store.setEnabled(false)
         check(try store.read() == nil, "opting out deletes diagnostics")
         print("Passed \(count) local diagnostics checks")
