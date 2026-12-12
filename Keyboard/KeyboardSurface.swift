@@ -58,7 +58,7 @@ struct KeyboardSurface: View {
                 Button("Back", systemImage: "chevron.left") { inspectingDraft = false }
                 Spacer()
                 if state.needsKeyboardSwitch { globe }
-                Button("Use draft") {
+                Button(state.highlight != nil ? "Replace selection" : "Replace text") {
                     inspectingDraft = false
                     state.useDraftTranslation()
                 }
@@ -67,8 +67,12 @@ struct KeyboardSurface: View {
             .font(.subheadline.weight(.semibold))
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    Text(state.highlight != nil ? "Selection" : "Text to replace")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Text(outgoing.source).foregroundStyle(.secondary)
                     Divider()
+                    Text(state.polishing ? "Polished" : outgoing.direction?.to.name ?? "Translation")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Style.accent)
                     Text(outgoing.translation).fontWeight(.medium)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,6 +114,45 @@ struct KeyboardSurface: View {
         }
     }
 
+    private var draftActions: some View {
+        HStack(spacing: 6) {
+            Button("Polish", systemImage: "wand.and.stars") { state.prepareDraft(polish:true) }
+                .buttonStyle(.borderedProminent).tint(Style.action)
+                .accessibilityLabel("Polish draft")
+                .accessibilityHint("Preview edits to the current line")
+            Button("Translate") { state.prepareDraft(polish:false) }
+                .buttonStyle(.bordered).tint(Style.accent)
+                .accessibilityLabel("Translate draft")
+                .accessibilityHint("Use the conversation to choose the language")
+            Menu {
+                ForEach(ChatLanguage.allCases) { language in
+                    Button(language.name) { state.prepareDraft(polish:false, to:language) }
+                }
+            } label: {
+                Image(systemName:"chevron.down").frame(width:30, height:34)
+            }.accessibilityLabel("Choose draft language")
+            Spacer(minLength:0)
+        }
+        .font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        .controlSize(.small).buttonBorderShape(.capsule)
+    }
+
+    private var reviewButton: some View {
+        Button { inspectingDraft = true } label: {
+            HStack {
+                Text(outgoing.translation).font(.footnote.weight(.medium))
+                    .lineLimit(2).multilineTextAlignment(.leading).foregroundStyle(Style.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Label("Review", systemImage: "chevron.up").font(.caption.weight(.semibold))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Review draft")
+        .accessibilityValue(outgoing.translation)
+        .accessibilityHint("Check the original and new wording before replacing")
+    }
+
     @ViewBuilder private var draftStrip: some View {
         if let error = outgoing.error {
             Text(error).font(.caption).lineLimit(2).foregroundStyle(Style.insight)
@@ -119,6 +162,8 @@ struct KeyboardSurface: View {
             Text(outgoing.translation.isEmpty ? (state.polishing ? "Polishing…" : "Translating…") : outgoing.translation)
                 .font(.footnote).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        } else if state.manualDraftPreview {
+            reviewButton
         } else {
             // Short drafts are one tap to use. Long drafts always open in full first.
             ViewThatFits(in: .vertical) {
@@ -130,16 +175,7 @@ struct KeyboardSurface: View {
                         .buttonStyle(.borderedProminent).controlSize(.small).tint(Style.action)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                Button { inspectingDraft = true } label: {
-                    HStack {
-                        Text(outgoing.translation).font(.footnote.weight(.medium))
-                            .lineLimit(2).multilineTextAlignment(.leading).foregroundStyle(Style.ink)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Label("Review", systemImage: "chevron.up").font(.caption.weight(.semibold))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                reviewButton
             }
         }
     }
@@ -170,7 +206,9 @@ struct KeyboardSurface: View {
                     } else { highlightStrip(item) }
                 } else if hasDraft {
                     draftStrip
-                    if state.remembered != nil {
+                    if state.manualDraftPreview {
+                        chromeButton("xmark", label: "Cancel preview", action: state.cancelHighlightPreview)
+                    } else if state.remembered != nil {
                         chromeButton("bookmark.slash", label: "Undo saved wording", action: state.forgetRemembered)
                     } else if state.canRemember {
                         chromeButton("bookmark", label: "Remember my wording", action: state.rememberWording)
@@ -203,10 +241,12 @@ struct KeyboardSurface: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Set up replies")
                     .accessibilityHint("Show how to allow Full Access. Typing already works.")
+                } else if state.hasEditableDraft && state.latestIncoming == nil && state.clipboardNotice == nil {
+                    draftActions
                 } else {
                     ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
                 }
-                if state.owner?.hasFullAccess != false && state.highlight == nil {
+                if state.owner?.hasFullAccess != false && state.highlight == nil && !state.manualDraftPreview {
                     chromeButton("ellipsis", label: "Conversation context", action: state.openReply)
                 }
             }
@@ -368,7 +408,17 @@ private struct ReplyContextStrip: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain).accessibilityHint("Show the full message and translation")
-                if !state.showsInlineReplies {
+                if state.hasEditableDraft {
+                    Menu {
+                        Button("Polish draft") { state.prepareDraft(polish:true) }
+                        Button("Translate draft") { state.prepareDraft(polish:false) }
+                    } label: {
+                        Label("Draft", systemImage:"wand.and.stars")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .accessibilityLabel("Edit my draft")
+                } else if !state.showsInlineReplies {
                     Button("Suggest reply", action: state.suggestReply)
                         .font(.caption.weight(.semibold))
                         .buttonStyle(.borderedProminent).controlSize(.small)

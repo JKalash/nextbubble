@@ -66,6 +66,8 @@ final class KeyboardState: ObservableObject {
     private var practiceField: UUID?
     private var draftJob: Task<Void, Never>?
     private var draftAnchor: DraftExcerpt?
+    @Published private(set) var hasEditableDraft = false
+    @Published private(set) var manualDraftPreview = false
     private var screenshotJob: Task<Void, Never>?
     private let savedChatStore = SavedChatStore.keychain
 
@@ -235,7 +237,7 @@ final class KeyboardState: ObservableObject {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
         guard let context = capture() else {
-            if highlight != nil { close(); clearAssist() }
+            if highlight != nil || hasEditableDraft || manualDraftPreview { close(); clearAssist() }
             return
         }
         if !editing, let highlight, highlight.field != context || owner?.hasFullAccess != true || !selectionFieldAllowed() {
@@ -269,6 +271,11 @@ final class KeyboardState: ObservableObject {
                 self.undoEdit = nil
                 undoAnchor = nil
             } else if undoEdit.matches(context) { undoAnchor = context }
+        }
+        let editable = canPrepareDraft(context)
+        if hasEditableDraft != editable { hasEditableDraft = editable }
+        if !editable && !context.hasSelection && (manualDraftPreview || outgoing.translating || outgoing.finished) {
+            cancelHighlightPreview()
         }
         scheduleDraft(for: context)
     }
@@ -481,12 +488,48 @@ final class KeyboardState: ObservableObject {
     func cancelHighlightPreview() {
         draftJob?.cancel()
         outgoing.reset()
+        manualDraftPreview = false
         polishing = false
+    }
+
+    // iOS can expose just a suffix of a longer message. Only offer these
+    // actions at the end of a line, and show both excerpts before replacing.
+    private func canPrepareDraft(_ field: DraftExcerpt) -> Bool {
+        guard !field.hasSelection, field.document != practiceField, (field.after ?? "").isEmpty,
+              owner?.hasFullAccess == true, selectionFieldAllowed() else { return false }
+        return field.source.contains(where: \.isLetter)
+    }
+
+    func prepareDraft(polish: Bool, to target: ChatLanguage? = nil) {
+        guard profileIsCurrent(), !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture,
+              let field = draftAnchor, field == capture(), canPrepareDraft(field) else { return }
+        refreshCapture(force:true)
+        guard !hasWaitingCapture, field == draftAnchor, let settings = try? Vault.load() else { return }
+        preferences = settings
+        draftJob?.cancel()
+        outgoing.reset()
+        manualDraftPreview = true
+        polishing = polish
+        let text = field.source
+        guard text.unicodeScalars.count <= 6000, ClipboardFilter.allows(text) else {
+            outgoing.error = "Highlight a shorter phrase without links or codes."
+            return
+        }
+        guard settings.liveRepliesAvailable else {
+            outgoing.error = AIClient.connectionHint
+            return
+        }
+        let guess = settings.direction(for:text, origin:.writing, theirs:chatLanguage)
+        let language = polish ? guess.from : (target ?? guess.to)
+        outgoing.translateOnly(text, origin:.writing, with:settings,
+                               direction:Direction(from:guess.from, to:language), polish:polish)
     }
 
     private func scheduleDraft(for context: DraftExcerpt) {
         guard draftAnchor != context else { return }
         let previous = draftAnchor
+        manualDraftPreview = false
+        polishing = false
         draftJob?.cancel()
         draftAnchor = context
         outgoing.reset()
@@ -495,11 +538,11 @@ final class KeyboardState: ObservableObject {
             trackHighlight(context)
             return
         }
-        // Lifting selection handles is not an edit. Don't submit the entire
-        // surrounding draft just because the user deselected a phrase.
-        if let previous, previous.hasSelection, previous.document == context.document,
-           (previous.before ?? "") + previous.source + (previous.after ?? "") ==
-            (context.before ?? "") + (context.after ?? "") { return }
+        // Opening a keyboard, moving the cursor and lifting selection
+        // handles do not authorize a new automatic draft request.
+        guard let previous, previous.document == context.document,
+              (previous.before ?? "") + (previous.selected ?? "") + (previous.after ?? "") !=
+                (context.before ?? "") + (context.after ?? "") else { return }
         guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, selectionFieldAllowed(),
               preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true,
               preferences.liveRepliesAvailable, let target = chatLanguage, target != preferences.primary,
@@ -520,7 +563,7 @@ final class KeyboardState: ObservableObject {
 
     func useDraftTranslation() {
         guard let draftAnchor, draftAnchor == capture(), outgoing.finished,
-              owner?.hasFullAccess == true, !draftAnchor.hasSelection || selectionFieldAllowed() else { return }
+              owner?.hasFullAccess == true, selectionFieldAllowed() else { return }
         anchor = draftAnchor
         pasted = false
         apply(outgoing.translation)
@@ -528,6 +571,8 @@ final class KeyboardState: ObservableObject {
 
     private func clearAssist() {
         practiceField = nil
+        manualDraftPreview = false
+        hasEditableDraft = false
         highlight = nil
         polishing = false
         contextStarted = nil
@@ -1179,7 +1224,15 @@ final class KeyboardState: ObservableObject {
     private func performEdit(_ operation: @escaping @MainActor () async throws -> Void) {
         editing = true
         editTask = Task {
-            defer { editing = false }
+            defer {
+                editing = false
+                if !Task.isCancelled {
+                    // Insertion and Undo are not fresh typing. Invalidate the
+                    // preview without automatically translating the result.
+                    draftAnchor = nil
+                    sync()
+                }
+            }
             guard !Task.isCancelled, profileIsCurrent() else { return }
             do { try await operation() }
             catch { if !Task.isCancelled { reviewing = true; chat.error = error.localizedDescription } }
@@ -1231,7 +1284,7 @@ final class KeyboardState: ObservableObject {
         guard !readingClipboard, !editing, !hasWaitingCapture, captureReview == nil,
               preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true else { return }
         // A new copy must not replace a question, direction or selection mid-review.
-        guard !reviewing, pasteReview == nil, capture()?.hasSelection != true else { return }
+        guard !reviewing, !manualDraftPreview, pasteReview == nil, capture()?.hasSelection != true else { return }
         let revision = profileRevision
         let board = clipboard
         let version = board.changeCount
@@ -1273,7 +1326,7 @@ final class KeyboardState: ObservableObject {
             return
         }
         // The user can also open review or select text during the paste prompt.
-        guard !reviewing, capture()?.hasSelection != true else { return }
+        guard !reviewing, !manualDraftPreview, capture()?.hasSelection != true else { return }
         guard !editing, capture()?.document == field.document else {
             skipCopy(version, notice: "Text field changed. Tap Paste to use this copy.")
             return

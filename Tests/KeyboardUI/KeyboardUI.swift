@@ -14,7 +14,7 @@ import XCTest
     }
     func tap(_ text: String) {
         let button = app.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@",text)).firstMatch
-        guard button.waitForExistence(timeout:4) else { shot("Missing"+text); XCTFail("Missing "+text); return }
+        guard button.exists || button.waitForExistence(timeout:4) else { shot("Missing"+text); XCTFail("Missing "+text); return }
         button.tap()
     }
     func testScreenshot() {
@@ -76,6 +76,33 @@ import XCTest
         tap("Messages in this reply")
         XCTAssertTrue(app.staticTexts["tea"].exists)
         shot("QuestionContext")
+    }
+    func testAlreadyTyping() {
+        launch("rewrite")
+        XCTAssertTrue(app.buttons["Polish draft"].waitForExistence(timeout:4))
+        XCTAssertFalse(app.buttons["Suggest reply"].exists)
+        shot("DraftActions")
+        tap("Polish draft")
+        tap("Review draft")
+        XCTAssertTrue(app.staticTexts["Text to replace"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label,"um can we can we meet?")
+        shot("DraftReview")
+        tap("Replace text")
+        XCTAssertEqual(app.staticTexts["composer"].label,"can we meet?")
+        shot("DraftUsed")
+        tap("Undo last insertion")
+        XCTAssertEqual(app.staticTexts["composer"].label,"um can we can we meet?")
+        launch("draft")
+        tap("Translate draft")
+        tap("Review draft")
+        XCTAssertTrue(app.staticTexts["Spanish"].exists)
+        XCTAssertTrue(app.staticTexts["¿Quedamos mañana?"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
+        shot("DraftTranslated")
+        tap("Back")
+        tap("Cancel preview")
+        XCTAssertTrue(app.buttons["Polish draft"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
     }
     func testHighlightedDraft() {
         launch("highlight")

@@ -115,6 +115,10 @@ private final class Fixture: URLProtocol {
             host.field.text = message
             host.field.highlighted = true
         }
+        if scenario == "draft" || scenario == "rewrite" {
+            prefs.setAutomaticReplies(false,pasteboardVersion:board.changeCount)
+            host.field.text = scenario == "draft" ? "Can we meet tomorrow?" : "um can we can we meet?"
+        }
         try! Vault.save(prefs)
         if scenario == "screen" {
             let item = ChatCapture(title:"Mira",lines:[
@@ -150,6 +154,10 @@ struct LabScene: View {
                 bubble("coffee at 3 by the station?")
             } else if scenario == "spanish" { bubble(KeyboardPracticeSample.spanish.message) }
             else if scenario == "short" { bubble("yeah") }
+            else if scenario == "draft" || scenario == "rewrite" {
+                bubble("ready when you are")
+                bubble("today’s a bit tight",mine:true)
+            }
             Text(field.hasText ? field.text : "Message")
                 .accessibilityIdentifier("composer")
                 .frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(field.hasText ? .primary : .secondary)

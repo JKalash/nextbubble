@@ -116,7 +116,7 @@ struct AIClient {
 
     func translationPrompt(_ direction: Direction, text: String? = nil) -> String {
         var lines = [
-            "Translate this message from \(direction.from.name) to \(direction.to.name).",
+            "Identify the source language from the message and translate to \(direction.to.name). Keep text already in the target language unchanged.",
             "Reply with ONLY the \(direction.to.name) translation of the user's message. No quotes, notes, alternatives or explanations.",
             "Keep the exact meaning, tone, intent, slang, names, emoji and line breaks. Do not soften or add anything.",
             "Match the original level of formality and brevity.",

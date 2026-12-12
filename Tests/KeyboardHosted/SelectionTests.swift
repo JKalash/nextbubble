@@ -4,7 +4,8 @@ import UIKit
 @testable import KeyboardHost
 
 @MainActor private final class SelectionProxy: NSObject, UITextDocumentProxy {
-    let field = UITextField()
+    // A one-line UITextField silently turns paragraph breaks into spaces.
+    let field = UITextView()
     var documentIdentifier = UUID()
     var documentInputMode: UITextInputMode? { nil }
     var keyboardType: UIKeyboardType = .default
@@ -122,6 +123,101 @@ private final class SelectionAI: URLProtocol {
 }
 
 final class SelectionTests: XCTestCase {
+    @MainActor func testSwitchingIntoAnExistingDraftPolishesOnlyTheLastLine() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.state.disappear()
+        let field = f.host.proxy.field
+        let first = "Private earlier paragraph\n"
+        let text = first + "um can we can we meet?"
+        field.text = text
+        XCTAssertEqual(field.text, text)
+        field.selectedTextRange = field.textRange(from:field.endOfDocument,to:field.endOfDocument)
+        f.state.appear()
+        XCTAssertTrue(f.state.hasEditableDraft)
+        XCTAssertNil(f.state.highlight)
+        try await Task.sleep(for:.milliseconds(750))
+        XCTAssertTrue(f.requests.isEmpty)
+        f.state.prepareDraft(polish:true)
+        try await f.settle { f.state.outgoing.finished }
+        XCTAssertEqual(f.requests.count,1)
+        XCTAssertTrue(f.requests[0].contains("um can we can we meet?"))
+        XCTAssertFalse(f.requests[0].contains("Private earlier paragraph"))
+        XCTAssertEqual(field.text,text)
+        f.board.string = "New copy mid-review"
+        f.state.openClipboardIfEnabled { _ in XCTFail("Copy interrupted review"); return nil }
+        XCTAssertTrue(f.state.manualDraftPreview)
+        f.state.useDraftTranslation()
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(field.text,first + "can we meet?")
+        XCTAssertFalse(f.state.manualDraftPreview)
+        XCTAssertFalse(f.state.outgoing.finished)
+        f.state.undo()
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(field.text,text)
+        XCTAssertEqual(f.requests.count,1)
+    }
+
+    @MainActor func testDraftTranslationInTapOnlyModeAndStaleOrSpecialField() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        var prefs = try Vault.load()
+        prefs.setAutomaticReplies(false,pasteboardVersion:f.board.changeCount)
+        try Vault.save(prefs)
+        f.state.refreshPreferences()
+        f.state.type("Can we meet tomorrow?")
+        XCTAssertTrue(f.state.hasEditableDraft)
+        f.state.prepareDraft(polish:false)
+        try await f.settle { f.state.outgoing.finished }
+        XCTAssertEqual(f.state.outgoing.direction?.to,.es)
+        f.state.cancelHighlightPreview()
+        f.state.prepareDraft(polish:false,to:.fr)
+        try await f.settle { f.state.outgoing.finished }
+        XCTAssertEqual(f.state.outgoing.direction?.to,.fr)
+        f.host.proxy.field.text = "other field"
+        f.state.useDraftTranslation()
+        f.state.prepareDraft(polish:true)
+        XCTAssertEqual(f.host.proxy.field.text,"other field")
+        f.host.proxy.keyboardType = .URL
+        f.state.sync()
+        XCTAssertFalse(f.state.hasEditableDraft)
+        f.state.prepareDraft(polish:true)
+        XCTAssertFalse(f.state.outgoing.finished)
+        f.host.proxy.keyboardType = .default
+        f.host.proxy.field.text = "verification code 112233"
+        f.host.proxy.field.selectedTextRange = f.host.proxy.field.textRange(from:f.host.proxy.field.endOfDocument,to:f.host.proxy.field.endOfDocument)
+        f.state.sync()
+        f.state.prepareDraft(polish:false)
+        XCTAssertNotNil(f.state.outgoing.error)
+        XCTAssertEqual(f.requests.count,2)
+    }
+
+    @MainActor func testCursorMovementAndUndoNeverSubmitDraft() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.state.type("Can we meet tomorrow?")
+        f.board.string = "¿Estás libre mañana?"
+        f.state.openClipboardIfEnabled()
+        try await f.settle { f.state.incoming.finished }
+        let field = f.host.proxy.field
+        field.selectedTextRange = field.textRange(from:field.beginningOfDocument,to:field.beginningOfDocument)
+        f.state.sync()
+        XCTAssertFalse(f.state.hasEditableDraft)
+        field.selectedTextRange = field.textRange(from:field.endOfDocument,to:field.endOfDocument)
+        f.state.sync()
+        try await Task.sleep(for:.milliseconds(750))
+        XCTAssertEqual(f.requests.count,1)
+        f.state.prepareDraft(polish:false)
+        try await f.settle { f.state.outgoing.finished }
+        f.state.useDraftTranslation()
+        try await f.settle { !f.state.editing }
+        f.state.undo()
+        try await f.settle { !f.state.editing }
+        try await Task.sleep(for:.milliseconds(750))
+        XCTAssertEqual(f.requests.count,2)
+        XCTAssertEqual(field.text,"Can we meet tomorrow?")
+    }
+
     @MainActor func testPartialSelectionRequiresTapAndReplacesOnlySelectionWithUndo() async throws {
         let f = try HighlightFixture()
         defer { f.close() }
