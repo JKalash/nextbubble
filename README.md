@@ -2,7 +2,7 @@
   <img src="App/Assets.xcassets/AppIcon.appiconset/Icon.png" width="104" alt="NextBubble icon">
 </p>
 <h1 align="center">NextBubble</h1>
-<p align="center"><strong>An iOS keyboard for writing replies in your own voice.</strong></p>
+<p align="center"><strong>Understand the conversation and find the words to reply in your own voice.</strong></p>
 <p align="center">
   <img alt="iOS 17+" src="https://img.shields.io/badge/iOS-17%2B-34766A">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-SwiftUI-F05138">
@@ -10,11 +10,15 @@
 </p>
 <p align="center"><a href="#try-it-first">Offline demo</a> · <a href="#set-up-the-development-build">Build</a> · <a href="#what-stays-on-the-phone-and-what-gets-sent">Privacy</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
-NextBubble helps you write your next message. Give the keyboard one message or a conversation, browse three suggestions, then tap one to edit it in the chat app. You always send it yourself.
+NextBubble helps you decide what to say back. Copy one message or share a conversation. Swipe between different ways to respond, see what a reply means in your language and tap to edit it. You decide whether to send it.
 
 ## Try it first
 
-On first launch, Sam asks about coffee at 3. Tap **Try 5 pm** to change your earlier message. The reply changes because the time no longer works. Swipe for another option, insert one, edit it and try sending it inside the sample chat. The demo uses local examples and the keyboard’s real controls. It needs no account, clipboard access, API key or network connection.
+On first launch, try three fictional conversations. They use the keyboard’s real typing and suggestion controls with offline examples. No account, paste permission or API key is required.
+
+- **Plans** — Sam suggests coffee at 3. Tap **Try 5 pm** to see how an earlier constraint changes the options.
+- **In Spanish** — Read the invitation and each suggested reply in English. Tap a suggestion to insert only the Spanish.
+- **Mixed signals** — Tap **Help me think it through** for a second opinion. Return to the keys to edit a reply.
 
 You can replay the sample from Home. **Capture a conversation** is also on Home, with a sample screenshot review, a photo picker and instructions for sharing a screenshot from a chat.
 
@@ -35,6 +39,9 @@ You can replay the sample from Home. **Capture a conversation** is also on Home,
 | Keep a conversation | In a named screenshot review, turn on **Keep** and tap **Keep and reply**. In the app, use **Save for next time** to choose a name. You can also discard a pending screenshot from its keyboard review. |
 | Include earlier context | Choose a saved conversation from the keyboard or add it during screenshot review. A possible match is a suggestion. The keyboard waits for your selection before using its history. |
 | Choose a reply | Swipe or use the chevron to browse the three replies without another request. Expand to see the full options. Tap one to insert it. |
+| Understand another language | Look under the incoming line and the suggested reply for their meanings. Open a clipped suggestion to review it in full. |
+| Write your own answer | In automatic mode, pause after typing in your base language in a known other-language chat. Review the proposed wording and tap **Use** to replace the previewed text. |
+| Get perspective | Tap the lightbulb or expand and choose **Help me think it through**. This requests another assessment of the same exchange. Explicit requests to end contact may yield guidance without any drafts. |
 | Teach it your style | In **Your voice**, add general examples or choose a saved conversation to add or remove examples for just that chat. When you use a saved conversation and insert a suggestion into an empty field, edit it and tap **Remember**. Tap **Saved · Undo** to undo that save. |
 
 For Back Tap on iOS 18 or later, create a shortcut with **Take Screenshot** followed by **Capture Chat Screenshot**. Use the screenshot as the second action’s input, then choose the shortcut in **Settings → Accessibility → Touch → Back Tap**. The app can show a ready-made shortcut link when the app target has a published iCloud URL in `NEXTBUBBLE_CAPTURE_SHORTCUT_URL`. This repo does not supply a published link.
@@ -44,8 +51,9 @@ For Back Tap on iOS 18 or later, create a shortcut with **Take Screenshot** foll
 - Screenshot recognition runs on-device. The shared inbox holds one capture of extracted text, usable once for up to ten minutes. Check the speaker labels before you ask for replies. The image is not sent to the model.
 - Settings and saved conversations use device-only Keychain items. Each chat keeps up to 100 messages. Choosing a saved conversation can append a copied message or extend the chat when a reviewed screenshot overlaps reliably. Without a reliable join, combined context is for that request only.
 - Remember stores the edited wording with the selected chat. Clearing a draft never counts as a send. Up to 24 examples are kept per chat and the latest eight can be used when you select it. Matching names alone cannot attach these examples. Deleting the conversation deletes its examples. **Privacy and data** can remove unused voice records left by older builds.
-- By default a planner (`gpt-5.4`) gets up to 48 selected messages within 24,000 characters, relevant instructions and facts. A writer (`gpt-5.4-mini`) gets the brief, up to four recent messages and applicable style examples. A saved quick-mode preference uses a single request instead. The development connection lets you change model IDs.
-- The keyboard detects English, Spanish, French, German, Italian and Portuguese. Ambiguous messages follow the known chat language or your base language. In automatic mode, new copied messages and a paused draft in a known other-language chat can go to OpenAI. Common link, code and token patterns are filtered, but the filter cannot identify all private text. iOS may ask for paste permission.
+- Standard replies use one reasoning request to `gpt-6-luna` with up to 48 selected messages within 24,000 characters, relevant instructions, facts and writing examples. The optional lightbulb sends that context again to `gpt-6.1-terra`. Translations stream separately with reasoning off. A custom planner and writer can still use the two-step path. **Settings → AI connection → Use recommended models** restores the standard pair when saved.
+- The keyboard detects English, Spanish, French, German, Italian and Portuguese. A limited set of mixed Lebanese Arabizi cues lets the model preserve Latin-script usage and gives you an optional explanation. If a digit-containing message is skipped, check the text yourself before using Paste. Never paste passwords or verification codes.
+- Ambiguous messages follow the known chat language or your base language. In automatic mode, new copied messages and a paused draft in a known other-language chat can go to OpenAI. Common link, code and token patterns are filtered, but the filter cannot identify all private text. iOS may ask for paste permission.
 - The client requests `store: false`. Provider data handling still applies. Never commit API keys, chat exports, personal examples or generated datasets.
 
 ## Verification
