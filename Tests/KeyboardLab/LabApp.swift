@@ -49,7 +49,7 @@ private final class Fixture: URLProtocol {
             let text = body["text"] as! String
             let result: String
             switch text {
-            case "Can we meet tomorrow?":
+            case "Can we meet tomorrow?", "Can we meet tomorrow":
                 precondition(body["language"] as? String == "es")
                 result = "¿Quedamos mañana?"
             case "¿Estás libre mañana?":
@@ -129,6 +129,7 @@ private final class Fixture: URLProtocol {
             prefs.setAutomaticReplies(false,pasteboardVersion:board.changeCount)
             host.field.text = scenario == "draft" ? "Can we meet tomorrow?" : "um can we can we meet?"
         }
+        if scenario == "draftIncoming" { host.field.text = "Can we meet tomorrow?" }
         if scenario == "search" {
             host.field.returnKeyType = .search
             host.field.enablesReturnKeyAutomatically = true
@@ -143,7 +144,10 @@ private final class Fixture: URLProtocol {
             try! ChatCaptureInbox.publish(item)
         }
         keyboard.appear()
-        if scenario == "spanish" {
+        if scenario == "draftIncoming" {
+            board.string = "¿Estás libre mañana?"
+            keyboard.openClipboardIfEnabled()
+        } else if scenario == "spanish" {
             let sample = KeyboardPracticeSample.spanish
             board.setItems([["public.utf8-plain-text":sample.message, KeyboardPracticeSample.marker:Data([1])]])
             keyboard.pasteAndSuggest(sample.message)
@@ -210,7 +214,7 @@ struct LabScene: View {
     @ObservedObject var field: Field
     let scenario: String
     typealias H = KeyboardViewController.Heights
-    var reservesSystemBar: Bool { scenario == "grid" || scenario == "search" }
+    var reservesSystemBar: Bool { ["grid","search","draftIncoming"].contains(scenario) }
     var body: some View {
         VStack(spacing:0) {
             Text(scenario == "spanish" ? "Lucía" : "Mira").font(.headline).padding(.top)
@@ -221,6 +225,7 @@ struct LabScene: View {
                 bubble("i finish work at 5",mine:true)
                 bubble("coffee at 3 by the station?")
             } else if scenario == "spanish" { bubble(KeyboardPracticeSample.spanish.message) }
+            else if scenario == "draftIncoming" { bubble("¿Estás libre mañana?") }
             else if scenario == "short" { bubble("yeah") }
             else if scenario == "draft" || scenario == "rewrite" {
                 bubble("ready when you are")
@@ -254,7 +259,7 @@ struct LabScene: View {
                     .preferredColorScheme(lab.scenario == "shareAutomatic" ? .light : .dark)
             } else {
                 LabScene(keyboard:lab.keyboard,field:lab.host.field,scenario:lab.scenario)
-                    .preferredColorScheme(["screen","grid","search"].contains(lab.scenario) ? .dark : .light)
+                    .preferredColorScheme(["screen","grid","search","draftIncoming"].contains(lab.scenario) ? .dark : .light)
             }
         }
     }

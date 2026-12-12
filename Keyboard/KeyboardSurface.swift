@@ -239,11 +239,10 @@ struct KeyboardSurface: View {
                     } else { highlightStrip(item) }
                 } else if hasDraft {
                     draftStrip
-                    if state.manualDraftPreview {
-                        chromeButton("xmark", label: "Cancel preview", action: state.cancelHighlightPreview)
-                    } else if state.remembered != nil {
+                    chromeButton("xmark", label: "Cancel preview", action: state.cancelHighlightPreview)
+                    if !state.manualDraftPreview && state.remembered != nil {
                         chromeButton("bookmark.slash", label: "Undo saved wording", action: state.forgetRemembered)
-                    } else if state.canRemember {
+                    } else if !state.manualDraftPreview && state.canRemember {
                         chromeButton("bookmark", label: "Remember my wording", action: state.rememberWording)
                     }
                 } else if state.remembered != nil || state.canRemember {
@@ -279,7 +278,7 @@ struct KeyboardSurface: View {
                 } else {
                     ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
                 }
-                if state.owner?.hasFullAccess != false && state.highlight == nil && !state.manualDraftPreview {
+                if state.owner?.hasFullAccess != false && state.highlight == nil && !hasDraft {
                     chromeButton("ellipsis", label: "Conversation context", action: state.openReply)
                 }
             }
@@ -442,15 +441,30 @@ private struct ReplyContextStrip: View {
                 }
                 .buttonStyle(.plain).accessibilityHint("Show the full message and translation")
                 if state.hasEditableDraft {
-                    Menu {
-                        Button("Polish draft") { state.prepareDraft(polish:true) }
-                        Button("Translate draft") { state.prepareDraft(polish:false) }
-                    } label: {
-                        Label("Draft", systemImage:"wand.and.stars")
-                            .font(.caption.weight(.semibold))
+                    let translate = incoming.source == original && incoming.direction?.from != state.preferences.primary
+                    HStack(spacing: 0) {
+                        Button(translate ? "Translate mine" : "Polish mine") {
+                            state.prepareDraft(polish: !translate)
+                        }
+                        .accessibilityLabel(translate ? "Translate my draft" : "Polish my draft")
+                        .accessibilityHint("Review before replacing your text")
+                        .padding(.leading, 10)
+                        Menu {
+                            Button(translate ? "Polish draft" : "Translate draft") {
+                                state.prepareDraft(polish: translate)
+                            }
+                            Menu("Translate to") {
+                                ForEach(ChatLanguage.allCases) { language in
+                                    Button(language.name) { state.prepareDraft(polish:false, to:language) }
+                                }
+                            }
+                        } label: {
+                            Image(systemName:"chevron.down").frame(width:32, height:34)
+                        }.accessibilityLabel("More draft options")
                     }
-                    .buttonStyle(.bordered).controlSize(.small)
-                    .accessibilityLabel("Edit my draft")
+                    .font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
+                    .buttonStyle(.plain).foregroundStyle(Style.accent)
+                    .background(Style.accentWash, in: Capsule())
                 } else if !state.showsInlineReplies {
                     Button("Suggest reply", action: state.suggestReply)
                         .font(.caption.weight(.semibold))

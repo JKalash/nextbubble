@@ -168,6 +168,36 @@ import XCTest
         XCTAssertTrue(app.buttons["Polish draft"].exists)
         XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
     }
+    func testCopyDuringDraftKeepsKeysInPlace() throws {
+        launch("draftIncoming")
+        let translate = app.buttons["Translate my draft"]
+        XCTAssertTrue(translate.waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["Are you free tomorrow?"].waitForExistence(timeout:4))
+        XCTAssertFalse(app.buttons["Suggest reply"].exists)
+        let h = app.buttons["h"]
+        let original = h.frame
+        shot("DraftIncoming")
+        try checkPortraitFaces(app.screenshot())
+        translate.tap()
+        tap("Review draft")
+        XCTAssertTrue(app.staticTexts["¿Quedamos mañana?"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
+        tap("Back")
+        tap("Cancel preview")
+        XCTAssertTrue(translate.waitForExistence(timeout:3))
+        XCTAssertEqual(h.frame, original)
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(app.buttons["Replace draft with translation"].waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow")
+        XCTAssertEqual(h.frame, original)
+        shot("DraftAutomatic")
+        try checkPortraitFaces(app.screenshot())
+        tap("Cancel preview")
+        XCTAssertTrue(translate.waitForExistence(timeout:3))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow")
+        XCTAssertEqual(h.frame, original)
+    }
+
     func testHighlightedDraft() {
         launch("highlight")
         shot("SelectionTools")
