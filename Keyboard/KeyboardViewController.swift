@@ -9,6 +9,17 @@ final class KeyboardState: ObservableObject {
         let continuation: CaptureContinuation
     }
 
+    /// A possible match is a local preview only. The view passes an opaque
+    /// token back so a delayed tap cannot approve a different conversation.
+    struct HistoryOffer {
+        let id = UUID()
+        let created = Date()
+        fileprivate let chat: SavedChat
+        fileprivate let field: DraftExcerpt
+        fileprivate let clipboardVersion: Int
+        var name: String { chat.name }
+    }
+
     struct PasteReview {
         let id = UUID()
         let text: String
@@ -60,7 +71,10 @@ final class KeyboardState: ObservableObject {
     @Published private(set) var savedChatName: String?
     @Published private(set) var savedChatsError: String?
     @Published private(set) var preferredChat: SavedChat?
-    @Published private(set) var waitingCapture: ChatCapture?
+    @Published private(set) var historyOffer: HistoryOffer?
+    @Published private(set) var waitingCapture: ChatCapture? {
+        didSet { if historyOffer != nil { historyOffer = nil } }
+    }
     var hasWaitingCapture: Bool { waitingCapture != nil }
     @Published var editingCaptureLineID: UUID?
     @Published private(set) var captureReview: ChatCapture? {
@@ -164,6 +178,8 @@ final class KeyboardState: ObservableObject {
     // Never use a previous chat on a fresh copy. Require confirmation after a gap.
     @discardableResult
     func expireContext(now: Date = Date(), verifySaved: Bool = false) -> Bool {
+        if let offer = historyOffer,
+           !(0..<300).contains(now.timeIntervalSince(offer.created)) { historyOffer = nil }
         guard let started = contextStarted else { return false }
         let expired = !(0..<300).contains(now.timeIntervalSince(started))
         let changed = verifySaved && (confirmedChat.map {
@@ -181,6 +197,7 @@ final class KeyboardState: ObservableObject {
     var capturedReplyTitle: String? { captureReply.map { captureHistoryName ?? $0.title ?? "Chat screenshot" } }
 
     func close() {
+        if historyOffer != nil { historyOffer = nil }
         pasteRevision &+= 1
         placement = nil
         pasteReview = nil
@@ -419,6 +436,8 @@ final class KeyboardState: ObservableObject {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
         let field = capture()
+        if let offer = historyOffer, field != offer.field || !selectionFieldAllowed() ||
+            owner?.textDocumentProxy.hasText != false { historyOffer = nil }
         invalidateChangedReview(field)
         guard let context = field else {
             hideWords()
@@ -960,6 +979,23 @@ final class KeyboardState: ObservableObject {
         lastCaptureCheck = now
         expireContext(now: now, verifySaved: true)
         updateCaptureAvailability(try? ChatCaptureInbox.latest(now: now))
+        if let offer = historyOffer {
+            guard let screen = waitingCapture, automaticCaptureAllowed(screen),
+                  capture() == offer.field, owner?.textDocumentProxy.hasText == false,
+                  clipboard.changeCount == offer.clipboardVersion,
+                  (try? savedChatStore.load(id: offer.chat.id)) == offer.chat else {
+                historyOffer = nil
+                return
+            }
+        }
+    }
+
+    private func automaticCaptureAllowed(_ screen: ChatCapture) -> Bool {
+        guard screen.canSuggestAutomatically, screen.isFresh(), selectionFieldAllowed(),
+              owner?.hasFullAccess == true, let prefs = try? Vault.load(),
+              prefs.suggestsRepliesAutomatically, prefs.liveRepliesAvailable,
+              let optIn = prefs.automaticScreenshotsSince else { return false }
+        return screen.capturedAt >= optIn
     }
 
     private func updateCaptureAvailability(_ latest: ChatCapture?) {
@@ -982,16 +1018,41 @@ final class KeyboardState: ObservableObject {
         clearAssist()
         close()
         // Check the latest consent again on handoff. A failed Keychain read always means review.
-        guard !wasReviewing, latest.canSuggestAutomatically, latest.isFresh(),
-              let prefs = try? Vault.load(), prefs.suggestsRepliesAutomatically, prefs.liveRepliesAvailable,
-              let optIn = prefs.automaticScreenshotsSince, latest.capturedAt >= optIn,
+        guard !wasReviewing, automaticCaptureAllowed(latest),
               let field = capture(), !field.hasSelection, (field.before ?? "").isEmpty,
               (field.after ?? "").isEmpty, owner?.textDocumentProxy.hasText == false,
-              let chats = try? savedChatStore.list(),
-              CaptureContinuation.suggestedChat(for: latest, among: chats) == nil else { return }
+              let chats = try? savedChatStore.list() else { return }
+        if let id = CaptureContinuation.suggestedChat(for: latest, among: chats) {
+            // With two people named Mira the name alone isn't enough for
+            // the user to confirm the proposed match from the bar.
+            if let match = chats.first(where: { $0.id == id }),
+               CaptureContinuation.hasUniqueName(match, among: chats) {
+                historyOffer = HistoryOffer(chat: match, field: field, clipboardVersion: clipboard.changeCount)
+            }
+            return
+        }
         openCaptureReview()
         guard captureReview == latest, capture() == field else { return }
         replyToCapture(id: latest.id)
+    }
+
+    func useOfferedHistory(id: UUID) {
+        sync()
+        guard !reviewing, !editing, let offer = historyOffer, offer.id == id,
+              let screen = waitingCapture else { return }
+        historyOffer = nil
+        // Opening manual review first prevents a newer share from starting
+        // an automatic reply during this tap. Revalidate the exact transcript,
+        // saved version and unique overlap before attaching anything.
+        openCaptureReview()
+        guard captureReview == screen, automaticCaptureAllowed(screen),
+              capture() == offer.field, clipboard.changeCount == offer.clipboardVersion else { return }
+        loadSavedChats()
+        guard savedChatsError == nil, savedChats.contains(offer.chat),
+              CaptureContinuation.hasUniqueName(offer.chat, among: savedChats),
+              CaptureContinuation.suggestedChat(for: screen, among: savedChats) == offer.chat.id,
+              attachCaptureChat(id: offer.chat.id, to: screen.id) else { return }
+        replyToCapture(id: screen.id, archiveID: offer.chat.id)
     }
 
     func discardCapture(id: UUID) {
@@ -1214,9 +1275,11 @@ final class KeyboardState: ObservableObject {
             }
             confirmedChat = selected
             contextStarted = Date()
-            if let selected, !savedChats.contains(where: {
-                $0.id != selected.id && $0.name.caseInsensitiveCompare(selected.name) == .orderedSame
-            }) { preferredChat = selected }
+            if let selected, CaptureContinuation.hasUniqueName(selected, among: savedChats) {
+                preferredChat = selected
+            } else {
+                preferredChat = nil
+            }
             replyAnchorText = incomingLine.text
             savedChatID = selected?.id
             var receipt = review
@@ -1356,8 +1419,7 @@ final class KeyboardState: ObservableObject {
             // A paste supplies context once. It is not consent to extend the archive.
             let current = selected
             chatLanguage = replyInput.flatMap { LanguageDetector.confidentLanguage(in: $0) } ?? current.thread.languageForReply
-            let ambiguous = savedChats.contains { $0.id != id && $0.name.caseInsensitiveCompare(current.name) == .orderedSame }
-            preferredChat = ambiguous ? nil : current
+            preferredChat = CaptureContinuation.hasUniqueName(current, among: savedChats) ? current : nil
             replyAnchorText = replyInput ?? current.thread.turns.last(where: { $0.speaker == .them })?.text
             chat.reply(to: replyInput, using: current.thread, with: preferences, savedChat: current)
             if let replyAnchorText {

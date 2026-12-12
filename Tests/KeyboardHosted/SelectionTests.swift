@@ -459,6 +459,161 @@ final class SelectionTests: XCTestCase {
         XCTAssertTrue(f.requests.isEmpty)
     }
 
+    @MainActor private func matchedScreen(_ f: HighlightFixture, automatic: Bool = true) throws -> (SavedChat,ChatCapture) {
+        let store = SavedChatStore.keychain
+        var prefs = try Vault.load()
+        prefs.automaticScreenshotsSince = Date()
+        try Vault.save(prefs)
+        var mira = SavedChat(name:"Mira")
+        mira.add(.me,"Only the west entrance is open",language:.en)
+        mira.add(.them,"Still around this afternoon?",language:.en)
+        mira.add(.me,"I finish work at five",language:.en)
+        try store.save(mira)
+        let shot = ChatCapture(title:mira.name,lines:[
+            .init(speaker:.them,text:"Still around this afternoon?"),
+            .init(speaker:.me,text:"I finish work at five"),
+            .init(speaker:.them,text:"Coffee by the station?")
+        ],clearSharedScreen:automatic)
+        try ChatCaptureInbox.publish(shot)
+        f.state.refreshCapture(force:true)
+        return (mira,shot)
+    }
+
+    @MainActor func testMatchedHistoryKeepsEveryKeyInPlace() async throws {
+        let f = try HighlightFixture()
+        let (mira,_) = try matchedScreen(f)
+        defer { try? SavedChatStore.keychain.remove(id:mira.id); f.close() }
+        let offer = try XCTUnwrap(f.state.historyOffer)
+        try checkKeyboard(f.state)
+        f.state.useOfferedHistory(id:offer.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertTrue(f.state.showsInlineReplies)
+        try checkKeyboard(f.state)
+    }
+
+    @MainActor func testMatchedHistoryNeedsOneExplicitTapAndNeverKeepsNewLines() async throws {
+        let f = try HighlightFixture()
+        let (mira,shot) = try matchedScreen(f)
+        defer { try? SavedChatStore.keychain.remove(id:mira.id); f.close() }
+        let offer = try XCTUnwrap(f.state.historyOffer)
+        XCTAssertEqual(offer.name,mira.name)
+        XCTAssertNil(f.state.preferredChat)
+        XCTAssertNil(f.state.captureAttachment)
+        XCTAssertNil(f.state.chat.replyContext)
+        XCTAssertTrue(f.requests.isEmpty)
+        f.state.useOfferedHistory(id:offer.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.captureHistoryName,mira.name)
+        XCTAssertEqual(f.state.replyAnchorText,shot.lines.last?.text)
+        XCTAssertEqual(f.state.chat.replyContext?.turns.map(\.text),
+                       ["Only the west entrance is open"] + shot.lines.map(\.text))
+        XCTAssertNil(f.state.historyOffer)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertEqual(try SavedChatStore.keychain.load(id:mira.id),mira)
+        XCTAssertTrue(f.host.proxy.field.text.isEmpty)
+        f.state.useOfferedHistory(id:offer.id)
+        XCTAssertEqual(f.requests.count,1)
+        XCTAssertTrue(f.requests[0].contains("Only the west entrance is open"))
+    }
+
+    @MainActor func testMatchedScreenReviewCanStillUseOnlyTheScreenshot() async throws {
+        let f = try HighlightFixture()
+        let (mira,shot) = try matchedScreen(f)
+        defer { try? SavedChatStore.keychain.remove(id:mira.id); f.close() }
+        let offer = try XCTUnwrap(f.state.historyOffer)
+        f.state.openCaptureReview()
+        XCTAssertNil(f.state.historyOffer)
+        f.state.useOfferedHistory(id:offer.id)
+        XCTAssertTrue(f.requests.isEmpty)
+        f.state.replyToCapture(id:shot.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertNil(f.state.captureHistoryName)
+        XCTAssertEqual(f.state.chat.replyContext?.turns.map(\.text),shot.lines.map(\.text))
+        XCTAssertFalse(f.requests.contains { $0.contains("west entrance") })
+    }
+
+    @MainActor func testStaleHistoryOfferNeverUsesAnotherScreenFieldOrSavedRevision() throws {
+        for event in ["name","saved","screen","copy","field","draft","access","settings","secure","timeout"] {
+            let f = try HighlightFixture()
+            let store = SavedChatStore.keychain
+            let (mira,shot) = try matchedScreen(f)
+            let duplicate = SavedChat(name:"MIRA")
+            defer {
+                try? store.remove(id:mira.id)
+                try? store.remove(id:duplicate.id)
+                if let pending = try? ChatCaptureInbox.latest() { _ = try? ChatCaptureInbox.consume(pending) }
+                f.close()
+            }
+            let offer = try XCTUnwrap(f.state.historyOffer,event)
+            var expected = shot
+            switch event {
+            case "name": try store.save(duplicate)
+            case "saved": _ = try store.append(id:mira.id,speaker:.me,text:"Changed",language:.en)
+            case "screen":
+                expected = ChatCapture(title:"Other",lines:[.init(speaker:.them,text:"Try tomorrow?")])
+                try ChatCaptureInbox.publish(expected)
+            case "copy": f.board.string = "New copy"
+            case "field": f.host.proxy.documentIdentifier = UUID()
+            case "draft":
+                f.host.proxy.field.text = "draft"
+                f.state.sync()
+                f.host.proxy.field.text = ""
+            case "access": f.host.access = false
+            case "settings":
+                var prefs = try Vault.load()
+                prefs.automaticScreenshotsSince = nil
+                try Vault.save(prefs)
+            case "timeout": _ = f.state.expireContext(now:Date().addingTimeInterval(301))
+            default: f.host.proxy.isSecureTextEntry = true
+            }
+            f.state.useOfferedHistory(id:offer.id)
+            XCTAssertNil(f.state.historyOffer,event)
+            XCTAssertNil(f.state.captureAttachment,event)
+            XCTAssertNil(f.state.chat.replyContext,event)
+            XCTAssertFalse(f.state.chat.thinking,event)
+            XCTAssertEqual(try ChatCaptureInbox.latest(),expected,event)
+            XCTAssertTrue(f.requests.isEmpty,event)
+        }
+    }
+
+    @MainActor func testTurningOffAutomaticScreenshotsHidesTheOfferBeforeAnyTap() throws {
+        let f = try HighlightFixture()
+        let (mira,shot) = try matchedScreen(f)
+        defer {
+            _ = try? ChatCaptureInbox.consume(shot)
+            try? SavedChatStore.keychain.remove(id:mira.id)
+            f.close()
+        }
+        XCTAssertNotNil(f.state.historyOffer)
+        var settings = try Vault.load()
+        settings.automaticScreenshotsSince = nil
+        try Vault.save(settings)
+        f.state.refreshCapture(force:true)
+        XCTAssertNil(f.state.historyOffer)
+        XCTAssertEqual(f.state.waitingCapture,shot)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
+    @MainActor func testManualOrOccupiedScreensNeverOfferOneTapHistory() throws {
+        for event in ["manual","occupied","duplicate","protected"] {
+            let f = try HighlightFixture()
+            let duplicate = SavedChat(name:"mira")
+            if event == "occupied" { f.host.proxy.field.text = "draft" }
+            if event == "duplicate" { try SavedChatStore.keychain.save(duplicate) }
+            if event == "protected" { f.host.proxy.isSecureTextEntry = true }
+            let (mira,shot) = try matchedScreen(f,automatic:event != "manual")
+            defer {
+                try? SavedChatStore.keychain.remove(id:mira.id)
+                try? SavedChatStore.keychain.remove(id:duplicate.id)
+                _ = try? ChatCaptureInbox.consume(shot)
+                f.close()
+            }
+            XCTAssertNil(f.state.historyOffer,event)
+            XCTAssertEqual(f.state.waitingCapture,shot,event)
+            XCTAssertNil(f.state.chat.replyContext,event)
+        }
+    }
+
     @MainActor private func expandedScreenshot(_ f: HighlightFixture, keep: Bool = false) async throws -> ChatCapture {
         let shot = ChatCapture(title:"Example", lines:[
             .init(speaker:.unknown,text:"Private appointment"),

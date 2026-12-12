@@ -2,9 +2,9 @@ import SwiftUI
 import XCTest
 @testable import KeyboardHost
 
-final class KeyIconTests: XCTestCase {
+extension XCTestCase {
     // Use the reference size even when running on a smaller simulator.
-    @MainActor private func render(_ view: some View, height: CGFloat) throws -> CGContext {
+    @MainActor fileprivate func render(_ view: some View, height: CGFloat) throws -> CGContext {
         let size = CGSize(width: 440, height: height)
         let keys = view
             .frame(width: size.width, height: size.height)
@@ -39,14 +39,20 @@ final class KeyIconTests: XCTestCase {
         return context
     }
 
-    @MainActor func testAllPortraitFacesAtReferenceSize() throws {
+    @MainActor func checkKeyboard(_ state: KeyboardState) throws {
         // The extension ends 225 px above the bottom of the supplied screen.
         // Include the toolbar so changes to its height or padding are caught.
-        let height = KeyboardViewController.Heights.typing
-        XCTAssertEqual(height, 272)
-        let keyboard = KeyboardSurface(state: KeyboardState())
+        let height = KeyboardViewController.Heights.height(for: state, compact: false)
+        XCTAssertEqual(height, state.showsInlineReplies ? 324 : 272)
+        let keyboard = KeyboardSurface(state: state)
         let context = try render(keyboard, height: height)
         try checkPortraitFaces(in: context, firstRow: 1983 - (2868 - 225 - context.height))
+    }
+}
+
+final class KeyIconTests: XCTestCase {
+    @MainActor func testAllPortraitFacesAtReferenceSize() throws {
+        try checkKeyboard(KeyboardState())
     }
 
     @MainActor func testPortraitSymbols() throws {

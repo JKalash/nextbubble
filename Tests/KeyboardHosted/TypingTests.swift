@@ -487,6 +487,50 @@ extension TypingTests {
         XCTAssertNil(try ChatCaptureInbox.latest())
     }
 
+    @MainActor func testOfferedHistoryCannotFollowAnAccountSwitch() throws {
+        let first = profile(), second = profile()
+        let field = TypingHost()
+        field.access = true
+        let board = UIPasteboard.withUniqueName()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BusyService.self]
+        let session = URLSession(configuration: config)
+        let state = KeyboardState(pasteboard:board) { AIClient(settings:$0, session:session, voice:nil) }
+        state.owner = field
+        defer {
+            state.disappear()
+            session.invalidateAndCancel()
+            try? Vault.eraseAccountData(host: first.host, id: first.account.accountID)
+            try? Vault.eraseAccountData(host: second.host, id: second.account.accountID)
+            try? LiveSession.current()?.remove()
+            UIPasteboard.remove(withName: board.name)
+        }
+
+        try first.save()
+        var settings = Preferences(preferredLanguages:["en","es"])
+        settings.setAutomaticReplies(true, pasteboardVersion:board.changeCount)
+        settings.automaticScreenshotsSince = Date()
+        try Vault.save(settings)
+        let screen = ChatCapture(title:"Mira", lines:[
+            .init(speaker:.me,text:"I finish work at five"),
+            .init(speaker:.them,text:"Coffee by the station?")], clearSharedScreen:true)
+        let person = try XCTUnwrap(screen.conversationToKeep())
+        try SavedChatStore.keychain.save(person)
+        try ChatCaptureInbox.publish(screen)
+        state.appear()
+        let offer = try XCTUnwrap(state.historyOffer)
+        try second.save()
+        state.useOfferedHistory(id:offer.id)
+        XCTAssertNil(state.historyOffer)
+        XCTAssertNil(state.waitingCapture)
+        XCTAssertNil(state.captureAttachment)
+        XCTAssertNil(state.chat.replyContext)
+        XCTAssertFalse(state.chat.isBusy)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        try first.save()
+        XCTAssertEqual(try ChatCaptureInbox.latest(), screen)
+    }
+
     @MainActor func testSwitchWhileReviewingClearsAllPriorContext() throws {
         let first = profile(), second = profile()
         let field = TypingHost()

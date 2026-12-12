@@ -226,6 +226,11 @@ struct CaptureContinuation {
         return match.id
     }
 
+    static func hasUniqueName(_ candidate: SavedChat, among chats: [SavedChat]) -> Bool {
+        let name = normalized(candidate.name)
+        return !chats.contains { $0.id != candidate.id && normalized($0.name) == name }
+    }
+
     private enum Match {
         case contained(end: Int)
         case tail(overlap: Int)
