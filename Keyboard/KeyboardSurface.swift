@@ -320,7 +320,16 @@ struct KeyboardSurface: View {
             if state.hasUndo {
                 chromeButton("arrow.uturn.backward", label: "Undo last insertion", action: state.undo)
             }
-            if let words = state.wordChoices, !state.showsInlineReplies, !state.hasWaitingCapture,
+            if let issue = state.insertionIssue {
+                Text("Check your draft")
+                    .font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6)
+                if issue.canRestore {
+                    learnButton("Restore draft", icon: "arrow.uturn.backward") { state.restoreDraft(issue.id) }
+                        .accessibilityHint("Put back the original words removed from this field")
+                }
+                chromeButton("xmark", label: "Dismiss draft notice", action: state.dismissInsertionIssue)
+            } else if let words = state.wordChoices, !state.showsInlineReplies, !state.hasWaitingCapture,
                !hasDraft, state.highlight == nil, !state.canRemember, state.remembered == nil {
                 localWords(words)
             } else if state.showsInlineReplies && !state.hasWaitingCapture {

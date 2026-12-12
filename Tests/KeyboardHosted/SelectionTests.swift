@@ -32,7 +32,13 @@ import UIKit
         field.selectedTextRange = field.textRange(from:start,to:end)
         XCTAssertEqual(selectedText,text)
     }
-    func insertText(_ value:String) { field.insertText(value) }
+    var nextInsertion: ((String) -> Void)?
+    func insertText(_ value:String) {
+        if let action = nextInsertion {
+            nextInsertion = nil
+            action(value)
+        } else { field.insertText(value) }
+    }
     var afterFirstDeletion: (() -> Void)?
     func deleteBackward() {
         field.deleteBackward()
@@ -454,6 +460,217 @@ final class SelectionTests: XCTestCase {
         XCTAssertFalse(f.state.hasUndo)
         XCTAssertTrue(f.state.reviewing)
         XCTAssertTrue(f.requests.allSatisfy { !$0.contains(draft) })
+    }
+
+    @MainActor func testOnlyVisibleInsertionCounts() async throws {
+        for outcome in ["ignored", "clipped", "switched", "delayed", "accepted"] {
+            let f = try HighlightFixture()
+            defer { f.close(); try? LocalMetrics.setEnabled(false) }
+            try LocalMetrics.setEnabled(true)
+            try LocalMetrics.reset()
+            f.state.pasteAndSuggest("Coffee at five?")
+            try await f.settle { f.state.chat.coaching != nil }
+            let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            let proxy = f.host.proxy
+            proxy.nextInsertion = { value in
+                switch outcome {
+                case "ignored": break
+                case "clipped": proxy.field.insertText(String(value.prefix(4)))
+                case "switched":
+                    proxy.documentIdentifier = UUID()
+                    proxy.field.text = "other draft"
+                case "delayed":
+                    Task { @MainActor in
+                        try? await Task.sleep(for:.milliseconds(15))
+                        proxy.field.insertText(value)
+                    }
+                default: proxy.field.insertText(value)
+                }
+            }
+            f.state.applyInline(suggestion,captureID:nil)
+            try await f.settle { !f.state.editing }
+            XCTAssertNil(proxy.nextInsertion)
+            let accepted = outcome == "accepted" || outcome == "delayed"
+            if accepted {
+                try await f.settle { (try? LocalMetrics.load()?.inserted) == 1 }
+                XCTAssertEqual(proxy.field.text,suggestion.reply,outcome)
+            } else {
+                try await Task.sleep(for:.milliseconds(100))
+                XCTAssertEqual(proxy.field.text,outcome == "switched" ? "other draft" :
+                    outcome == "clipped" ? String(suggestion.reply.prefix(4)) : "",outcome)
+            }
+            XCTAssertEqual(f.state.hasUndo,accepted,outcome)
+            XCTAssertEqual(try LocalMetrics.load()?.inserted,accepted ? 1 : 0,outcome)
+            XCTAssertEqual(f.requests.count,1,outcome)
+        }
+    }
+
+    @MainActor func testOnlyVisibleKeyboardEditsCount() async throws {
+        for event in ["ignored", "switched", "external edit", "cursor", "access", "secure", "delete", "accepted"] {
+            let f = try HighlightFixture()
+            defer { f.close(); try? LocalMetrics.setEnabled(false) }
+            try LocalMetrics.setEnabled(true)
+            try LocalMetrics.reset()
+            f.state.pasteAndSuggest("Coffee at five?")
+            try await f.settle { f.state.chat.coaching != nil }
+            let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            let proxy = f.host.proxy
+            f.state.applyInline(suggestion,captureID:nil)
+            try await f.settle { !f.state.editing && (try? LocalMetrics.load()?.inserted) == 1 }
+            switch event {
+            case "ignored": proxy.nextInsertion = { _ in }
+            case "switched": proxy.nextInsertion = { _ in proxy.documentIdentifier = UUID(); proxy.field.text = "other" }
+            case "external edit": proxy.field.text = "other " + suggestion.reply
+            case "cursor": proxy.nextInsertion = { _ in proxy.field.selectedTextRange = proxy.field.textRange(from:proxy.field.beginningOfDocument,to:proxy.field.beginningOfDocument) }
+            case "access": f.host.access = false
+            case "secure": proxy.isSecureTextEntry = true
+            default: break
+            }
+            if event == "delete" { f.state.deleteCharacter() }
+            else { f.state.type("!") }
+            let accepted = event == "delete" || event == "accepted"
+            if accepted { try await f.settle { (try? LocalMetrics.load()?.edited) == 1 } }
+            else { try await Task.sleep(for:.milliseconds(100)) }
+            XCTAssertEqual(try LocalMetrics.load()?.edited,accepted ? 1 : 0,event)
+            XCTAssertEqual(try LocalMetrics.load()?.inserted,1,event)
+            if event == "ignored" {
+                XCTAssertTrue(f.state.hasUndo)
+                f.state.type("?")
+                try await f.settle { (try? LocalMetrics.load()?.edited) == 1 }
+            }
+        }
+    }
+
+    @MainActor func testUnconfirmedUndoCannotReviveOnLaterTyping() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.state.pasteAndSuggest("Coffee at five?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.host.proxy.nextInsertion = { _ in }
+        f.state.applyInline(suggestion,captureID:nil)
+        try await f.settle { !f.state.editing }
+        f.state.type(suggestion.reply)
+        XCTAssertFalse(f.state.hasUndo)
+        f.state.undo()
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text,suggestion.reply)
+    }
+
+    @MainActor func testRefusedReplacementKeepsOriginalAvailable() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        let draft = "my words 👩🏽‍💻"
+        f.state.type(draft)
+        f.state.pasteAndSuggest("Coffee at five?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(choice,captureID:nil)
+        f.host.proxy.nextInsertion = { _ in }
+        f.state.confirmPlacement(id:try XCTUnwrap(f.state.placement).id,replace:true)
+        try await f.settle { !f.state.editing }
+        XCTAssertFalse(f.state.hasUndo)
+        let issue = try XCTUnwrap(f.state.insertionIssue)
+        XCTAssertTrue(issue.canRestore)
+        f.state.restoreDraft(issue.id)
+        try await f.settle { !f.state.editing }
+        XCTAssertNil(f.state.insertionIssue)
+        XCTAssertEqual(f.host.proxy.field.text,draft)
+    }
+
+    @MainActor func testRecoveryIsBoundToOneUnchangedField() async throws {
+        for event in ["document", "moved back", "secure", "copy", "share", "late write", "typing", "deferred", "access", "dismissed"] {
+            let f = try HighlightFixture()
+            let shot = ChatCapture(title:"Ari",lines:[.init(speaker:.them,text:"Coffee later?")])
+            defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+            let proxy = f.host.proxy
+            f.state.type("keep this")
+            f.state.pasteAndSuggest("Coffee at five?")
+            try await f.settle { f.state.chat.coaching != nil }
+            let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            f.state.applyInline(choice,captureID:nil)
+            proxy.nextInsertion = { _ in }
+            f.state.confirmPlacement(id:try XCTUnwrap(f.state.placement).id,replace:true)
+            try await f.settle { !f.state.editing }
+            let issue = try XCTUnwrap(f.state.insertionIssue)
+            XCTAssertTrue(issue.canRestore)
+            switch event {
+            case "document": proxy.documentIdentifier = UUID()
+            case "moved back":
+                proxy.field.text = "something"
+                f.state.sync()
+                proxy.field.text = ""
+            case "secure": proxy.isSecureTextEntry = true
+            case "access": f.host.access = false
+            case "share": try ChatCaptureInbox.publish(shot)
+            case "copy": f.board.string = "New topic"
+            case "late write": proxy.field.text = choice.reply
+            case "typing": f.state.type("a")
+            case "dismissed": f.state.dismissInsertionIssue()
+            default:
+                f.state.restoreDraft(issue.id)
+                proxy.documentIdentifier = UUID()
+            }
+            f.state.restoreDraft(issue.id)
+            try await f.settle { !f.state.editing }
+            XCTAssertEqual(proxy.field.text, event == "typing" ? "a" : event == "late write" ? choice.reply : "",event)
+            XCTAssertNil(f.state.insertionIssue,event)
+            XCTAssertEqual(f.requests.count,1,event)
+        }
+    }
+
+    @MainActor func testUndoRejectedWriteCanRestoreWithoutDeletingAgain() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        let draft = "my words 👩🏽‍💻"
+        f.state.type(draft)
+        f.state.pasteAndSuggest("Coffee at five?")
+        try await f.settle { f.state.chat.coaching != nil }
+        let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(choice,captureID:nil)
+        f.state.confirmPlacement(id:try XCTUnwrap(f.state.placement).id,replace:true)
+        try await f.settle { !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text,choice.reply)
+        f.host.proxy.nextInsertion = { _ in }
+        f.state.undo()
+        try await f.settle { !f.state.editing }
+        let issue = try XCTUnwrap(f.state.insertionIssue)
+        XCTAssertFalse(f.state.hasUndo)
+        XCTAssertTrue(issue.canRestore)
+        f.host.proxy.nextInsertion = { _ in }
+        f.state.restoreDraft(issue.id)
+        try await f.settle { !f.state.editing }
+        let retry = try XCTUnwrap(f.state.insertionIssue)
+        XCTAssertNotEqual(issue.id,retry.id)
+        f.state.restoreDraft(issue.id)
+        XCTAssertFalse(f.state.editing)
+        XCTAssertEqual(f.host.proxy.field.text,"")
+        f.state.restoreDraft(retry.id)
+        f.state.restoreDraft(retry.id)
+        try await f.settle { !f.state.editing }
+        XCTAssertNil(f.state.insertionIssue)
+        XCTAssertEqual(f.host.proxy.field.text,draft)
+        XCTAssertEqual(f.requests.count,1)
+    }
+
+    @MainActor func testLateOrBlockedUndoLeavesOtherFieldsAlone() async throws {
+        for event in ["secure", "new document", "lost access"] {
+            let f = try HighlightFixture()
+            defer { f.close() }
+            f.state.pasteAndSuggest("Coffee at five?")
+            try await f.settle { f.state.chat.coaching != nil }
+            let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            f.state.applyInline(choice,captureID:nil)
+            try await f.settle { !f.state.editing }
+            XCTAssertTrue(f.state.hasUndo)
+            if event == "secure" { f.host.proxy.isSecureTextEntry = true }
+            if event == "new document" { f.host.proxy.documentIdentifier = UUID() }
+            if event == "lost access" { f.host.access = false }
+            f.state.undo()
+            try await f.settle { !f.state.editing }
+            XCTAssertEqual(f.host.proxy.field.text,choice.reply,event)
+            XCTAssertFalse(f.state.hasUndo,event)
+        }
     }
 
     @MainActor func testAddingReplyAndUndoPreserveDraftAndCountOnlyConfirmation() async throws {

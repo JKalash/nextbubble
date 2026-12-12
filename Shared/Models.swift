@@ -376,10 +376,11 @@ enum InputOrigin {
 // preceding context as its text window shifts.
 @MainActor
 enum TextEdit {
+    @discardableResult
     static func erase(_ suffix: String, from anchor: DraftExcerpt,
                       read: () -> DraftExcerpt?, backspace: () -> Void,
                       restore: (String) -> Void,
-                      validateReplacement: (() throws -> Void)? = nil) async throws {
+                      validateReplacement: (() throws -> Void)? = nil) async throws -> DraftExcerpt {
         var remaining = Array(suffix.utf16)
         let original = remaining
         var lastConfirmed = anchor
@@ -415,6 +416,7 @@ enum TextEdit {
                 try validateReplacement()
                 guard read() == lastConfirmed else { throw changed() }
             }
+            return lastConfirmed
         } catch {
             if remaining.count < original.count, read() == lastConfirmed {
                 restore(String(decoding: original.dropFirst(remaining.count), as: UTF16.self))
