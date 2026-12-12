@@ -31,6 +31,32 @@ This is a deployment template for a small, free pilot. No resources are provisio
 | APPLE_SIGN_IN_KEY_ID | Staging Sign in with Apple key identifier |
 | APPLE_SIGN_IN_KEY_BASE64 | Base64 of the dedicated Sign in with Apple .p8 file |
 
+## Watching a pilot session
+
+Run these checks locally in a Python environment with `cfn-lint==1.63.0`. They validate the template, activation guard, numeric filter fields, dimensions and alarm boundaries without an AWS account. They cannot verify deployment, live metric delivery or recovery.
+
+```sh
+cfn-lint -r eu-west-1 -t Deployment/eu-staging.yaml
+python3 Deployment/check-monitoring.py
+```
+
+Enabling the pilot creates eight regional CloudWatch alarms and two custom metrics. Budget for both. The alarms have actions disabled and this stack adds no notification targets. A designated operator should watch their state in the Ireland console during tests. Find each alarm by its physical ID in the stack's Resources tab. Check existing account-level forwarding and permissions before enabling the pilot. [EventBridge receives CloudWatch alarm events](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-and-eventbridge.html) even when the template defines no action.
+
+| Signal | Starting threshold | First check |
+| --- | --- | --- |
+| ReadinessAlarm | No healthy target in three one-minute periods | Test `/ready` over the VPN. Inspect [load balancer target health](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html), ECS events and the database connection. |
+| EdgeErrorsAlarm or ServiceErrorsAlarm | One 5xx in five minutes | Check the load balancer for connectivity or timeout problems. For a service error, check aggregate HTTP status counts, concurrency, database and provider health. |
+| SlowResponsesAlarm | Two or more completed assist responses taking at least five seconds in five minutes | Check upstream latency and resource use. This includes server-side stream completion and error responses. It excludes abandoned connections, device latency and copy-to-reply time. |
+| InFlightAlarm | A sample of 10 or more active requests in five minutes | Check pressure against the 12-request limit. One sample per minute can miss bursts. Look for HTTP 503s as well. |
+| TaskCPUAlarm or TaskMemoryAlarm | At least 80% in three of five one-minute averages | Inspect [service utilization](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/available-metrics.html) and task restarts. Pause new testers while investigating. |
+| DBStorageAlarm | Less than 4 GiB free in three one-minute periods | Review [RDS free storage](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html), cleanup and growth. Review a capacity change before resuming. |
+
+Only the numeric `active` and `over_5s` fields of the existing minute summaries are extracted. There are no per-person or per-request dimensions. The stack name is part of the metric namespace, so keep it free of personal information. Restrict access to logs and metrics, especially with very few testers. The log group's seven-day retention is separate from [CloudWatch metric retention](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html), which can reach 15 months for rolled-up data.
+
+Missing samples count as breaches for readiness, active requests and free storage. Investigate telemetry gaps as well as outages. Other alarms tolerate missing samples, so a quiet panel alone cannot establish health. [Log metric filters](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html) require incoming events. Check for fresh samples after startup and allow for reporting delays. Confirm a synthetic request completes and the aggregate counters advance before admitting testers. For an unresolved incident, stop the pilot using the rollback procedure above and verify recovery on synthetic data before resuming. Disabling the pilot removes these alarms and filters. Check the remaining database and load balancer manually while paused.
+
+These pilot thresholds need calibration. A public release still needs a reviewed incident route, end-to-end availability checks, measured latency percentiles and a live failure and recovery drill.
+
 ## iOS build
 
 Generate with `xcodegen generate --spec hosted.yml`. Use the NextBubble scheme of the resulting NextBubbleHosted project. Set `TRANSLATE_BUNDLE_BASE` to the dedicated app identifier, `NEXTBUBBLE_SERVICE_HOST` to the private DNS hostname without a scheme, and `NEXTBUBBLE_PRIVACY_URL` to a reviewed HTTPS privacy notice. Select the correct team for each target. Confirm the shared Keychain groups, Sign in with Apple capability and Apple provisioning profiles before archiving. Run `python3 scripts/check-release.py /path/to/NextBubble.app` on the actual archive. A passing structural check cannot verify ownership of a host or the Apple capabilities.

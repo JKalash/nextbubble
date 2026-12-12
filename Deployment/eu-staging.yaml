@@ -223,6 +223,161 @@ Resources:
           SecurityGroups: [!Ref App]
       LoadBalancers:
         - {ContainerName: nextbubble, ContainerPort: 8080, TargetGroupArn: !Ref Pool}
+  # Passive pilot diagnostics. Only the two numeric service aggregates below
+  # become custom metrics. Do not attach account IDs or request dimensions.
+  ActiveRequestsMetric:
+    Type: AWS::Logs::MetricFilter
+    Condition: Enabled
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ $.active >= 0 }'
+      MetricTransformations:
+        - MetricNamespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+          MetricName: ActiveRequests
+          MetricValue: "$.active"
+          Unit: Count
+  SlowResponsesMetric:
+    Type: AWS::Logs::MetricFilter
+    Condition: Enabled
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ $.over_5s > 0 }'
+      MetricTransformations:
+        - MetricNamespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+          MetricName: SlowResponses
+          MetricValue: "$.over_5s"
+          DefaultValue: 0
+          Unit: Count
+  ReadinessAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check target health, ECS deployment events and database readiness.
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      Dimensions:
+        - {Name: LoadBalancer, Value: !GetAtt LB.LoadBalancerFullName}
+        - {Name: TargetGroup, Value: !GetAtt Pool.TargetGroupFullName}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+  EdgeErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check load balancer connectivity, target registration and timeouts.
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_ELB_5XX_Count
+      Dimensions:
+        - {Name: LoadBalancer, Value: !GetAtt LB.LoadBalancerFullName}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  ServiceErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check aggregate HTTP counts, capacity, database and upstream availability.
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - {Name: LoadBalancer, Value: !GetAtt LB.LoadBalancerFullName}
+        - {Name: TargetGroup, Value: !GetAtt Pool.TargetGroupFullName}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  SlowResponsesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Compare assist completion times with resource pressure and provider status.
+      Namespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+      MetricName: SlowResponses
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 2
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  InFlightAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check task reporting and requests in flight against the pilot limit of 12.
+      Namespace: !Sub "NextBubble/Pilot/${AWS::StackName}"
+      MetricName: ActiveRequests
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: breaching
+  TaskCPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check task CPU pressure before admitting more testers.
+      Namespace: AWS/ECS
+      MetricName: CPUUtilization
+      Dimensions:
+        - {Name: ClusterName, Value: !Ref Cluster}
+        - {Name: ServiceName, Value: !GetAtt Service.Name}
+      Statistic: Average
+      Period: 60
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  TaskMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check task memory use and recent restarts.
+      Namespace: AWS/ECS
+      MetricName: MemoryUtilization
+      Dimensions:
+        - {Name: ClusterName, Value: !Ref Cluster}
+        - {Name: ServiceName, Value: !GetAtt Service.Name}
+      Statistic: Average
+      Period: 60
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  DBStorageAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: Enabled
+    Properties:
+      ActionsEnabled: false
+      AlarmDescription: Check database free space, growth and cleanup before continuing the pilot.
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions:
+        - {Name: DBInstanceIdentifier, Value: !Ref DB}
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 4294967296
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
 Outputs:
   DBHost:
     Value: !GetAtt DB.Endpoint.Address
