@@ -20,23 +20,13 @@ import XCTest
         allow.tap()
         XCTAssertEqual(toggle.value as? String, "1")
 
+        if ProcessInfo.processInfo.environment["NB_CHECK_SETUP"] == "1" {
+            return try verifyGuidedSetup()
+        }
         let app = XCUIApplication()
         app.launchArguments = ["-share"]
         app.launch()
-        app.buttons["Share sample"].tap()
-        let destination = app.cells.matching(NSPredicate(format: "label == 'NextBubble'")).firstMatch
-        XCTAssertTrue(destination.waitForExistence(timeout: 20))
-        // The remote sheet advertises its cells before the presentation
-        // animation finishes. A tap during that slide can miss the icon.
-        let deadline = Date().addingTimeInterval(8)
-        var previous: CGRect
-        repeat {
-            previous = destination.frame
-            Thread.sleep(forTimeInterval: 0.5)
-            XCTAssertLessThan(Date(), deadline)
-        } while previous != destination.frame || !destination.isHittable
-        try capture("SystemShare")
-        destination.tap()
+        try openShare(in: app)
         let hide = app.buttons["Hide name"]
         XCTAssertTrue(hide.waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["Mira"].exists)
@@ -60,11 +50,16 @@ import XCTest
         XCTAssertTrue(globe.waitForExistence(timeout: 8))
         let review = app.buttons["Review screenshot"]
         // A cold launch can show the globe before the system keys.
-        // Match the keyboard by name to avoid relying on cycling order.
+        // Try the same quick switch as the installed typing check. Some iOS
+        // simulators lose the remote keyboard accessibility tree after
+        // dismissing the long-press menu. Use that menu if cycling misses.
         if !review.waitForExistence(timeout: 3) {
             dismissTutorial(in: app)
             if app.keys["h"].waitForExistence(timeout: 10) {
-                try chooseKeyboard(in: app)
+                globe.tap()
+                if !review.waitForExistence(timeout: 4), !app.buttons["h"].exists {
+                    try chooseKeyboard(in: app)
+                }
             }
         }
         XCTAssertTrue(review.waitForExistence(timeout: 15))
@@ -81,6 +76,93 @@ import XCTest
         XCTAssertFalse(review.exists)
         XCTAssertEqual(field.value as? String, "Type here")
         print("Verified shared screenshot in installed keyboard")
+    }
+
+    private func openShare(in app: XCUIApplication) throws {
+        app.buttons["Share sample"].tap()
+        let destination = app.cells.matching(NSPredicate(format: "label == 'NextBubble'")).firstMatch
+        XCTAssertTrue(destination.waitForExistence(timeout: 20))
+        // The remote sheet advertises its cells before the presentation
+        // animation finishes. A tap during that slide can miss the icon.
+        let deadline = Date().addingTimeInterval(8)
+        var previous: CGRect
+        repeat {
+            previous = destination.frame
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertLessThan(Date(), deadline)
+        } while previous != destination.frame || !destination.isHittable
+        if app.launchEnvironment["PRACTICE_IMAGE"] == nil { try capture("SystemShare") }
+        destination.tap()
+    }
+
+    private func verifyGuidedSetup() throws {
+        let companion = XCUIApplication(bundleIdentifier: "org.example.nextbubble.staging")
+        companion.launch()
+        func tap(_ title: String) {
+            let item = companion.buttons[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 8), title)
+            item.tap()
+        }
+        tap("Skip to setup")
+        if companion.staticTexts["Keyboard not confirmed yet"].waitForExistence(timeout: 2) {
+            tap("Open Settings")
+            XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 5))
+            companion.activate()
+            tap("I added NextBubble")
+        } else {
+            tap("Continue")
+        }
+        tap("Open Settings")
+        XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 5))
+        companion.activate()
+        tap("Check on the next step")
+        let field = companion.textFields["Practice typing"]
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        let switched = companion.staticTexts["You’re on NextBubble. That’s how you’ll switch in any app."]
+        if !switched.waitForExistence(timeout: 3) {
+            dismissTutorial(in: companion)
+            try chooseKeyboard(in: companion)
+        }
+        XCTAssertTrue(switched.waitForExistence(timeout: 10))
+        tap("Continue")
+        tap("Copy message")
+        let pasted = companion.staticTexts["Practice message read by NextBubble."]
+        if !pasted.waitForExistence(timeout: 2) {
+            tap("Paste message and suggest replies")
+            let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow Paste"]
+            if allow.waitForExistence(timeout: 2) { allow.tap() }
+        }
+        XCTAssertTrue(pasted.waitForExistence(timeout: 8))
+        tap("Stop iOS asking every time")
+        XCTAssertFalse(companion.buttons["Continue"].exists)
+        tap("Skip for now")
+        tap("Take a practice screenshot")
+        XCTAssertTrue(companion.staticTexts["Waiting for the practice chat…"].waitForExistence(timeout: 5))
+        XCTAssertFalse(companion.buttons["Continue"].exists)
+
+        // Send only this simulator's fictional lesson to the probe. No Photos
+        // access, clipboard transfer, app test flags or fabricated receipt.
+        let shot = companion.screenshot()
+        let image = try XCTUnwrap(shot.image.jpegData(compressionQuality: 0.8))
+        let probe = XCUIApplication()
+        probe.launchArguments = ["-share"]
+        probe.launchEnvironment["PRACTICE_IMAGE"] = image.base64EncodedString()
+        probe.launch()
+        try openShare(in: probe)
+        let finish = probe.buttons["Finish practice"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 20))
+        XCTAssertFalse(probe.buttons["Keep for review"].exists)
+        finish.tap()
+        XCTAssertTrue(finish.waitForNonExistence(timeout: 6))
+        companion.activate()
+        XCTAssertTrue(companion.staticTexts["4 messages read on your iPhone. You’ve practised sharing."].waitForExistence(timeout: 8))
+        tap("Continue")
+        XCTAssertTrue(companion.staticTexts["When should I help?"].waitForExistence(timeout: 5))
+        companion.terminate()
+        companion.launch()
+        XCTAssertTrue(companion.staticTexts["Make it automatic"].waitForExistence(timeout: 5))
+        print("Verified installed keyboard practice, paste, screenshot and resume")
     }
 }
 #endif

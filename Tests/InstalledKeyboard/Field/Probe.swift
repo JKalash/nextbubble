@@ -22,7 +22,16 @@ import SwiftUI
 
 private struct SampleShare: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [SampleChat.image()], applicationActivities: nil)
+        let image: UIImage
+        if let encoded = ProcessInfo.processInfo.environment["PRACTICE_IMAGE"] {
+            guard let bytes = Data(base64Encoded: encoded), let screenshot = UIImage(data: bytes) else {
+                preconditionFailure("Missing simulator practice screenshot")
+            }
+            image = screenshot
+        } else {
+            image = SampleChat.image()
+        }
+        return UIActivityViewController(activityItems: [image], applicationActivities: nil)
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
