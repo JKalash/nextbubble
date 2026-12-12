@@ -7,12 +7,18 @@ import Foundation
 // that test while other tests see no account. Never contact an external service.
 final class AccountFixture: URLProtocol {
     static func prepareFirstShare() {
-        if host.hasPrefix("setupcheck-") {
-            // Previous automatic practice succeeded. Tap-only is new on this device.
+        if host.hasPrefix("setupcheck-") || host.hasPrefix("freshsetup-") {
+            // The simulator retains offline preferences and checks across test runs.
+            precondition(LiveSession.current() == nil)
             let service = "NextBubble Setup Check"
             for key in try! Vault.accounts(service:service) {
                 try! Vault.remove(account:key,service:service)
             }
+            if host.hasPrefix("freshsetup-") {
+                try! Vault.save(Preferences())
+                return
+            }
+            // Previous automatic practice succeeded. Tap-only is new on this device.
             KeyboardSetupCheck.recordKeyboardAvailable()
             KeyboardSetupCheck.recordSamplePaste(automatic:true)
             var prefs = Preferences()

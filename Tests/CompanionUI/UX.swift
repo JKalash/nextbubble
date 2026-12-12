@@ -103,6 +103,7 @@ import XCTest
         XCTAssertTrue(app.buttons["Clear draft"].exists)
     }
     func testDemo() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         launch(false)
         shot("FirstLaunch")
         tap("Try 5 pm")
@@ -114,9 +115,14 @@ import XCTest
         tap("Try again")
         tap("Set up my keyboard")
         XCTAssertTrue(app.staticTexts["Set up your keyboard"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["Choose when to suggest"].value as? String, "Step 1")
+        XCTAssertFalse(app.buttons["Try the keyboard"].exists)
         shot("Setup")
         tap("Only when I tap")
         XCTAssertTrue(app.buttons["Try the keyboard"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["Add NextBubble"].value as? String, "Step 2")
+        XCTAssertEqual(app.staticTexts["Try Paste"].value as? String, "Step 3")
+        shot("FreshSetup")
     }
     func testHome() {
         launch(true)
