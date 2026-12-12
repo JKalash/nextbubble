@@ -16,9 +16,13 @@ This is a deployment template for a small, free pilot. No resources are provisio
 
 The pilot sets `NB_LOGIN_INGRESS=private-alb` only behind the internal IPv4 load balancer. Its security group must belong exclusively to that balancer. The task accepts port 8080 only from that group. The load balancer appends its observed client address without the port to `X-Forwarded-For`. The app uses only the last address and rejects missing or malformed values. Other installations ignore forwarded addresses and use the socket peer. Never enable this mode on a directly reachable listener.
 
-Challenges and sign-in exchanges together permit 300 calls per source per minute per task. Clients sharing one VPN or NAT address also share that allowance. Verify the source addresses observed through the actual VPN with independent test devices before inviting participants. Notifications, authenticated requests and purchase checks have separate counters. The limiter uses keyed hashes in memory. Each table holds 20,000 distinct entries per minute, then assigns further arrivals to 1,024 shared counters. Those new clients may contend with one another. Existing entries keep their limits. No addresses are included in service reports.
+Challenges and sign-in exchanges share 300 calls per source per UTC minute across tasks using the same PostgreSQL writer. Both steps count, so at most 150 complete new sign-ins fit in a minute from one address. Devices on the same VPN or NAT can share the allowance. Verify the source addresses observed through the actual VPN before inviting participants. Notifications, authenticated requests and purchase checks have separate local counters.
 
-A rolling update can briefly run two independent sets of counters. Before scaling out, enforce an additional shared limit at the trusted ingress and test the combined behavior under realistic sign-in traffic.
+Each task first checks a local table of keyed hashes. It holds 20,000 distinct entries per minute, then assigns further arrivals to 1,024 shared counters. Those clients can contend with one another. The service sends a keyed digest to the database. The writer combines it with the current minute to store a rotating tag, the minute and an attempt count. There is no account or message field. The service removes expired rows on startup and during cleanup every ten minutes. Keep bind parameters out of database logs and traces. Review the VPN and load balancer logs separately.
+
+The shared counter is unlogged. A database crash, failover or restore can reset it for the remainder of the minute. A missing counter or a failed write stops login before the service issues or consumes a challenge. The old application version enforces only its own local limit. Drain it before relying on the shared cap. This check runs inside the service. Public deployment still needs traffic controls before requests reach application capacity or the database.
+
+Run `NB_TEST_LOGIN_ROLLOVER=1 bash Service/check.sh` to check a real minute boundary. Run `LOGIN_BENCH=1 bash Service/check.sh` separately to test 10,000 synthetic accounts behind 100 simulated source addresses. The first server issues a challenge, the second exchanges it and the first confirms the resulting session. The Apple response is simulated. The two listeners have independent connection pools in one process.
 
 ## Local image check
 
@@ -38,6 +42,8 @@ The image check uses the private pilot ingress setting. It exercises missing and
 The pinned Node and PostgreSQL base images need regular updates and vulnerability review. This test does not perform that review.
 
 ## Upgrades
+
+Apply `Service/schema.sql`, then `Deployment/runtime.sql` as owner before deploying the shared login counter. Startup checks that `login_windows` is unlogged and that the runtime role can read, insert, update and delete. Exclude its data from logical backups with `--exclude-table-data=public.login_windows`. Keep the schema. Restore drills remove these transient rows before reopening access.
 
 Apply `Service/schema.sql` as database owner before switching to a new image. Reapplying it preserves data. This version adds `accounts.subscription_attempt` and `accounts.subscription_applied`. Both default to zero and preserve existing grants. The free pilot keeps sales off. For a separate subscription environment, drain old workers before changing versions so no verifier can bypass the new ordering checks. See [purchase verification](../Service/Apple.md#overlapping-verification).
 
