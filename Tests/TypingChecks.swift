@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 @main enum TypingChecks {
     static func main() {
@@ -80,6 +81,47 @@ import Foundation
             check(options.index(drag: -direction * 17, step: 32) == 0, "clamp outer edge")
             check(options.index(drag: direction * 1_000, step: 32) == options.choices.count - 1, "clamp end")
         }
+        var changed = typeWord("teh", prefix: "old ")
+        check(changed.key(" ", at: field("new teh")) == nil, "replaced draft with same suffix remains untouched")
+        changed = typeWord("te", prefix: "original ")
+        _ = changed.key("h", at: field("replacement te"))
+        check(changed.key(" ", at: field("replacement teh")) == nil, "do not resume a stale partial correction")
+
+        check(KeyPage.letters.rows.map { $0.joined() } == ["qwertyuiop", "asdfghjkl", "zxcvbnm"], "English key rows")
+        for page in [KeyPage.numbers, .symbols] {
+            for key in [" ", "\n", "'", "’", "¿", "¡"] {
+                check(page.afterTyping(key) == .letters, "resume letters after \(key)")
+            }
+            for key in ["1", "5", ":", ".", ",", "-", "/", "€"] {
+                check(page.afterTyping(key) == page, "keep number and symbol access after \(key)")
+            }
+        }
+
+        for size in [CGSize(width: 310, height: 190), CGSize(width: 385, height: 234),
+                     CGSize(width: 780, height: 155), CGSize(width: 1024, height: 240)] {
+            let start = CGPoint(x: NumberSlide.toggleWidth(size.width) / 2, y: size.height * 0.875)
+            func end(_ x: CGFloat, _ y: CGFloat) -> NumberSlide {
+                NumberSlide.destination(from: start, to: CGPoint(x: x, y: y), in: size)
+            }
+            check(end(start.x, start.y) == .showNumbers, "tap still toggles")
+            let edge = CGPoint(x: size.width * 0.15, y: size.height * 0.75)
+            check(NumberSlide.destination(from: edge, to: CGPoint(x: edge.x + 2, y: edge.y - 2), in: size) == .showNumbers,
+                  "minor tap drift leaves numbers visible")
+            for (row, keys) in ["1234567890", "-/:;()$&@\"", ".,?!'"].enumerated() {
+                let left: CGFloat = row == 2 ? 0.15 : 0
+                let y = (CGFloat(row) + 0.5) * size.height / 4
+                for (column, key) in keys.enumerated() {
+                    let x = size.width * (left + (CGFloat(column) + 0.5) * (1 - 2 * left) / CGFloat(keys.count))
+                    check(end(x, y) == .insert(String(key)), "slide to \(key) at \(size.width) points")
+                }
+            }
+            check(end(1, size.height * 0.625) == .cancel, "never trigger page modifiers while sliding")
+            check(end(size.width - 1, size.height * 0.625) == .cancel, "never trigger Delete while sliding")
+            check(end(size.width / 2, start.y) == .cancel, "never trigger Space while sliding")
+            check(end(size.width - 1, start.y) == .cancel, "never trigger Return while sliding")
+            check(end(start.x, -1) == .cancel && end(size.width, 0) == .cancel, "slide off keyboard cancels")
+        }
+        check(NumberSlide.destination(from: .zero, to: .zero, in: .zero) == .cancel, "empty keyboard has no keys")
         print("Passed \(count) typing checks")
     }
 }
