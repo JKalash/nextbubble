@@ -612,15 +612,6 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    func closeCaptureReview() {
-        guard captureReview != nil else { return }
-        captureReview = nil
-        captureAttachment = nil
-        captureNotice = nil
-        chat.reset()
-        refreshCapture(force: true)
-    }
-
     // A correction updates only the one temporary screenshot. It retains the
     // original expiry and can never re-enable automatic suggestions on return.
     @discardableResult
@@ -1106,7 +1097,8 @@ final class KeyboardState: ObservableObject {
     func openClipboardIfEnabled(read: (UIPasteboard) -> String? = { $0.string }) {
         guard !readingClipboard, !editing, !hasWaitingCapture, captureReview == nil,
               preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true else { return }
-        guard pasteReview == nil else { return }
+        // A new copy must not replace a question, direction or selection mid-review.
+        guard !reviewing, pasteReview == nil else { return }
         let revision = profileRevision
         let board = clipboard
         let version = board.changeCount
@@ -1147,6 +1139,8 @@ final class KeyboardState: ObservableObject {
             skipCopy(version, notice: "Skipped for privacy. Check the text before pasting.")
             return
         }
+        // The user can also open review while the paste permission sheet is up.
+        guard !reviewing else { return }
         guard !editing, capture()?.document == field.document else {
             skipCopy(version, notice: "Text field changed. Tap Paste to use this copy.")
             return

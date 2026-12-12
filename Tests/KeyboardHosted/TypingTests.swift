@@ -146,6 +146,92 @@ extension TypingTests {
         XCTAssertEqual(try ChatCaptureInbox.latest(), fresh)
     }
 
+    @MainActor func testQuestionIsBoundToOneCopyAndOneField() throws {
+        let user = profile()
+        try user.save()
+        let field = TypingHost()
+        field.access = true
+        let board = UIPasteboard.withUniqueName()
+        let state = KeyboardState(pasteboard:board)
+        state.owner = field
+        let marker = "lastAutomaticPasteboardVersion"
+        let prior = UserDefaults.standard.object(forKey: marker)
+        defer {
+            state.disappear()
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? user.remove()
+            UserDefaults.standard.set(prior,forKey:marker)
+            UIPasteboard.remove(withName:board.name)
+        }
+        var settings = Preferences()
+        settings.setAutomaticReplies(true, pasteboardVersion:board.changeCount)
+        try Vault.save(settings)
+        state.appear()
+        state.pasteAndSuggest("yeah")
+        board.string = "Please stop contacting me"
+        var prompted = false
+        state.openClipboardIfEnabled { copy in
+            prompted = true
+            state.openReply()
+            return copy.string
+        }
+        XCTAssertTrue(prompted)
+        state.openClipboardIfEnabled { _ in XCTFail("Interrupted the question editor"); return nil }
+        XCTAssertEqual(state.replyInput,"yeah")
+        state.supplyQuestion("tea?",for:"other")
+        state.supplyQuestion(" ",for:"yeah")
+        state.supplyQuestion(String(repeating:"x",count:601),for:"yeah")
+        XCTAssertEqual(state.chat.coachError, KeyboardState.missingQuestion)
+        field.field.documentIdentifier = UUID()
+        state.supplyQuestion("tea?",for:"yeah")
+        XCTAssertNil(state.replyInput)
+        XCTAssertNil(state.chat.coaching)
+        XCTAssertFalse(state.chat.isBusy)
+        XCTAssertEqual(field.field.text,"")
+        XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
+    }
+
+    @MainActor func testCorrectionOfClearHandoffCannotStartAutomaticallyOnReopen() throws {
+        let user = profile()
+        try user.save()
+        let field = TypingHost()
+        field.access = true
+        let board = UIPasteboard.withUniqueName()
+        let state = KeyboardState(pasteboard:board)
+        state.owner = field
+        let marker = "lastAutomaticPasteboardVersion"
+        let prior = UserDefaults.standard.object(forKey: marker)
+        defer {
+            state.disappear()
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? user.remove()
+            UserDefaults.standard.set(prior,forKey:marker)
+            UIPasteboard.remove(withName:board.name)
+        }
+        var settings = Preferences()
+        settings.setAutomaticReplies(true, pasteboardVersion:board.changeCount)
+        settings.automaticScreenshotsSince = Date().addingTimeInterval(-5)
+        try Vault.save(settings)
+        let item = ChatCapture(title:"Mira", lines:[
+            .init(speaker:.me,text:"leaving work at three"),
+            .init(speaker:.them,text:"coffee after work?")], clearSharedScreen:true)
+        XCTAssertTrue(item.canSuggestAutomatically)
+        try ChatCaptureInbox.publish(item)
+        field.field.insertText("x")
+        state.appear()
+        state.openCaptureReview()
+        XCTAssertTrue(state.editLine(in:item,lineID:item.lines[0].id,text:"leaving work at five"))
+        state.disappear()
+        field.field.deleteBackward()
+        state.appear()
+        let waiting = try XCTUnwrap(state.waitingCapture)
+        XCTAssertFalse(waiting.canSuggestAutomatically)
+        XCTAssertEqual(waiting.lines[0].text,"leaving work at five")
+        XCTAssertEqual(waiting.capturedAt,item.capturedAt)
+        XCTAssertFalse(state.chat.isBusy)
+        XCTAssertFalse(state.showsInlineReplies)
+    }
+
     @MainActor func testSwitchWhileReviewingClearsAllPriorContext() throws {
         let first = profile(), second = profile()
         let field = TypingHost()
