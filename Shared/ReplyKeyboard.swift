@@ -249,10 +249,11 @@ struct KeyVariants {
     init(base: String, uppercase: Bool, opensLeft: Bool) {
         self.opensLeft = opensLeft
         let letters = Self.alternatives[base] ?? ""
-        choices = letters.map { uppercase ? ($0 == "ß" ? "ẞ" : $0.uppercased()) : String($0) }
+        let plain = uppercase ? base.uppercased() : base
+        choices = letters.isEmpty ? [] : [plain] + letters.map { uppercase ? ($0 == "ß" ? "ẞ" : $0.uppercased()) : String($0) }
     }
 
-    /// Keep the common choice directly above the key on either side of the keyboard.
+    /// Holding still always keeps the original letter, including after the picker opens.
     func index(drag: CGFloat, step: CGFloat) -> Int {
         let distance = opensLeft ? -drag : drag
         return min(choices.count - 1, max(0, Int((distance / step).rounded())))
@@ -711,7 +712,7 @@ struct CharacterKey: View {
                     guard press != nil else { return }
                     UIDevice.current.playInputClick()
                     guard !variants.choices.isEmpty else { return }
-                    do { try await Task.sleep(for: .milliseconds(320)) } catch { return }
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                     if !Task.isCancelled { showingVariants = true }
                 }
                 .accessibilityElement(children: .ignore)
@@ -719,7 +720,7 @@ struct CharacterKey: View {
                 .accessibilityAddTraits(.isKeyboardKey)
                 .accessibilityAction { type(title) }
                 .accessibilityActions {
-                    ForEach(variants.choices, id: \.self) { variant in
+                    ForEach(variants.choices.dropFirst(), id: \.self) { variant in
                         Button(variant) { type(variant) }
                     }
                 }

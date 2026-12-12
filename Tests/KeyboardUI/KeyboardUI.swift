@@ -775,6 +775,20 @@ import XCTest
         XCTAssertEqual(app.staticTexts["composer"].label, "a\n")
     }
 
+    func testPlainHoldAndDeliberateAccents() {
+        launch("grid")
+        XCTAssertTrue(app.buttons["e"].waitForExistence(timeout:4))
+        app.buttons["e"].press(forDuration:0.72)
+        app.buttons["n"].press(forDuration:0.72)
+        XCTAssertEqual(app.staticTexts["composer"].label,"en")
+        for (start,end) in [("e","r"),("n","b")] {
+            let from = app.buttons[start].coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+            let to = app.buttons[end].coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+            from.press(forDuration:0.72,thenDragTo:to)
+        }
+        XCTAssertEqual(app.staticTexts["composer"].label,"enéñ")
+    }
+
     func testOuterLetterTargets() {
         launch("restricted")
         XCTAssertTrue(app.buttons["a"].waitForExistence(timeout:4))

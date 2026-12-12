@@ -143,12 +143,15 @@ import CoreGraphics
 
         for (key, first) in [("n","Ñ"), ("e","É"), ("a","Á"), ("?","¿"), ("!","¡"), ("s","ẞ")] {
             let options = KeyVariants(base: key, uppercase: true, opensLeft: false)
-            check(options.choices.first == first, "first variant for \(key)")
+            check(options.choices.first == key.uppercased(), "stationary hold keeps \(key)")
+            check(options.choices.dropFirst().first == first, "first slide for \(key)")
         }
         for left in [true, false] {
             let options = KeyVariants(base: "a", uppercase: false, opensLeft: left)
             let direction: CGFloat = left ? -1 : 1
-            check(options.index(drag: 0, step: 32) == 0, "stationary accent")
+            check(options.choices[options.index(drag: 0, step: 32)] == "a", "stationary hold")
+            check(options.choices[options.index(drag: direction * 12, step: 32)] == "a", "finger drift")
+            check(options.choices[options.index(drag: direction * 32, step: 32)] == "á", "intentional accent")
             check(options.index(drag: direction * 34, step: 32) == 1, "slide inward")
             check(options.index(drag: -direction * 17, step: 32) == 0, "clamp outer edge")
             check(options.index(drag: direction * 1_000, step: 32) == options.choices.count - 1, "clamp end")
