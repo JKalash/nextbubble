@@ -67,6 +67,14 @@ class ArchiveTests(unittest.TestCase):
             (self.share/"Executable").write_bytes(marker)
             self.assertTrue(self.check())
 
+    def test_capture_handoff_requires_same_profile_host(self):
+        path = self.share / "Info.plist"
+        fields = plistlib.loads(path.read_bytes())
+        for wrong in ("", "other.nextbubble.internal"):
+            fields["NBSERVICE_HOST"] = wrong
+            path.write_bytes(plistlib.dumps(fields))
+            self.assertIn("Invalid service hostname", self.check())
+
     def test_domain_rules(self):
         valid = validate.__globals__["valid_host"]
         for name in ("pilot..org", "a.example.net", "TEST.INVALID", "a.example.com", "ab.-com", "test.local", "a.b-"):

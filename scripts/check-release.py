@@ -89,10 +89,10 @@ def validate(app, fixture=False, team=None, service_host=None):
             require(not any(marker in binary for marker in markers), "Unexpected fixture, billing or developer API code")
         else:
             issues.append("Missing executable")
-        if identifier == identity+".capture":
-            continue
         host = fields.get("NBSERVICE_HOST", "")
         require(host == main.get("NBSERVICE_HOST") and valid_host(host, fixture), "Invalid service hostname")
+        if identifier == identity+".capture":
+            continue
         try:
             privacy = urlparse(fields.get("NBPRIVACY_URL",""))
             require(privacy.scheme == "https" and valid_host(privacy.hostname, fixture)
