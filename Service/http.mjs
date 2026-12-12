@@ -170,7 +170,12 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       // Provider interruptions are refundable, even mid-stream. A caller
       // closing a stream after visible output cannot use that as a free retry.
       charge = res.writableEnded || (cancel.signal.aborted && res.headersSent)
-      if (!charge) count('assist_incomplete')
+      if (!charge) {
+        count('assist_incomplete')
+        // A broken stream can already have a successful HTTP status.
+        // Count only failures after visible output, excluding client closes.
+        if (input.kind === 'translation' && res.headersSent) count('translation_interrupted')
+      }
       throw error
     } finally {
       try {

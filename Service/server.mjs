@@ -40,11 +40,15 @@ await db.clean().catch(() => { throw new Error('Database initialization failed')
 const timer = setInterval(()=>db.clean().catch(()=>console.error('Cleanup failed')),600000)
 service.listen(integer('PORT',8080),env.BIND_ADDRESS || '127.0.0.1')
 // Aggregate counts only. Avoid URLs, headers, account IDs, raw exceptions and content.
-const report = setInterval(()=>console.log(JSON.stringify(service.drainCounters())),60000)
-function stop() {
-  clearInterval(report)
+function report() { console.log(JSON.stringify(service.drainCounters())) }
+const reporting = setInterval(report,60000)
+async function stop() {
   clearInterval(timer)
-  service.shutdown().then(()=>pool.end())
+  await service.shutdown()
+  // Include allowance updates that finished after the last socket closed.
+  clearInterval(reporting)
+  report()
+  await pool.end()
 }
 process.once('SIGTERM',stop)
 process.once('SIGINT',stop)

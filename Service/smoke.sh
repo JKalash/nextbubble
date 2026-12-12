@@ -37,7 +37,7 @@ export APPLE_BUNDLE_ID=org.example.offline OPENAI_API_KEY=synthetic MAX_DAILY_RE
 export PG_CA_BASE64="$(openssl base64 -A -in "$work/db/server.crt")"
 export DATABASE_URL="postgresql://nb_runtime:$(cat "$work/runtime")@127.0.0.1:$dbport/postgres"
 export MASTER_KEY="$(openssl rand -base64 32)" PORT="$(port)" BIND_ADDRESS=127.0.0.1
-node server.mjs >"$work/out" 2>&1 &
+node server.mjs >"$work/out" 2>"$work/err" &
 pid=$!
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
@@ -69,4 +69,30 @@ for (const name of ['MASTER_KEY','DATABASE_URL','APPLE_SIGN_IN_KEY_BASE64']) {
   assert.ok(!(attempt.stderr + attempt.stdout).includes(env[name]))
 }
 console.log('Production startup refused the wrong master key before listening')
+JS
+
+# A task may stop long before the first minute report. Check the last
+# interval after shutdown without printing anything from the raw log.
+kill -TERM "$pid"
+wait "$pid"
+pid=
+node --input-type=module - "$work/out" <<'JS'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+const reports = readFileSync(process.argv[2],'utf8').trim().split('\n').filter(Boolean)
+assert.ok(reports.length,'missing final aggregate during shutdown')
+let successes = 0, rejected = 0
+for (const line of reports) {
+  let summary
+  try { summary = JSON.parse(line) } catch { assert.fail('unexpected output during the TLS check') }
+  assert.ok(Object.entries(summary).every(([key,n])=>
+    ['active','peak_active','http_200','http_401','under_1s','under_2_5s','under_5s','over_5s'].includes(key) &&
+    Number.isSafeInteger(n) && n>=0))
+  successes += summary.http_200 ?? 0
+  rejected += summary.http_401 ?? 0
+}
+assert.equal(successes,2)
+assert.equal(rejected,1)
+assert.equal(JSON.parse(reports.at(-1)).active,0)
+console.log('Graceful stop preserved the final numeric summary without request details')
 JS
