@@ -103,6 +103,40 @@ final class TypingTests: XCTestCase {
         }
     }
 
+    @MainActor func testHostChangesPermanentlyInvalidateSpellingAndCorrectionUndo() async throws {
+        let key = TypingCorrection.preferenceKey
+        let prior = UserDefaults.standard.object(forKey:key)
+        UserDefaults.standard.set(true,forKey:key)
+        defer { restorePreference(prior) }
+        for interruption in ["different document","protected","selection","same field, different text"] {
+            for corrected in [false,true] {
+                let host = TypingHost()
+                let state = KeyboardState()
+                state.owner = host
+                defer { state.disappear() }
+                let document = host.field.documentIdentifier
+                for letter in corrected ? "teh " : "teh" { state.type(String(letter)) }
+                try await settle(state)
+                XCTAssertEqual(host.field.text,corrected ? "the " : "teh")
+                switch interruption {
+                case "different document": host.field.documentIdentifier = UUID()
+                case "protected": host.field.isSecureTextEntry = true
+                case "selection": host.field.selectedText = "selected"
+                default: host.field.insertText("x")
+                }
+                state.sync()
+                host.field.documentIdentifier = document
+                host.field.isSecureTextEntry = false
+                host.field.selectedText = nil
+                if interruption == "same field, different text" { host.field.deleteBackward() }
+                state.sync()
+                if corrected { state.deleteCharacter() } else { state.type(" ") }
+                try await settle(state)
+                XCTAssertEqual(host.field.text,corrected ? "the" : "teh ",interruption)
+            }
+        }
+    }
+
     @MainActor func testRapidKeysDuringCorrectionsStayInOrder() async throws {
         let host = TypingHost()
         let state = KeyboardState()

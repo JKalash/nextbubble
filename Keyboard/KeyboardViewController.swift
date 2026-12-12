@@ -448,6 +448,11 @@ final class KeyboardState: ObservableObject {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
         let field = capture()
+        // Host callbacks can move the selection away and back between taps.
+        // Our own multi-step correction already checks each intermediate edit.
+        if !editing && !afterKeyEdit {
+            correction.observe(owner?.textDocumentProxy.isSecureTextEntry == true ? nil : field)
+        }
         if let offer = historyOffer, field != offer.field || !selectionFieldAllowed() ||
             owner?.textDocumentProxy.hasText != false { historyOffer = nil }
         invalidateFollowUp(field)

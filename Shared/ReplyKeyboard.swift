@@ -167,6 +167,18 @@ struct TypingCorrection {
     private var receipt: Receipt?
     private var word: Word?
 
+    /// Keep a host edit from becoming eligible again just because its text
+    /// later looks identical to the last word or correction.
+    mutating func observe(_ draft: DraftExcerpt?) {
+        guard let expected = word?.expected ?? receipt?.expected else { return }
+        guard let draft, draft.document == (word?.document ?? receipt?.document),
+              !draft.hasSelection, (draft.after ?? "").isEmpty,
+              let before = draft.before, expected.matches(before) else {
+            self = Self()
+            return
+        }
+    }
+
     /// Only finish a word typed here, at the end of the same unselected draft.
     /// A period might start a domain, so wait for the following space.
     mutating func key(_ key: String, at draft: DraftExcerpt?) -> Change? {
