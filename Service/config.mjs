@@ -34,7 +34,11 @@ export function serviceConfig(env) {
   } else if (env.NB_EU_PROJECT_CONFIRMED !== undefined) {
     throw new Error('NB_EU_PROJECT_CONFIRMED requires NB_STAGE=eu-staging')
   }
+  const privateALB = env.NB_LOGIN_INGRESS === 'private-alb'
+  if (env.NB_LOGIN_INGRESS !== undefined && (!privateALB || stage !== 'eu-staging')) {
+    throw new Error('NB_LOGIN_INGRESS requires the private EU pilot load balancer')
+  }
   const ssl = {rejectUnauthorized:true}
   if (env.PG_CA_BASE64 !== undefined) ssl.ca = databaseCA(env.PG_CA_BASE64)
-  return {stage, ssl, productID:env.APPLE_PRODUCT_ID || undefined}
+  return {stage, ssl, privateALB, productID:env.APPLE_PRODUCT_ID || undefined}
 }

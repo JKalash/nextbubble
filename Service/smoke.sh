@@ -31,7 +31,7 @@ printf "ALTER ROLE nb_runtime PASSWORD '%s';\n" "$(cat "$work/runtime")" | \
   psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 >/dev/null
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out "$work/test.p8"
 unset APPLE_SIGN_IN_KEY_FILE
-export NB_STAGE=eu-staging NB_EU_PROJECT_CONFIRMED=true NODE_ENV=production
+export NB_STAGE=eu-staging NB_EU_PROJECT_CONFIRMED=true NODE_ENV=production NB_LOGIN_INGRESS=private-alb
 export APPLE_SIGN_IN_KEY_BASE64="$(openssl base64 -A -in "$work/test.p8")" APPLE_SIGN_IN_KEY_ID=test APPLE_TEAM_ID=test
 export APPLE_BUNDLE_ID=org.example.offline OPENAI_API_KEY=synthetic MAX_DAILY_REQUESTS=1
 export PG_CA_BASE64="$(openssl base64 -A -in "$work/db/server.crt")"
@@ -49,7 +49,10 @@ for (let i=0;i<60;i++) {
   await delay(100)
 }
 assert.ok(ready, 'server failed to start or connect over TLS')
-const challenge = await (await fetch(origin+'/v1/challenge',{method:'POST'})).json()
+assert.equal((await fetch(origin+'/v1/challenge',{method:'POST'})).status,400)
+const challenge = await (await fetch(origin+'/v1/challenge',{
+  method:'POST',headers:{'x-forwarded-for':'192.0.2.1, 198.51.100.2'}
+})).json()
 assert.equal(challenge.nonce.length,43)
 assert.equal((await fetch(origin+'/v1/assist',{method:'POST'})).status,401)
 console.log('Production server started over verified Postgres TLS, issued a challenge and refused unauthenticated inference')
@@ -86,7 +89,7 @@ for (const line of reports) {
   let summary
   try { summary = JSON.parse(line) } catch { assert.fail('unexpected output during the TLS check') }
   assert.ok(Object.entries(summary).every(([key,n])=>
-    ['active','peak_active','http_200','http_401','under_1s','under_2_5s','under_5s','over_5s'].includes(key) &&
+    ['active','peak_active','http_200','http_400','http_401','under_1s','under_2_5s','under_5s','over_5s'].includes(key) &&
     Number.isSafeInteger(n) && n>=0))
   successes += summary.http_200 ?? 0
   rejected += summary.http_401 ?? 0

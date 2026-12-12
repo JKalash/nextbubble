@@ -6,7 +6,7 @@ import { api } from './http.mjs'
 import { decodeSecret, serviceConfig } from './config.mjs'
 
 const env = process.env
-const {stage, ssl, productID} = serviceConfig(env)
+const {stage, ssl, privateALB, productID} = serviceConfig(env)
 function required(key) {
   if (!env[key]?.trim()) throw new Error('Missing '+key)
   return env[key]
@@ -33,7 +33,7 @@ const pool = new pg.Pool({connectionString:url.href,ssl,
 pool.on('error',()=>console.error('Database connection interrupted'))
 const db = store(pool,decodeSecret(required('MASTER_KEY'),'MASTER_KEY'),limits)
 const service = api({db, identity:apple(env), generate:provider(required('OPENAI_API_KEY'),stage),
-  productID, plus:limits.plus, concurrency:integer('MAX_IN_FLIGHT',64)})
+  privateALB, productID, plus:limits.plus, concurrency:integer('MAX_IN_FLIGHT',64)})
 await db.bind({stage,team:required('APPLE_TEAM_ID'),bundle:required('APPLE_BUNDLE_ID')})
   .catch(() => { throw new Error('Check database binding, schema, runtime grants and service configuration') })
 await db.clean().catch(() => { throw new Error('Database initialization failed') })

@@ -37,5 +37,14 @@ test('Unrecognized or missing production stage cannot silently select a global p
   assert.throws(() => serviceConfig({...stage, NB_STAGE:'global'}), /NB_STAGE/)
   assert.throws(() => serviceConfig({NB_EU_PROJECT_CONFIRMED:'true'}), /NB_STAGE/)
   assert.deepEqual(serviceConfig({NODE_ENV:'production', NB_STAGE:'global', APPLE_PRODUCT_ID:'test.monthly'}),
-    {stage:'global', ssl:{rejectUnauthorized:true}, productID:'test.monthly'})
+    {stage:'global', ssl:{rejectUnauthorized:true}, privateALB:false, productID:'test.monthly'})
+})
+
+test('Only explicit private pilot ingress enables the load balancer source', () => {
+  assert.equal(serviceConfig(stage).privateALB,false)
+  assert.equal(serviceConfig({...stage,NB_LOGIN_INGRESS:'private-alb'}).privateALB,true)
+  assert.throws(()=>serviceConfig({NB_LOGIN_INGRESS:'private-alb'}),/NB_LOGIN_INGRESS/)
+  for (const NB_LOGIN_INGRESS of ['','true','alb','any']) {
+    assert.throws(()=>serviceConfig({...stage,NB_LOGIN_INGRESS}),/NB_LOGIN_INGRESS/)
+  }
 })

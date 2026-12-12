@@ -1,3 +1,5 @@
+import { createHmac, randomBytes } from 'node:crypto'
+import { isIPv4 } from 'node:net'
 import { createServer } from 'node:http'
 import { completion, Failure, forward, requireInput } from './ai.mjs'
 
@@ -21,7 +23,45 @@ function json(res, value, status=200) {
   res.end(JSON.stringify(value))
 }
 
-export function api({db, identity, generate, productID, plus, concurrency=64}) {
+// Separate tables prevent a busy login path from locking out account operations.
+// At capacity keep existing limits and share a bounded set of counters among
+// new arrivals. Evicting live entries would reset their limits prematurely.
+export function minuteLimit(limit) {
+  const secret = randomBytes(32)
+  const exact = new Map()
+  const extra = new Uint16Array(1024)
+  let period
+  return (key,now=Date.now()) => {
+    const minute = Math.floor(now/60000)
+    if (minute !== period) {
+      exact.clear()
+      extra.fill(0)
+      period = minute
+    }
+    const hash = createHmac('sha256',secret).update(key).digest()
+    const id = hash.toString('hex',0,16)
+    const count = exact.get(id)
+    if (count === undefined && exact.size >= 20000) {
+      const bucket = hash.readUInt16BE() % extra.length
+      if (extra[bucket] >= limit) throw new Failure(429,'slow_down')
+      extra[bucket]++
+    } else {
+      if (count >= limit) throw new Failure(429,'slow_down')
+      exact.set(id,(count ?? 0)+1)
+    }
+  }
+}
+
+function source(req,privateALB) {
+  if (!privateALB) return req.socket.remoteAddress
+  // Only the isolated IPv4 ALB may connect to the task. Its append mode
+  // puts the observed address last, after any client-supplied values.
+  const address = req.headers['x-forwarded-for']?.split(',').at(-1).trim()
+  requireInput(typeof address === 'string' && isIPv4(address))
+  return address
+}
+
+export function api({db, identity, generate, productID, plus, concurrency=64, privateALB=false}) {
   let active = 0, peak = 0
   let routes = 0, drained, shutdown
   // A full inference window must not prevent an account from being closed
@@ -29,23 +69,15 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
   const priority = new Set(['POST /v1/logout','DELETE /v1/account','POST /v1/apple-events'])
   const overflow = new Set()
   let readiness
-  const attempts = new Map()
+  const loginLimit = minuteLimit(300)
+  const notificationLimit = minuteLimit(300)
+  const accountLimit = minuteLimit(90)
+  const purchaseLimit = minuteLimit(8)
   const refreshing = new Map()
   const retryAfter = new Map()
   let outcomes = {}
   function count(event) { outcomes[event] = (outcomes[event] ?? 0) + 1 }
-  let period = 0
-  function guard(key,limit) {
-    const minute = Math.floor(Date.now()/60000)
-    if (period !== minute) {
-      attempts.clear()
-      period = minute
-      for (const [id,until] of retryAfter) if (until <= Date.now()) retryAfter.delete(id)
-    }
-    const count = (attempts.get(key) ?? 0)+1
-    if (count > limit || attempts.size > 20000) throw new Failure(429,'slow_down')
-    attempts.set(key,count)
-  }
+  let nextPrune = 0
   async function status(token) {
     const {burst, ...info} = await db.status(token)
     return {...info, productID, plus}
@@ -53,6 +85,10 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
   async function recheckPurchase(user,freshLogin=false) {
     if (!productID || !user.original_id) return
     const now = Date.now()
+    if (now >= nextPrune) {
+      for (const [id,until] of retryAfter) if (until <= now) retryAfter.delete(id)
+      nextPrune = now+60000
+    }
     const checked = user.checked_at?.getTime()
     const end = user.paid_until?.getTime() ?? 0
     // Recheck at the first request past the signed end, even after a long
@@ -102,7 +138,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
     }
     if (path === 'GET /health') return json(res,{ok:true})
     if (path === 'POST /v1/apple-events') {
-      guard('apple:'+req.socket.remoteAddress,300)
+      notificationLimit(source(req,privateALB))
       const {payload} = await read(req)
       requireInput(typeof payload === 'string' && payload.length < 64000)
       const event = await identity.verifyNotification({payload}).catch(()=>{throw new Failure(401,'invalid_notification')})
@@ -110,8 +146,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       return json(res,{ok:true})
     }
     if (path === 'POST /v1/challenge' || path === 'POST /v1/sign-in') {
-      // Only trust the socket peer. Production ingress must also rate limit per source.
-      guard(req.socket.remoteAddress,300)
+      loginLimit(source(req,privateALB))
       if (path.endsWith('challenge')) return json(res,{nonce:await db.challenge()})
       const {code,nonce} = await read(req)
       requireInput(typeof code === 'string' && code.length>0 && code.length<=4096 &&
@@ -129,14 +164,14 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       return json(res,{ok:true})
     }
     const user = await db.account(token,identity.refreshIdentity)
-    guard(user.id,90)
+    accountLimit(user.id)
     if (path === 'DELETE /v1/account') {
       await db.remove(token,identity.revoke)
       return json(res,{ok:true})
     }
     if (path === 'POST /v1/subscription') {
       if (!productID) throw new Failure(403,'store_closed')
-      guard('store:'+user.id,8)
+      purchaseLimit(user.id)
       const {transaction} = await read(req)
       requireInput(typeof transaction === 'string' && transaction.length>0 && transaction.length<64000)
       await restorePurchase(user,transaction)
