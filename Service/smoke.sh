@@ -19,16 +19,22 @@ openssl rand -hex 32 > "$work/password"
 initdb --no-locale -E UTF8 -D "$work/db" -U nbtest --pwfile="$work/password" \
   --auth-local=trust --auth-host=scram-sha-256 >/dev/null
 openssl req -new -x509 -nodes -days 1 -newkey rsa:2048 -subj '/CN=localhost' \
-  -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' \
+  -addext 'basicConstraints=critical,CA:TRUE' -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' \
   -out "$work/db/server.crt" -keyout "$work/db/server.key" 2>"$work/openssl.log"
 dbport=$(port)
 pg_ctl -D "$work/db" -o "-h 127.0.0.1 -p $dbport -k $work -c ssl=on" -l "$work/log" start >/dev/null
 psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 -f schema.sql >/dev/null
+psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 -f ../Deployment/runtime.sql >/dev/null
+openssl rand -hex 32 > "$work/runtime"
+printf "ALTER ROLE nb_runtime PASSWORD '%s';\n" "$(cat "$work/runtime")" | \
+  psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 >/dev/null
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out "$work/test.p8"
-export APPLE_SIGN_IN_KEY_FILE="$work/test.p8" APPLE_SIGN_IN_KEY_ID=test APPLE_TEAM_ID=test
+unset APPLE_SIGN_IN_KEY_FILE
+export NB_STAGE=eu-staging NB_EU_PROJECT_CONFIRMED=true NODE_ENV=production
+export APPLE_SIGN_IN_KEY_BASE64="$(openssl base64 -A -in "$work/test.p8")" APPLE_SIGN_IN_KEY_ID=test APPLE_TEAM_ID=test
 export APPLE_BUNDLE_ID=org.example.offline OPENAI_API_KEY=synthetic MAX_DAILY_REQUESTS=1
-export NODE_EXTRA_CA_CERTS="$work/db/server.crt"
-export DATABASE_URL="postgresql://nbtest:$(cat "$work/password")@127.0.0.1:$dbport/postgres"
+export PG_CA_BASE64="$(openssl base64 -A -in "$work/db/server.crt")"
+export DATABASE_URL="postgresql://nb_runtime:$(cat "$work/runtime")@127.0.0.1:$dbport/postgres"
 export MASTER_KEY="$(openssl rand -base64 32)" PORT="$(port)" BIND_ADDRESS=127.0.0.1
 node server.mjs >"$work/out" 2>&1 &
 pid=$!
