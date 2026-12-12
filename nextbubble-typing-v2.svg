@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
+  <title id="title">NextBubble app icon</title>
+  <desc id="description">A teal incoming message and a mint reply with three ink-colored typing dots.</desc>
+  <path fill="#111214" d="M0 0h1024v1024H0z"/>
+  <g transform="translate(511 511) scale(1.1) translate(-511 -517)">
+    <path fill="#34766A" d="
+      M268 254h257
+      c60 0 109 49 109 109s-49 109-109 109H270
+      c-24 0-42 13-62 34
+      c-7 7-16 2-13-8l11-42
+      c-29-20-47-55-47-93
+      c0-60 49-109 109-109z"/>
+    <path fill="#70E6C6" d="
+      M432 498h310
+      c67 0 121 54 121 121
+      c0 43-23 82-58 104l12 46
+      c3 10-7 16-14 11
+      c-23-20-45-40-66-40H432
+      c-67 0-121-54-121-121s54-121 121-121z"/>
+    <g fill="#111214">
+      <circle cx="503" cy="619" r="30"/>
+      <circle cx="587" cy="619" r="30"/>
+      <circle cx="671" cy="619" r="30"/>
+    </g>
+  </g>
+</svg>
