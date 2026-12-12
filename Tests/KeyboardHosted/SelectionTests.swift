@@ -1364,6 +1364,48 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(f.host.proxy.field.text,"keep this")
     }
 
+    @MainActor func testManualScreenshotRecheckIgnoresUnrelatedClipboard() async throws {
+        let f = try HighlightFixture()
+        defer {
+            if let pending = try? ChatCaptureInbox.latest() { _ = try? ChatCaptureInbox.consume(pending) }
+            f.close()
+        }
+        var prefs = try Vault.load()
+        prefs.setAutomaticReplies(false,pasteboardVersion:f.board.changeCount)
+        try Vault.save(prefs)
+        let shot = try await expandedScreenshot(f)
+        let token = try XCTUnwrap(f.state.recheckID)
+        f.board.string = "An unrelated copy"
+        f.state.recheckScreenshot(id:token)
+        XCTAssertEqual(f.state.captureReview?.id,shot.id)
+        XCTAssertEqual(f.requests.count,1)
+        XCTAssertFalse(f.requests[0].contains("An unrelated copy"))
+    }
+
+    @MainActor func testNewCopyBeatsScreenshotRecheckWithoutBeingConsumed() async throws {
+        let f = try HighlightFixture()
+        defer {
+            if let pending = try? ChatCaptureInbox.latest() { _ = try? ChatCaptureInbox.consume(pending) }
+            f.close()
+        }
+        _ = try await expandedScreenshot(f)
+        let token = try XCTUnwrap(f.state.recheckID)
+        let count = f.requests.count
+        f.board.string = "Can we meet by the library tomorrow?"
+        f.state.recheckScreenshot(id:token)
+        XCTAssertNil(f.state.recheckID)
+        XCTAssertNil(f.state.captureReview)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertFalse(f.state.reviewing)
+        XCTAssertEqual(f.requests.count,count)
+        f.state.openClipboardIfEnabled()
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.replyAnchorText,"Can we meet by the library tomorrow?")
+        XCTAssertEqual(f.requests.count,count + 1)
+        XCTAssertTrue(f.requests.last?.contains("by the library tomorrow") == true)
+        XCTAssertFalse(f.requests.last?.contains("Coffee at five") == true)
+    }
+
     @MainActor func testRecheckYieldsToNewShareEvenAfterItWasConsumed() async throws {
         for consumed in [false,true] {
             let f = try HighlightFixture()

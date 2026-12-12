@@ -1569,7 +1569,8 @@ final class KeyboardState: ObservableObject {
         refreshCapture(force: true)
         guard reviewing, replying, !editing, placement == nil, !hasWaitingCapture,
               owner?.hasFullAccess == true, let anchor, anchor == capture(),
-              let recheck, recheck.id == id, let originalID = captureReply?.id else { return }
+              let recheck, recheck.id == id, let originalID = captureReply?.id,
+              canReuseMessage() else { return }
         do {
             guard try recheck.reopen() else {
                 clearCapturedResult("This screenshot is no longer available. Share it again to review it.")
