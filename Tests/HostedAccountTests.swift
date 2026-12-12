@@ -248,6 +248,38 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertFalse(try Vault.load().suggestsRepliesAutomatically)
     }
 
+    func testFirstShareStaysOfflineAfterSignInAndConsent() throws {
+        let user = fixture()
+        try LiveSession.current()?.remove()
+        try Vault.eraseOfflineData()
+        defer {
+            try? Vault.eraseAccountData(host: user.host, id: user.account.accountID)
+            try? user.remove()
+            try? Vault.eraseOfflineData()
+        }
+        let offline = try Vault.captureContext()
+        KeyboardSetupCheck.recordKeyboardAvailable()
+        XCTAssertEqual(CaptureReadiness.check(offline), .signedOut)
+        let sample = ChatCapture(title: "Private contact", lines: [
+            .init(speaker: .me, text: "I finish at five"),
+            .init(speaker: .them, text: "Coffee at six?")
+        ], clearSharedScreen: true)
+        let approved = try sample.forShare(excluding: [], allowAutomatic: false)
+        XCTAssertFalse(approved.canSuggestAutomatically)
+        try offline.withCurrent { try ChatCaptureInbox.publish(approved) }
+
+        try user.save()
+        XCTAssertEqual(CaptureReadiness.check(try Vault.captureContext()), .needsConnection)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        XCTAssertThrowsError(try offline.withCurrent { try ChatCaptureInbox.publish(approved) })
+        let signedIn = try user.settingConsent(true, pasteboardVersion: 3, automatic: true)
+        XCTAssertEqual(CaptureReadiness.check(try Vault.captureContext()), .ready)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        try signedIn.remove()
+        XCTAssertEqual(try ChatCaptureInbox.latest(), approved)
+        XCTAssertTrue(try ChatCaptureInbox.consume(approved))
+    }
+
     func testCaptureHandoffRejectsAccountSwitchConsentChangeAndErasure() throws {
         let first = fixture(consent:true)
         let second = fixture()
