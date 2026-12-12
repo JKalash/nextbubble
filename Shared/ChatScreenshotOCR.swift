@@ -1,0 +1,163 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+import Vision
+
+enum ChatScreenshotOCR {
+    static let maximumImageBytes = 15 * 1024 * 1024
+    private static let maximumImageDimension = 1_900
+
+    struct TextRow {
+        var text: String
+        var bounds: CGRect
+
+        var normalized: String {
+            text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+                .trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        }
+    }
+
+    static func capture(from provider: NSItemProvider) async throws -> ChatCapture {
+        guard let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .image) == true }) else {
+            throw TranslateIssue("Choose one chat screenshot.")
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
+                do {
+                    guard let url else { throw error ?? TranslateIssue("Couldn’t open that screenshot.") }
+                    let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                    guard size <= maximumImageBytes else { throw TranslateIssue("Choose a screenshot under 15 MB.") }
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    continuation.resume(returning: try capture(data: data))
+                } catch { continuation.resume(throwing: error) }
+            }
+        }
+    }
+
+    static func capture(data: Data, capturedAt: Date = Date()) throws -> ChatCapture {
+        guard !data.isEmpty, data.count <= maximumImageBytes else {
+            throw TranslateIssue("Choose a chat screenshot under 15 MB.")
+        }
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        let thumbnailOptions = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maximumImageDimension
+        ] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
+              let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight as String] as? Int,
+              (1...6_000).contains(width), (1...6_000).contains(height),
+              width * height <= 18_000_000,
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions) else {
+            throw TranslateIssue("This screenshot couldn’t be opened.")
+        }
+        let aspect = Double(image.height) / Double(image.width)
+
+        let recognition = VNRecognizeTextRequest()
+        recognition.recognitionLevel = .accurate
+        recognition.automaticallyDetectsLanguage = true
+        recognition.usesLanguageCorrection = false
+        recognition.minimumTextHeight = 0.007
+        try VNImageRequestHandler(cgImage: image, orientation: .up).perform([recognition])
+
+        // Convert Vision's bottom-left coordinates before sorting in display order.
+        let rows: [TextRow] = (recognition.results ?? []).compactMap { observation in
+            guard let candidate = observation.topCandidates(1).first, candidate.confidence >= 0.23 else { return nil }
+            let text = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
+            let box = observation.boundingBox
+            guard !text.isEmpty else { return nil }
+            return TextRow(text: text, bounds: CGRect(x: box.minX, y: 1 - box.maxY,
+                                                       width: box.width, height: box.height))
+        }
+        return try reconstruct(rows, aspect: aspect, capturedAt: capturedAt)
+    }
+
+    static func reconstruct(_ observations: [TextRow], aspect: Double, capturedAt: Date) throws -> ChatCapture {
+        let rows = observations.sorted { ($0.bounds.midY, $0.bounds.minX) < ($1.bounds.midY, $1.bounds.minX) }
+        let looksLikeFullPhoneScreen = (1.65...2.7).contains(aspect)
+        let bodyTop = looksLikeFullPhoneScreen ? (aspect >= 1.95 ? 0.145 : 0.126) : 0
+        let bodyBottom = composerTop(in: rows, fullScreen: looksLikeFullPhoneScreen)
+        let visible = rows.filter { row in
+            row.bounds.minY >= bodyTop && row.bounds.maxY <= bodyBottom && !isChrome(row)
+        }
+        var bubbles: [(row: TextRow, speaker: ChatCapture.Speaker)] = []
+        for row in visible {
+            let speaker = speaker(at: row.bounds)
+            if let previous = bubbles.last, previous.speaker == speaker, speaker != .unknown,
+               row.text != previous.row.text,
+               abs(row.bounds.minX - previous.row.bounds.minX) < 0.03,
+               (0...0.0045).contains(row.bounds.minY - previous.row.bounds.maxY) {
+                bubbles[bubbles.count - 1].row.text += "\n" + row.text
+                bubbles[bubbles.count - 1].row.bounds = previous.row.bounds.union(row.bounds)
+            } else {
+                bubbles.append((row, speaker))
+            }
+        }
+        guard !bubbles.isEmpty else { throw TranslateIssue("No readable chat messages found on this screen.") }
+        let lines = bubbles.map { ChatCapture.Line(speaker: $0.speaker, text: $0.row.text) }
+        guard looksLikeFullPhoneScreen else { return ChatCapture(title: nil, lines: lines, capturedAt: capturedAt) }
+
+        let title = rows.filter { row in
+            (0.057..<bodyTop).contains(row.bounds.midY) && row.bounds.minX > 0.10 && row.bounds.maxX < 0.84 &&
+                row.text.contains(where: \.isLetter) && !isChrome(row) &&
+                row.normalized.range(of: #"^\d.*\b(?:km|mi|ft|m|meters|metres|feet|away|metros)\b"#,
+                                     options: .regularExpression) == nil
+        }.max { $0.bounds.height < $1.bounds.height }?.text
+        return ChatCapture(title: title, lines: lines, capturedAt: capturedAt)
+    }
+
+    private static func speaker(at box: CGRect) -> ChatCapture.Speaker {
+        if box.minX <= 0.23 && box.maxX <= 0.82 { return .them }
+        if box.maxX >= 0.77 && box.minX >= 0.25 { return .me }
+        return .unknown
+    }
+
+    private static func composerTop(in rows: [TextRow], fullScreen: Bool) -> CGFloat {
+        let lowerRows = rows.filter { $0.bounds.midY > 0.49 }
+        let keyboardLabels: Set<String> = ["context", "suggest reply", "screenshot ready", "paste", "space", "return", "123", "abc"]
+        var limit: CGFloat = fullScreen ? 0.955 : 1
+        for row in lowerRows {
+            let label = row.normalized
+            let y = row.bounds.midY
+            if composerLabels.contains(label) || (label == "message" && row.bounds.minX < 0.29 && y > 0.83) {
+                limit = min(limit, row.bounds.minY - 0.008)
+            }
+            let keyCenters = lowerRows.filter { abs($0.bounds.midY - y) < 0.013 && $0.text.count == 1 }
+                .map(\.bounds.midX)
+            if keyCenters.count >= 6, let left = keyCenters.min(), let right = keyCenters.max(), right - left >= 0.46 {
+                limit = min(limit, y - 0.092)
+            }
+            let letters = label.filter(\.isLetter)
+            if row.bounds.width > 0.38, ["qwert", "azert", "asdfg", "qsdfg", "zxcvb"].contains(where: letters.contains) {
+                limit = min(limit, y - 0.092)
+            }
+            if keyboardLabels.contains(label),
+               lowerRows.contains(where: { abs($0.bounds.midY - y) < 0.012 && label != $0.normalized &&
+                   keyboardLabels.contains($0.normalized) }) {
+                limit = min(limit, row.bounds.minY - 0.045)
+            }
+        }
+        return limit
+    }
+
+    private static let composerLabels: Set<String> = [
+        "type a message", "send a message", "enter a message", "write a message", "imessage", "text message",
+        "escribe un mensaje", "enviar mensaje", "ecrire un message", "digite uma mensagem"
+    ]
+
+    private static func isChrome(_ row: TextRow) -> Bool {
+        let text = row.normalized
+        if composerLabels.contains(text) { return true }
+        if text.range(of: #"^\d{1,2}:\d{2}\s*(?:am|pm)?$"#, options: .regularExpression) != nil { return true }
+        if row.bounds.height < 0.014 && ["delivered", "read", "sent", "entregado", "enviado"].contains(text) {
+            return true
+        }
+        guard (0.38...0.62).contains(row.bounds.midX) else { return false }
+        return ["today", "yesterday", "hoy", "ayer", "aujourd’hui", "hier", "grindr", "messages", "inbox"]
+            .contains(text) || text.range(of: #"^\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?$"#,
+                                         options: .regularExpression) != nil
+    }
+}

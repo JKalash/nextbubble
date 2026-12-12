@@ -1,0 +1,654 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct KeyboardSurface: View {
+    @ObservedObject var state: KeyboardState
+    var body: some View {
+        VStack(spacing: 5) {
+            if state.reviewing {
+                HStack {
+                    Text("Conversation").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if state.needsKeyboardSwitch { globe }
+                    Button("Back to keyboard", systemImage: "xmark", action: state.backToKeys)
+                        .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle)
+                }
+                .padding(.horizontal, 6).frame(height: 36)
+                ReplyPanel(state: state, chat: state.chat, incoming: state.incoming)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .cardSurface(radius: 18)
+            } else {
+                assistStrip
+                if state.showsInlineReplies {
+                    InlineReplyStrip(state: state, chat: state.chat)
+                        .frame(height: (state.isCompact ? KeyboardViewController.Heights.repliesLandscape : KeyboardViewController.Heights.replies) - 5)
+                }
+                TypingKeys(compact: state.isCompact, type: state.type, delete: state.deleteCharacter) {
+                    if state.needsKeyboardSwitch { globe }
+                }
+            }
+        }
+        .padding(.horizontal, 5).padding(.bottom, 5)
+        .background(Style.keyboard)
+        .tint(Style.accent)
+        .disabled(state.editing)
+    }
+
+    private var assistStrip: some View {
+        HStack(spacing: 6) {
+            if state.hasUndo {
+                chromeButton("arrow.uturn.backward", label: "Undo last insertion", action: state.undo)
+            }
+            if state.showsInlineReplies && !state.hasWaitingCapture {
+                ReplyContextStrip(state: state, incoming: state.incoming, outgoing: state.outgoing)
+                chromeButton("chevron.up", label: "See all replies", action: state.openReply)
+            } else {
+                if state.hasWaitingCapture {
+                    Button(action: state.openCaptureReview) {
+                        Label("Review screenshot", systemImage: "text.viewfinder")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .foregroundStyle(Style.onPrimary)
+                            .background(Style.primaryFill, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Check who said what before requesting a reply")
+                } else if state.remembered != nil || state.canRemember {
+                    if state.remembered != nil {
+                        learnButton("Saved · Undo", icon: "checkmark", action: state.forgetRemembered)
+                            .accessibilityHint("Forget the wording you just saved")
+                    } else {
+                        learnButton("Remember", icon: "bookmark", action: state.rememberWording)
+                            .accessibilityHint("Save this wording for the selected conversation")
+                    }
+                    Text(state.wordingError ?? state.rememberName ?? "")
+                        .font(.footnote.weight(.medium)).lineLimit(1)
+                        .foregroundStyle(state.wordingError == nil ? Style.accent : Style.insight)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else if state.owner?.hasFullAccess == false {
+                    Text("For replies, enable Full Access in Keyboard settings.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ReplyContextStrip(state: state, incoming: state.incoming, outgoing: state.outgoing)
+                }
+                chromeButton("ellipsis", label: "Conversation context", action: state.openReply)
+            }
+        }
+        .padding(.horizontal, 3).frame(height: state.isCompact ? 35 : 46)
+    }
+
+    private var globe: some View {
+        GlobeButton(owner: state.owner)
+            .frame(width: 39, height: 36)
+            .background(Style.keyAlt, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func learnButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).font(.footnote.weight(.semibold)).lineLimit(1)
+                .padding(.horizontal, 8).frame(height: 32)
+                .background(Style.keyAlt, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func chromeButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(width: 32, height: 32)
+                .background(Style.keyAlt, in: Circle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(label)
+    }
+
+}
+
+private struct GlobeButton: UIViewRepresentable {
+    weak var owner: KeyboardViewController?
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "globe"), for: .normal)
+        button.accessibilityLabel = "Switch keyboard"
+        button.tintColor = .secondaryLabel
+        button.addTarget(owner, action: #selector(UIInputViewController.handleInputModeList(from:with:)), for: .allTouchEvents)
+        return button
+    }
+
+    func updateUIView(_ uiView: UIButton, context: Context) {}
+}
+
+private struct InlineReplyStrip: View {
+    @ObservedObject var state: KeyboardState
+    @ObservedObject var chat: Conversation
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if chat.thinking {
+                ProgressView().controlSize(.small)
+                Text("Thinking of replies…").font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            } else if let problem = chat.error ?? chat.coachError {
+                Text(problem).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                if state.captureReply == nil {
+                    Button("Try again", action: state.suggestReply).font(.caption).controlSize(.small)
+                } else {
+                    Button("Details", action: state.openReply).font(.caption).controlSize(.small)
+                }
+            } else if let replies = chat.coaching?.replies, !replies.isEmpty {
+                let captureID = state.captureReply?.id
+                ReplyPager(replies: replies.map(\.reply)) { index in
+                    state.applyInline(replies[index], captureID: captureID)
+                }
+            }
+        }
+        .padding(.horizontal, chat.coaching == nil ? 10 : 0)
+    }
+}
+
+private struct ReplyContextStrip: View {
+    @ObservedObject var state: KeyboardState
+    @ObservedObject var incoming: Conversation
+    @ObservedObject var outgoing: Conversation
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if outgoing.translating || !outgoing.translation.isEmpty {
+                if outgoing.translation.isEmpty {
+                    ProgressView().controlSize(.mini)
+                    Text("Translating draft…").font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                } else {
+                    Text(outgoing.translation).font(.footnote.weight(.medium))
+                        .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Use translation", action: state.useDraftTranslation)
+                        .font(.caption.weight(.semibold)).disabled(outgoing.translating)
+                        .buttonStyle(.bordered).controlSize(.small)
+                }
+            } else if state.showsInlineReplies, let original = state.replyAnchorText {
+                Button(action: state.openReply) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "arrow.turn.down.right").foregroundStyle(Style.accent)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            if let title = state.capturedReplyTitle ?? state.savedChatName {
+                                Text(title).font(.caption.weight(.bold)).foregroundStyle(Style.accent).lineLimit(1)
+                            }
+                            Text(original).lineLimit(1).font(.footnote)
+                            if state.capturedReplyTitle == nil, !incoming.translation.isEmpty {
+                                Text(incoming.translation).font(.caption).foregroundStyle(Style.insight).lineLimit(1)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Check the message and all three suggestions")
+            } else if let original = state.latestIncoming {
+                let meaning = incoming.translation.isEmpty ? original : incoming.translation
+                Button(action: state.openReply) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        if incoming.translating && incoming.translation.isEmpty {
+                            Text("Translating…").font(.caption2).foregroundStyle(.secondary)
+                        } else if let error = incoming.error {
+                            Text(error).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Text(meaning).font(.footnote.weight(.medium)).lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain).accessibilityHint("Show the full message and translation")
+                if !state.showsInlineReplies {
+                    Button("Suggest reply", action: state.suggestReply)
+                        .font(.caption.weight(.semibold))
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                        .tint(Style.action)
+                }
+            } else {
+                Text(state.preferences.suggestsRepliesAutomatically ? "Copy a message or share a screenshot" : "Paste a message or share a screenshot")
+                    .foregroundStyle(.secondary).font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5)
+                PasteButton(payloadType: String.self) { items in
+                    if let text = items.first { state.pasteAndSuggest(text) }
+                }
+                .labelStyle(.titleOnly).buttonBorderShape(.capsule).controlSize(.small).tint(Style.action)
+                .accessibilityLabel("Paste message and suggest replies")
+            }
+        }
+    }
+}
+
+private struct ReplyPanel: View {
+    @ObservedObject var state: KeyboardState
+    @ObservedObject var chat: Conversation
+    @ObservedObject var incoming: Conversation
+    @State private var choosingSavedChat = false
+
+    var body: some View {
+        if let capture = state.captureReview {
+            CaptureReviewPanel(state: state, chat: chat, capture: capture)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 9) {
+                    if choosingSavedChat {
+                        savedChatPicker
+                    } else {
+                        replySource
+                        if let notice = state.captureNotice {
+                            Text(notice).font(.caption).foregroundStyle(.secondary)
+                        }
+                        replyResults
+                        if chat.coaching != nil { Divider() }
+                        replyActions
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            }
+            .id(choosingSavedChat)
+        }
+    }
+
+    private var replyActions: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                PasteButton(payloadType: String.self) { items in
+                    if let text = items.first { state.pasteAndSuggest(text) }
+                }
+                .labelStyle(.iconOnly).buttonBorderShape(.capsule).controlSize(.small)
+                .accessibilityLabel("Paste message and suggest replies")
+                if state.replyInput != nil && !chat.thinking && chat.coaching == nil {
+                    pill("Suggest reply") { state.reply() }
+                }
+                Spacer(minLength: 0)
+                pill("Saved chats", icon: "bubble.left.and.bubble.right") {
+                    state.loadSavedChats()
+                    choosingSavedChat = true
+                }
+            }
+            HStack(spacing: 8) {
+                Button(state.hasWaitingCapture ? "Screenshot ready" : "Review screenshot",
+                       systemImage: "text.viewfinder", action: state.openCaptureReview)
+                    .buttonStyle(.bordered).controlSize(.small)
+                PasteButton(supportedContentTypes: [.image], payloadAction: state.pasteScreenshot)
+                    .labelStyle(.iconOnly).buttonBorderShape(.capsule).controlSize(.small)
+                    .accessibilityLabel("Paste screenshot")
+            }
+            if !state.hasWaitingCapture && state.replyInput == nil && state.replyAnchorText == nil {
+                Text("Share a chat screenshot to NextBubble, or paste it here.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var replySource: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let input = state.replyAnchorText ?? state.replyInput {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(input).foregroundStyle(.secondary)
+                    if input == state.latestIncoming && !incoming.translation.isEmpty {
+                        Text(incoming.translation).foregroundStyle(Style.ink)
+                    }
+                }
+                .font(.caption)
+            }
+            if let title = state.capturedReplyTitle {
+                let context = state.captureHistoryName.map { "Using \($0)’s history and screenshot" } ?? "From \(title)"
+                Label(context, systemImage: "text.viewfinder").lineLimit(1)
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHint("Check that this chat is still open before inserting")
+            } else if let name = state.savedChatName {
+                HStack {
+                    Label(name, systemImage: "bubble.left.and.bubble.right.fill").lineLimit(1)
+                        .accessibilityLabel("Using saved chat: " + name)
+                    Spacer()
+                    if state.replyInput != nil {
+                        Button("Latest message only") { state.reply() }.fixedSize()
+                    }
+                }
+                .font(.caption.weight(.semibold))
+            } else if let preferredChat = state.preferredChat {
+                savedChatRow(preferredChat, recent: true)
+            }
+        }
+    }
+
+    private func pill(_ title: String, icon: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon).imageScale(.small) }
+                Text(title)
+            }
+            .font(.footnote.weight(.semibold)).foregroundStyle(Style.ink).lineLimit(1)
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(Style.field, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var savedChatPicker: some View {
+        HStack {
+            Text("Saved chats").font(.subheadline.weight(.semibold))
+            Spacer()
+            Button("Back") { choosingSavedChat = false }.font(.subheadline)
+        }
+        if let error = state.savedChatsError {
+            Text(error).font(.callout).foregroundStyle(.secondary)
+        } else if state.savedChats.isEmpty {
+            Text("In NextBubble, review a screenshot and choose Save for next time.")
+                .font(.callout).foregroundStyle(.secondary)
+        } else {
+            Text(state.replyInput == nil
+                 ? "Tap a chat to use its history. Use Paste to add a copied message first."
+                 : "Choose the saved chat this message belongs to.")
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach(state.savedChats) { saved in
+                savedChatRow(saved)
+                Divider()
+            }
+        }
+    }
+
+    private func savedChatRow(_ saved: SavedChat, recent: Bool = false) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                choosingSavedChat = false
+                state.reply(savedChat: saved.id)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    if recent {
+                        Text("Recent · \(saved.name)").font(.caption.weight(.semibold)).lineLimit(1)
+                    } else {
+                        Text(saved.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(savedChatDetail(saved)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if let snippet = duplicateNameSnippet(for: saved, among: state.savedChats) {
+                            Text(snippet).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Reply using this chat’s saved messages")
+            PasteButton(payloadType: String.self) { items in
+                if let text = items.first {
+                    choosingSavedChat = false
+                    state.reply(to: text, savedChat: saved.id)
+                }
+            }
+            .labelStyle(.titleOnly).controlSize(.small)
+            .accessibilityLabel("Paste latest message for " + saved.name)
+        }
+    }
+
+    @ViewBuilder private var replyResults: some View {
+        if chat.thinking {
+            HStack { ProgressView(); Text("Thinking of replies…").font(.subheadline) }
+        }
+        if let problem = chat.error ?? chat.coachError {
+            Text(problem).font(.callout).foregroundStyle(.red)
+            if state.captureReply != nil {
+                Text("Capture the chat again to request another reply.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if !chat.isBusy {
+                Button(state.savedChatName.map { "Retry for \($0)" } ?? "Try again", action: state.retry)
+                    .font(.subheadline)
+            }
+        }
+        if let coaching = chat.coaching {
+            let captureID = state.captureReply?.id
+            let recipient = state.captureHistoryName ?? state.captureReply?.title ?? state.savedChatName
+            ForEach(Array(coaching.replies.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .center, spacing: 8) {
+                    Button { state.apply(item.reply, captureID: captureID) } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.style.uppercased()).font(.caption2.weight(.bold)).tracking(0.6)
+                                .foregroundStyle(Style.accent).lineLimit(1)
+                            Text(item.reply).font(.subheadline.weight(.semibold)).foregroundStyle(Style.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !item.meaning.isEmpty {
+                                Text(item.meaning).font(.caption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            if let name = recipient {
+                                Text("Insert for \(name)").font(.caption2.weight(.semibold)).foregroundStyle(Style.accent)
+                            } else if captureID != nil {
+                                Text("Insert for captured chat").font(.caption2.weight(.semibold)).foregroundStyle(Style.accent)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Put this reply in the compose box")
+                    if !item.meaning.isEmpty {
+                        Button { state.apply(item.meaning, captureID: captureID) } label: {
+                            Text(state.preferences.primary.code).font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                                .frame(width: 36, height: 30)
+                                .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Style.border) }
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(recipient.map { "Insert the \(state.preferences.primary.name) version for \($0)" }
+                                            ?? "Insert the \(state.preferences.primary.name) version")
+                    }
+                }
+                .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 6)
+                .background(Style.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            CoachRead(coaching: coaching)
+        }
+    }
+}
+
+private struct CaptureReviewPanel: View {
+    @ObservedObject var state: KeyboardState
+    @ObservedObject var chat: Conversation
+    let capture: ChatCapture
+    @State private var choosingSavedChat = false
+    @State private var keep = false
+
+    private var canKeep: Bool {
+        capture.title != nil && state.savedChatsError == nil && state.captureAttachment == nil &&
+            !state.savedChats.contains { $0.id == capture.id }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(capture.title ?? "Chat screenshot").font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text("Captured at \(capture.capturedAt.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !choosingSavedChat {
+                    Button("Discard screenshot", systemImage: "trash", role: .destructive) {
+                        state.discardCapture(id: capture.id)
+                    }
+                    .labelStyle(.iconOnly).frame(minWidth: 32, minHeight: 32)
+                }
+                Button("Back") {
+                    if choosingSavedChat { choosingSavedChat = false }
+                    else { state.closeCaptureReview() }
+                }
+                .font(.subheadline)
+            }
+            if choosingSavedChat {
+                savedChatPicker
+            } else {
+                if let attached = state.captureAttachment {
+                    attachedHistory(attached)
+                } else if capture.title != nil,
+                          let id = CaptureContinuation.suggestedChat(for: capture, among: state.savedChats),
+                          let match = state.savedChats.first(where: { $0.id == id }) {
+                    Button("Add \(match.name)’s history") {
+                        _ = state.attachCaptureChat(id: id, to: capture.id)
+                    }
+                    .font(.footnote.weight(.semibold)).lineLimit(1)
+                    .accessibilityHint("Review how the saved chat will be used before requesting a reply")
+                }
+                capturedMessages
+                if canKeep, let title = capture.title {
+                    Toggle("Keep as \(title) on this device", isOn: $keep)
+                        .font(.footnote.weight(.medium)).lineLimit(1).controlSize(.small)
+                }
+            }
+            if let problem = state.captureNotice ?? chat.error {
+                Text(problem).font(.caption).foregroundStyle(.red)
+            }
+            if !choosingSavedChat {
+                if !capture.lines.contains(where: { $0.speaker == .them }) {
+                    Text("Mark at least one message as Them.").font(.caption).foregroundStyle(Style.insight)
+                }
+                sendActions
+            }
+        }
+        .padding(10)
+        .onAppear { state.loadSavedChats() }
+        .onChange(of: state.captureAttachment?.chat.id) { _, _ in keep = false }
+        .onChange(of: capture.id) { _, _ in keep = false; choosingSavedChat = false }
+    }
+
+    private var capturedMessages: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Check who said what. Tap a speaker to change it or exclude the line.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(capture.lines) { line in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Button(label(for: line.speaker)) {
+                            state.changeCaptureSpeaker(in: capture.id, lineID: line.id)
+                        }
+                        .buttonStyle(.bordered).controlSize(.small)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .accessibilityHint("Cycles through Them, Me, and Exclude")
+                        Text(line.text).font(.subheadline)
+                            .foregroundStyle(line.speaker == .unknown ? .secondary : .primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+        }
+    }
+
+    private var savedChatPicker: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 7) {
+                if let error = state.savedChatsError {
+                    Text(error).font(.caption).foregroundStyle(.secondary)
+                } else if state.savedChats.isEmpty {
+                    Text("In NextBubble, review a screenshot and choose Save for next time.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Choose the saved chat shown in this screenshot.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    let suggested = CaptureContinuation.suggestedChat(for: capture, among: state.savedChats)
+                    ForEach(state.savedChats) { saved in
+                        Button {
+                            if state.attachCaptureChat(id: saved.id, to: capture.id) {
+                                choosingSavedChat = false
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text(saved.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    if saved.id == suggested {
+                                        Text("Suggested").font(.caption.weight(.medium)).foregroundStyle(Style.accent)
+                                    }
+                                }
+                                Text(savedChatDetail(saved)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                if let snippet = duplicateNameSnippet(for: saved, among: state.savedChats) {
+                                    Text(snippet).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Divider()
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func attachedHistory(_ attached: KeyboardState.CaptureAttachment) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Label(attached.chat.name, systemImage: "bubble.left.and.bubble.right.fill")
+                    .font(.caption.weight(.semibold)).lineLimit(1)
+                    .accessibilityLabel("Selected saved chat: " + attached.chat.name)
+                Spacer()
+                Button("Detach", action: state.detachCaptureChat).font(.caption)
+            }
+            Text(attachmentDetail(attached)).font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private var sendActions: some View {
+        HStack(spacing: 8) {
+            if let attached = state.captureAttachment {
+                Button {
+                    state.replyToCapture(id: capture.id, archiveID: attached.chat.id)
+                } label: {
+                    Text("Reply with \(attached.chat.name)’s history").lineLimit(2).minimumScaleFactor(0.8)
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Screen only") { state.replyToCapture(id: capture.id) }
+                    .buttonStyle(.bordered)
+                    .fixedSize()
+                    .accessibilityLabel("Reply to this screen only")
+            } else {
+                Button(canKeep && keep ? "Keep and reply" : "Suggest reply") {
+                    state.replyToCapture(id: capture.id, keep: canKeep && keep)
+                }
+                .buttonStyle(.borderedProminent).tint(Style.action)
+                Button("Add saved chat") {
+                    state.loadSavedChats()
+                    choosingSavedChat = true
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .controlSize(.small)
+        .disabled(!capture.lines.contains { $0.speaker == .them })
+    }
+
+    private func attachmentDetail(_ attached: KeyboardState.CaptureAttachment) -> String {
+        switch attached.continuation.outcome {
+        case .extended(let added):
+            return added == 1 ? "1 new message will be saved." : "\(added) new messages will be saved."
+        case .alreadyIncluded:
+            return "The saved chat already includes these messages."
+        case .noReliableOverlap:
+            return "These messages will be combined for this reply only."
+        }
+    }
+
+    private func label(for speaker: ChatCapture.Speaker) -> String {
+        switch speaker {
+        case .them: return "Them"
+        case .me: return "Me"
+        case .unknown: return "Exclude"
+        }
+    }
+}
+
+private func savedChatDetail(_ saved: SavedChat) -> String {
+    let updated = saved.thread.updated
+    let date = updated == .distantPast ? nil : updated.formatted(date: .abbreviated, time: .shortened)
+    let count = saved.thread.turns.count
+    let countLabel = count == 0 ? "No saved messages" : "\(count) \(count == 1 ? "message" : "messages")"
+    return [saved.source, countLabel, date].compactMap { $0 }.joined(separator: " · ")
+}
+
+private func duplicateNameSnippet(for saved: SavedChat, among chats: [SavedChat]) -> String? {
+    guard chats.contains(where: {
+        $0.id != saved.id && $0.name.localizedCaseInsensitiveCompare(saved.name) == .orderedSame
+    }) else { return nil }
+    return saved.thread.turns.last?.text
+}

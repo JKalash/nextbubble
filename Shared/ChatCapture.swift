@@ -1,0 +1,254 @@
+import Foundation
+
+/// A reviewable view of one screenshot. Recognized text stays separate from saved chats.
+struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
+    enum Speaker: String, Codable, Equatable, Sendable {
+        case them, me, unknown
+    }
+
+    struct Line: Codable, Equatable, Identifiable, Sendable {
+        let id: UUID
+        var speaker: Speaker
+        let text: String
+
+        init(speaker: Speaker, text: String) {
+            id = UUID()
+            self.speaker = speaker
+            self.text = text
+        }
+    }
+
+    static let lifetime: TimeInterval = 10 * 60
+    static let maxLines = 24
+    static let maxLineLength = 600
+
+    let id: UUID
+    let title: String?
+    let capturedAt: Date
+    var lines: [Line]
+
+    init(title: String?, lines: [Line], capturedAt: Date = Date()) {
+        id = UUID()
+        let name = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.title = name.isEmpty ? nil : String(name.prefix(80))
+        self.capturedAt = capturedAt
+        self.lines = Array(lines.compactMap { line -> Line? in
+            let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : Line(speaker: line.speaker, text: String(text.prefix(Self.maxLineLength)))
+        }.suffix(Self.maxLines))
+    }
+
+    func isFresh(now: Date = Date()) -> Bool {
+        let age = now.timeIntervalSince(capturedAt)
+        return (0...Self.lifetime).contains(age)
+    }
+
+    /// The app and keyboard use the same capture ID, so a second Keep cannot
+    /// duplicate the conversation or overwrite a saved version with other speakers.
+    func conversationToKeep(named label: String? = nil) -> SavedChat? {
+        let name = (label ?? title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, lines.contains(where: { $0.speaker == .them }) else { return nil }
+        return SavedChat(id: id, name: String(name.prefix(80)), thread: thread)
+    }
+
+    var thread: ChatThread {
+        var thread = ChatThread()
+        for line in lines {
+            let speaker: Turn.Speaker
+            switch line.speaker {
+            case .them: speaker = .them
+            case .me: speaker = .me
+            case .unknown: continue
+            }
+            thread.add(speaker, line.text, language: nil, now: capturedAt, deduplicate: false)
+        }
+        return thread
+    }
+}
+
+struct CaptureContinuation {
+    enum Outcome: Equatable {
+        case extended(added: Int)
+        case alreadyIncluded
+        case noReliableOverlap
+    }
+
+    let thread: ChatThread
+    let outcome: Outcome
+
+    static func build(archive: ChatThread, capture: ChatCapture) -> CaptureContinuation {
+        let visible = capture.thread
+        // An unknown row leaves a gap. It can be omitted from this request, but the
+        // surrounding messages cannot establish an ordered, attributable archive update.
+        let match = visible.turns.count == capture.lines.count
+            ? findMatch(in: archive, visible: visible.turns.map(Anchor.init))
+            : nil
+        switch match {
+        case let .contained(end):
+            return CaptureContinuation(thread: archive.prefix(end), outcome: .alreadyIncluded)
+        case let .tail(overlap):
+            let added = visible.turns.dropFirst(overlap)
+            return CaptureContinuation(thread: combining(archive, added), outcome: .extended(added: added.count))
+        case nil:
+            return CaptureContinuation(thread: combining(archive, visible.turns[...]), outcome: .noReliableOverlap)
+        }
+    }
+
+    static func suggestedChat(for capture: ChatCapture, among chats: [SavedChat]) -> UUID? {
+        let visible = capture.thread.turns.map(Anchor.init)
+        guard visible.count == capture.lines.count else { return nil }
+        let matches = chats.filter { findMatch(in: $0.thread, visible: visible) != nil }
+        guard matches.count == 1, let match = matches.first else { return nil }
+        guard let title = capture.title, normalized(title) == normalized(match.name) else { return nil }
+        return match.id
+    }
+
+    private enum Match {
+        case contained(end: Int)
+        case tail(overlap: Int)
+    }
+
+    private struct Anchor: Equatable {
+        let speaker: Turn.Speaker
+        let text: String
+
+        init(_ turn: Turn) {
+            speaker = turn.speaker
+            text = CaptureContinuation.normalized(turn.text)
+        }
+
+        var words: [Substring] { text.split { !$0.isLetter && !$0.isNumber } }
+
+        var isSubstantive: Bool {
+            let words = words
+            let phrase = words.joined(separator: " ").folding(options: .diacriticInsensitive, locale: nil)
+            return words.count >= 2 && words.contains { $0.count >= 4 }
+                && words.reduce(0) { $0 + $1.count } >= 12
+                && !CaptureContinuation.stockPhrases.contains(phrase)
+        }
+    }
+
+    private static let stockPhrases: Set<String> = [
+        "how are you", "how are you doing", "what are you doing", "what are you looking for", "where are you from",
+        "nice to meet you", "are you free tonight", "send me a picture", "hola como estas", "como te va",
+        "que haces aqui", "que estas buscando", "de donde eres", "mucho gusto", "salut comment ca va",
+        "qu est ce que tu cherches"
+    ]
+
+    private static func normalized(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .replacingOccurrences(of: "’", with: "'")
+            .replacingOccurrences(of: "‘", with: "'")
+            .replacingOccurrences(of: "“", with: "\"")
+            .replacingOccurrences(of: "”", with: "\"")
+            .replacingOccurrences(of: "…", with: "...")
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+    }
+
+    private static func findMatch(in archive: ChatThread, visible: [Anchor]) -> Match? {
+        let history = archive.turns.map(Anchor.init)
+        guard hasEvidence(visible[...]), history.count >= 2 else { return nil }
+
+        // On an earlier screenshot, use only history through the visible messages.
+        let contained = occurrenceStarts(of: visible[...], in: history)
+        if contained.count > 1 { return nil }
+        if let start = contained.first { return .contained(end: start + visible.count) }
+
+        let longestOverlap = min(history.count, visible.count - 1)
+        guard longestOverlap >= 2 else { return nil }
+        let matchingCounts = (2...longestOverlap).filter { count in
+            let prefix = visible.prefix(count)
+            return prefix.elementsEqual(history.suffix(count)) && hasEvidence(prefix)
+        }
+        guard matchingCounts.count == 1, let count = matchingCounts.first else { return nil }
+        let prefix = visible.prefix(count)
+        guard occurrenceStarts(of: prefix, in: history).count == 1,
+              occurrenceStarts(of: prefix, in: visible).count == 1 else { return nil }
+        return .tail(overlap: count)
+    }
+
+    private static func hasEvidence(_ anchors: ArraySlice<Anchor>) -> Bool {
+        let distinct = Set(anchors.map { $0.words.joined(separator: " ") }.filter { !$0.isEmpty })
+        return distinct.count >= 2 && anchors.contains(where: \.isSubstantive)
+    }
+
+    private static func occurrenceStarts(of sequence: ArraySlice<Anchor>, in anchors: [Anchor]) -> [Int] {
+        guard sequence.count <= anchors.count else { return [] }
+        return (0...(anchors.count - sequence.count)).filter { start in
+            sequence.elementsEqual(anchors[start..<(start + sequence.count)])
+        }
+    }
+
+    private static func combining(_ archive: ChatThread, _ visible: ArraySlice<Turn>) -> ChatThread {
+        var thread = archive
+        for turn in visible {
+            thread.add(turn.speaker, turn.text, language: turn.language, now: turn.at, deduplicate: false)
+        }
+        return thread
+    }
+}
+
+/// Holds one short-lived capture in the same device-only Keychain group as the app and keyboard.
+enum ChatCaptureInbox {
+    private struct Slot: Codable {
+        let capturedAt: Date
+        let capture: ChatCapture?
+    }
+
+    private static let service = "Smart Translate Captures"
+    private static let account = "latest-chat-screen-v1"
+
+    static func publish(_ capture: ChatCapture) throws {
+        let now = Date()
+        guard capture.isFresh(now: now), !capture.lines.isEmpty else {
+            throw TranslateIssue("Capture a fresh screenshot with visible chat messages.")
+        }
+        let next = Slot(capturedAt: capture.capturedAt, capture: capture)
+        for _ in 0..<4 {
+            guard let current = try read() else {
+                if try Vault.insertRevisioned(next, account: account, service: service) { return }
+                continue
+            }
+            // A slower OCR job cannot replace a newer capture, even if the newer one was just used.
+            if current.value.capturedAt > capture.capturedAt, current.value.capturedAt <= now {
+                throw TranslateIssue("A newer screenshot is already available. Capture again to use this screen.")
+            }
+            if try replace(next, revision: current.revision) { return }
+        }
+        throw TranslateIssue("The keyboard’s capture is being updated. Try capturing again.")
+    }
+
+    static func latest(now: Date = Date()) throws -> ChatCapture? {
+        guard let current = try read(), let capture = current.value.capture else { return nil }
+        guard capture.isFresh(now: now) else {
+            _ = try replace(Slot(capturedAt: capture.capturedAt, capture: nil), revision: current.revision)
+            return nil
+        }
+        return capture
+    }
+
+    /// Replace the reviewed speakers without overwriting a newer or already-used capture.
+    static func updateReview(_ capture: ChatCapture, replacing expected: ChatCapture, now: Date = Date()) throws {
+        guard capture.id == expected.id, capture.capturedAt == expected.capturedAt, capture.isFresh(now: now),
+              let current = try read(), current.value.capture == expected,
+              try replace(Slot(capturedAt: capture.capturedAt, capture: capture), revision: current.revision) else {
+            throw TranslateIssue("This screenshot changed or expired. Open the latest capture and review it again.")
+        }
+    }
+
+    /// Confirms and clears exactly the preview the user selected. A newer capture stays available.
+    static func consume(_ capture: ChatCapture, now: Date = Date()) throws -> Bool {
+        guard capture.isFresh(now: now), let current = try read(),
+              current.value.capture == capture else { return false }
+        return try replace(Slot(capturedAt: capture.capturedAt, capture: nil), revision: current.revision)
+    }
+
+    private static func read() throws -> (value: Slot, revision: Data)? {
+        try Vault.loadRevisioned(Slot.self, account: account, service: service)
+    }
+
+    private static func replace(_ slot: Slot, revision: Data) throws -> Bool {
+        try Vault.replaceRevisioned(slot, account: account, service: service, revision: revision)
+    }
+}

@@ -1,0 +1,927 @@
+import CoreGraphics
+import Foundation
+
+private final class StubHTTP: URLProtocol {
+    static var respond: ((URLRequest) throws -> (Int, Data))?
+    static var delayDelivery: ((Int, @escaping () -> Void) -> Bool)?
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        do {
+            let (code, data) = try Self.respond!(request)
+            let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+            let deliver = { [self] in
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: data)
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            if Self.delayDelivery?(code, deliver) != true { deliver() }
+        } catch { client?.urlProtocol(self, didFailWithError: error) }
+    }
+    override func stopLoading() {}
+}
+
+@main
+struct CoreChecks {
+    static func check(_ condition: Bool, _ label: String) {
+        precondition(condition, label)
+        print("PASS  " + label)
+    }
+
+    static func body(of request: URLRequest) throws -> [String: Any] {
+        var bytes = request.httpBody ?? Data()
+        if bytes.isEmpty, let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true {
+                let read = stream.read(&buffer, maxLength: buffer.count)
+                if read < 0 { throw stream.streamError ?? TranslateIssue("Request body read failed") }
+                if read == 0 { break }
+                bytes.append(contentsOf: buffer.prefix(read))
+            }
+        }
+        guard let object = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
+            throw TranslateIssue("Expected a JSON body")
+        }
+        return object
+    }
+
+    static func messages(_ request: URLRequest) throws -> [[String: String]] {
+        try body(of: request)["messages"] as! [[String: String]]
+    }
+
+    static func envelope(_ payload: Any) throws -> Data {
+        let content = String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+        return try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": content]]]])
+    }
+
+    static func rejected(_ label: String, contains hint: String, _ operation: () async throws -> Void) async {
+        do { try await operation(); preconditionFailure(label) }
+        catch { check(error.localizedDescription.localizedCaseInsensitiveContains(hint), label) }
+    }
+
+    static let stream = Data("""
+    data: {"choices":[{"delta":{"content":"Fancy "}}]}
+
+    data: {"choices":[{"delta":{"content":"a drink?"}}]}
+
+    data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+
+    data: [DONE]
+
+    """.utf8)
+
+    static let coachRows: [[String: String]] = [
+        ["style": "Keep it flowing", "reply": "¿Dónde?", "meaning": "Where?"],
+        ["style": "Flirt more", "reply": "Contigo, lo que sea 😏", "meaning": "With you, anything 😏"],
+        ["style": "Move to meeting", "reply": "¿Te paso a buscar en una hora?", "meaning": "Pick you up in an hour?"]
+    ]
+    static let coachPayload: [String: Any] = [
+        "read": "Flirty and interested; he wants to meet.", "next_move": "Suggest a time tonight.", "replies": coachRows
+    ]
+
+    // MARK: Settings
+
+    static func checkSettings() throws {
+        var prefs = Preferences()
+        check(prefs.primary == .en && prefs.partner == .es, "English and Spanish defaults")
+        check(prefs.mode == .conversation && prefs.plansReplies && prefs.spanish == .match && prefs.modelName == "gpt-5.4-mini",
+              "General conversation and reply planning are the keyboard defaults")
+        prefs.apiKey = "fixture"
+        prefs.aboutMe = "32, Eixample, can host"
+        let stored = try JSONEncoder().encode(prefs)
+        check(try JSONDecoder().decode(Preferences.self, from: stored) == prefs, "Settings persistence format round trip")
+        let legacy = try JSONDecoder().decode(Preferences.self,
+            from: Data(#"{"primary":"en","partner":"es","apiKey":"fixture"}"#.utf8))
+        check(legacy.apiKey == "fixture" && legacy.clipboardOptInChangeCount == nil && legacy.previewDrafts == nil
+              && legacy.mode == .conversation && legacy.aboutMe.isEmpty && legacy.plannerModelName == "gpt-5.4"
+              && legacy.plansReplies, "Earlier settings pick up the general keyboard defaults")
+        var oldDefault = prefs
+        oldDefault.mode = .meetUp
+        let migratedDefault = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(oldDefault))
+        check(migratedDefault.mode == .conversation, "The old unedited dating default migrates to general conversation")
+        oldDefault.automaticTranslation = false
+        oldDefault.clipboardOptInChangeCount = 21
+        oldDefault.thinkFirst = false
+        check(!oldDefault.translatesAutomatically && !oldDefault.plansReplies, "An explicit off setting wins")
+        var oldClipboard = try JSONDecoder().decode(Preferences.self,
+            from: Data(#"{"automaticTranslation":true,"clipboardOptInChangeCount":21}"#.utf8))
+        check(oldClipboard.translatesAutomatically && !oldClipboard.suggestsRepliesAutomatically,
+              "Earlier automatic translation permission does not enable automatic replies")
+        oldClipboard.setAutomaticReplies(true, pasteboardVersion: 32)
+        oldClipboard.setAutomaticReplies(true, pasteboardVersion: 35)
+        let autoReply = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(oldClipboard))
+        check(autoReply.suggestsRepliesAutomatically && autoReply.clipboardOptInChangeCount == 32,
+              "Opt-in stores the clipboard baseline without moving it during later setup visits")
+        oldClipboard.setAutomaticReplies(false, pasteboardVersion: 35)
+        check(!oldClipboard.suggestsRepliesAutomatically && !oldClipboard.translatesAutomatically &&
+              oldClipboard.clipboardOptInChangeCount == nil, "Tap-only mode disables background clipboard use")
+        check(prefs.automaticDraftDirection(for: "See you at the cafe tomorrow", chatLanguage: nil) == nil,
+              "No outgoing translation without a known conversation language")
+        check(prefs.automaticDraftDirection(for: "See you at the cafe tomorrow", chatLanguage: .es) == Direction(from: .en, to: .es),
+              "Automatic drafts use the language of the current conversation")
+        check(prefs.automaticDraftDirection(for: "Nos vemos mañana en la estación", chatLanguage: .es) == nil,
+              "A draft already in the chat's language is left alone")
+        prefs.model = "voice-model"
+        prefs.plannerModel = "  gpt-5.4-2026-03-05  "
+        prefs.thinkFirst = true
+        let configured = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs))
+        check(configured.modelName == "voice-model" && configured.plannerModelName == "gpt-5.4-2026-03-05"
+              && configured.thinkFirst == true, "Separate model IDs and the Think first default round trip")
+        var firstMode = prefs
+        firstMode.mode = .firstDefault
+        firstMode.mode.name = "My mode"
+        firstMode.mode.rules = "My own rules"
+        let upgraded = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(firstMode)).mode
+        check(upgraded.style == ChatMode.meetUp.style && upgraded.goal == ChatMode.meetUp.goal
+              && upgraded.replyStyles == ChatMode.meetUp.replyStyles,
+              "Untouched first-version style moves to the new casual default")
+        check(upgraded.name == "My mode" && upgraded.rules == "My own rules", "Edited mode fields are kept")
+        check(ChatMode.meetUp.style.contains("never usted") && ChatMode.meetUp.style.contains("No accents"),
+              "Default style asks for informal Spanish without accents")
+        let damaged = try JSONDecoder().decode(Preferences.self,
+            from: Data(#"{"primary":"es","partner":"es","mode":{"name":1},"model":"  "}"#.utf8))
+        check(damaged.partner == .en && damaged.mode == .conversation && damaged.modelName == "gpt-5.4-mini",
+              "Damaged settings fall back to safe defaults")
+        var mode = ChatMode.meetUp
+        mode.replyStyles = ["Tease", "  "]
+        check(mode.threeStyles == ["Tease", "Natural", "Warmer"], "Always exactly three reply styles")
+    }
+
+    // MARK: Direction detection
+
+    static func checkDetection() {
+        let prefs = Preferences()
+        func from(_ text: String, _ origin: InputOrigin, theirs: ChatLanguage? = nil) -> ChatLanguage {
+            prefs.direction(for: text, origin: origin, theirs: theirs).from
+        }
+        check(from("OK", .incoming) == .en && from("OK", .writing) == .en, "Ambiguous short message fallback")
+        check(from("¿Dónde quieres tomar un café mañana?", .writing) == .es, "Spanish detected locally")
+        check(from("Where would you like to meet tomorrow?", .incoming) == .en, "English detected locally")
+        check(from("hola guapo", .writing) == .es && from("dnd estas", .writing) == .es, "Short Spanish chat lines")
+        check(from("where u at", .incoming) == .en && from("wyd", .incoming) == .en, "English texting shorthand")
+        check(from("jajaja q rico 😘", .writing) == .es, "Spanish laughter and shorthand")
+        check(from("nice", .incoming, theirs: .en) == .en && from("lol", .incoming, theirs: .es) == .es,
+              "Unclear messages follow the language they've been using")
+        check(prefs.direction(for: "¿Te apetece?", origin: .incoming) == Direction(from: .es, to: .en),
+              "Translate to my language from a detected incoming message")
+        let french = "Est-ce que tu veux prendre un café avec moi demain ?"
+        check(prefs.direction(for: french, origin: .incoming) == Direction(from: .fr, to: .en),
+              "A clear message can identify a supported language outside the saved pair")
+        check(prefs.direction(for: "Where would you like to meet tomorrow?", origin: .writing, theirs: .fr)
+              == Direction(from: .en, to: .fr), "Outgoing translation uses the known chat language")
+        check(prefs.direction(for: "OK", origin: .incoming, theirs: .fr) == Direction(from: .fr, to: .en),
+              "An ambiguous reply uses the known chat language outside the saved pair")
+    }
+
+    // MARK: Clipboard and edits
+
+    static func checkClipboardAndDrafts() async throws {
+        for blocked in ["123 456", "mira https://example.com/a", "example.com", "AB12CD", "use code AB12CD", "OTP: Secret"] {
+            check(!ClipboardFilter.allows(blocked), "Skip link or code on automatic paste")
+        }
+        check(ClipboardFilter.allows("¿Te apetece tomar algo?"), "Permit ordinary conversation")
+
+        let id = UUID()
+        let draft = DraftExcerpt(document: id, before: "previous line\nhola", selected: nil, after: "!")
+        check(draft.source == "hola", "Unselected translation uses only the visible line before the caret")
+        check(try draft.deletionsBeforeInsert(current: draft, pasted: false) == 4, "Replace only the displayed suffix")
+        check(try draft.deletionsBeforeInsert(current: draft, pasted: true) == 0, "Clipboard translation preserves a draft")
+        let emoji = DraftExcerpt(document: id, before: "hola guapo 😘", selected: nil, after: "")
+        check(try emoji.deletionsBeforeInsert(current: emoji, pasted: false) == 12, "Drafts with emoji can be replaced")
+        let selection = DraftExcerpt(document: id, before: "hello", selected: "¿qué tal? 😘", after: "bye")
+        check(selection.source == "¿qué tal? 😘", "Selection takes priority and preserves emoji")
+        check(try selection.deletionsBeforeInsert(current: selection, pasted: false) == 0, "Selection uses one replacement edit")
+        let highlighted = DraftExcerpt(document: id, before: "previous line\n", selected: "hola", after: "!")
+        check(try draft.deletionsBeforeInsert(current: highlighted, pasted: false) == 0,
+              "Selecting the previewed text allows atomic replacement without a second AI request")
+        for changed in [
+            DraftExcerpt(document: UUID(), before: draft.before, selected: nil, after: draft.after),
+            DraftExcerpt(document: id, before: "changed", selected: nil, after: draft.after),
+            DraftExcerpt(document: id, before: draft.before, selected: "a", after: draft.after),
+            DraftExcerpt(document: id, before: draft.before, selected: nil, after: "other")
+        ] {
+            await rejected("Reject changed field, cursor or selection", contains: "changed") {
+                _ = try draft.deletionsBeforeInsert(current: changed, pasted: true)
+            }
+        }
+        try await checkEdits()
+    }
+
+    @MainActor
+    static func checkEdits() async throws {
+        for scalarDeletes in [false, true] {
+            let suffix = "déjà 👨‍👨‍👦 ✌🏽 🇱🇧"
+            var field = "prefix " + suffix
+            let id = UUID()
+            func read() -> DraftExcerpt? {
+                DraftExcerpt(document: id, before: field, selected: nil, after: " untouched")
+            }
+            try await TextEdit.erase(suffix, from: read()!, read: read, backspace: {
+                if scalarDeletes { field.unicodeScalars.removeLast() } else { field.removeLast() }
+            }, restore: { field += $0 })
+            check(field == "prefix ", "Emoji deletion preserves surrounding text")
+            field += "traducido 😘"
+            try await TextEdit.erase("traducido 😘", from: read()!, read: read,
+                                     backspace: { field.removeLast() }, restore: { field += $0 })
+            field += suffix
+            check(field == "prefix " + suffix, "Undo restores exact Unicode draft")
+        }
+    }
+
+    // MARK: Saved chats
+
+    static func checkSavedChats() throws {
+        var saved = SavedChat(name: "Alex")
+        saved.add(.them, " ¿Te apetece algo? ", language: .es)
+        saved.add(.them, "¿Te apetece algo?", language: .es)
+        check(saved.thread.turns.count == 1 && saved.thread.turns[0].text == "¿Te apetece algo?",
+              "A repeated copy adds the same turn once")
+        saved.add(.me, "claro, ¿dónde?", language: .es)
+        check(ChatThread.transcript(saved.thread.turns) == "Them: ¿Te apetece algo?\nMe: claro, ¿dónde?",
+              "Transcript identifies both speakers")
+        saved.add(.me, String(repeating: "a", count: 5_000), language: .en)
+        check(saved.thread.turns.last?.text.count == ChatThread.maxTextLength, "Very long saved messages are trimmed")
+        for index in 0...100 { saved.add(.them, "m\(index)", language: nil) }
+        check(saved.thread.turns.count == 100 && saved.thread.turns.first?.text == "m1"
+              && saved.thread.turns.last?.text == "m100", "Saved context retains the 100 latest turns in order")
+        check(try JSONDecoder().decode(SavedChat.self, from: JSONEncoder().encode(saved)) == saved,
+              "Saved chat identity and history survive a storage round trip")
+
+        let capture = #"{"name":"Alex","rows":[["him","ok"],["time","yesterday"],["him","ok"],["me","vale"]]}"#
+        let another = #"{"name":"Alex","rows":[["him","different person"]]}"#
+        let imported = try SavedChat.importGrindr(Data("{\"chats\":[\(capture),\(another)]}".utf8))
+        let sameFile = try SavedChat.importGrindr(Data(capture.utf8))
+        check(imported.count == 2 && imported[0].name == imported[1].name && imported[0].id != imported[1].id,
+              "Same-name imports create distinct saved chats")
+        check(sameFile.first?.id == imported[0].id, "Reimporting identical content identifies the saved chat")
+        check(ChatThread.transcript(imported[0].thread.turns) == "Them: ok\nThem: ok\nMe: vale",
+              "Imports preserve real repeated turns and skip unrelated rows")
+    }
+
+    static func checkCaptureContinuation() {
+        let asked = "¿Tomamos un café mañana?"
+        let answered = "Sí, puedo después del trabajo."
+        var archive = SavedChat(name: "Alex")
+        archive.add(.them, "¿Sigues en Barcelona?", language: .es)
+        archive.add(.them, asked, language: .es)
+        archive.add(.me, answered, language: .es)
+
+        let viewport = screen("Alex", [(.them, asked), (.me, answered), (.them, "ok"), (.them, "ok")])
+        let extended = CaptureContinuation.build(archive: archive.thread, capture: viewport)
+        check(extended.outcome == .extended(added: 2), "A screenshot extends the archive after two distinct speaker-aware anchors")
+        check(extended.thread.turns.suffix(2).map(\.text) == ["ok", "ok"],
+              "Identical new bubbles remain separate messages")
+        check(archive.thread.turns.count == 3, "Building the continuation leaves the saved archive untouched")
+        let repeated = CaptureContinuation.build(archive: extended.thread, capture: viewport)
+        check(repeated.outcome == .alreadyIncluded && repeated.thread == extended.thread,
+              "Reviewing the same screenshot again adds zero turns")
+
+        let scrolledBack = screen("Alex", [(.them, "¿Sigues en Barcelona?"), (.them, asked)])
+        let earlier = CaptureContinuation.build(archive: extended.thread, capture: scrolledBack)
+        check(earlier.outcome == .alreadyIncluded && earlier.thread.turns.map(\.text) == ["¿Sigues en Barcelona?", asked],
+              "An older viewport uses history only up to the visible exchange")
+
+        let spacing = screen("  ALEX  ", [(.them, "¿Tomamos un\n café mañana?"), (.me, answered), (.them, "Sí, a las seis.")])
+        check(CaptureContinuation.build(archive: archive.thread, capture: spacing).outcome == .extended(added: 1),
+              "OCR line breaks and extra spacing do not prevent a reliable overlap")
+        check(CaptureContinuation.suggestedChat(for: spacing, among: [archive]) == archive.id,
+              "A matching screenshot title and unique overlap can suggest a saved chat")
+
+        let untitled = screen(nil, [(.them, asked), (.me, answered)])
+        check(CaptureContinuation.suggestedChat(for: untitled, among: [archive]) == nil,
+              "Overlap without a matching name does not suggest a saved chat")
+        check(untitled.conversationToKeep() == nil && untitled.conversationToKeep(named: "Sam")?.name == "Sam",
+              "An untitled screen needs an explicit name before it can be kept")
+        check(screen("Alex", [(.me, asked)]).conversationToKeep() == nil,
+              "A screenshot with no incoming message cannot be kept as reply context")
+        var reviewed = viewport
+        reviewed.lines[1].speaker = .unknown
+        let kept = reviewed.conversationToKeep()
+        check(kept?.id == viewport.id && kept?.id == reviewed.conversationToKeep(named: "Another name")?.id
+              && kept?.thread.turns.map(\.text) == [asked, "ok", "ok"],
+              "Both Keep paths share one ID and save the final included lines only")
+
+        let wrongSpeaker = screen("Alex", [(.me, asked), (.me, answered), (.them, "Puedes traer un abrigo.")])
+        let unverified = CaptureContinuation.build(archive: archive.thread, capture: wrongSpeaker)
+        check(unverified.outcome == .noReliableOverlap && unverified.thread.turns.last?.text == "Puedes traer un abrigo.",
+              "Wrong speakers block stitching while the current screen remains available to a request")
+        check(CaptureContinuation.suggestedChat(for: wrongSpeaker, among: [archive]) == nil,
+              "A matching name alone cannot suggest an archive")
+
+        let unknown = screen("Alex", [(.unknown, "Texto sin autor"), (.them, asked), (.me, answered)])
+        let unresolved = CaptureContinuation.build(archive: archive.thread, capture: unknown)
+        check(unresolved.outcome == .noReliableOverlap && !unresolved.thread.turns.contains(where: {
+            $0.text == "Texto sin autor"
+        }), "An unreviewed speaker prevents stitching and stays out of reply context")
+        let conflictingTitle = screen("Taylor", [(.them, asked), (.me, answered), (.them, "Vale.")])
+        check(CaptureContinuation.suggestedChat(for: conflictingTitle, among: [archive]) == nil,
+              "Conflicting titles block a suggestion even with shared visible text")
+        let duplicate = SavedChat(name: "Alex", thread: archive.thread)
+        check(CaptureContinuation.suggestedChat(for: viewport, among: [archive, duplicate]) == nil,
+              "Two matching same-name archives require a deliberate selection")
+        var sameNameOnly = SavedChat(name: "Alex")
+        sameNameOnly.add(.them, "¿Te apetece salir esta noche?", language: .es)
+        sameNameOnly.add(.me, "Esta noche estoy fuera de la ciudad.", language: .es)
+        check(CaptureContinuation.suggestedChat(for: viewport, among: [sameNameOnly, archive]) == archive.id,
+              "Distinct overlap separates two saved chats with the same name")
+
+        var short = SavedChat(name: "Alex")
+        short.add(.them, "Hola", language: .es)
+        short.add(.me, "Hola", language: .es)
+        let shortOnly = screen("Alex", [(.them, "Hola"), (.me, "Hola"), (.them, "¿Todo bien?")])
+        check(CaptureContinuation.build(archive: short.thread, capture: shortOnly).outcome == .noReliableOverlap,
+              "Short greetings do not establish reliable overlap")
+
+        var repeatedBlock = SavedChat(name: "Alex")
+        repeatedBlock.add(.them, asked, language: .es)
+        repeatedBlock.add(.me, answered, language: .es)
+        repeatedBlock.add(.them, "Un momento", language: .es)
+        repeatedBlock.add(.them, asked, language: .es)
+        repeatedBlock.add(.me, answered, language: .es)
+        let ambiguous = screen("Alex", [(.them, asked), (.me, answered)])
+        check(CaptureContinuation.build(archive: repeatedBlock.thread, capture: ambiguous).outcome == .noReliableOverlap,
+              "A repeated viewport at two archive positions cannot establish chronology")
+    }
+
+    private static func screen(_ title: String?, _ lines: [(ChatCapture.Speaker, String)]) -> ChatCapture {
+        ChatCapture(title: title, lines: lines.map { ChatCapture.Line(speaker: $0.0, text: $0.1) })
+    }
+
+    // MARK: AI requests
+
+    static func checkTranslation(_ api: AIClient) async throws {
+        let inbound = "¿Te apetece tomar algo?"
+        StubHTTP.respond = { req in
+            let body = try body(of: req)
+            let messages = try messages(req)
+            check(req.httpMethod == "POST" && req.url?.host == "api.openai.com", "Provider and method")
+            check(req.value(forHTTPHeaderField: "Authorization") == "Bearer fixture", "User key in authorization header")
+            check(body["store"] as? Bool == false && body["stream"] as? Bool == true, "Streaming requested, storage disabled")
+            check(body["model"] as? String == "test-model", "Model from settings")
+            check(messages.count == 2 && messages[1]["content"] == inbound, "Only requested message translated")
+            let system = messages[0]["content"]!
+            check(system.contains("from Spanish to English"), "Locally chosen direction sent to model")
+            check(system.contains("match the other person's regional variety"), "Spanish variety instruction")
+            check(system.contains("exact meaning") && !system.contains("dating app"), "Faithful translation without assuming a relationship")
+            check(!system.contains("Recent messages") && !system.contains("Them: "), "Translation prompt carries no chat history")
+            check(!system.contains("buscas ya?") && !system.contains("my own message"), "His message is not rewritten in my voice")
+            return (200, stream)
+        }
+        var updates: [String] = []
+        let translated = try await api.translate(inbound, direction: Direction(from: .es, to: .en)) {
+            updates.append($0)
+        }
+        check(updates == ["Fancy ", "Fancy a drink?"], "Publish translation progressively")
+        check(translated == "Fancy a drink?", "Complete stream")
+        StubHTTP.respond = { req in
+            let prompts = try messages(req)
+            let system = prompts[0]["content"]!
+            check(system.contains("my own message") && system.contains("level of formality") && system.contains("- buscas ya?"),
+                  "My outgoing message is written in my voice, with my real examples")
+            check(prompts[1]["content"] == "are you free now?" && !system.contains("Recent messages"),
+                  "Outgoing translation sends only the draft plus preferences")
+            return (200, stream)
+        }
+        _ = try await api.translate("are you free now?", direction: Direction(from: .en, to: .es)) { _ in }
+        StubHTTP.respond = { _ in (200, Data("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n".utf8)) }
+        await rejected("Reject truncated stream", contains: "incomplete") {
+            _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
+        }
+        StubHTTP.respond = { _ in (200, Data("data: {\"choices\":[{\"delta\":{\"refusal\":\"no\"}}]}\n\n".utf8)) }
+        await rejected("Report a refusal", contains: "declined") {
+            _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
+        }
+    }
+
+    static func checkCoaching(_ api: AIClient) async throws {
+        var thread = ChatThread()
+        thread.add(.them, "¿Te apetece tomar algo?", language: .es)
+        StubHTTP.respond = { req in
+            let body = try body(of: req)
+            let messages = try messages(req)
+            let format = body["response_format"] as! [String: Any]
+            let schema = format["json_schema"] as! [String: Any]
+            check(schema["strict"] as? Bool == true && body["stream"] == nil, "Structured reply ideas requested")
+            let system = messages[0]["content"]!
+            check(system.contains(ChatMode.conversation.goal) && system.contains("Natural / Warmer / Direct"),
+                  "Mode goal and reply styles sent")
+            check(system.contains("32, Eixample, can host") && system.contains("never invent"), "Only my facts are used")
+            check(system.contains("They write in Spanish"), "Replies in their language")
+            check(!system.contains("dating app") && system.contains(AIClient.writingRule), "General chat with standalone alternatives")
+            check(system.contains("- buscas ya?") && system.contains("never like an assistant"), "Replies copy my real texts")
+            check(messages[1]["content"]!.contains("Them: ¿Te apetece tomar algo?"), "Chat memory sent for context")
+            return (200, try envelope(coachPayload))
+        }
+        let coaching = try await api.coaching(for: thread, language: .es)
+        check(coaching.replies.count == 3 && coaching.nextMove == "Suggest a time tonight."
+              && coaching.replies[2].style == "Move to meeting", "Decode read, next move and three styled replies")
+        StubHTTP.respond = { _ in preconditionFailure("An empty chat must not make a request") }
+        await rejected("Empty chats need context", contains: "Copy a message") {
+            _ = try await api.coaching(for: ChatThread(), language: .en)
+        }
+        StubHTTP.respond = { req in
+            let system = try messages(req)[0]["content"]!
+            check(!system.contains("openers"), "Reply to the provided message")
+            var english = coachPayload
+            english["replies"] = coachRows.map { ["style": $0["style"]!, "reply": $0["meaning"]!, "meaning": ""] }
+            return (200, try envelope(english))
+        }
+        _ = try await api.coaching(for: ChatThread(), language: .en, latest: "How is your day?")
+        check(true, "Replies in my own language need no translation")
+        StubHTTP.respond = { _ in
+            var short = coachPayload
+            short["replies"] = Array(coachRows.prefix(2))
+            return (200, try envelope(short))
+        }
+        await rejected("Reject missing replies", contains: "suggestions") { _ = try await api.coaching(for: thread, language: .es) }
+        StubHTTP.respond = { _ in
+            var untranslated = coachPayload
+            untranslated["replies"] = coachRows.map { ["style": $0["style"]!, "reply": $0["reply"]!, "meaning": ""] }
+            return (200, try envelope(untranslated))
+        }
+        await rejected("Reject replies without a translation", contains: "suggestions") {
+            _ = try await api.coaching(for: thread, language: .es)
+        }
+    }
+
+    static func checkThinkFirst(session: URLSession, prefs: Preferences) async throws {
+        var settings = prefs
+        let writerModel = "ft:voice-fixture"
+        let plannerModel = "gpt-5.4-2026-03-05"
+        settings.thinkFirst = nil
+        settings.model = writerModel
+        settings.plannerModel = plannerModel
+        settings.myTexts = "voice sample sentinel"
+        let bank = VoiceBank(file: .init(version: 1, relations: ["friend"], cards: [:],
+                                         examples: [.init(a: "Grindr", r: 0, p: 0, c: ["Them: hola"], m: "bank sample sentinel")]))
+        let api = AIClient(settings: settings, session: session, voice: bank)
+        var history = ChatThread()
+        history.add(.me, "Old text outside the writer's window", language: .en)
+        for index in 0..<32 { history.add(.them, "Earlier detail \(index)", language: .es) }
+        history.add(.me, "El viernes a las nueve me va bien.", language: .es)
+        history.add(.them, "Sí, pero dime dónde.", language: .es)
+
+        let lock = NSLock()
+        var calls: [String] = []
+        StubHTTP.respond = { req in
+            let model = try body(of: req)["model"] as? String ?? "missing"
+            let user = try messages(req)[1]["content"] ?? ""
+            check(!user.contains("Old text outside the writer's window"), "The single request uses the shorter history window")
+            lock.withLock { calls.append(model) }
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await api.coaching(for: history, language: .es, thinkFirst: false)
+        check(lock.withLock { calls == [writerModel] }, "Quick replies use a single request even with a voice bank")
+        lock.withLock { calls.removeAll() }
+
+        let plan: [String: Any] = [
+            "read": "They're asking where to meet.", "next_move": "Suggest a place or ask for one.",
+            "facts": ["Friday at 9 is agreed."], "unknowns": ["Meeting place"], "boundaries": ["Do not assume who will host."],
+            "approaches": ["Ask for location", "Acknowledge the time", "Offer to choose a place together"]
+        ]
+        StubHTTP.respond = { req in
+            let payload = try body(of: req)
+            let model = payload["model"] as? String ?? "missing"
+            let prompts = try messages(req)
+            let system = prompts[0]["content"] ?? ""
+            let user = prompts[1]["content"] ?? ""
+            lock.withLock { calls.append(model) }
+            if model == plannerModel {
+                check(payload["reasoning_effort"] as? String == "medium" && payload["store"] as? Bool == false,
+                      "The configured planner receives its own effort and storage options")
+                check(user.contains("Old text outside the writer's window") && user.contains("Sí, pero dime dónde."),
+                      "The planner reasons over the selected reply context")
+                check(!system.contains("openers") && !system.contains("toward meeting"), "Planning follows this conversation")
+                check(!system.contains("voice sample sentinel") && !system.contains("bank sample sentinel"),
+                      "The planner does not receive writing examples")
+                return (200, try envelope(plan))
+            }
+            check(model == writerModel && payload["store"] as? Bool == false && payload["reasoning_effort"] == nil,
+                  "The configured voice model writes without a forced reasoning setting")
+            check(system.contains(AIClient.writingRule), "The writer generates independent, single-message alternatives")
+            check(system.contains("voice sample sentinel") && system.contains("bank sample sentinel"),
+                  "The writing model keeps available voice examples")
+            check(user.contains("Friday at 9 is agreed.") && user.contains("Meeting place") &&
+                  user.contains("Do not assume who will host.") && user.contains("Sí, pero dime dónde.") &&
+                  !user.contains("Old text outside the writer's window"),
+                  "The writer receives facts, uncertainty, boundaries and the latest exchange")
+            return (200, try envelope(coachPayload))
+        }
+        let result = try await api.coaching(for: history, language: .es)
+        check(lock.withLock { calls == [plannerModel, writerModel] }, "By default, the planner runs before the tuned writing model")
+        check(result.read == "They're asking where to meet." && result.nextMove == "Suggest a place or ask for one." &&
+              result.replies.map(\.style) == prefs.mode.threeStyles && result.replies[0].reply == coachRows[0]["reply"],
+              "The result uses the planner's read and the writer's drafts with the configured approach labels")
+
+        var defaultOn = settings
+        defaultOn.thinkFirst = true
+        let overridden = AIClient(settings: defaultOn, session: session, voice: nil)
+        lock.withLock { calls.removeAll() }
+        StubHTTP.respond = { req in
+            let model = try body(of: req)["model"] as? String ?? "missing"
+            lock.withLock { calls.append(model) }
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await overridden.coaching(for: history, language: .es, thinkFirst: false)
+        check(lock.withLock { calls == [writerModel] }, "The per-reply control can turn off the saved Think first default")
+
+        lock.withLock { calls.removeAll() }
+        StubHTTP.respond = { req in
+            let model = try body(of: req)["model"] as? String ?? "missing"
+            lock.withLock { calls.append(model) }
+            var incomplete = plan
+            incomplete["approaches"] = ["Ask for location"]
+            return (200, try envelope(incomplete))
+        }
+        await rejected("Reject an incomplete plan", contains: "reply plan") {
+            _ = try await api.coaching(for: history, language: .es, thinkFirst: true)
+        }
+        check(lock.withLock { calls == [plannerModel] }, "An invalid plan does not cause a writing request")
+
+        lock.withLock { calls.removeAll() }
+        var pending: (() -> Void)?
+        StubHTTP.respond = { req in
+            let model = try body(of: req)["model"] as? String ?? "missing"
+            lock.withLock { calls.append(model) }
+            return (201, try envelope(plan))
+        }
+        StubHTTP.delayDelivery = { status, deliver in
+            guard status == 201 else { return false }
+            let loop = CFRunLoopGetCurrent()
+            lock.withLock {
+                pending = {
+                    CFRunLoopPerformBlock(loop, "kCFRunLoopDefaultMode" as CFString, deliver)
+                    CFRunLoopWakeUp(loop)
+                }
+            }
+            return true
+        }
+        defer { StubHTTP.delayDelivery = nil }
+        let cancelled = Task { try await api.coaching(for: history, language: .es, thinkFirst: true) }
+        for _ in 0..<300 where lock.withLock({ pending == nil }) {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let release = lock.withLock { pending }
+        check(release != nil, "A slow planner is in flight before cancellation")
+        cancelled.cancel()
+        release?()
+        let outcome = await cancelled.result
+        if case .success = outcome { preconditionFailure("Cancelled replies must not return a result") }
+        check(lock.withLock { calls == [plannerModel] }, "Cancelling the planner prevents the second request")
+    }
+
+    static func checkReplyComparison(session: URLSession, prefs: Preferences) async throws {
+        var account = prefs
+        account.myTexts = "personal writing example"
+        account.aboutMe = "personal profile detail"
+        account.mode.goal = "personal goal"
+        account.plannerModel = "gpt-5.4-2026-03-05"
+        let scenario = ReplyComparison.scenarios[1]
+        let plan: [String: Any] = [
+            "read": "Saturday after nine.", "next_move": "Ask for a place.",
+            "facts": ["Saturday after nine"], "unknowns": ["Meeting place"], "boundaries": [],
+            "approaches": ["Ask where", "Confirm", "Offer ideas"]
+        ]
+        let lock = NSLock()
+        var requests: [String] = []
+        StubHTTP.respond = { req in
+            let payload = try body(of: req)
+            let model = payload["model"] as? String ?? "missing"
+            let prompt = try messages(req).compactMap { $0["content"] }.joined(separator: "\n")
+            check(!prompt.contains("personal writing example") && !prompt.contains("personal profile detail") &&
+                  !prompt.contains("personal goal") && prompt.contains("por dónde quedamos?"),
+                  "Comparison uses the fictional chat without sending personal prompt content")
+            lock.withLock { requests.append(model) }
+            return (200, try envelope(model == "gpt-5.4-2026-03-05" ? plan : coachPayload))
+        }
+        let result = try await ReplyComparison.run(scenario, with: account, first: .thinkFirst) {
+            AIClient(settings: $0, session: session, voice: nil)
+        }
+        check(result.a.mode == .thinkFirst && result.b.mode == .quick && result.a.seconds >= 0 && result.b.seconds >= 0,
+              "Comparison records both results and their timing in the selected blind order")
+        check(lock.withLock { requests == ["gpt-5.4-2026-03-05", prefs.modelName, prefs.modelName] },
+              "Comparison uses exactly three requests with the configured models")
+    }
+
+    static func checkScreenCapture(_ api: AIClient) async throws {
+        let capturedAt = Date(timeIntervalSince1970: 100_000)
+        var capture = ChatCapture(title: "  Sample contact  ", lines: [
+            .init(speaker: .them, text: " ¿A qué hora? "),
+            .init(speaker: .unknown, text: "Unread messages"),
+            .init(speaker: .unknown, text: "a las nueve"),
+            .init(speaker: .them, text: "vale"),
+            .init(speaker: .them, text: "vale"),
+            .init(speaker: .unknown, text: "  ")
+        ], capturedAt: capturedAt)
+        check(capture.title == "Sample contact" && capture.lines.count == 5,
+              "Screen capture trims OCR fields and omits blank lines")
+        check(capture.isFresh(now: capturedAt.addingTimeInterval(599)) &&
+              !capture.isFresh(now: capturedAt.addingTimeInterval(601)) &&
+              !capture.isFresh(now: capturedAt.addingTimeInterval(-1)),
+              "Screen capture has a ten-minute window and rejects future timestamps")
+        let cropped = try ChatScreenshotOCR.reconstruct([
+            .init(text: "Are you still on the train?", bounds: CGRect(x: 0.18, y: 0.06, width: 0.42, height: 0.05)),
+            .init(text: "Nearly there", bounds: CGRect(x: 0.59, y: 0.36, width: 0.20, height: 0.05)),
+            .init(text: "Unread messages", bounds: CGRect(x: 0.37, y: 0.82, width: 0.24, height: 0.05))
+        ], aspect: 1.2, capturedAt: capturedAt)
+        check(cropped.thread.turns.map(\.text) == ["Are you still on the train?", "Nearly there"] &&
+              cropped.lines.map(\.speaker) == [.them, .me, .unknown],
+              "A cropped conversation keeps the visible exchange and excludes an unassigned divider")
+        check(try JSONDecoder().decode(ChatCapture.self, from: JSONEncoder().encode(capture)) == capture,
+              "The keyboard handoff preserves capture and preview line identities")
+        check(capture.thread.turns.map(\.text) == ["¿A qué hora?", "vale", "vale"],
+              "Capture preserves ordered repetitions and excludes unassigned text")
+        capture.lines[2].speaker = .me
+        StubHTTP.respond = { req in
+            let input = try messages(req)[1]["content"]!
+            check(input.split(separator: "\n").dropFirst().elementsEqual([
+                "Them: ¿A qué hora?", "Me: a las nueve", "Them: vale", "Them: vale"
+            ]), "A screen reply sends the confirmed turns and omits headers and excluded OCR text")
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await api.coaching(for: capture.thread, language: .es)
+        let long = (0...ChatCapture.maxLines).map { index in
+            ChatCapture.Line(speaker: .them, text: "\(index): " + String(repeating: "a", count: 800))
+        }
+        let bounded = ChatCapture(title: nil, lines: long, capturedAt: capturedAt)
+        check(bounded.lines.count == ChatCapture.maxLines && bounded.lines.first?.text.hasPrefix("1: ") == true &&
+              bounded.lines.last?.text.count == ChatCapture.maxLineLength,
+              "Capture keeps the latest bounded screen text for the keyboard")
+    }
+
+    static func checkContextBounds(_ api: AIClient) async throws {
+        var saved = SavedChat(name: "Alex")
+        for index in 0..<30 {
+            saved.add(.them, "turn \(index)", language: .es)
+        }
+        StubHTTP.respond = { req in
+            let input = try messages(req)[1]["content"]!
+            let turns = input.split(separator: "\n").dropFirst()
+            check(turns.count == 24 && turns.first == "Them: turn 6" && turns.last == "Them: turn 29",
+                  "Replies send the latest 24 turns once and in order")
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await api.coaching(for: saved.thread, language: .es, latest: "turn 29")
+
+        var long = SavedChat(name: "Taylor")
+        for index in 0..<20 {
+            long.add(.them, "old \(index) " + String(repeating: "a", count: 1200), language: .es)
+        }
+        StubHTTP.respond = { req in
+            let input = try messages(req)[1]["content"]!
+            let turns = input.split(separator: "\n").dropFirst()
+            let characters = turns.reduce(0) { $0 + $1.dropFirst("Them: ".count).count }
+            check(characters <= 12_000 && turns.count < 20 && turns.contains(where: { $0.hasPrefix("Them: old 19 ") })
+                  && turns.last == "Them: último mensaje", "Long saved history stays within the reply budget and keeps the latest message")
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await api.coaching(for: long.thread, language: .es, latest: "último mensaje")
+    }
+
+    static func checkCapturedReply(_ api: AIClient) async throws {
+        var saved = SavedChat(name: "Alex")
+        saved.add(.them, "Ahora vivo cerca del centro.", language: .es)
+        saved.add(.them, "¿Puedes venir a mi barrio?", language: .es)
+        saved.add(.me, "Podemos vernos cerca del parque.", language: .es)
+        let captured = screen("Alex", [
+            (.them, "¿Puedes venir a mi barrio?"),
+            (.me, "Podemos vernos cerca del parque."),
+            (.them, "Perfecto, ¿a qué hora?")
+        ])
+        let continued = CaptureContinuation.build(archive: saved.thread, capture: captured)
+        StubHTTP.respond = { req in
+            let input = try messages(req)[1]["content"]!
+            let turns = input.split(separator: "\n").dropFirst()
+            check(turns.elementsEqual([
+                "Them: Ahora vivo cerca del centro.",
+                "Them: ¿Puedes venir a mi barrio?",
+                "Me: Podemos vernos cerca del parque.",
+                "Them: Perfecto, ¿a qué hora?"
+            ]), "A contextual reply sends reviewed screen messages and selected history in order")
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await api.coaching(for: continued.thread, language: .es)
+
+        let fresh = screen("Alex", [(.them, "¿Traigo algo para cenar?"), (.me, "Yo llevo el pan.")])
+        let unstitched = CaptureContinuation.build(archive: saved.thread, capture: fresh)
+        check(unstitched.outcome == .noReliableOverlap, "A new scene with no overlap stays a separate source")
+        StubHTTP.respond = { req in
+            let input = try messages(req)[1]["content"]!
+            if let history = input.range(of: "Saved history"), let screen = input.range(of: "Reviewed screen") {
+                check(history.upperBound < screen.lowerBound, "The request labels saved history and reviewed screen separately")
+                let earlier = input[history.upperBound..<screen.lowerBound]
+                let current = input[screen.upperBound...]
+                check(earlier.contains("Them: ¿Puedes venir a mi barrio?") && !earlier.contains("cenar")
+                      && current.contains("Them: ¿Traigo algo para cenar?") && current.contains("Me: Yo llevo el pan.")
+                      && !current.contains("barrio") && !current.contains("parque"),
+                      "Unstitched context keeps the current screen in order without assigning archived lines to it")
+            } else {
+                preconditionFailure("Unstitched request must label both history sources")
+            }
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await api.coaching(for: unstitched.thread, language: .es, unstitchedScreenTurns: fresh.thread.turns.count)
+    }
+
+    static func checkFullScreenBudget(_ api: AIClient) async throws {
+        var saved = SavedChat(name: "Alex")
+        for index in 0..<12 {
+            saved.add(.them, "archived message \(index)", language: .es)
+        }
+        let capture = screen("Alex", (0..<24).map { (.them, "visible message \($0)") })
+        let continued = CaptureContinuation.build(archive: saved.thread, capture: capture)
+        StubHTTP.respond = { req in
+            let input = try messages(req)[1]["content"]!
+            let sections = input.components(separatedBy: "Reviewed screen\n")
+            check(sections.count == 2 && sections[0].contains("Saved history\n"),
+                  "A full screenshot with a gap preserves both context sections")
+            let savedRows = sections[0].split(separator: "\n").filter { $0.hasPrefix("Them: archived message ") }
+            let currentRows = sections[1].split(separator: "\n")
+            let expectedSaved = (4..<12).map { Substring("Them: archived message \($0)") }
+            let expectedCurrent = (8..<24).map { Substring("Them: visible message \($0)") }
+            check(savedRows == expectedSaved && currentRows == expectedCurrent,
+                  "An unstitched full screen uses eight recent saved messages and the last sixteen visible messages")
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await api.coaching(for: continued.thread, language: .es,
+                                   unstitchedScreenTurns: capture.thread.turns.count)
+
+        StubHTTP.respond = { req in
+            let input = try messages(req)[1]["content"]!
+            let rows = input.split(separator: "\n").dropFirst()
+            check(rows.count == 24 && rows.first == "Them: visible message 0" && rows.last == "Them: visible message 23",
+                  "A screenshot reply on its own can use the full screen budget")
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await api.coaching(for: capture.thread, language: .es)
+    }
+
+    static func checkErrors(_ api: AIClient, session: URLSession) async {
+        for (code, hint) in [(400, "model"), (401, "key"), (403, "model"), (404, "model"), (429, "Wait"), (503, "503")] {
+            StubHTTP.respond = { _ in (code, Data()) }
+            await rejected("Handle HTTP \(code)", contains: hint) {
+                _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
+            }
+        }
+        // OpenAI's own error code decides the message: no credit and too many requests are both 429.
+        let noCredit = Data(#"{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","code":"insufficient_quota"}}"#.utf8)
+        StubHTTP.respond = { _ in (429, noCredit) }
+        await rejected("No API credit explained while streaming", contains: "no API credit") {
+            _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
+        }
+        do {
+            _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
+            check(false, "Expected quota failure")
+        } catch {
+            check(!error.localizedDescription.contains("You exceeded"), "Never echo provider text that may include private input")
+        }
+        await rejected("No API credit explained for reply ideas", contains: "no API credit") {
+            _ = try await api.coaching(for: ChatThread(), language: .es, latest: "hola")
+        }
+        let noCreditsWording = Data(#"{"error":{"message":"You have no credits remaining. Add credits to continue using the API.","type":"requests","code":"rate_limit_exceeded"}}"#.utf8)
+        StubHTTP.respond = { _ in (429, noCreditsWording) }
+        await rejected("Empty balance recognized from OpenAI's wording", contains: "no API credit") {
+            _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
+        }
+        let tooFast = Data(#"{"error":{"message":"Rate limit reached for requests","type":"requests","code":"rate_limit_exceeded"}}"#.utf8)
+        StubHTTP.respond = { _ in (429, tooFast) }
+        await rejected("Rate limit is not called a billing problem", contains: "limiting requests") {
+            _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
+        }
+        StubHTTP.respond = { _ in preconditionFailure("Validation should happen before any request") }
+        await rejected("Missing key caught locally", contains: "key") {
+            _ = try await AIClient(settings: Preferences(), session: session)
+                .translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
+        }
+        await rejected("Missing key caught before reply ideas", contains: "key") {
+            _ = try await AIClient(settings: Preferences(), session: session).coaching(for: ChatThread(), language: .es)
+        }
+        await rejected("Empty input caught locally", contains: "text") {
+            _ = try await api.translate(" ", direction: Direction(from: .en, to: .es)) { _ in }
+        }
+        await rejected("Oversized input caught locally", contains: "shorter") {
+            _ = try await api.translate(String(repeating: "x", count: 6001), direction: Direction(from: .es, to: .en)) { _ in }
+        }
+    }
+
+    // MARK: Conversation flow
+
+    @MainActor
+    static func checkSwitchedConversation(session: URLSession, prefs: Preferences) async throws {
+        let chat = Conversation(makeClient: { AIClient(settings: $0, session: session) })
+        let lock = NSLock()
+        var pending: (() -> Void)?
+        var saved = SavedChat(name: "Alex")
+        saved.add(.them, "¿Nos vemos en el museo?", language: .es)
+        StubHTTP.respond = { req in
+            let request = try messages(req)
+            let input = request[1]["content"]!
+            var result = coachPayload
+            if input.contains("¿Llegas a las nueve?") {
+                check(input.contains("Them: ¿Nos vemos en el museo?"), "An explicit selection supplies saved context")
+                result["read"] = "Read for Alex"
+                return (201, try envelope(result))
+            }
+            check(input.split(separator: "\n").dropFirst().elementsEqual(["Them: ¿Quieres tomar algo?"]),
+                  "A quick reply in a different chat sends only its current message")
+            result["read"] = "Read for the current chat"
+            return (200, try envelope(result))
+        }
+        StubHTTP.delayDelivery = { status, deliver in
+            guard status == 201 else { return false }
+            let loop = CFRunLoopGetCurrent()
+            lock.withLock {
+                pending = {
+                    CFRunLoopPerformBlock(loop, "kCFRunLoopDefaultMode" as CFString, deliver)
+                    CFRunLoopWakeUp(loop)
+                }
+            }
+            return true
+        }
+        defer { StubHTTP.delayDelivery = nil; chat.reset() }
+        chat.reply(to: "¿Llegas a las nueve?", using: saved.thread, with: prefs)
+        for _ in 0..<300 where lock.withLock({ pending == nil }) {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let release = lock.withLock { pending }
+        check(release != nil && chat.thinking, "First chat reply is in flight before switching")
+
+        chat.reset()
+        check(chat.coaching == nil && !chat.thinking, "A session reset immediately clears the old reply")
+        chat.reply(to: "¿Quieres tomar algo?", with: prefs)
+        for _ in 0..<300 where chat.thinking { try await Task.sleep(nanoseconds: 10_000_000) }
+        check(chat.coaching?.read == "Read for the current chat", "New chat reply succeeds with its own context")
+        release?()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        check(chat.coaching?.read == "Read for the current chat" && chat.coachError == nil && !chat.thinking,
+              "Delayed result from the prior chat stays out of the current reply")
+    }
+
+    @MainActor
+    static func checkFlow(session: URLSession, prefs: Preferences) async throws {
+        let chat = Conversation(makeClient: { AIClient(settings: $0, session: session) })
+        let lock = NSLock()
+        var translations = 0
+        var replies = 0
+        var finishedWith: String?
+        StubHTTP.respond = { req in
+            if try body(of: req)["stream"] as? Bool == true {
+                lock.withLock { translations += 1 }
+                return (200, stream)
+            }
+            lock.withLock { replies += 1 }
+            return (200, try envelope(coachPayload))
+        }
+        defer { chat.reset() }
+        chat.translateOnly("are you free tonight?", origin: .writing, with: prefs) { finishedWith = $0 }
+        for _ in 0..<300 where finishedWith == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        check(finishedWith == "Fancy a drink?" && chat.coaching == nil && !chat.thinking,
+              "Draft translation only streams the translation")
+        chat.translateOnly("¿Te apetece tomar algo?", origin: .incoming, with: prefs)
+        for _ in 0..<300 where chat.translating { try await Task.sleep(nanoseconds: 10_000_000) }
+        check(chat.finished && lock.withLock({ translations == 2 && replies == 0 }),
+              "Translating either way only makes one translation request per action")
+
+        var saved = SavedChat(name: "Alex")
+        saved.add(.them, "Est-ce que tu veux prendre un café avec moi demain ?", language: nil)
+        chat.reply(to: nil, using: saved.thread, with: prefs)
+        check(chat.replyLanguage == .fr && chat.direction == nil, "A saved chat supplies the language for a follow-up")
+        for _ in 0..<300 where chat.thinking { try await Task.sleep(nanoseconds: 10_000_000) }
+        check(chat.coaching?.replies.count == 3 && lock.withLock({ translations == 2 && replies == 1 }),
+              "Reply suggestions can use saved history without running translation")
+    }
+
+    static func main() async throws {
+        try checkSettings()
+        checkDetection()
+        try await checkClipboardAndDrafts()
+        try checkSavedChats()
+        checkCaptureContinuation()
+
+        var prefs = Preferences()
+        prefs.apiKey = "fixture"
+        prefs.thinkFirst = false  // Single-pass fixtures. checkThinkFirst also covers the unset default.
+        prefs.model = "test-model"
+        prefs.aboutMe = "32, Eixample, can host"
+        prefs.myTexts = "buscas ya?\nmas foto?\n\n"
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubHTTP.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let api = AIClient(settings: prefs, session: session)
+        try await checkTranslation(api)
+        try await checkCoaching(api)
+        try await checkThinkFirst(session: session, prefs: prefs)
+        try await checkReplyComparison(session: session, prefs: prefs)
+        try await checkScreenCapture(api)
+        try await checkContextBounds(api)
+        try await checkCapturedReply(api)
+        try await checkFullScreenBudget(api)
+        await checkErrors(api, session: session)
+        try await checkFlow(session: session, prefs: prefs)
+        try await checkSwitchedConversation(session: session, prefs: prefs)
+        print("All checks passed.")
+    }
+}

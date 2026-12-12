@@ -1,0 +1,222 @@
+import SwiftUI
+
+/// The demo and the extension share the same keys, gestures and reply picker.
+/// Only the host knows how to edit its draft or switch to another keyboard.
+struct TypingKeys<SwitchKey: View>: View {
+    let compact: Bool
+    let type: (String) -> Void
+    let delete: () -> Void
+    @ViewBuilder let switchKey: SwitchKey
+    @State private var page = KeyPage.letters
+    @State private var shifted = false
+
+    var body: some View {
+        VStack(spacing: compact ? 5 : 8) {
+            ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
+                HStack(spacing: 5) {
+                    if index == 2 {
+                        if page == .letters {
+                            key("⇧", alternative: true, label: "Shift", active: shifted) { shifted.toggle() }
+                                .frame(maxWidth: 42)
+                        } else {
+                            key(page == .numbers ? "#+=" : "123", alternative: true) {
+                                page = page == .numbers ? .symbols : .numbers
+                            }.frame(maxWidth: 45)
+                        }
+                    }
+                    ForEach(row, id: \.self) { base in
+                        let letter = shifted && page == .letters ? base.uppercased() : base
+                        letterKey(letter, base: base)
+                    }
+                    if index == 2 {
+                        DeleteKey(action: delete)
+                            .frame(maxWidth: 42, maxHeight: .infinity)
+                            .background(Style.keyAlt, in: RoundedRectangle(cornerRadius: 7))
+                    }
+                }
+                .padding(.horizontal, index == 1 && page == .letters ? 14 : 0)
+            }
+            HStack(spacing: 5) {
+                key(page == .letters ? "123" : "ABC", alternative: true) {
+                    page = page == .letters ? .numbers : .letters
+                    shifted = false
+                }.frame(maxWidth: 62)
+                switchKey
+                key("space") { type(" ") }
+                key("return", alternative: true) { type("\n") }.frame(maxWidth: 83)
+            }
+        }
+    }
+
+    @ViewBuilder private func letterKey(_ letter: String, base: String) -> some View {
+        let button = key(letter) { type(letter); shifted = false }
+        if page == .letters, let variants = accents[base] {
+            button.contextMenu {
+                ForEach(Array(variants), id: \.self) { variant in
+                    let accented = shifted ? String(variant).uppercased() : String(variant)
+                    Button(accented) { type(accented); shifted = false }
+                }
+            }
+        } else {
+            button
+        }
+    }
+
+    private var accents: [String: String] { ["a": "áàâäãå", "c": "ç", "e": "éèêë", "i": "íìîï", "n": "ñ",
+                                  "o": "óòôöõ", "u": "úùûü", "s": "ß", "y": "ýÿ"] }
+
+    private func key(_ title: String, alternative: Bool = false, label: String? = nil,
+                     active: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: title.count > 1 ? 15 : (compact ? 19 : 23)))
+                .foregroundStyle(active ? Style.accent : Style.ink)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(active ? Style.accentWash : (alternative ? Style.keyAlt : Style.key),
+                            in: RoundedRectangle(cornerRadius: 7))
+                .shadow(color: Style.keyShadow.opacity(0.35), radius: 0, y: 1)
+        }
+        .buttonStyle(TypingKeyStyle(preview: !alternative && title.count == 1 ? title : nil)).accessibilityLabel(label ?? title)
+    }
+}
+
+private struct TypingKeyStyle: ButtonStyle {
+    let preview: String?
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .overlay(alignment: .top) {
+                if configuration.isPressed, let preview {
+                    Text(preview).font(.system(size: 28))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Style.key, in: RoundedRectangle(cornerRadius: 9))
+                        .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+                        .offset(y: -44).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .sensoryFeedback(.selection, trigger: configuration.isPressed) { _, down in down }
+    }
+}
+
+private enum KeyPage {
+    case letters, numbers, symbols
+
+    var rows: [[String]] {
+        let lines: [String]
+        switch self {
+        case .letters: lines = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+        case .numbers: lines = ["1234567890", "-/:;()$&@\"", ".,?!'"]
+        case .symbols: lines = ["[]{}#%^*+=", "_\\|~<>€£¥•", ".,?!'"]
+        }
+        return lines.map { $0.map(String.init) }
+    }
+}
+
+private struct DeleteKey: UIViewRepresentable {
+    var action: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "delete.left"), for: .normal)
+        button.tintColor = .label
+        button.accessibilityLabel = "Delete"
+        button.addTarget(context.coordinator, action: #selector(Coordinator.startRepeating), for: .touchDown)
+        button.addTarget(context.coordinator, action: #selector(Coordinator.finishPress), for: .touchUpInside)
+        button.addTarget(context.coordinator, action: #selector(Coordinator.cancel), for: [.touchCancel, .touchUpOutside, .touchDragExit])
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) { context.coordinator.action = action }
+
+    static func dismantleUIView(_ button: UIButton, coordinator: Coordinator) { coordinator.cancel() }
+
+    @MainActor final class Coordinator: NSObject {
+        var action: () -> Void
+        private var repeating: Task<Void, Never>?
+        private var repeated = false
+
+        init(action: @escaping () -> Void) { self.action = action }
+
+        @objc func startRepeating() {
+            cancel()
+            repeated = false
+            repeating = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(350))
+                while !Task.isCancelled, let self {
+                    repeated = true
+                    action()
+                    try? await Task.sleep(for: .milliseconds(75))
+                }
+            }
+        }
+
+        @objc func finishPress() {
+            cancel()
+            if !repeated { action() }
+        }
+
+        @objc func cancel() {
+            repeating?.cancel()
+            repeating = nil
+        }
+    }
+}
+
+/// All three alternatives come from one response. Swipes never request more text.
+struct ReplyPager: View {
+    let replies: [String]
+    let insert: (Int) -> Void
+    @State private var selected = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 0) {
+            TabView(selection: $selected) {
+                ForEach(Array(replies.enumerated()), id: \.offset) { index, text in
+                    Button { insert(index) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.up.left").imageScale(.small)
+                                .foregroundStyle(Style.accent).accessibilityHidden(true)
+                            Text(text).font(.subheadline.weight(.semibold))
+                                .lineLimit(2).multilineTextAlignment(.leading)
+                        }
+                        .padding(.leading, 10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Insert reply \(index + 1) of \(replies.count) in the draft")
+                    .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            if replies.count > 1 {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                        selected = (selected + 1) % replies.count
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("\(selected + 1)/\(replies.count)").monospacedDigit()
+                        Image(systemName: "chevron.right")
+                    }
+                    .font(.caption.weight(.bold)).foregroundStyle(Style.accent)
+                    .padding(.horizontal, 12).frame(minWidth: 48, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Next suggestion")
+                .accessibilityValue("\(selected + 1) of \(replies.count)")
+            }
+        }
+        .background(Style.accentWash, in: RoundedRectangle(cornerRadius: 13))
+        .overlay {
+            RoundedRectangle(cornerRadius: 13).strokeBorder(Style.accentEdge).allowsHitTesting(false)
+        }
+        .onChange(of: replies) { _, _ in selected = 0 }
+    }
+}

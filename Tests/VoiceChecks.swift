@@ -1,0 +1,287 @@
+import Foundation
+
+// Checks for replies in my voice: the bank, the prompts and Think first. Build and run (bash):
+//   xcrun swiftc Shared/{AIClient,Models,Detection,ChatMemory,ChatCapture,Vault,VoiceBank,VoiceReplies,VoiceLearning,Conversation}.swift \
+//     Tests/VoiceChecks.swift -o /tmp/voicechecks && /tmp/voicechecks
+
+private final class VoiceStub: URLProtocol {
+    nonisolated(unsafe) static var requests: [[String: Any]] = []
+    nonisolated(unsafe) static var replies: [Any] = []
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        var bytes = request.httpBody ?? Data()
+        if bytes.isEmpty, let stream = request.httpBodyStream {
+            stream.open(); defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true { let n = stream.read(&buffer, maxLength: buffer.count); if n <= 0 { break }; bytes.append(contentsOf: buffer.prefix(n)) }
+        }
+        Self.requests.append((try? JSONSerialization.jsonObject(with: bytes) as? [String: Any]) ?? [:])
+        let payload = Self.replies.isEmpty ? [:] : Self.replies.removeFirst()
+        let choices = ((payload as? [Any]) ?? [payload]).map { item -> [String: Any] in   // an array = several drafts
+            ["message": ["content": String(decoding: try! JSONSerialization.data(withJSONObject: item), as: UTF8.self)]]
+        }
+        let data = try! JSONSerialization.data(withJSONObject: ["choices": choices])
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+@main
+struct VoiceChecks {
+    static var failures = 0
+
+    static func check(_ condition: Bool, _ label: String) {
+        print(condition ? "PASS" : "FAIL", label)
+        if !condition { failures += 1 }
+    }
+
+    static func sample() -> VoiceBank {
+        let ex = { (a: String, r: Int, p: Int, c: [String], m: String) in VoiceBank.Example(a: a, r: r, p: p, c: c, m: m) }
+        return VoiceBank(file: .init(version: 1, relations: ["a guy on a dating app", "mum"],
+            cards: ["a guy on a dating app": "- usually 2 words", "mum": "- usually 3 words"],
+            examples: [
+                ex("Grindr", 0, 1, ["Them: tienes sitio?"], "si\nven"),
+                ex("Grindr", 0, 2, ["Them: foto?"], "[photo]\nmas foto?"),
+                ex("Grindr", 0, 3, ["Them: que buscas"], "buscas ya?"),
+                ex("WhatsApp", 1, 4, ["Them: tienes sitio para cenar?"], "yes hb"),
+                ex("WhatsApp", 1, 4, ["Them: how was work"], "long day"),
+            ]))
+    }
+
+    static func payload(_ read: String, _ replies: [String]) -> [String: Any] {
+        ["read": read, "next_move": read.isEmpty ? "" : "ask where",
+         "replies": replies.enumerated().map { ["style": "S\($0.offset)", "reply": $0.element, "meaning": "m\($0.offset)"] }]
+    }
+
+    static var planPayload: [String: Any] {
+        ["read": "he can't until 11", "next_move": "ask where", "facts": ["They cannot meet until 11."],
+         "unknowns": ["Meeting place"], "boundaries": [],
+         "approaches": ["yes after 11, ask where", "suggest tomorrow", "suggest drinks first"]]
+    }
+
+    static func system(_ request: [String: Any]) -> String {
+        ((request["messages"] as? [[String: String]])?.first?["content"]) ?? ""
+    }
+
+    static func user(_ request: [String: Any]) -> String {
+        ((request["messages"] as? [[String: String]])?.last?["content"]) ?? ""
+    }
+
+    static func thread(_ count: Int) -> ChatThread {
+        var t = ChatThread()
+        for i in 0..<count { t.add(i % 2 == 0 ? .them : .me, i == 1 ? "no puedo hasta las 11" : "msg \(i)", language: .es) }
+        return t
+    }
+
+    static func personBank() -> VoiceBank {
+        let ex = { (r: Int, p: Int, c: String, m: String, w: Double) in
+            VoiceBank.Example(a: "WhatsApp", r: r, p: p, c: ["Them: " + c], m: m, w: w)
+        }
+        let dana = VoiceBank.Habit(count: 1, words: 2, lower: 1, emoji: 0, langs: ["english": 0.8, "lebanese": 0.2], leb: ["hb", "yala"])
+        return VoiceBank(file: .init(version: 2, relations: ["brother", "friend"],
+            cards: ["brother": "- brother card", "friend": "- friend card"],
+            examples: [ex(0, 0, "you coming tonight", "yala hb", 0.9), ex(0, 0, "dinner?", "ye 8", 0.2),
+                       ex(1, 1, "you coming tonight", "Yes I will be there!", 1), ex(1, 2, "dinner?", "sure", 0.5)],
+            habits: ["brother": dana], names: ["Dana Example", "Taylor Q", "Alex"],
+            personCards: ["0": "- Dana's own card"], personHabits: ["0": dana]))
+    }
+
+    static func personChecks() async throws {
+        let bank = personBank()
+        check(bank.people(named: "Dana Example") == [0] && bank.people(named: "dana") == [0] && bank.people(named: "Dána 🙂") == [0],
+              "A chat name finds my chats with that person")
+        check(bank.people(named: "Da").isEmpty && bank.people(named: "Someone New").isEmpty && bank.people(named: nil).isEmpty,
+              "Unknown or too-short names match nobody")
+        check(bank.relation(of: [0]) == "brother", "The person tells me the kind of person")
+        let near = bank.pick(app: "WhatsApp", relation: "brother", people: [0], context: ["Them: you coming tonight"], closest: 1, typical: 1)
+        check(near.closest.first?.m == "yala hb", "Their own chats come first")
+        let prompt = bank.voicePrompt(app: "WhatsApp", relation: "brother", people: [0], context: ["Them: dinner?"], closest: 2, typical: 1)
+        check(prompt.contains("Dana's own card") && prompt.contains("Lebanese: only the Lebanese words"),
+              "The prompt uses their own style card and the Lebanese rule")
+
+        check(VoiceBank.isLebanese("kifak") && VoiceBank.isLebanese("3am") && VoiceBank.isLebanese("bet2oul")
+              && !VoiceBank.isLebanese("3pm") && !VoiceBank.isLebanese("str8") && !VoiceBank.isLebanese("2nd") && !VoiceBank.isLebanese("hello"),
+              "Lebanese in Latin letters is told apart from numbers and slang")
+        check(VoiceBank.language("yalla hb") == "lebanese" && VoiceBank.language("q tal sexy") == "spanish"
+              && VoiceBank.language("see u at 3pm") == "english" && VoiceBank.language("كيفك") == "arabic", "Languages are told apart")
+        let habit = bank.habit(relation: "brother", people: [0])!
+        check(VoiceBank.offStyle("ye 8", habit) < VoiceBank.offStyle("Yes! I will definitely be there at eight o'clock.", habit),
+              "Short and lowercase beats long and proper for my brother")
+        check(VoiceBank.offStyle("yala hb", habit) < VoiceBank.offStyle("yalla habibi kifak", habit)
+              && VoiceBank.offStyle("ok", habit) < VoiceBank.offStyle("ok كيفك", habit),
+              "Lebanese I don't use with him and Arabic script count against a draft")
+
+        VoiceStub.requests = []
+        VoiceStub.replies = [[payload("he asks", ["Yes! I will definitely be there.", "Maybe tomorrow would be better for me.", "where"]),
+                              payload("he asks", ["ye", "tmrw?", "Where exactly should we meet?"]),
+                              payload("", ["", "", ""])]]
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [VoiceStub.self]
+        var settings = Preferences()
+        settings.thinkFirst = false
+        settings.apiKey = "sk-test-0123456789abcdef0123456789abcdef"
+        var api = AIClient(settings: settings, session: URLSession(configuration: config), voice: bank, learned: [])
+        api.voiceChat = "Dana Example"
+        let best = try await api.coaching(for: thread(4), language: .en)
+        check((VoiceStub.requests.first?["n"] as? Int) == 3, "Three drafts in one request when I know how I text them")
+        check(best.replies.map(\.reply) == ["ye", "tmrw?", "where"], "Each slot keeps the draft that's most me; broken drafts are dropped")
+        check(system(VoiceStub.requests.first ?? [:]).contains("Dana's own card"), "The open chat's name picks their own style")
+    }
+
+    static func learningChecks() {
+        let document = UUID(), now = Date()
+        func field(_ text: String, in id: UUID? = nil) -> DraftExcerpt {
+            DraftExcerpt(document: id ?? document, before: text, selected: nil, after: nil)
+        }
+        var mum = SavedChat(name: "Mum")
+        let someoneElse = SavedChat(name: mum.name)
+        let edit = ReplyEdit(chatID: mum.id, name: mum.name, field: field(""), suggestion: "Yes I'll be there", now: now)!
+        check(ReplyEdit(chatID: nil, name: "Mum", field: field(""), suggestion: "ok") == nil,
+              "A screenshot name alone cannot identify a saved conversation")
+        check(ReplyEdit(chatID: mum.id, name: mum.name, field: field("other words"), suggestion: "ok") == nil,
+              "A suggestion inserted into an existing draft cannot capture unrelated words")
+        check(edit.editedText(field("Yes I'll be there "), now: now) == nil,
+              "An unedited suggestion isn't a voice example")
+        let text = "ye hbb ill be there sunday"
+        check(edit.editedText(field(text), now: now) == text && mum.wording == nil,
+              "Typing an edit alone saves nothing")
+        check(!edit.isCurrent(field(""), now: now) && !edit.isCurrent(field(text, in: UUID()), now: now)
+              && !edit.isCurrent(field(text), now: now.addingTimeInterval(601)),
+              "Clearing the field, changing documents or waiting ten minutes ends Remember")
+        let example = SavedChat.Wording(id: UUID(), text: text)
+        mum.remember(example)
+        var plain = AIClient(settings: Preferences(), voice: nil)
+        plain.voiceChat = someoneElse.name
+        check(!plain.voiceSection([]).joined().contains(text), "Matching names never select saved wording")
+        plain.learned = mum.wording ?? []
+        check(plain.voiceSection([]).joined().contains(text) && mum.thread.isEmpty,
+              "Remember only provides examples to the selected conversation and keeps them out of its transcript")
+        mum.forget(example.id)
+        check(mum.wording == nil, "Undo removes just the saved example")
+        for i in 0..<30 { mum.remember(.init(id: UUID(), text: "saved-\(i)")) }
+        check(mum.wording?.count == 24 && VoiceLearning.promptSection(mum.wording ?? []).count == 10,
+              "Saved examples and prompt size are bounded")
+        check(VoiceLearning.scrub("mail me a.b@x.com or +34 612 345 678 www.x.com/y") == "mail me [email] or [phone] [link]",
+              "Emails, phone numbers and links are removed before saving")
+    }
+
+    static func flowChecks() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [VoiceStub.self]
+        let session = URLSession(configuration: config)
+        var prefs = Preferences()
+        prefs.thinkFirst = false
+        prefs.apiKey = "test-key"
+        let bank = sample()
+        let api = AIClient(settings: prefs, session: session, voice: bank)
+
+        // Single pass: examples, the context rule and a little thinking.
+        VoiceStub.requests = []; VoiceStub.replies = [payload("he can't until 11", ["si / donde?", "Me: ven\n[photo]", "a las 11?"])]
+        let one = try await api.coaching(for: thread(4), language: .es)
+        let first = VoiceStub.requests.first ?? [:]
+        check(VoiceStub.requests.count == 1, "A short chat makes one request")
+        check(system(first).contains("How I actually replied in similar moments") && system(first).contains(AIClient.contextRule),
+              "The reply prompt has my real examples and the rule to respect what was said")
+        check(first["model"] as? String == "gpt-5.4-mini" && first["reasoning_effort"] as? String == "low",
+              "Replies use gpt-5.4-mini with a little thinking")
+        check(one.replies[1].reply == "ven", "Replies are cleaned of Me: labels and media placeholders")
+
+        // Explicitly opt in for a difficult chat.
+        VoiceStub.requests = []
+        VoiceStub.replies = [planPayload,
+                             payload("", ["si despues de las 11\ndonde?", "mañana mejor?", "tomar algo?"])]
+        let two = try await api.coaching(for: thread(14), language: .es, thinkFirst: true)
+        let (plan, write) = (VoiceStub.requests.first ?? [:], VoiceStub.requests.last ?? [:])
+        check(VoiceStub.requests.count == 2, "An explicit Think first reply makes two requests")
+        check(!system(plan).contains("How I actually replied") && system(plan).contains("three short intentions")
+              && plan["model"] as? String == "gpt-5.4" && plan["reasoning_effort"] as? String == "medium",
+              "The first pass uses GPT-5.4 and omits the voice examples")
+        check(system(write).contains("How I actually replied") && user(write).contains("yes after 11, ask where")
+              && !user(write).contains("no puedo hasta las 11") && write["model"] as? String == "gpt-5.4-mini"
+              && write["reasoning_effort"] as? String == "none", "Mini uses the brief and voice examples to write the drafts")
+        check(two.read == "he can't until 11" && two.nextMove == "ask where" && two.replies.map(\.reply) ==
+              ["si despues de las 11 donde?", "mañana mejor?", "tomar algo?"],
+              "The answer keeps the plan's read and the voice pass's replies, one message each")
+
+        // The per-reply option can override the saved default.
+        var always = prefs; always.thinkFirst = true
+        VoiceStub.requests = []; VoiceStub.replies = [payload("ok", ["a", "b", "c"])]
+        _ = try await AIClient(settings: always, session: session, voice: bank).coaching(for: thread(14), language: .es, thinkFirst: false)
+        check(VoiceStub.requests.count == 1, "Think first can be turned off")
+        VoiceStub.requests = []; VoiceStub.replies = [planPayload, payload("", ["x", "y", "z"])]
+        _ = try await AIClient(settings: always, session: session, voice: bank).coaching(for: thread(2), language: .es)
+        check(VoiceStub.requests.count == 2, "Think first can be turned on for short chats")
+
+        // Pasted voice examples also work on the single-request path.
+        var pasted = prefs; pasted.myTexts = "buscas ya?"
+        VoiceStub.requests = []; VoiceStub.replies = [payload("ok", ["a", "b", "c"])]
+        _ = try await AIClient(settings: pasted, session: session, voice: nil).coaching(for: thread(14), language: .es)
+        check(VoiceStub.requests.count == 1 && system(VoiceStub.requests[0]).contains("- buscas ya?"),
+              "Without a bank it falls back to my pasted texts, one request")
+
+        // Translations of my own messages get a few examples; incoming ones don't.
+        check(api.translationPrompt(Direction(from: .en, to: .es), text: "where are you").contains("How I actually replied"),
+              "My outgoing messages are written in my voice")
+        check(!api.translationPrompt(Direction(from: .es, to: .en), text: "donde estas").contains("How I actually replied"),
+              "Incoming messages are translated plainly")
+
+        // Older models don't get the thinking setting.
+        var old = prefs; old.model = "gpt-4o-mini"
+        check(AIClient.reasoning("low", model: old.modelName) == nil && AIClient.reasoning(nil, model: "gpt-5.4-mini") == "none",
+              "Only GPT-5 models get a thinking setting, and none by default")
+
+        // Saved settings move off the retiring model and gain who-I'm-talking-to.
+        let saved = Data(#"{"model":"gpt-4.1-mini","mode":{"name":"Grindr – meet up","goal":"g","style":"s","rules":"r","replyStyles":["a","b","c"]}}"#.utf8)
+        let loaded = try JSONDecoder().decode(Preferences.self, from: saved)
+        check(loaded.modelName == "gpt-5.4-mini" && loaded.mode.app == "Grindr" && loaded.mode.talkingTo?.contains("dating app") == true
+              && loaded.thinkFirst == nil, "Saved settings move to gpt-5.4-mini and learn it's Grindr")
+    }
+
+    static func main() async throws {
+        check(VoiceBank.words("¿Tienes SITIO? 😈 qué") == ["tienes", "sitio", "😈", "que"],
+              "Words are lowercased, accents folded, emoji kept")
+
+        let bank = sample()
+        let grindr = bank.pick(app: "Grindr", relation: "a guy on a dating app", context: ["Them: tienes sitio?"], closest: 2, typical: 1)
+        check(grindr.closest.first?.m == "si\nven", "The closest moment comes first")
+        check(grindr.closest.allSatisfy { $0.a == "Grindr" }, "Same app and kind of person beat a similar line from another chat")
+        let mum = bank.pick(app: "WhatsApp", relation: "mum", context: ["Them: tienes sitio?"], closest: 1, typical: 1)
+        check(mum.closest.first?.m == "yes hb", "A different person gets their own examples for the same words")
+        check(bank.relationIndex("Mum") == 1 && bank.relationIndex("dating app") == 0 && bank.relationIndex(nil) == nil,
+              "Kinds of people match loosely")
+
+        let prompt = bank.voicePrompt(app: "Grindr", relation: "a guy on a dating app", context: ["Them: tienes sitio?"], closest: 2, typical: 1)
+        check(prompt.contains("Them: tienes sitio?\nMe: si\nMe: ven"), "Examples show each of my messages on its own line")
+        check(prompt.contains("- usually 2 words") && !prompt.contains("usually 3 words"), "The style card is this person's")
+
+        check(VoiceBank.tidy("  si \nMe: ven\n[photo]\nme: [video]\n```\n") == "si\nven",
+              "Replies drop media placeholders, Me: labels and code fences")
+
+        let path = CommandLine.arguments.dropFirst().first ?? "PrivateData/app/VoiceBank.json"
+        if let data = FileManager.default.contents(atPath: path) {
+            let start = Date()
+            let real = try? VoiceBank(data: data)
+            let loaded = Date().timeIntervalSince(start)
+            check(real != nil && (real?.examples.count ?? 0) > 1000, "The real bank loads (\(real?.examples.count ?? 0) examples)")
+            if let real {
+                let t = Date()
+                let text = real.voicePrompt(app: "Grindr", relation: "dating app", context: ["Them: hola q tal", "Them: q buscas?"])
+                let picked = Date().timeIntervalSince(t)
+                print(String(format: "  load %.0f ms, pick %.0f ms, prompt %d characters", loaded * 1000, picked * 1000, text.count))
+                check(loaded < 1.5 && picked < 0.3, "Loading and picking are fast enough for the keyboard")
+                check(text.contains("Me: ") && text.count < 12_000, "The prompt has examples and stays small")
+            }
+        } else {
+            print("SKIP real bank (no file at \(path))")
+        }
+        try await flowChecks()
+        try await personChecks()
+        learningChecks()
+        print(failures == 0 ? "All voice checks passed." : "\(failures) voice check(s) failed.")
+        exit(failures == 0 ? 0 : 1)
+    }
+}

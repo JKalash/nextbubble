@@ -1,0 +1,324 @@
+import Foundation
+import NaturalLanguage
+
+enum ChatLanguage: String, Codable, CaseIterable, Identifiable {
+    case en, es, fr, it, pt, de
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .en: return "English"
+        case .es: return "Spanish"
+        case .fr: return "French"
+        case .it: return "Italian"
+        case .pt: return "Portuguese"
+        case .de: return "German"
+        }
+    }
+
+    var code: String { rawValue.uppercased() }
+
+    var nl: NLLanguage {
+        switch self {
+        case .en: return .english
+        case .es: return .spanish
+        case .fr: return .french
+        case .it: return .italian
+        case .pt: return .portuguese
+        case .de: return .german
+        }
+    }
+}
+
+enum SpanishVariety: String, Codable, CaseIterable, Identifiable {
+    case match, spain, mexico, latinAmerica
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .match: return "Match how they write"
+        case .spain: return "Spain"
+        case .mexico: return "Mexico"
+        case .latinAmerica: return "Latin America (neutral)"
+        }
+    }
+
+    var instruction: String {
+        switch self {
+        case .match: return "For Spanish, match the other person's regional variety and slang. Match their level of formality. If unclear, use neutral phrasing."
+        case .spain: return "For Spanish, use casual Spanish from Spain."
+        case .mexico: return "For Spanish, use casual Mexican Spanish."
+        case .latinAmerica: return "For Spanish, use casual, neutral Latin American Spanish."
+        }
+    }
+}
+
+/// What you want out of a conversation. New use cases are new modes, not new code.
+struct ChatMode: Codable, Equatable {
+    var name: String
+    var goal: String
+    var style: String
+    var rules: String
+    var replyStyles: [String]
+    /// For writing in my voice: which app and who I'm talking to (one of VoiceBank.shared?.relations).
+    var app: String? = nil
+    var talkingTo: String? = nil
+
+    static let conversation = ChatMode(
+        name: "Everyday conversation",
+        goal: "Help me respond to the latest message in a way that fits the conversation.",
+        style: "Natural, concise texting. Match my writing examples and use the tone the conversation calls for.",
+        rules: "Keep the meaning and facts straight. Ask a short question if needed. Let me decide what to send.",
+        replyStyles: ["Natural", "Warmer", "Direct"]
+    )
+
+    static let meetUp = ChatMode(
+        name: "Grindr – meet up",
+        goal: "If he's interested, get to meeting up fast: pics, what he's into, then where and when.",
+        style: "Very short, 1 to 5 words. All lowercase. No accents, no ¿ or ¡, no full stops, almost never emoji. "
+            + "Direct and to the point, never cute, poetic or playful. Casual texting Spanish with tú, never usted "
+            + "(vale, ven, sexy, chico, bn, q, haha not jaja).",
+        rules: "Match his energy. One question at a time. If he's cold or says no, exit short and friendly. Explain slang and abbreviations.",
+        replyStyles: ["Keep it going", "Turn it up", "Meet now"],
+        app: "Grindr",
+        talkingTo: "a guy I'm chatting with on a gay dating app"
+    )
+
+    /// The first default. Saved settings that still match it are moved to the current default.
+    static let firstDefault = ChatMode(
+        name: "Grindr – meet up",
+        goal: "If there's mutual interest, move from chatting to meeting up soon. Keep it fun and confident, not pushy.",
+        style: "Short texts, flirty, casual, light emoji, lowercase is fine.",
+        rules: "Match his energy. If he's cold or says no, help me exit politely. Explain slang and abbreviations.",
+        replyStyles: ["Keep it flowing", "Flirt more", "Move to meeting"]
+    )
+
+    /// Moves each field that was never edited from the first default to the current one.
+    func upgraded() -> ChatMode {
+        var mode = self
+        let old = Self.firstDefault, new = Self.meetUp
+        if mode.goal == old.goal { mode.goal = new.goal }
+        if mode.style == old.style { mode.style = new.style }
+        if mode.rules == old.rules { mode.rules = new.rules }
+        if mode.replyStyles == old.replyStyles { mode.replyStyles = new.replyStyles }
+        if mode.name == new.name, mode.app == nil, mode.talkingTo == nil { mode.app = new.app; mode.talkingTo = new.talkingTo }
+        return mode == new ? Self.conversation : mode
+    }
+
+    /// Always exactly three, padded from the default mode if needed.
+    var threeStyles: [String] {
+        let cleaned = replyStyles.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return Array((cleaned + Self.conversation.replyStyles).prefix(3))
+    }
+}
+
+struct Preferences: Codable, Equatable {
+    var primary: ChatLanguage = .en
+    var partner: ChatLanguage = .es
+    var apiKey = ""
+    /// Clipboard version at opt-in. Previously copied text is skipped.
+    var clipboardOptInChangeCount: Int?
+    var automaticTranslation: Bool?
+    var automaticReplies: Bool?
+    var previewDrafts: Bool?
+    var model = Preferences.defaultModel
+    var plannerModel = Preferences.defaultPlannerModel
+    var spanish = SpanishVariety.match
+    var aboutMe = ""
+    /// Real messages I've sent, one per line. Reply ideas and translations copy this voice.
+    var myTexts = ""
+    var mode = ChatMode.conversation
+    /// The default for the per-reply Think first control.
+    var thinkFirst: Bool?
+
+    static let defaultModel = "gpt-5.4-mini"
+    static let defaultPlannerModel = "gpt-5.4"
+    /// Earlier default; it shuts down on 14 Jan 2027, so saved settings still using it move on.
+    static let retiredModels = ["gpt-4.1-mini"]
+
+    init() {}
+
+    // Settings saved by older versions lack newer keys. Missing or unreadable values fall back to defaults.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let base = Preferences()
+        primary = (try? c.decodeIfPresent(ChatLanguage.self, forKey: .primary)) ?? base.primary
+        partner = (try? c.decodeIfPresent(ChatLanguage.self, forKey: .partner)) ?? base.partner
+        apiKey = (try? c.decodeIfPresent(String.self, forKey: .apiKey)) ?? base.apiKey
+        clipboardOptInChangeCount = (try? c.decodeIfPresent(Int.self, forKey: .clipboardOptInChangeCount)) ?? nil
+        automaticTranslation = (try? c.decodeIfPresent(Bool.self, forKey: .automaticTranslation)) ?? nil
+        automaticReplies = (try? c.decodeIfPresent(Bool.self, forKey: .automaticReplies)) ?? nil
+        previewDrafts = (try? c.decodeIfPresent(Bool.self, forKey: .previewDrafts)) ?? nil
+        model = (try? c.decodeIfPresent(String.self, forKey: .model)) ?? base.model
+        if Self.retiredModels.contains(model.trimmingCharacters(in: .whitespacesAndNewlines)) { model = Self.defaultModel }
+        plannerModel = (try? c.decodeIfPresent(String.self, forKey: .plannerModel)) ?? base.plannerModel
+        thinkFirst = (try? c.decodeIfPresent(Bool.self, forKey: .thinkFirst)) ?? nil
+        spanish = (try? c.decodeIfPresent(SpanishVariety.self, forKey: .spanish)) ?? base.spanish
+        aboutMe = (try? c.decodeIfPresent(String.self, forKey: .aboutMe)) ?? base.aboutMe
+        myTexts = (try? c.decodeIfPresent(String.self, forKey: .myTexts)) ?? base.myTexts
+        mode = ((try? c.decodeIfPresent(ChatMode.self, forKey: .mode)) ?? base.mode).upgraded()
+        if primary == partner { partner = primary == .en ? .es : .en }
+    }
+
+    var pair: [ChatLanguage] { [primary, partner] }
+
+    var translatesAutomatically: Bool { automaticTranslation ?? (clipboardOptInChangeCount != nil) }
+    var suggestsRepliesAutomatically: Bool { automaticReplies == true }
+    var plansReplies: Bool { thinkFirst ?? true }
+
+    mutating func setAutomaticReplies(_ enabled: Bool, pasteboardVersion: Int) {
+        if enabled, !suggestsRepliesAutomatically || clipboardOptInChangeCount == nil {
+            clipboardOptInChangeCount = pasteboardVersion
+        } else if !enabled {
+            clipboardOptInChangeCount = nil
+        }
+        automaticReplies = enabled
+        automaticTranslation = enabled
+    }
+
+    /// Automatic drafts use a language learned from this conversation, never the default second language.
+    func automaticDraftDirection(for text: String, chatLanguage: ChatLanguage?) -> Direction? {
+        guard let chatLanguage, chatLanguage != primary else { return nil }
+        let draftLanguage = LanguageDetector.confidentLanguage(in: text) ?? primary
+        return draftLanguage == primary ? Direction(from: primary, to: chatLanguage) : nil
+    }
+
+    var modelName: String {
+        let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? Self.defaultModel : trimmed
+    }
+
+    var plannerModelName: String {
+        let trimmed = plannerModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? Self.defaultPlannerModel : trimmed
+    }
+
+    /// Direction picked on the phone. `theirs` is the language the other person has been using.
+    func direction(for text: String, origin: InputOrigin, theirs: ChatLanguage? = nil) -> Direction {
+        let destination = theirs == primary ? partner : (theirs ?? partner)
+        let fallback = origin == .incoming ? (theirs ?? primary) : primary
+        let source = LanguageDetector.confidentLanguage(in: text)
+            ?? LanguageDetector.detect(text, pair: [primary, destination], fallback: fallback)
+        return Direction(from: source, to: source == primary ? destination : primary)
+    }
+}
+
+struct Direction: Equatable {
+    let from: ChatLanguage
+    let to: ChatLanguage
+    init(from: ChatLanguage, to: ChatLanguage) {
+        self.from = from
+        self.to = to
+    }
+}
+
+struct Suggestion: Codable, Equatable {
+    let style: String
+    let reply: String
+    let meaning: String
+}
+
+/// The AI's read of the chat: what they mean, what to do next and three replies.
+struct Coaching: Codable, Equatable {
+    let read: String
+    let nextMove: String
+    let replies: [Suggestion]
+
+    enum CodingKeys: String, CodingKey {
+        case read, replies
+        case nextMove = "next_move"
+    }
+}
+
+struct TranslateIssue: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+// Context before the caret is a host-provided excerpt. Never assume it is a whole field.
+struct DraftExcerpt: Equatable {
+    let document: UUID
+    let before: String?
+    let selected: String?
+    let after: String?
+
+    var hasSelection: Bool { !(selected ?? "").isEmpty }
+
+    var source: String {
+        if hasSelection { return selected ?? "" }
+        return before?.components(separatedBy: .newlines).last ?? ""
+    }
+
+    func deletionsBeforeInsert(current: Self?, pasted: Bool) throws -> Int {
+        // A person can select the exact previewed excerpt while this result is open.
+        // Confirm both boundaries so an identical phrase elsewhere cannot be replaced.
+        if !pasted, !hasSelection, !source.isEmpty, let current,
+           current.document == document, current.selected == source, current.after == after,
+           (current.before ?? "") == String((before ?? "").dropLast(source.count)) {
+            return 0
+        }
+        guard self == current else {
+            throw TranslateIssue("The text or cursor changed. Close this preview and translate again.")
+        }
+        // UIKit replaces a selection in one edit. Clipboard results otherwise insert at the caret.
+        if hasSelection || pasted { return 0 }
+        guard !source.isEmpty else {
+            throw TranslateIssue("Select the original excerpt in the compose box, then tap Replace again.")
+        }
+        return source.count
+    }
+}
+
+enum InputOrigin {
+    case incoming, writing
+}
+
+// A proxy can delete a whole emoji or just its final component. Measure the actual
+// UTF-16 suffix removed before issuing another backspace. The host can expose more
+// preceding context as its text window shifts.
+@MainActor
+enum TextEdit {
+    static func erase(_ suffix: String, from anchor: DraftExcerpt,
+                      read: () -> DraftExcerpt?, backspace: () -> Void,
+                      restore: (String) -> Void) async throws {
+        var remaining = Array(suffix.utf16)
+        let original = remaining
+        var lastConfirmed = anchor
+        do {
+            while !remaining.isEmpty {
+                try Task.checkCancellation()
+                guard let before = read(), before == lastConfirmed, !before.hasSelection,
+                      let visible = before.before, !visible.isEmpty else { throw changed() }
+                let context = Array(visible.utf16)
+                let overlap = min(context.count, remaining.count)
+                guard context.suffix(overlap).elementsEqual(remaining.suffix(overlap)) else { throw changed() }
+                let maximum = min(visible.last!.utf16.count, remaining.count)
+                backspace()
+                var observed: DraftExcerpt?
+                for attempt in 0..<12 {
+                    if let next = read(), next != before { observed = next; break }
+                    if attempt < 11 { try await Task.sleep(nanoseconds: 4_000_000) }
+                }
+                guard let next = observed, next.document == before.document, !next.hasSelection,
+                      (next.after ?? "") == (before.after ?? "") else { throw changed() }
+                let updated = Array((next.before ?? "").utf16)
+                // Prefer the longest matching overlap with the old window.
+                guard let removed = (1...maximum).first(where: {
+                    updated.suffix(context.count - $0).elementsEqual(context.dropLast($0))
+                }) else { throw changed() }
+                remaining.removeLast(removed)
+                lastConfirmed = next
+            }
+        } catch {
+            if remaining.count < original.count, read() == lastConfirmed {
+                restore(String(decoding: original.dropFirst(remaining.count), as: UTF16.self))
+            }
+            throw error
+        }
+    }
+
+    private static func changed() -> TranslateIssue {
+        TranslateIssue("The text field changed or stopped reporting edits. Check the draft before trying again.")
+    }
+}

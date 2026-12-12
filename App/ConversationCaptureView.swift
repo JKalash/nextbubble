@@ -1,0 +1,316 @@
+import PhotosUI
+import SwiftUI
+
+struct CaptureConversationView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var screenshot: PhotosPickerItem?
+    @State private var pending: ChatCapture?
+    @State private var review: CaptureDraft?
+    @State private var preparing = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            Text("Capture a conversation")
+                .font(.largeTitle.bold()).tracking(-1).accessibilityAddTraits(.isHeader)
+            if let pending {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Screenshot ready", systemImage: "text.viewfinder")
+                        .foregroundStyle(Style.accent).font(.subheadline.weight(.semibold))
+                    Text(pending.title ?? "Conversation").font(.title2.bold()).lineLimit(1)
+                    Text("Check the speakers before using this chat. Available until \(pending.capturedAt.addingTimeInterval(ChatCapture.lifetime).formatted(date: .omitted, time: .shortened)).")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button("Review screenshot") { review = CaptureDraft(capture: pending, source: .shared) }
+                        .buttonStyle(CompanionPrimaryButtonStyle())
+                }
+                .padding(16).cardSurface()
+                .task(id: pending.id) {
+                    let delay = pending.capturedAt.addingTimeInterval(ChatCapture.lifetime).timeIntervalSinceNow
+                    try? await Task.sleep(for: .seconds(max(0, delay) + 0.1))
+                    if !Task.isCancelled { refresh() }
+                }
+            } else {
+                Text("For one message, just copy it in your chat. For the whole exchange, share a screenshot.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 11) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.title2.weight(.medium)).foregroundStyle(Style.accent)
+                        .frame(width: 44, height: 44).background(Style.accentWash, in: RoundedRectangle(cornerRadius: 13))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Share → NextBubble").font(.headline)
+                        Text("Tap the screenshot preview in your chat, then share it to NextBubble.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                Label("Back in your chat, tap Review screenshot above the keys.", systemImage: "keyboard")
+                    .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                PhotosPicker(selection: $screenshot, matching: .images, preferredItemEncoding: .current) {
+                    Label(preparing ? "Reading screenshot…" : "Choose a screenshot", systemImage: "photo")
+                }
+                .buttonStyle(CompanionPrimaryButtonStyle(prominent: pending == nil)).disabled(preparing)
+                HStack {
+                    Button("Try a sample", action: openSample)
+                    Spacer()
+                    if #available(iOS 18.0, *) {
+                        NavigationLink("Set up Back Tap", value: CompanionRoute.shortcut)
+                    }
+                }
+                .font(.subheadline.weight(.semibold)).disabled(preparing).frame(minHeight: 32)
+            }
+            .padding(16).cardSurface(radius: 22)
+            if let error { Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.red) }
+        }
+        .onAppear(perform: refresh)
+        .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
+        .task(id: screenshot) {
+            guard let screenshot else { return }
+            await prepare(screenshot)
+        }
+        .sheet(item: $review, onDismiss: refresh) { draft in
+            NavigationStack {
+                CaptureReviewView(draft: draft)
+            }
+            .tint(Style.accent)
+        }
+    }
+
+    private func refresh() {
+        do {
+            pending = try ChatCaptureInbox.latest()
+            error = nil
+        }
+        catch { self.error = error.localizedDescription }
+    }
+
+    private func openSample() {
+        let sample = ChatCapture(title: "Sam", lines: [
+            .init(speaker: .me, text: DemoAvailability.freeAfterTwo.earlierMessage),
+            .init(speaker: .them, text: DemoAvailability.incoming)
+        ])
+        review = CaptureDraft(capture: sample, source: .sample)
+    }
+
+    private func prepare(_ item: PhotosPickerItem) async {
+        preparing = true
+        error = nil
+        defer {
+            if screenshot == item {
+                preparing = false
+                screenshot = nil
+            }
+        }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                throw TranslateIssue("Couldn’t open that screenshot. Choose another image.")
+            }
+            let capture = try await Task.detached(priority: .userInitiated) {
+                try ChatScreenshotOCR.capture(data: data)
+            }.value
+            try Task.checkCancellation()
+            review = CaptureDraft(capture: capture, source: .photo)
+        } catch {
+            if !Task.isCancelled { self.error = error.localizedDescription }
+        }
+    }
+}
+
+private struct CaptureDraft: Identifiable {
+    enum Source { case sample, shared, photo }
+
+    let capture: ChatCapture
+    let source: Source
+    var id: UUID { capture.id }
+}
+
+private struct CaptureReviewView: View {
+    @Environment(\.dismiss) private var dismiss
+    let draft: CaptureDraft
+    @State private var capture: ChatCapture
+    @State private var ready = false
+    @State private var naming = false
+    @State private var name: String
+    @State private var saved = false
+    @State private var error: String?
+
+    init(draft: CaptureDraft) {
+        self.draft = draft
+        _capture = State(initialValue: draft.capture)
+        _name = State(initialValue: draft.capture.title ?? "")
+    }
+
+    var body: some View {
+        CompanionPage {
+            if ready { readyView }
+            else { reviewView }
+            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+        }
+        .navigationTitle(draft.source == .sample ? "Sample capture" : "Capture")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+        }
+        .alert("Save this conversation", isPresented: $naming) {
+            TextField("Person or conversation name", text: $name)
+            Button("Save", action: save).disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Save the reviewed messages on this device so you can use them again.")
+        }
+    }
+
+    private var reviewView: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            CompanionHeading("Review the capture",
+                             detail: "Check who said what. Exclude anything you don’t want to include.")
+            if let title = capture.title { Text(title).font(.headline) }
+            VStack(spacing: 0) {
+                ForEach($capture.lines) { $line in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(line.text).font(.subheadline)
+                            .foregroundStyle(line.speaker == .unknown ? .secondary : .primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Picker("Speaker for \(line.text)", selection: $line.speaker) {
+                            Text("Them").tag(ChatCapture.Speaker.them)
+                            Text("Me").tag(ChatCapture.Speaker.me)
+                            Text("Exclude").tag(ChatCapture.Speaker.unknown)
+                        }
+                        .labelsHidden().pickerStyle(.menu).controlSize(.small)
+                    }
+                    .padding(11)
+                    if line.id != capture.lines.last?.id { Divider().padding(.horizontal, 11) }
+                }
+            }
+            .cardSurface()
+            Button(draft.source == .sample ? "Use this context" : "Use in the keyboard", action: prepareForKeyboard)
+                .buttonStyle(CompanionPrimaryButtonStyle()).disabled(!hasIncoming)
+            if !hasIncoming {
+                Text("Choose at least one message from them to reply to.")
+                    .foregroundStyle(.secondary).font(.footnote)
+            }
+        }
+    }
+
+    private var readyView: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            CompanionHeading("Context ready", detail: readyDetail, icon: "checkmark.circle")
+            if draft.source == .sample {
+                NavigationLink {
+                    ConversationDemoView(reviewedSample: capture.thread)
+                } label: { Text("Try a reply with this context") }
+                    .buttonStyle(CompanionPrimaryButtonStyle())
+            } else {
+                Button("Done") { dismiss() }.buttonStyle(CompanionPrimaryButtonStyle())
+                Button(saved ? "Saved for next time" : "Save for next time", systemImage: saved ? "checkmark" : "bookmark") {
+                    naming = true
+                }
+                .buttonStyle(.bordered).disabled(saved)
+            }
+        }
+    }
+
+    private var hasIncoming: Bool { capture.thread.turns.contains { $0.speaker == .them } }
+
+    private var readyDetail: String {
+        if draft.source == .sample {
+            let count = capture.thread.turns.count
+            return count == 1 ? "One reviewed message is ready to use." : "\(count) reviewed messages are ready to use."
+        }
+        return "Return to your chat and tap Review screenshot above the keys. Check the speakers, then tap Suggest reply."
+    }
+
+    private func prepareForKeyboard() {
+        guard hasIncoming else { return }
+        do {
+            switch draft.source {
+            case .sample: break
+            case .photo: try ChatCaptureInbox.publish(capture)
+            case .shared: try ChatCaptureInbox.updateReview(capture, replacing: draft.capture)
+            }
+            error = nil
+            ready = true
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func save() {
+        guard ready, draft.source != .sample, let conversation = capture.conversationToKeep(named: name) else { return }
+        do {
+            guard try SavedChatStore.keychain.save(conversation) else {
+                throw TranslateIssue("This screenshot was already saved. You can find it in Saved conversations.")
+            }
+            error = nil
+            saved = true
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct CaptureShortcutView: View {
+    @Environment(\.openURL) private var openURL
+    @State private var error: String?
+    @State private var showSteps = false
+
+    var body: some View {
+        CompanionPage {
+            CompanionHeading("Capture with Back Tap",
+                             detail: "Tap the back of your iPhone to capture the chat you’re looking at.",
+                             icon: "bolt")
+            if #available(iOS 18.0, *) {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Add Capture Conversation").font(.headline)
+                    if let shortcutURL {
+                        Button("Get the capture shortcut", systemImage: "arrow.up.right") { open(shortcutURL) }
+                            .buttonStyle(CompanionPrimaryButtonStyle())
+                    } else {
+                        Button("Open Shortcuts", systemImage: "arrow.up.right") {
+                            open(URL(string: "shortcuts://create-shortcut")!)
+                        }
+                        .buttonStyle(CompanionPrimaryButtonStyle())
+                    }
+                    DisclosureGroup("Shortcut actions", isExpanded: $showSteps) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Add Take Screenshot to a new shortcut.")
+                            Text("Add NextBubble’s Capture Chat Screenshot action. Choose the Take Screenshot result as its Screenshot input.")
+                            Text("Name the shortcut Capture Conversation.")
+                        }
+                        .padding(.top, 6).font(.subheadline).foregroundStyle(.secondary)
+                    }.font(.subheadline.weight(.medium))
+                }
+                .padding(15).cardSurface()
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Assign it to Back Tap").font(.headline)
+                    Text("In iOS Settings, open Accessibility → Touch → Back Tap. Choose Double Tap or Triple Tap and select Capture Conversation.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button("Open iOS Settings", systemImage: "arrow.up.right") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { open(url) }
+                    }.buttonStyle(.bordered)
+                }
+                .padding(15).cardSurface()
+                NavigationLink("Check for a recent capture", value: CompanionRoute.capture)
+                    .buttonStyle(.bordered)
+            } else {
+                Text("The capture shortcut is available on iOS 18 or later. You can share a screenshot to NextBubble on your current version.")
+                    .foregroundStyle(.secondary)
+            }
+            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+        }
+        .navigationTitle("Back Tap").navigationBarTitleDisplayMode(.inline)
+        .onAppear { showSteps = shortcutURL == nil }
+    }
+
+    private var shortcutURL: URL? {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "CaptureShortcutURL") as? String,
+              let url = URL(string: value), url.scheme == "https",
+              let host = url.host, ["icloud.com", "www.icloud.com"].contains(host),
+              url.path.hasPrefix("/shortcuts/"), url.pathComponents.count == 3 else { return nil }
+        return url
+    }
+
+    private func open(_ url: URL) {
+        error = nil
+        openURL(url) { accepted in
+            if !accepted { error = "Couldn’t open that link. Try opening the app from your Home Screen." }
+        }
+    }
+}

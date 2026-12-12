@@ -1,0 +1,347 @@
+import SwiftUI
+
+@main
+struct NextBubbleApp: App {
+    var body: some Scene {
+        WindowGroup { HomeView() }
+    }
+}
+
+enum CompanionRoute: Hashable {
+    case demo, setup, practice, capture, shortcut, conversations, voice, privacy, settings, connection
+}
+
+struct HomeView: View {
+    @AppStorage("companionSeenDemo") private var seenDemo = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var preferences = Preferences()
+    @State private var setupCheck = KeyboardSetupCheck()
+    @State private var path: [CompanionRoute] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if seenDemo { home }
+                else { welcome }
+            }
+            .navigationTitle("NextBubble")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if seenDemo {
+                    ToolbarItem(placement: .primaryAction) {
+                        NavigationLink(value: CompanionRoute.settings) {
+                            Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
+                        }
+                    }
+                }
+            }
+            .navigationDestination(for: CompanionRoute.self, destination: destination)
+        }
+        .tint(Style.accent)
+        .onAppear(perform: refresh)
+        .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
+        .onChange(of: path) { _, routes in if routes.isEmpty { refresh() } }
+    }
+
+    private var welcome: some View {
+        ConversationDemoView(firstRun: true, onFinish: { finishDemo() })
+    }
+
+    private var home: some View {
+        CompanionPage {
+            CaptureConversationView()
+            if let nextStep = setupCheck.nextStep(for: preferences) {
+                NavigationLink(value: CompanionRoute.setup) {
+                    CompanionRow("Finish keyboard setup", icon: "keyboard", detail: nextStep)
+                        .background(Style.accentWash, in: RoundedRectangle(cornerRadius: 16))
+                }.buttonStyle(.plain)
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                Text("Make it yours").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                VStack(spacing: 0) {
+                    NavigationLink(value: CompanionRoute.voice) {
+                        CompanionRow("Your voice", icon: "waveform", detail: "Teach it how you text")
+                    }
+                    Divider().padding(.leading, 50)
+                    NavigationLink(value: CompanionRoute.conversations) {
+                        CompanionRow("Saved conversations", icon: "bubble.left.and.bubble.right",
+                                     detail: "Choose when to use earlier messages")
+                    }
+                }
+                .buttonStyle(.plain).cardSurface()
+            }
+            NavigationLink(value: CompanionRoute.demo) {
+                Label("Replay the sample chat", systemImage: "arrow.counterclockwise")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: CompanionRoute) -> some View {
+        switch route {
+        case .demo:
+            ConversationDemoView(
+                firstRun: !seenDemo,
+                onFinish: {
+                    if seenDemo { path = [] }
+                    else { finishDemo() }
+                })
+        case .setup:
+            QuickSetupView(preferences: preferences, onFinish: { path = [] })
+        case .practice:
+            KeyboardPracticeView(automatic: preferences.suggestsRepliesAutomatically)
+        case .capture:
+            CompanionPage { CaptureConversationView() }
+                .navigationTitle("Capture").navigationBarTitleDisplayMode(.inline)
+        case .shortcut:
+            CaptureShortcutView()
+        case .conversations:
+            SavedChatsView()
+        case .voice:
+            VoiceSettingsView()
+        case .privacy:
+            CompanionPrivacyView()
+        case .settings:
+            SettingsView()
+        case .connection:
+            DeveloperConnectionView()
+        }
+    }
+
+    private func finishDemo() {
+        seenDemo = true
+        path = [.setup]
+    }
+
+    private func refresh() {
+        if let latest = try? Vault.load() { preferences = latest }
+        setupCheck = KeyboardSetupCheck.load()
+    }
+}
+
+struct CompanionPage<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) { content }
+                .padding(.horizontal, 22).padding(.vertical, 16)
+                .frame(maxWidth: 570).frame(maxWidth: .infinity)
+        }
+        .background(Style.paper.ignoresSafeArea())
+        .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+struct CompanionHeading: View {
+    let title: String
+    let detail: String
+    let icon: String?
+
+    init(_ title: String, detail: String, icon: String? = nil) {
+        self.title = title
+        self.detail = detail
+        self.icon = icon
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Style.accent)
+                    .frame(width: 42, height: 42)
+                    .background(Style.accentWash, in: RoundedRectangle(cornerRadius: 13))
+                    .accessibilityHidden(true)
+            }
+            Text(title).font(.largeTitle.bold()).tracking(-0.9).accessibilityAddTraits(.isHeader)
+            Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct CompanionPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    var prominent = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .padding(.horizontal, 14)
+            .foregroundStyle(prominent ? Style.onPrimary : Style.accent)
+            .background(prominent ? Style.primaryFill : Style.accentWash, in: RoundedRectangle(cornerRadius: 13))
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.43)
+    }
+}
+
+struct CompanionRow: View {
+    let title: String
+    let icon: String
+    let detail: String?
+
+    init(_ title: String, icon: String, detail: String? = nil) {
+        self.title = title
+        self.icon = icon
+        self.detail = detail
+    }
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon).foregroundStyle(Style.accent).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Style.ink)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary).accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 46)
+        .contentShape(Rectangle())
+    }
+}
+
+struct SavedChatsView: View {
+    @State private var chats: [SavedChat] = []
+    @State private var error: String?
+    private let store = SavedChatStore.keychain
+
+    var body: some View {
+        List {
+            Section {
+                if chats.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("No saved conversations yet").font(.headline)
+                        Text("Review a screenshot and choose Save for next time to keep the exchange.")
+                            .foregroundStyle(.secondary)
+                        NavigationLink("Capture a conversation", value: CompanionRoute.capture)
+                    }
+                    .padding(.vertical, 7)
+                }
+                ForEach(chats) { chat in
+                    NavigationLink {
+                        SavedChatDetail(initial: chat, onChange: refresh)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(chat.name)
+                            let count = chat.thread.turns.count
+                            Text(count == 1 ? "1 message" : "\(count) messages")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let latest = chat.thread.turns.last {
+                                Text(latest.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                if !chats.isEmpty { Text("Choose a saved conversation in the keyboard when its earlier messages would help.") }
+            }
+            if let error { Text(error).font(.subheadline).foregroundStyle(.red) }
+        }
+        .navigationTitle("Saved conversations")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: refresh)
+    }
+
+    private func refresh() {
+        do {
+            chats = try store.list()
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+private struct SavedChatDetail: View {
+    @State private var chat: SavedChat
+    @State private var message = ""
+    @State private var speaker = Turn.Speaker.them
+    @State private var error: String?
+    @State private var confirmingRemoval = false
+    @Environment(\.dismiss) private var dismiss
+    private let store = SavedChatStore.keychain
+    private let onChange: () -> Void
+
+    init(initial: SavedChat, onChange: @escaping () -> Void) {
+        _chat = State(initialValue: initial)
+        self.onChange = onChange
+    }
+
+    var body: some View {
+        List {
+            Section {
+                NavigationLink {
+                    ChatVoiceView(chat: chat)
+                } label: {
+                    Label("How you text \(chat.name)", systemImage: "waveform")
+                }
+            }
+            Section("Add a message") {
+                Picker("Who said it?", selection: $speaker) {
+                    Text("Them").tag(Turn.Speaker.them)
+                    Text("Me").tag(Turn.Speaker.me)
+                }.pickerStyle(.segmented)
+                TextField("Message", text: $message, axis: .vertical).lineLimit(2...5)
+                HStack {
+                    PasteButton(payloadType: String.self) { items in
+                        if let text = items.first { message = text }
+                    }.labelStyle(.titleOnly).controlSize(.small)
+                    Spacer()
+                    Button("Save message", action: addMessage)
+                        .buttonStyle(.borderless)
+                        .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            Section("Recent messages") {
+                if chat.thread.isEmpty {
+                    Text("No messages yet").foregroundStyle(.secondary)
+                }
+                ForEach(Array(chat.thread.turns.enumerated().reversed()), id: \.offset) { _, turn in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(turn.speaker == .them ? "Them" : "Me").font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Text(turn.text)
+                    }
+                }
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+        }
+        .navigationTitle(chat.name)
+        .onAppear {
+            do {
+                guard let latest = try store.load(id: chat.id) else { dismiss(); return }
+                chat = latest
+                onChange()
+            } catch { self.error = error.localizedDescription }
+        }
+        .toolbar {
+            Button("Delete saved conversation", systemImage: "trash", role: .destructive) {
+                confirmingRemoval = true
+            }.labelStyle(.iconOnly)
+        }
+        .confirmationDialog("Delete this saved conversation?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
+            Button("Delete saved conversation", role: .destructive, action: remove)
+        }
+    }
+
+    private func addMessage() {
+        guard !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        do {
+            chat = try store.append(id: chat.id, speaker: speaker, text: message, language: nil)
+            message = ""
+            error = nil
+            onChange()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func remove() {
+        do {
+            try store.remove(id: chat.id)
+            onChange()
+            dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+}

@@ -1,0 +1,347 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum DemoAvailability {
+    case freeAfterTwo, workingUntilFive
+
+    var earlierMessage: String {
+        self == .freeAfterTwo ? "i finish at 2 today" : "i finish at 5 today"
+    }
+
+    static let incoming = "coffee at 3 by the station?"
+
+    var replies: [String] {
+        switch self {
+        case .freeAfterTwo:
+            ["yeah 3 works, see you there", "perfect, can’t wait ☕️", "sure, which café?"]
+        case .workingUntilFive:
+            ["can we do after 5? still at work", "would love to, free after 5?", "can’t do 3, how about later?"]
+        }
+    }
+}
+
+/// A self-contained practice conversation. Nothing touches the clipboard, AI or saved chats.
+struct ConversationDemoView: View {
+    var firstRun = false
+    var onFinish: (() -> Void)? = nil
+    var reviewedSample: ChatThread? = nil
+    @State private var context = DemoAvailability.freeAfterTwo
+    @State private var draft = ""
+    @State private var sent: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var replies: [String] {
+        guard let reviewedSample else { return context.replies }
+        let incoming = reviewedSample.turns.last { $0.speaker == .them }?.text
+        if incoming == DemoAvailability.incoming {
+            return reviewedSample.turns.contains { $0.speaker == .me && $0.text == context.earlierMessage }
+                ? context.replies : ["let me check", "sounds good, can i confirm later?", "which café?"]
+        }
+        return ["what time’s good for you?", "nice, any plans after?", "want to meet up later?"]
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Your next message,\nin your voice.")
+                        .font(.largeTitle.bold()).tracking(-1).accessibilityAddTraits(.isHeader)
+                    Text(reviewedSample == nil
+                         ? "Change your finish time and watch the keyboard suggest a different reply."
+                         : "Try replying with just the messages you kept.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }.padding(.horizontal, 6)
+                VStack(spacing: 0) {
+                    VStack(spacing: 11) {
+                        HStack(spacing: 8) {
+                            Text("S").font(.subheadline.weight(.bold)).foregroundStyle(Style.onInsight)
+                                .frame(width: 30, height: 30).background(Style.insight, in: Circle())
+                                .accessibilityHidden(true)
+                            Text("Sam").font(.headline)
+                            Spacer()
+                            Text("Sample chat").font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let reviewedSample {
+                            ForEach(Array(reviewedSample.turns.enumerated()), id: \.offset) { _, turn in
+                                bubble(turn.text, mine: turn.speaker == .me)
+                            }
+                        } else {
+                            HStack(spacing: 8) {
+                                Spacer(minLength: 0)
+                                Button(context == .freeAfterTwo ? "Try 5 pm" : "Try 2 pm", systemImage: "arrow.triangle.2.circlepath") {
+                                    animate {
+                                        context = context == .freeAfterTwo ? .workingUntilFive : .freeAfterTwo
+                                        reset()
+                                    }
+                                }
+                                .font(.footnote.weight(.semibold)).frame(minHeight: 44)
+                                .accessibilityHint("Change the earlier message and reset the practice draft")
+                                bubble(context.earlierMessage, mine: true).fixedSize(horizontal: false, vertical: true)
+                            }
+                            bubble(DemoAvailability.incoming, mine: false)
+                        }
+                        if let sent {
+                            bubble(sent, mine: true)
+                        } else {
+                            composer
+                        }
+                    }
+                    .padding(14)
+                    if sent == nil {
+                        VStack(spacing: 9) {
+                            Text(draft.isEmpty ? "Tap to insert or swipe for more" : "Edit your draft. Send only plays the demo.")
+                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            if draft.isEmpty {
+                                ReplyPager(replies: replies) { index in draft = replies[index] }
+                                    .frame(height: 52)
+                            }
+                            TypingKeys(compact: true, type: { draft += $0 }, delete: {
+                                if !draft.isEmpty { draft.removeLast() }
+                            }) { EmptyView() }
+                            .frame(height: 176)
+                        }
+                        .padding(7).background(Style.keyboard)
+                    } else {
+                        HStack {
+                            Label("Practice only", systemImage: "checkmark.circle.fill")
+                                .font(.subheadline).foregroundStyle(Style.accent)
+                            Spacer()
+                            Button("Try again") { animate { reset() } }.buttonStyle(.bordered)
+                        }.padding(14).background(Style.keyboard)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 22)).cardSurface(radius: 22)
+                if let onFinish {
+                    Button(firstRun ? "Set up my keyboard" : "Done", action: onFinish)
+                        .buttonStyle(CompanionPrimaryButtonStyle())
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .frame(maxWidth: 500).frame(maxWidth: .infinity)
+        }
+        .background(Style.paper.ignoresSafeArea())
+        .navigationTitle(firstRun ? "NextBubble" : "Try a reply").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var composer: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                Text(draft.isEmpty ? "Your draft" : draft).font(.subheadline)
+                    .foregroundStyle(draft.isEmpty ? .secondary : .primary)
+                    .lineLimit(3).truncationMode(.head)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !draft.isEmpty {
+                    Button("Clear draft", systemImage: "xmark.circle.fill") { draft = "" }
+                        .labelStyle(.iconOnly).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .overlay { RoundedRectangle(cornerRadius: 19).strokeBorder(Style.border) }
+            Button {
+                animate { sent = draft }
+            } label: {
+                Image(systemName: "arrow.up").font(.headline)
+                    .frame(width: 36, height: 36).foregroundStyle(Style.onPrimary)
+                    .background(Style.primaryFill, in: Circle())
+            }
+            .accessibilityLabel("Send only in the sample chat")
+            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.35 : 1)
+        }
+    }
+
+    private func bubble(_ text: String, mine: Bool) -> some View {
+        Text(text).font(.subheadline)
+            .foregroundStyle(mine ? Style.onPrimary : Style.ink)
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(mine ? Style.primaryFill : Style.field,
+                        in: UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: mine ? 16 : 4,
+                                                   bottomTrailingRadius: mine ? 4 : 16, topTrailingRadius: 16))
+            .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+            .accessibilityLabel(mine ? "Me: \(text)" : "Sam: \(text)")
+    }
+
+    private func animate(_ changes: () -> Void) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18), changes)
+    }
+
+    private func reset() {
+        sent = nil
+        draft = ""
+    }
+}
+
+extension KeyboardSetupCheck {
+    func nextStep(for preferences: Preferences) -> String? {
+        if preferences.automaticReplies == nil { return "Choose when NextBubble can suggest replies" }
+        if !isVerified { return "Add NextBubble and check Full Access" }
+        if preferences.apiKey.isEmpty { return "Connect live replies in this build" }
+        if preferences.suggestsRepliesAutomatically && automaticPasteAt == nil { return "Check automatic paste with a sample" }
+        return nil
+    }
+}
+
+struct QuickSetupView: View {
+    let preferences: Preferences
+    let onFinish: () -> Void
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var verified = KeyboardSetupCheck()
+    @State private var automatic: Bool?
+    @State private var connected = false
+    @State private var error: String?
+    @State private var showPractice = false
+
+    var body: some View {
+        CompanionPage {
+            Text("Set up your keyboard").font(.largeTitle.bold()).tracking(-1)
+            VStack(alignment: .leading, spacing: 12) {
+                step(1, "Choose when to suggest", done: automatic != nil)
+                Text("For a reply, NextBubble sends the chat text you choose and relevant writing examples to OpenAI. You always send the final message yourself.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                choice(true, "When I copy", "While the keyboard is open, new copies go to OpenAI for replies. In other languages, paused drafts can also go for translation. iOS may ask to allow paste.")
+                choice(false, "Only when I tap", "Tap Paste or confirm a screenshot to request a reply. Drafts stay on your phone.")
+            }
+            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+            if let automatic {
+                VStack(alignment: .leading, spacing: 11) {
+                    step(2, "Add NextBubble", done: verified.isVerified)
+                    Text("In Settings, go to General → Keyboard → Keyboards → Add New Keyboard. Choose NextBubble, then tap it and turn on Allow Full Access.")
+                    Text("Full Access lets the keyboard reach OpenAI and read what you copy.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Open iOS Settings", systemImage: "arrow.up.right") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .font(.subheadline)
+                Divider()
+                VStack(alignment: .leading, spacing: 9) {
+                    step(3, "Try it here", done: verified.isVerified && (!automatic || verified.automaticPasteAt != nil))
+                    if !connected {
+                        Text("Typing works now. Live replies in this development build need a connection.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        NavigationLink("AI connection", value: CompanionRoute.connection)
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Button("Try the keyboard") { showPractice = true }
+                        .buttonStyle(CompanionPrimaryButtonStyle())
+                }
+            }
+        }
+        .navigationDestination(isPresented: $showPractice) {
+            KeyboardPracticeView(automatic: automatic == true, onFinish: onFinish)
+        }
+        .navigationTitle("Keyboard setup").navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: refresh)
+        .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
+    }
+
+    private func step(_ number: Int, _ title: String, done: Bool) -> some View {
+        Label(title, systemImage: done ? "checkmark.circle.fill" : "\(number).circle")
+            .font(.headline).foregroundStyle(done ? Style.accent : Style.ink)
+            .accessibilityValue(done ? "Checked" : "Step \(number)")
+    }
+
+    private func choice(_ value: Bool, _ title: String, _ detail: String) -> some View {
+        Button {
+            do {
+                var current = try Vault.load()
+                current.setAutomaticReplies(value, pasteboardVersion: UIPasteboard.general.changeCount)
+                try Vault.save(current)
+                error = nil
+                automatic = value
+            } catch { self.error = error.localizedDescription }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: automatic == value ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(Style.accent).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(14).multilineTextAlignment(.leading)
+            .background(automatic == value ? Style.accentWash : Style.panel, in: RoundedRectangle(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(automatic == value ? Style.accentEdge : Style.border) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(automatic == value ? .isSelected : [])
+    }
+
+    private func refresh() {
+        let current = (try? Vault.load()) ?? preferences
+        automatic = current.automaticReplies
+        connected = !current.apiKey.isEmpty
+        verified = KeyboardSetupCheck.load()
+    }
+}
+
+struct KeyboardPracticeView: View {
+    let automatic: Bool
+    var onFinish: (() -> Void)? = nil
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+    @State private var copied = false
+    @State private var checked = KeyboardSetupCheck()
+    @State private var connected = false
+
+    var body: some View {
+        CompanionPage {
+            CompanionHeading("Try the keyboard", detail: guidance)
+            HStack(alignment: .center) {
+                Text(KeyboardSetupCheck.sampleMessage).font(.subheadline.weight(.medium))
+                Spacer(minLength: 8)
+                Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                    UIPasteboard.general.setItems(
+                        [[UTType.utf8PlainText.identifier: KeyboardSetupCheck.sampleMessage]], options: [.localOnly: true])
+                    copied = true
+                    focused = true
+                }
+                .buttonStyle(.bordered).controlSize(.small)
+            }
+            .padding(14).cardSurface()
+            TextField("Tap here, then hold the globe", text: $draft, axis: .vertical)
+                .focused($focused)
+                .lineLimit(1...4).padding(14).cardSurface(radius: 12)
+            if !connected {
+                NavigationLink("AI connection", value: CompanionRoute.connection)
+                    .font(.footnote).padding(.vertical, 6)
+            }
+            if let time = checked.keyboardAvailableAt {
+                Label("Keyboard checked \(time.formatted(.relative(presentation: .named)))",
+                      systemImage: "checkmark.circle.fill")
+                    .font(.footnote).foregroundStyle(Style.accent)
+            }
+            if automatic, let time = checked.automaticPasteAt {
+                Label("Automatic paste checked \(time.formatted(.relative(presentation: .named)))",
+                      systemImage: "checkmark.circle.fill")
+                    .font(.footnote).foregroundStyle(Style.accent)
+            }
+        }
+        .toolbar {
+            if let onFinish {
+                ToolbarItem(placement: .confirmationAction) { Button("Done", action: onFinish) }
+            }
+        }
+        .navigationTitle("Keyboard practice").navigationBarTitleDisplayMode(.inline)
+        .onAppear { connected = (try? Vault.load().apiKey.isEmpty) == false }
+        .task {
+            while !Task.isCancelled {
+                let latest = KeyboardSetupCheck.load()
+                if latest != checked { checked = latest }
+                do { try await Task.sleep(for: .seconds(1)) }
+                catch { break }
+            }
+        }
+    }
+
+    private var guidance: String {
+        guard connected else {
+            return "Tap the field and switch to NextBubble with the globe key to verify typing. Live replies need an AI connection."
+        }
+        return automatic
+            ? "Copy the sample, then tap the field and switch to NextBubble. Suggestions appear above the keys."
+            : "Copy the sample, switch to NextBubble and tap Paste to request a reply."
+    }
+}

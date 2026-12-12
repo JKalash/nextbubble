@@ -1,0 +1,829 @@
+import Combine
+import SwiftUI
+import UIKit
+
+@MainActor
+final class KeyboardState: ObservableObject {
+    struct CaptureAttachment {
+        let chat: SavedChat
+        let continuation: CaptureContinuation
+    }
+
+    @Published var preferences = Preferences()
+    @Published var reviewing = false
+    @Published var isCompact = false
+    @Published private(set) var hasUndo = false
+    /// I edited the suggestion I inserted: offer to remember my wording for this person.
+    @Published private(set) var canRemember = false
+    /// The wording I just remembered, so I can undo it.
+    @Published private(set) var remembered: SavedChat.Wording?
+    @Published private(set) var wordingError: String?
+    private var replyEdit: ReplyEdit?
+    var rememberName: String? { replyEdit?.name }
+    @Published private(set) var editing = false
+    @Published private(set) var replying = false
+    @Published private(set) var showsInlineReplies = false
+    @Published var thinkFirstReply = false
+    @Published private(set) var replyInput: String?
+    @Published private(set) var savedChats: [SavedChat] = []
+    @Published private(set) var savedChatName: String?
+    @Published private(set) var savedChatsError: String?
+    @Published private(set) var preferredChat: SavedChat?
+    @Published private(set) var waitingCapture: ChatCapture?
+    var hasWaitingCapture: Bool { waitingCapture != nil }
+    @Published private(set) var captureReview: ChatCapture?
+    @Published private(set) var captureAttachment: CaptureAttachment?
+    @Published private(set) var captureNotice: String?
+    @Published private(set) var captureReply: ChatCapture?
+    @Published private(set) var captureHistoryName: String?
+    let chat = Conversation()
+    let incoming = Conversation()
+    let outgoing = Conversation()
+    @Published private(set) var latestIncoming: String?
+    @Published private(set) var needsKeyboardSwitch = false
+    private var draftJob: Task<Void, Never>?
+    private var draftAnchor: DraftExcerpt?
+    private var screenshotJob: Task<Void, Never>?
+    private let savedChatStore = SavedChatStore.keychain
+
+    private struct UndoEdit {
+        let document: UUID
+        let expectedBefore: String
+        let after: String?
+        let inserted: String
+        let original: String
+
+        func matches(_ current: DraftExcerpt) -> Bool {
+            guard current.document == document, !current.hasSelection,
+                  (current.after ?? "") == (after ?? ""), let before = current.before, !before.isEmpty else { return false }
+            return before.hasSuffix(expectedBefore) || (before.count >= min(16, inserted.count) && expectedBefore.hasSuffix(before))
+        }
+    }
+    private var undoEdit: UndoEdit? { didSet { hasUndo = undoEdit != nil } }
+    private var undoAnchor: DraftExcerpt?
+    private var editTask: Task<Void, Never>?
+    weak var owner: KeyboardViewController?
+    private var anchor: DraftExcerpt?
+    private var pasted = false
+    private var document: UUID?
+    private var savedChatID: UUID?
+    private var chatLanguage: ChatLanguage?
+    private var lastCaptureCheck = Date.distantPast
+
+    @Published private(set) var replyAnchorText: String?
+    var capturedReplyTitle: String? { captureReply.map { captureHistoryName ?? $0.title ?? "Chat screenshot" } }
+
+    func close() {
+        chat.reset()
+        screenshotJob?.cancel()
+        anchor = nil
+        reviewing = false
+        pasted = false
+        replying = false
+        showsInlineReplies = false
+        thinkFirstReply = false
+        replyInput = nil
+        savedChats = []
+        savedChatName = nil
+        savedChatsError = nil
+        savedChatID = nil
+        captureReview = nil
+        captureAttachment = nil
+        captureNotice = nil
+        captureReply = nil
+        replyAnchorText = nil
+        captureHistoryName = nil
+    }
+
+    private func capture() -> DraftExcerpt? {
+        guard let proxy = owner?.textDocumentProxy else { return nil }
+        // Some hosts briefly have no document ID. Avoid bridging a nil NSUUID to Swift's UUID.
+        guard let document = (proxy as AnyObject).value(forKey: "documentIdentifier") as? UUID else { return nil }
+        return DraftExcerpt(document: document, before: proxy.documentContextBeforeInput,
+                            selected: proxy.selectedText, after: proxy.documentContextAfterInput)
+    }
+
+    func type(_ text: String) {
+        owner?.textDocumentProxy.insertText(text)
+        sync()
+    }
+
+    func deleteCharacter() {
+        owner?.textDocumentProxy.deleteBackward()
+        sync()
+    }
+
+    func sync() {
+        if let owner, needsKeyboardSwitch != owner.needsInputModeSwitchKey {
+            needsKeyboardSwitch = owner.needsInputModeSwitchKey
+        }
+        guard let context = capture() else { return }
+        if !editing, let edit = replyEdit {
+            if !edit.isCurrent(context) { clearReplyEdit() }
+            else {
+                let text = edit.editedText(context)
+                if let remembered, text.map(VoiceLearning.scrub) != remembered.text { self.remembered = nil }
+                let available = remembered == nil && text != nil
+                if canRemember != available { canRemember = available }
+            }
+        }
+        if let document, document != context.document {
+            editTask?.cancel()
+            close()
+            preferredChat = nil
+            clearAssist()
+        }
+        document = context.document
+        if showsInlineReplies, !reviewing, !editing, anchor != context { close() }
+        if let undoEdit {
+            if undoEdit.document != context.document || (undoAnchor != nil && undoAnchor != context) {
+                self.undoEdit = nil
+                undoAnchor = nil
+            } else if undoEdit.matches(context) { undoAnchor = context }
+        }
+        scheduleDraft(for: context)
+    }
+
+    /// Captures the current insertion point before an AI request.
+    private func begin(pasted: Bool) -> DraftExcerpt? {
+        guard !editing, let context = capture() else { return nil }
+        chat.reset()
+        anchor = context
+        document = context.document
+        self.pasted = pasted
+        guard owner?.hasFullAccess == true else {
+            chat.error = "Turn on Allow Full Access for NextBubble in iOS Keyboard settings."
+            return nil
+        }
+        do {
+            preferences = try Vault.load()
+            return context
+        } catch {
+            chat.error = error.localizedDescription
+            return nil
+        }
+    }
+
+    func pasteAndSuggest(_ text: String) {
+        receiveIncoming(text, automatically: false)
+    }
+
+    private func receiveIncoming(_ text: String, automatically: Bool) {
+        sync()
+        guard !editing, let current = capture() else { return }
+        let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...6_000).contains(message.count) else { return }
+        markClipboardHandled()
+        clearReplyEdit()
+        close()
+        document = current.document
+        latestIncoming = message
+        chatLanguage = LanguageDetector.confidentLanguage(in: message) ?? chatLanguage
+        draftAnchor = nil
+        outgoing.reset()
+        incoming.reset()
+        requestInlineReply(automatically: automatically)
+    }
+
+    private func scheduleDraft(for context: DraftExcerpt) {
+        guard draftAnchor != context else { return }
+        draftJob?.cancel()
+        draftAnchor = context
+        outgoing.reset()
+        guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true,
+              !preferences.apiKey.isEmpty, let target = chatLanguage, target != preferences.primary,
+              !context.hasSelection, (context.after ?? "").isEmpty else { return }
+        let draft = context.source
+        guard draft.contains(where: \.isLetter), ClipboardFilter.allows(draft) else { return }
+        draftJob = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(850))
+            guard let self, !Task.isCancelled, self.capture() == context, !self.reviewing, !self.showsInlineReplies,
+                  self.preferences.automaticDraftDirection(for: draft, chatLanguage: target) != nil else { return }
+            self.outgoing.translateOnly(draft, origin: .writing, with: self.preferences, theirs: target,
+                                        chatName: self.preferredChat?.name)
+        }
+    }
+
+    func useDraftTranslation() {
+        guard let draftAnchor, draftAnchor == capture(), !outgoing.translating,
+              !outgoing.translation.isEmpty else { return }
+        anchor = draftAnchor
+        pasted = false
+        apply(outgoing.translation)
+    }
+
+    private func clearAssist() {
+        latestIncoming = nil
+        incoming.reset()
+        outgoing.reset()
+        draftJob?.cancel()
+        draftAnchor = nil
+        screenshotJob?.cancel()
+        chatLanguage = nil
+    }
+
+    func openReply() {
+        guard !editing, let context = capture() else { return }
+        if showsInlineReplies {
+            reviewing = true
+            replying = true
+            return
+        }
+        close()
+        draftJob?.cancel()
+        draftAnchor = nil
+        outgoing.reset()
+        anchor = context
+        document = context.document
+        reviewing = true
+        replying = true
+        thinkFirstReply = preferences.plansReplies
+        replyInput = latestIncoming
+        refreshCapture(force: true)
+    }
+
+    func suggestReply() {
+        requestInlineReply(automatically: false)
+    }
+
+    func backToKeys() {
+        if showsInlineReplies, captureReview == nil {
+            reviewing = false
+        } else {
+            close()
+        }
+        sync()
+    }
+
+    private func requestInlineReply(automatically: Bool) {
+        sync()
+        guard !editing, !chat.thinking, captureReview == nil, let message = latestIncoming else { return }
+        showsInlineReplies = true
+        replyInput = message
+        replyAnchorText = message
+        guard begin(pasted: true) != nil else { return }
+        guard !automatically || preferences.suggestsRepliesAutomatically else {
+            showsInlineReplies = false
+            return
+        }
+        guard !preferences.apiKey.isEmpty else {
+            chat.error = "Open NextBubble → Settings → AI connection."
+            return
+        }
+        if let target = chatLanguage, target != preferences.primary, incoming.source != message {
+            incoming.translateOnly(message, origin: .incoming, with: preferences, theirs: target)
+        }
+        thinkFirstReply = preferences.plansReplies
+        chat.reply(to: message, with: preferences, thinkFirst: thinkFirstReply)
+    }
+
+    func refreshCapture(force: Bool = false) {
+        guard !editing, owner?.hasFullAccess == true else { return }
+        let now = Date()
+        expireCaptureResult(now: now)
+        guard force || now.timeIntervalSince(lastCaptureCheck) >= 1.6 else { return }
+        lastCaptureCheck = now
+        updateCaptureAvailability(try? ChatCaptureInbox.latest(now: now))
+    }
+
+    private func updateCaptureAvailability(_ latest: ChatCapture?) {
+        guard let latest else {
+            if hasWaitingCapture { waitingCapture = nil }
+            if captureReview != nil {
+                captureReview = nil
+                captureAttachment = nil
+                chat.reset()
+                captureNotice = "This screenshot is no longer available. Capture the chat again."
+            }
+            return
+        }
+        guard waitingCapture != latest else { return }
+        // A fresh share supersedes the last copied message. If the companion
+        // edited the same capture, the keyboard must review the new labels too.
+        waitingCapture = latest
+        markClipboardHandled()
+        clearAssist()
+        close()
+    }
+
+    func discardCapture(id: UUID) {
+        guard let original = waitingCapture, original.id == id, captureReview?.id == id else { return }
+        do {
+            if try ChatCaptureInbox.consume(original) {
+                waitingCapture = nil
+                close()
+            } else {
+                refreshCapture(force: true)
+            }
+        } catch { captureNotice = error.localizedDescription }
+    }
+
+    func openCaptureReview() {
+        sync()
+        if !reviewing { openReply() }
+        guard replying, !editing else { return }
+        guard owner?.hasFullAccess == true else {
+            captureNotice = "Turn on Allow Full Access for NextBubble in iOS Keyboard settings."
+            return
+        }
+        do {
+            guard let capture = try ChatCaptureInbox.latest() else {
+                waitingCapture = nil
+                captureNotice = "In the screenshot preview, choose Share → NextBubble. You can also paste a copied screenshot here."
+                return
+            }
+            waitingCapture = capture
+            clearAssist()
+            replyAnchorText = nil
+            showsInlineReplies = false
+            chat.reset()
+            replyInput = nil
+            savedChatID = nil
+            savedChatName = nil
+            chatLanguage = nil
+            captureReply = nil
+            captureHistoryName = nil
+            captureNotice = nil
+            captureReview = capture
+            captureAttachment = nil
+        } catch { captureNotice = error.localizedDescription }
+    }
+
+    func pasteScreenshot(from providers: [NSItemProvider]) {
+        sync()
+        guard replying, let document, let image = providers.first else { return }
+        guard owner?.hasFullAccess == true else {
+            captureNotice = "Enable Allow Full Access in iOS Settings."
+            return
+        }
+        screenshotJob?.cancel()
+        captureNotice = "Reading screenshot…"
+        screenshotJob = Task { [weak self] in
+            do {
+                let capture = try await ChatScreenshotOCR.capture(from: image)
+                try Task.checkCancellation()
+                guard let self, self.replying, self.capture()?.document == document else { return }
+                try ChatCaptureInbox.publish(capture)
+                self.openCaptureReview()
+            } catch {
+                guard !Task.isCancelled, let self, self.replying, self.capture()?.document == document else { return }
+                self.captureNotice = error.localizedDescription
+            }
+        }
+    }
+
+    func closeCaptureReview() {
+        guard captureReview != nil else { return }
+        captureReview = nil
+        captureAttachment = nil
+        captureNotice = nil
+        chat.reset()
+        refreshCapture(force: true)
+    }
+
+    func changeCaptureSpeaker(in captureID: UUID, lineID: UUID) {
+        guard var review = captureReview, review.id == captureID,
+              let index = review.lines.firstIndex(where: { $0.id == lineID }) else { return }
+        switch review.lines[index].speaker {
+        case .them: review.lines[index].speaker = .me
+        case .me: review.lines[index].speaker = .unknown
+        case .unknown: review.lines[index].speaker = .them
+        }
+        captureReview = review
+        if let attached = captureAttachment {
+            captureAttachment = makeCaptureAttachment(chat: attached.chat, review: review)
+        }
+    }
+
+    func attachCaptureChat(id: UUID, to captureID: UUID) -> Bool {
+        sync()
+        guard let review = captureReview, review.id == captureID,
+              let preview = savedChats.first(where: { $0.id == id }) else { return false }
+        do {
+            guard try savedChatStore.load(id: id) == preview else {
+                loadSavedChats()
+                throw TranslateIssue("This saved chat changed. Review it and choose it again.")
+            }
+            captureNotice = nil
+            captureAttachment = makeCaptureAttachment(chat: preview, review: review)
+            return true
+        } catch { captureNotice = error.localizedDescription }
+        return false
+    }
+
+    func detachCaptureChat() {
+        captureAttachment = nil
+        captureNotice = nil
+    }
+
+    private func makeCaptureAttachment(chat: SavedChat, review: ChatCapture) -> CaptureAttachment {
+        CaptureAttachment(chat: chat, continuation: CaptureContinuation.build(archive: chat.thread, capture: review))
+    }
+
+    func replyToCapture(id: UUID, archiveID: UUID? = nil, keep: Bool = false) {
+        sync()
+        guard replying, let original = waitingCapture, original.id == id,
+              let review = captureReview, review.id == id else { return }
+        let now = Date()
+        guard review.isFresh(now: now) else {
+            refreshCapture(force: true)
+            return
+        }
+        let screen = review.thread
+        var history = screen
+        var unstitchedScreenTurns: Int?
+        guard let incomingLine = screen.turns.last(where: { $0.speaker == .them }) else {
+            captureNotice = "Mark a message as theirs to suggest a reply."
+            return
+        }
+        guard begin(pasted: true) != nil else { return }
+        guard !preferences.apiKey.isEmpty else {
+            chat.error = "Open NextBubble → Settings → AI connection."
+            return
+        }
+        var selected: SavedChat?
+        do {
+            if let archiveID {
+                guard let attachment = captureAttachment, attachment.chat.id == archiveID,
+                      try savedChatStore.load(id: archiveID) == attachment.chat else {
+                    captureAttachment = nil
+                    throw TranslateIssue("This saved chat changed. Add it again to review the update.")
+                }
+                selected = attachment.chat
+            }
+            let newChat = keep && selected == nil ? review.conversationToKeep() : nil
+            guard try ChatCaptureInbox.consume(original) else {
+                captureReview = nil
+                captureAttachment = nil
+                captureNotice = "This screenshot changed or expired. Review a fresh capture."
+                refreshCapture(force: true)
+                return
+            }
+            captureReview = nil
+            captureAttachment = nil
+            waitingCapture = nil
+            captureNotice = nil
+            latestIncoming = nil
+            incoming.reset()
+            if let newChat {
+                guard try savedChatStore.save(newChat) else {
+                    throw TranslateIssue("This screenshot is already saved. Check it in Saved conversations.")
+                }
+                selected = newChat
+                captureHistoryName = newChat.name
+                captureNotice = "Saved for next time."
+            } else if let selected {
+                let result = try savedChatStore.continueChat(id: selected.id, with: review, expected: selected)
+                history = result.continuation.thread
+                captureHistoryName = result.chat.name
+                switch result.continuation.outcome {
+                case .extended(let added):
+                    captureNotice = added == 1 ? "Saved 1 new message." : "Saved \(added) new messages."
+                case .alreadyIncluded:
+                    captureNotice = "These messages are already in the saved chat."
+                case .noReliableOverlap:
+                    unstitchedScreenTurns = screen.turns.count
+                    captureNotice = "Combined the messages for this reply only."
+                }
+                if let index = savedChats.firstIndex(where: { $0.id == result.chat.id }) {
+                    savedChats[index] = result.chat
+                }
+            }
+            replyAnchorText = incomingLine.text
+            savedChatID = selected?.id
+            var receipt = review
+            receipt.lines.removeAll()
+            captureReply = receipt
+            chatLanguage = history.languageForReply
+            showsInlineReplies = true
+            reviewing = false
+            chat.reply(to: nil, using: history, with: preferences, unstitchedScreenTurns: unstitchedScreenTurns,
+                       thinkFirst: thinkFirstReply, savedChat: selected)
+        } catch {
+            let hint = captureReview == nil ? " Capture the screen again to try another reply." : ""
+            captureNotice = error.localizedDescription + hint
+        }
+    }
+
+    private func expireCaptureResult(now: Date = Date()) {
+        guard let receipt = captureReply, !receipt.isFresh(now: now) else { return }
+        clearCapturedResult("The captured reply expired. Capture the chat again.")
+    }
+
+    private func clearCapturedResult(_ notice: String) {
+        captureReply = nil
+        replyAnchorText = nil
+        captureHistoryName = nil
+        showsInlineReplies = false
+        chatLanguage = nil
+        chat.reset()
+        captureNotice = notice
+    }
+
+    func loadSavedChats() {
+        guard owner?.hasFullAccess == true else {
+            savedChatsError = "Turn on Allow Full Access to use saved chats."
+            return
+        }
+        do {
+            savedChats = try savedChatStore.list()
+            savedChatsError = nil
+        } catch { savedChatsError = error.localizedDescription }
+    }
+
+    func reply(to text: String? = nil, savedChat id: UUID? = nil) {
+        sync()
+        // A system paste callback may arrive after the compose field changed.
+        guard reviewing else { return }
+        if !replying { openReply() }
+        guard replying, captureReview == nil, begin(pasted: true) != nil else { return }
+        captureReply = nil
+        replyAnchorText = nil
+        captureHistoryName = nil
+        captureNotice = nil
+        if let text {
+            let latest = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !latest.isEmpty else { return }
+            replyInput = latest
+            markClipboardHandled()
+        }
+        savedChatID = id
+        let shortcut = preferredChat.flatMap { $0.id == id ? $0 : nil }
+        savedChatName = id.flatMap { selectedID in savedChats.first(where: { $0.id == selectedID })?.name } ?? shortcut?.name
+        guard (replyInput?.count ?? 0) <= 6_000 else {
+            chat.coachError = "Paste a message up to 6,000 characters."
+            return
+        }
+        guard let id else {
+            guard let replyInput else { return }
+            if let detected = LanguageDetector.confidentLanguage(in: replyInput) { chatLanguage = detected }
+            replyAnchorText = replyInput
+            chat.reply(to: replyInput, with: preferences, thinkFirst: thinkFirstReply)
+            return
+        }
+        do {
+            guard let selected = try savedChatStore.load(id: id) else {
+                savedChats.removeAll { $0.id == id }
+                if preferredChat?.id == id { preferredChat = nil }
+                savedChatID = nil
+                savedChatName = nil
+                throw TranslateIssue("This saved chat was removed. Choose another chat.")
+            }
+            savedChatName = selected.name
+            var current = selected
+            if let replyInput {
+                let language = LanguageDetector.confidentLanguage(in: replyInput)
+                current = try savedChatStore.append(id: id, speaker: .them, text: replyInput, language: language)
+                if let index = savedChats.firstIndex(where: { $0.id == id }) { savedChats[index] = current }
+            }
+            chatLanguage = current.thread.languageForReply
+            let ambiguous = savedChats.contains { $0.id != id && $0.name.caseInsensitiveCompare(current.name) == .orderedSame }
+            preferredChat = ambiguous ? nil : current
+            replyAnchorText = current.thread.turns.last(where: { $0.speaker == .them })?.text
+            chat.reply(to: replyInput, using: current.thread, with: preferences, thinkFirst: thinkFirstReply,
+                       savedChat: current)
+        } catch { chat.coachError = error.localizedDescription }
+    }
+
+    func retry() {
+        if capturedReplyTitle != nil { return }
+        if reviewing && replying { reply(savedChat: savedChatID) }
+        else { suggestReply() }
+    }
+
+    func applyInline(_ suggestion: Suggestion, captureID: UUID?) {
+        guard showsInlineReplies, chat.coaching?.replies.contains(suggestion) == true else { return }
+        apply(suggestion.reply, captureID: captureID)
+    }
+
+    /// Replace the draft (or insert at the caret for pasted messages and replies).
+    func apply(_ value: String, captureID: UUID? = nil) {
+        guard captureID == captureReply?.id else { return }
+        if captureID != nil {
+            expireCaptureResult()
+            guard captureReply != nil else { return }
+            do { updateCaptureAvailability(try ChatCaptureInbox.latest()) }
+            catch { clearCapturedResult("Couldn’t check the screenshot. Capture the chat again.") }
+            guard captureID == captureReply?.id else { return }
+        }
+        guard !editing, let anchor, let current = capture(), let proxy = owner?.textDocumentProxy else { return }
+        let isReply = showsInlineReplies || (reviewing && replying)
+        do {
+            let count = try anchor.deletionsBeforeInsert(current: current, pasted: pasted)
+            let original = current.selected ?? ""
+            let erased = count > 0 ? anchor.source : ""
+            let prefix = String((current.before ?? "").dropLast(erased.count))
+            let receipt = UndoEdit(document: current.document, expectedBefore: prefix + value, after: current.after,
+                                   inserted: value, original: erased.isEmpty ? original : erased)
+            performEdit {
+                guard self.capture() == current else { throw TranslateIssue("The draft changed. Try again from the current chat.") }
+                try await TextEdit.erase(erased, from: current, read: self.capture, backspace: proxy.deleteBackward,
+                                         restore: proxy.insertText)
+                self.clearReplyEdit()
+                if isReply, self.chat.coaching?.replies.contains(where: { $0.reply == value }) == true {
+                    self.replyEdit = ReplyEdit(chatID: self.savedChatID, name: self.captureHistoryName ?? self.savedChatName,
+                                               field: current, suggestion: value)
+                }
+                proxy.insertText(value)
+                if isReply {
+                    self.latestIncoming = nil
+                    self.incoming.reset()
+                }
+                self.close()
+                self.undoEdit = receipt
+                self.undoAnchor = self.capture().flatMap { receipt.matches($0) ? $0 : nil }
+            }
+        } catch { chat.error = error.localizedDescription }
+    }
+
+    private func clearReplyEdit() {
+        replyEdit = nil
+        canRemember = false
+        remembered = nil
+        wordingError = nil
+    }
+
+    func rememberWording() {
+        guard !editing, remembered == nil, let edit = replyEdit, let field = capture(),
+              let text = edit.editedText(field) else { sync(); return }
+        let example = SavedChat.Wording(id: UUID(), text: VoiceLearning.scrub(text))
+        do {
+            try savedChatStore.remember(example, in: edit.chatID)
+            remembered = example
+            canRemember = false
+            wordingError = nil
+        } catch { wordingError = "Couldn’t save wording" }
+    }
+
+    func forgetRemembered() {
+        guard let edit = replyEdit, let remembered else { return }
+        do {
+            try savedChatStore.forget(remembered.id, in: edit.chatID)
+            self.remembered = nil
+            wordingError = nil
+            sync()
+        } catch { wordingError = "Couldn’t undo save" }
+    }
+
+    func undo() {
+        guard !editing, let receipt = undoEdit, let current = capture(), let proxy = owner?.textDocumentProxy else { return }
+        guard receipt.matches(current), undoAnchor == nil || undoAnchor == current else {
+            reviewing = true
+            chat.error = "Undo needs the cursor immediately after the translated text in the original field."
+            return
+        }
+        performEdit {
+            try await TextEdit.erase(receipt.inserted, from: current, read: self.capture, backspace: proxy.deleteBackward,
+                                     restore: proxy.insertText)
+            self.clearReplyEdit()
+            proxy.insertText(receipt.original)
+            self.undoEdit = nil
+            self.close()
+        }
+    }
+
+    private func performEdit(_ operation: @escaping @MainActor () async throws -> Void) {
+        editing = true
+        editTask = Task {
+            defer { editing = false }
+            guard !Task.isCancelled else { return }
+            do { try await operation() }
+            catch { if !Task.isCancelled { reviewing = true; chat.error = error.localizedDescription } }
+        }
+    }
+
+    func appear() {
+        close()
+        if let settings = try? Vault.load() { preferences = settings }
+        if owner?.hasFullAccess == true { KeyboardSetupCheck.recordKeyboardAvailable() }
+        sync()
+        refreshCapture(force: true)
+    }
+
+    func disappear() {
+        editTask?.cancel()
+        undoEdit = nil
+        undoAnchor = nil
+        document = nil
+        clearReplyEdit()
+        preferredChat = nil
+        clearAssist()
+        waitingCapture = nil
+        close()
+        preferences = Preferences()
+    }
+
+    /// Offer replies for newly copied messages after the user enables automatic suggestions.
+    func openClipboardIfEnabled() {
+        guard !editing, !hasWaitingCapture, captureReview == nil, preferences.suggestsRepliesAutomatically,
+              let baseline = preferences.clipboardOptInChangeCount, owner?.hasFullAccess == true,
+              !preferences.apiKey.isEmpty else { return }
+        let board = UIPasteboard.general
+        let version = board.changeCount
+        let key = Self.clipboardVersionKey
+        guard version != baseline, UserDefaults.standard.object(forKey: key) as? Int != version,
+              board.hasStrings else { return }
+        UserDefaults.standard.set(version, forKey: key)
+        guard let value = board.string, board.changeCount == version, ClipboardFilter.allows(value),
+              value != latestIncoming else { return }
+        if value == KeyboardSetupCheck.sampleMessage { KeyboardSetupCheck.recordAutomaticSamplePaste() }
+        receiveIncoming(value, automatically: true)
+    }
+
+    private static let clipboardVersionKey = "lastAutomaticPasteboardVersion"
+
+    private func markClipboardHandled() {
+        guard preferences.clipboardOptInChangeCount != nil else { return }
+        UserDefaults.standard.set(UIPasteboard.general.changeCount, forKey: Self.clipboardVersionKey)
+    }
+}
+
+final class KeyboardViewController: UIInputViewController {
+    private let state = KeyboardState()
+    private var height: NSLayoutConstraint?
+    private var keyboardTimer: Timer?
+    private var panelWatch: AnyCancellable?
+
+    /// Keep a normal typing height and leave the chat visible when the conversation panel opens.
+    enum Heights {
+        static let typing: CGFloat = 290
+        static let replies: CGFloat = 52
+        static let panel: CGFloat = 380
+        static let typingLandscape: CGFloat = 205
+        static let repliesLandscape: CGFloat = 48
+        static let panelLandscape: CGFloat = 230
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        state.owner = self
+        let child = UIHostingController(rootView: KeyboardSurface(state: state))
+        addChild(child)
+        child.view.translatesAutoresizingMaskIntoConstraints = false
+        child.view.backgroundColor = .clear
+        view.addSubview(child.view)
+        NSLayoutConstraint.activate([
+            child.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            child.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            child.view.topAnchor.constraint(equalTo: view.topAnchor),
+            child.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        child.didMove(toParent: self)
+        let constraint = view.heightAnchor.constraint(equalToConstant: Heights.typing)
+        constraint.priority = .defaultHigh
+        constraint.isActive = true
+        height = constraint
+        panelWatch = state.$reviewing.removeDuplicates()
+            .combineLatest(state.$showsInlineReplies.removeDuplicates()).dropFirst().receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.resize(animated: true) }
+    }
+
+    private func resize(animated: Bool) {
+        let compact = traitCollection.verticalSizeClass == .compact
+        let target = state.reviewing
+            ? (compact ? Heights.panelLandscape : Heights.panel)
+            : (compact ? Heights.typingLandscape : Heights.typing) +
+              (state.showsInlineReplies ? (compact ? Heights.repliesLandscape : Heights.replies) : 0)
+        guard height?.constant != target else { return }
+        height?.constant = target
+        if animated {
+            UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+                self.view.superview?.layoutIfNeeded()
+            }
+        }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        state.appear()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        state.openClipboardIfEnabled()
+        keyboardTimer?.invalidate()
+        keyboardTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.state.refreshCapture()
+                self?.state.openClipboardIfEnabled()
+            }
+        }
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        let compact = traitCollection.verticalSizeClass == .compact
+        if state.isCompact != compact { state.isCompact = compact }
+        resize(animated: false)
+    }
+
+    override func textDidChange(_ textInput: UITextInput?) { state.sync() }
+    override func selectionDidChange(_ textInput: UITextInput?) { state.sync() }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        keyboardTimer?.invalidate()
+        keyboardTimer = nil
+        state.disappear()
+    }
+}

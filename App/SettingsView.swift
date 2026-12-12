@@ -1,0 +1,295 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @State private var automatic = false
+    @State private var loaded = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Automatic suggestions", isOn: Binding(get: { automatic }, set: setAutomatic))
+                    .disabled(!loaded)
+            } footer: {
+                Text(automatic
+                     ? "While the keyboard is open, new copies go to OpenAI for replies. In chats in another language, drafts can also go to OpenAI for translation as you type."
+                     : "Tap Paste or confirm a screenshot to ask for a reply. When enabled, the keyboard sends new copies to OpenAI for replies and can send drafts for translation.")
+            }
+            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+            Section {
+                row("Your voice", "waveform", .voice)
+                row("Saved conversations", "bookmark", .conversations)
+                row("Privacy and data", "hand.raised", .privacy)
+            }
+            Section("Keyboard") {
+                row("Set up the keyboard", "keyboard", .setup)
+                if #available(iOS 18.0, *) { row("Back Tap shortcut", "bolt", .shortcut) }
+                row("Replay the demo", "play.circle", .demo)
+            }
+            Section("Development build") {
+                row("AI connection", "key", .connection)
+            }
+        }
+        .scrollContentBackground(.hidden).background(Style.paper)
+        .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            do {
+                automatic = try Vault.load().suggestsRepliesAutomatically
+                loaded = true
+                error = nil
+            } catch { loaded = false; self.error = error.localizedDescription }
+        }
+    }
+
+    private func row(_ title: String, _ symbol: String, _ route: CompanionRoute) -> some View {
+        NavigationLink(value: route) { Label(title, systemImage: symbol) }
+    }
+
+    private func setAutomatic(_ enabled: Bool) {
+        do {
+            var current = try Vault.load()
+            current.setAutomaticReplies(enabled, pasteboardVersion: UIPasteboard.general.changeCount)
+            try Vault.save(current)
+            automatic = enabled
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct VoiceSettingsView: View {
+    @State private var examples = ""
+    @State private var saved = ""
+    @State private var chats: [SavedChat] = []
+    @State private var error: String?
+    @State private var loaded = false
+
+    var body: some View {
+        Form {
+            Section {
+                if chats.isEmpty {
+                    NavigationLink(value: CompanionRoute.capture) {
+                        Label("Capture a conversation", systemImage: "viewfinder")
+                    }
+                }
+                ForEach(chats) { chat in
+                    NavigationLink {
+                        ChatVoiceView(chat: chat)
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(chat.name).fontWeight(.medium)
+                                if let last = chat.thread.turns.last {
+                                    Text(last.text).lineLimit(1).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            let count = chat.wording?.count ?? 0
+                            Text(count == 0 ? "Add examples" : count == 1 ? "1 example" : "\(count) examples")
+                                .font(.footnote.weight(.medium)).foregroundStyle(Style.accent)
+                        }
+                    }
+                }
+            } header: {
+                Text("For one conversation")
+            } footer: {
+                Text(chats.isEmpty
+                     ? "Save a conversation to give it its own examples. You can sound different with friends, family and colleagues."
+                     : "Choose a chat to add examples. You can also edit a suggestion on the keyboard and tap Remember when using a saved chat.")
+            }
+            Section {
+                TextField("e.g. omw, want coffee?", text: $examples, axis: .vertical)
+                    .lineLimit(3...8).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .disabled(!loaded)
+                if examples != saved { Button("Save examples", action: save) }
+            } header: {
+                Text("Across all chats")
+            } footer: {
+                Text("Add one text per line. OpenAI can use the first 40 as examples for replies and draft translations.")
+            }
+            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+        }
+        .scrollContentBackground(.hidden).background(Style.paper)
+        .navigationTitle("Your voice").navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            do {
+                if !loaded {
+                    examples = try Vault.load().myTexts
+                    saved = examples
+                    loaded = true
+                }
+                chats = try SavedChatStore.keychain.list()
+                error = nil
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func save() {
+        do {
+            var preferences = try Vault.load()
+            preferences.myTexts = examples
+            try Vault.save(preferences)
+            saved = examples
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct ChatVoiceView: View {
+    @State private var chat: SavedChat
+    @State private var message = ""
+    @State private var error: String?
+    private let store = SavedChatStore.keychain
+
+    init(chat: SavedChat) { _chat = State(initialValue: chat) }
+
+    private var cleaned: String { message.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Something you’d say to \(chat.name)", text: $message, axis: .vertical)
+                    .lineLimit(2...5).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Add example", action: add).disabled(!(1...600).contains(cleaned.count))
+            } header: {
+                Text("How you text \(chat.name)")
+            } footer: {
+                Text(cleaned.count > 600 ? "Use up to 600 characters." :
+                    "Only used when you choose this conversation. The latest eight examples can go to OpenAI with a reply request.")
+            }
+            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+            if let examples = chat.wording, !examples.isEmpty {
+                Section {
+                    ForEach(examples.reversed()) { example in
+                        HStack(spacing: 12) {
+                            Text(example.text)
+                            Spacer()
+                            Button(role: .destructive) { forget(example) } label: {
+                                Image(systemName: "trash").frame(minWidth: 36, minHeight: 36)
+                            }.buttonStyle(.borderless).accessibilityLabel("Forget example \(example.text)")
+                        }
+                    }
+                } header: { Text("Remembered wording") } footer: {
+                    Text("Keeps the last 24 examples. Removing an example leaves the conversation unchanged.")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden).background(Style.paper)
+        .navigationTitle("Your voice").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func add() {
+        do {
+            chat = try store.remember(.init(id: UUID(), text: VoiceLearning.scrub(cleaned)), in: chat.id)
+            message = ""
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func forget(_ example: SavedChat.Wording) {
+        do {
+            chat = try store.forget(example.id, in: chat.id)
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct CompanionPrivacyView: View {
+    @State private var hasLegacyData = false
+    @State private var confirmDelete = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("What goes to OpenAI") {
+                detail("Replies", "The messages you use, relevant details you’ve provided and examples of your writing can be sent to plan and write suggestions. You decide what to insert and send.")
+                detail("Automatic suggestions", "With this enabled, new copied messages and drafts for translation can leave your phone while the keyboard is active. You can turn it off in Settings.")
+                Link("OpenAI API data controls", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
+            }
+            Section("On this iPhone") {
+                detail("Screenshots", "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.")
+                detail("Saved conversations", "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.")
+                NavigationLink("Manage saved conversations", value: CompanionRoute.conversations)
+                NavigationLink("Manage voice examples", value: CompanionRoute.voice)
+            }
+            if hasLegacyData {
+                Section {
+                    Button("Delete older voice data", role: .destructive) { confirmDelete = true }
+                } footer: {
+                    Text("An earlier version kept text when the draft cleared. Those records stay unused and can be removed separately.")
+                }
+            }
+            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+        }
+        .scrollContentBackground(.hidden).background(Style.paper)
+        .navigationTitle("Privacy and data").navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            do { hasLegacyData = try VoiceLearning.hasLegacyData() }
+            catch { self.error = error.localizedDescription }
+        }
+        .confirmationDialog("Delete older voice data from this iPhone?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete older voice data", role: .destructive) {
+                do {
+                    try VoiceLearning.forgetLegacyData()
+                    hasLegacyData = false
+                    error = nil
+                } catch { self.error = error.localizedDescription }
+            }
+        }
+    }
+
+    private func detail(_ title: String, _ body: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.headline)
+            Text(body).font(.subheadline).foregroundStyle(.secondary)
+        }.padding(.vertical, 4)
+    }
+}
+
+/// Temporary configuration for development builds until the hosted connection is available.
+struct DeveloperConnectionView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = Preferences()
+    @State private var error: String?
+    @State private var loaded = false
+
+    var body: some View {
+        Form {
+            Section {
+                SecureField("OpenAI API key", text: $draft.apiKey)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                Link("Manage OpenAI API keys", destination: URL(string: "https://platform.openai.com/api-keys")!)
+            } header: {
+                Text("AI connection")
+            } footer: {
+                Text("The sample is available without a connection. This setting connects the development build for live replies.")
+            }
+            Section("Models") {
+                TextField("Writing model", text: $draft.model).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Planning model", text: $draft.plannerModel).textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+        }
+        .navigationTitle("AI connection").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save", action: save).disabled(!loaded)
+            }
+        }
+        .task {
+            guard !loaded else { return }
+            do { draft = try Vault.load(); loaded = true }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func save() {
+        do {
+            var current = try Vault.load()
+            current.apiKey = draft.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            current.model = draft.modelName
+            current.plannerModel = draft.plannerModelName
+            try Vault.save(current)
+            dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+}

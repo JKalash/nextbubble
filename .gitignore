@@ -1,0 +1,45 @@
+# macOS
+.DS_Store
+
+# Xcode per-user and build output
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Local secrets, never committed
+*.env
+.env*
+Secrets.xcconfig
+
+# Personal chat exports and anything made from them: never commit
+data_request-*/
+PrivateData/
+
+# Signing material and local configuration
+*.p8
+*.p12
+*.pem
+*.key
+*.mobileprovision
+*.xcconfig
+*.xcarchive/
+*.xcresult/
+.build/
+__pycache__/
+*.pyc
+
+# Local research, exports and development tools
+/Tools/
+/research/
+/*-Plan.md
+/*-Spec.md
+/*Research*.md
+/UX-Rethink.md
+VoiceBank.json
+*.jsonl
+*.sqlite*
+*.zip
