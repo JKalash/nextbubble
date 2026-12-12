@@ -25,7 +25,7 @@ The pinned Node and PostgreSQL base images need regular updates and vulnerabilit
 
 ## Upgrades
 
-Apply `Service/schema.sql` as database owner before switching to a new image. Reapplying it preserves data. This version requires `sessions.issued_at` for delayed Apple revocations. Sessions created before the migration retain an unknown issue time. A delayed revocation retires those sessions and older grants while preserving a later sign-in. Startup checks the required columns using the runtime role before opening the HTTP listener.
+Apply `Service/schema.sql` as database owner before switching to a new image. Reapplying it preserves data. This version requires `usage.pending` for request accounting and `sessions.issued_at` for delayed Apple revocations. Existing usage records keep their prior charge status. A new request reserves one allowance unit while the provider runs. Failed requests and cancellations before output release that unit. An interrupted worker can leave a reservation for up to two minutes. Duplicate detection and the service-wide budget remain in force even on refund. Sessions created before the migration retain an unknown issue time. A delayed revocation retires those sessions and older grants while preserving a later sign-in. Startup checks the required columns using the runtime role before opening the HTTP listener.
 
 ## Prerequisites and rollout
 

@@ -11,6 +11,7 @@ jobs:
         with:
           persist-credentials: false
       - run: ./scripts/check.sh
+      - run: bash scripts/check-account-privacy.sh
       - run: ./scripts/check-screenshots.sh
       - run: python3 scripts/test-release.py
       - name: Build app and extensions without signing

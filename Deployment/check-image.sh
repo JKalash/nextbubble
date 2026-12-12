@@ -6,7 +6,7 @@ umask 077
 cd "$(dirname "$0")/.."
 image=${1:?Specify a locally built NextBubble image}
 image=$(docker image inspect --format '{{.Id}}' "$image")
-[[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}:{{.Config.User}}' "$image")" == linux/amd64:node ]]
+[[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}:{{.Config.User}}' "$image")" == linux/amd64:node ]] || { echo "Expected a non-root linux/amd64 service image" >&2; exit 1; }
 pg=postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
 work=$(mktemp -d)
 net=
@@ -81,7 +81,7 @@ function expect_startup_refusal() {
     if [[ "$(docker inspect --format '{{.State.Running}}' "$id")" == false ]]; then break; fi
     sleep 1
   done
-  [[ "$(docker inspect --format '{{.State.ExitCode}}' "$id")" == 1 ]]
+  [[ "$(docker inspect --format '{{.State.ExitCode}}' "$id")" == 1 ]] || { echo "Expected the pilot to refuse startup" >&2; exit 1; }
   docker logs "$id" > "$work/log" 2>&1
   grep -qF "$reason" "$work/log"
   docker rm -v "$id" >/dev/null
@@ -99,10 +99,10 @@ for _ in {1..40}; do
   sleep 1
 done
 docker inspect --format 'Readiness probe exit codes: {{range .State.Health.Log}}{{.ExitCode}} {{end}}' "$api"
-[[ "$(docker inspect --format '{{.State.Health.Status}}' "$api")" == healthy ]]
+[[ "$(docker inspect --format '{{.State.Health.Status}}' "$api")" == healthy ]] || { echo "Service did not become healthy" >&2; exit 1; }
 # Like the staging target group, contact the task at its private IPv4 address.
 ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$api")
-[[ "$ip" =~ ^[0-9.]+$ ]]
+[[ "$ip" =~ ^[0-9.]+$ ]] || { echo "Service has no private address" >&2; exit 1; }
 docker run --rm -i "${runtime[@]}" -e "TASK_IP=$ip" "$image" node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 const call = (path,method='GET')=>fetch('http://'+process.env.TASK_IP+':8080/'+path,{method,signal:AbortSignal.timeout(6000)})
@@ -115,8 +115,8 @@ JS
 # A restricted pooled connection must actually be using TLS at the server.
 tls=$(docker exec "$database" psql -XAt -U postgres -c \
   "SELECT bool_and(s.ssl) FROM pg_stat_ssl s JOIN pg_stat_activity a USING(pid) WHERE a.usename='nb_runtime'")
-[[ "$tls" == t ]]
+[[ "$tls" == t ]] || { echo "No active TLS connection for nb_runtime" >&2; exit 1; }
 docker stop --time 15 "$api" >/dev/null
-[[ "$(docker inspect --format '{{.State.ExitCode}}' "$api")" == 0 ]]
+[[ "$(docker inspect --format '{{.State.ExitCode}}' "$api")" == 0 ]] || { echo "Service did not shut down cleanly" >&2; exit 1; }
 echo "PASS  Private HTTP, readiness, Postgres TLS, challenge, refused anonymous request and graceful shutdown"
 echo "Local image $image"
