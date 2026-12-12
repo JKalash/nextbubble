@@ -161,6 +161,13 @@ export function store(pool, master, limits) {
         FROM accounts a JOIN sessions s ON a.id=s.account LIMIT 0`)
       await pool.query('SELECT pending FROM usage LIMIT 0')
       await pool.query('SELECT subject,encrypted_refresh,queued_at,retry_at,attempt FROM pending_revocations LIMIT 0')
+      // Verify all three writes before accepting deletions. A SELECT-only
+      // migration would otherwise look ready until the first real request.
+      const {rows:[grants]} = await pool.query(`SELECT
+        has_table_privilege('pending_revocations','INSERT') AND
+        has_table_privilege('pending_revocations','UPDATE') AND
+        has_table_privilege('pending_revocations','DELETE') AS complete`)
+      if (!grants.complete) throw new Error('Incomplete revocation grants')
       const expected = keyed('service-binding:v1:', JSON.stringify([stage,team,bundle]))
       // A unique row serializes competing first launches. Read in a new
       // statement so a concurrent winner is visible after ON CONFLICT.

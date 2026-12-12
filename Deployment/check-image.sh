@@ -91,6 +91,12 @@ function expect_startup_refusal() {
 expect_startup_refusal APPLE_PRODUCT_ID=synthetic 'Remove APPLE_PRODUCT_ID'
 expect_startup_refusal NB_EU_PROJECT_CONFIRMED=false 'Confirm the EU project'
 echo 'PASS  Billing and missing EU confirmation each blocked startup'
+docker exec "$database" psql -X -U postgres -v ON_ERROR_STOP=1 \
+  -c 'REVOKE INSERT ON pending_revocations FROM nb_runtime' >/dev/null
+expect_startup_refusal NB_STAGE=eu-staging 'Check database binding'
+docker exec "$database" psql -X -U postgres -v ON_ERROR_STOP=1 \
+  -c 'GRANT INSERT ON pending_revocations TO nb_runtime' >/dev/null
+echo 'PASS  Startup refused a runtime role unable to queue revocations'
 
 api=$(docker run -d "${runtime[@]}" --env-file "$work/api.env" \
   --memory 512m --cpus 0.25 --health-interval 5s --health-retries 6 "$image")

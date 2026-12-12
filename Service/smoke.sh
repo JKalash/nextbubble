@@ -74,6 +74,23 @@ for (const name of ['MASTER_KEY','DATABASE_URL','APPLE_SIGN_IN_KEY_BASE64']) {
 console.log('Production startup refused the wrong master key before listening')
 JS
 
+# SELECT alone lets startup inspect columns but cannot queue, lease or
+# acknowledge a revocation. Test each permission in this disposable database.
+for permission in INSERT UPDATE DELETE; do
+  psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 \
+    -c "REVOKE $permission ON pending_revocations FROM nb_runtime" >/dev/null
+  node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {spawnSync} from 'node:child_process'
+const attempt = spawnSync(process.execPath,['server.mjs'],{timeout:4000,encoding:'utf8'})
+assert.equal(attempt.status,1,'incomplete revocation grants must refuse startup')
+assert.ok(attempt.stderr.includes('Check database binding'))
+JS
+  psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 \
+    -c "GRANT $permission ON pending_revocations TO nb_runtime" >/dev/null
+done
+echo 'Production startup refused incomplete revocation grants'
+
 # A task may stop long before the first minute report. Check the last
 # interval after shutdown without printing anything from the raw log.
 kill -TERM "$pid"
@@ -98,4 +115,25 @@ assert.equal(successes,2)
 assert.equal(rejected,1)
 assert.equal(JSON.parse(reports.at(-1)).active,0)
 console.log('Graceful stop preserved the final numeric summary without request details')
+JS
+
+# Fail one background sweep after startup using a statement trigger in the
+# disposable test database. Only a fixed numeric counter may leave the process.
+psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
+CREATE FUNCTION fail_sweep() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN RAISE EXCEPTION 'synthetic private detail'; END
+$$;
+CREATE TRIGGER fail_sweep BEFORE DELETE ON pending_revocations
+  FOR EACH STATEMENT EXECUTE FUNCTION fail_sweep();
+SQL
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {spawnSync} from 'node:child_process'
+const script = "await import('./server.mjs'); setTimeout(()=>process.emit('SIGTERM'),150)"
+const attempt = spawnSync(process.execPath,['--no-deprecation','--input-type=module','-e',script],{timeout:7000,encoding:'utf8'})
+assert.equal(attempt.status,0)
+assert.ok(!attempt.stderr && !attempt.stdout.includes('synthetic private detail'))
+const lines = attempt.stdout.trim().split('\n')
+assert.ok(lines.includes('{"apple_revocation_queue_error":1}'))
+console.log('A failed revocation sweep reported a numeric error without database details')
 JS

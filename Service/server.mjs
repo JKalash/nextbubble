@@ -45,7 +45,8 @@ function retryRevocations() {
     if (expired || deferred || completed) console.log(JSON.stringify({
       apple_revocation_expired:expired,apple_revocation_deferred:deferred,apple_revocation_completed:completed
     }))
-  }).catch(()=>console.error('Apple revocation queue unavailable')).finally(()=>{ retrying = undefined })
+  }).catch(()=>console.log(JSON.stringify({apple_revocation_queue_error:1})))
+    .finally(()=>{ retrying = undefined })
 }
 retryRevocations()
 const retryTimer = setInterval(retryRevocations,30000)
