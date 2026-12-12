@@ -4,7 +4,7 @@ import AppKit
 /// All images are generated in memory. There is intentionally no file or photo-library input.
 private struct Screen {
     enum Layout: String {
-        case chat, practice, hike, online, group, twoNames, twoTitles, unknownSender
+        case chat, practice, partialPractice, scrolledPractice, similarChat, hike, online, group, twoNames, twoTitles, unknownSender
         case namedRow, centeredRow, crop, clipped, outgoing, protectedText, timeAnswer, composerInBubble, typing
     }
     let layout: Layout
@@ -63,9 +63,11 @@ private struct Screen {
         }
 
         switch layout {
-        case .practice:
-            draw("A practice chat", .left, 0.16, size: 0.033)
+        case .practice, .partialPractice, .scrolledPractice:
+            if layout != .scrolledPractice { draw("A practice chat", .left, 0.16, size: 0.033) }
             for (index, line) in ChatCapture.practiceMessages.enumerated() {
+                if layout == .partialPractice && index == 2 { continue }
+                if layout == .scrolledPractice && index < 2 { continue }
                 draw(line, index == 1 ? .right : .left, 0.22 + 0.07 * CGFloat(index), bubble: true, size: 0.037)
             }
             draw("Take a screenshot now.", .left, 0.53, size: 0.035)
@@ -87,7 +89,10 @@ private struct Screen {
         default:
             draw("Sam", .center, 0.08)
         }
-        if layout == .hike {
+        if layout == .similarChat {
+            draw(ChatCapture.practiceMessages[0], .left, 0.26, bubble: true)
+            draw(ChatCapture.practiceMessages[1], .right, 0.49, bubble: true)
+        } else if layout == .hike {
             draw("hike saturday or sunday?", .right, 0.20, bubble: true)
             draw("sunday’s better", .left, 0.29, bubble: true)
             draw("should I invite jake?", .right, 0.39, bubble: true)
@@ -131,7 +136,16 @@ private struct Screen {
     enum Failure: Error { case render, transcript, unexpectedEligibility, attribution, ambiguousName }
 
     func check() throws {
-        let result = try ChatScreenshotOCR.capture(data: render(), shared: true)
+        let data = try render()
+        if layout == .partialPractice || layout == .scrolledPractice {
+            do {
+                _ = try ChatScreenshotOCR.capture(data: data, shared: true)
+                throw Failure.unexpectedEligibility
+            } catch let error as TranslateIssue where error.message.contains("four practice messages") {
+                return
+            }
+        }
+        let result = try ChatScreenshotOCR.capture(data: data, shared: true)
         if layout == .practice {
             guard result.isPracticeShare, result.lines.map(\.speaker) == [.them, .me, .them, .them],
                   !result.canSuggestAutomatically else { throw Failure.unexpectedEligibility }
@@ -150,12 +164,16 @@ private struct Screen {
             return
         }
         guard !result.isPracticeShare else { throw Failure.unexpectedEligibility }
+        if layout == .similarChat {
+            guard result.lines.count == 2, result.title == "Sam" else { throw Failure.transcript }
+            return
+        }
         guard result.lines.contains(where: { $0.text == mine && $0.speaker == .me }),
               result.lines.contains(where: { $0.text == theirs && $0.speaker == .them }) else { throw Failure.transcript }
         let clear = layout == .chat || layout == .online
         guard result.canSuggestAutomatically == clear else { throw Failure.unexpectedEligibility }
         switch layout {
-        case .practice, .hike: break
+        case .practice, .partialPractice, .scrolledPractice, .similarChat, .hike: break
         case .chat, .online, .crop:
             guard result.lines.map(\.text) == [mine, theirs], result.title == (clear ? "Sam" : nil)
             else { throw Failure.transcript }
@@ -183,6 +201,7 @@ struct ScreenshotChecks {
     static func main() {
         let fixtures: [Screen] = [
             .init(.practice, 750, 1334), .init(.practice, 1320, 2868),
+            .init(.partialPractice), .init(.scrolledPractice, dark: true), .init(.similarChat),
             .init(.hike, 750, 1334), .init(.hike, 1320, 2868, dark: true),
             .init(.chat, 750, 1334), .init(.chat, dark: true),
             .init(.chat, 1125, 2436, spanish: true), .init(.chat, 1290, 2796, spanish: true, dark: true),

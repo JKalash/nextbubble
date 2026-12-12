@@ -24,9 +24,24 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
     // OCR may wrap a line, omit punctuation or misread the winking emoji.
     static let practiceMessages = ["are we still on for 7?", "yes! where again?",
                                    "the place near the station", "bring the thing 😉"]
-    static func isPracticeScreen(_ rows: [String]) -> Bool {
+    enum PracticeMatch { case complete, incomplete, unrelated }
+
+    static func practiceMatch(_ rows: [String]) -> PracticeMatch {
         func words(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
-        return words(rows.joined()).contains(words("A practice chat" + practiceMessages.joined()))
+        let screen = words(rows.joined())
+        if screen.contains(words("A practice chat" + practiceMessages.joined())) { return .complete }
+
+        // A scrolled screen may show only the bottom of the exercise. Require
+        // setup UI and multiple distinct sample lines before blocking a chat.
+        let hasGuide = ["A practice chat", "Take a screenshot now", "Waiting for the practice chat"]
+            .contains { screen.contains(words($0)) }
+        guard hasGuide else { return .unrelated }
+        let matches = practiceMessages.filter { screen.contains(words($0)) }
+        return matches.count >= 2 ? .incomplete : .unrelated
+    }
+
+    static func isPracticeScreen(_ rows: [String]) -> Bool {
+        practiceMatch(rows) == .complete
     }
 
     var isPracticeShare: Bool {

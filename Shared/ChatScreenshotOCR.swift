@@ -126,11 +126,18 @@ enum ChatScreenshotOCR {
     static func reconstruct(_ observations: [TextRow], aspect: Double, capturedAt: Date,
                             shared: Bool = false) throws -> ChatCapture {
         let rows = observations.sorted { ($0.bounds.midY, $0.bounds.minX) < ($1.bounds.midY, $1.bounds.minX) }
-        if shared && ChatCapture.isPracticeScreen(rows.map(\.text)) {
-            let lines = ChatCapture.practiceMessages.enumerated().map { index, text in
-                ChatCapture.Line(speaker: index == 1 ? .me : .them, text: text)
+        if shared {
+            switch ChatCapture.practiceMatch(rows.map(\.text)) {
+            case .complete:
+                let lines = ChatCapture.practiceMessages.enumerated().map { index, text in
+                    ChatCapture.Line(speaker: index == 1 ? .me : .them, text: text)
+                }
+                return ChatCapture(title: "A practice chat", lines: lines, capturedAt: capturedAt)
+            case .incomplete:
+                throw TranslateIssue("I couldn’t read all four practice messages. Scroll to the top of the practice chat and share a new screenshot with the title and all four messages visible.")
+            case .unrelated:
+                break
             }
-            return ChatCapture(title: "A practice chat", lines: lines, capturedAt: capturedAt)
         }
         let looksLikeFullPhoneScreen = (1.65...2.7).contains(aspect)
         let bodyTop = looksLikeFullPhoneScreen ? (aspect >= 1.95 ? 0.145 : 0.126) : 0
