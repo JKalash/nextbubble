@@ -26,26 +26,34 @@ function synthetic(body) {
 
 async function setup(t, schema, {generate,identity={},concurrency=12,global=100,connections=4}) {
   assert.match(socket,/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/)
-  const pool = new pg.Pool({host:socket,database:'postgres',max:connections,
-    options:'-c search_path='+schema,connectionTimeoutMillis:3000,statement_timeout:5000})
-  t.after(()=>pool.end())
-  await pool.query('CREATE SCHEMA '+schema)
-  await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
-  const db = store(pool,randomBytes(32),{free,global,salesEnabled:false})
-  const server = api({db,identity,generate,concurrency})
-  server.listen(0,'127.0.0.1')
-  await once(server,'listening')
-  t.after(()=>{server.close();server.closeAllConnections()})
-  const base = 'http://127.0.0.1:'+server.address().port
-  async function send(path,token,body,method='POST',key=randomUUID()) {
-    const response = await fetch(base+path,{method,signal:AbortSignal.timeout(10000),
-      headers:{authorization:'Bearer '+token,'idempotency-key':key,'content-type':'application/json'},
-      body:JSON.stringify(body)})
-    return {status:response.status,text:await response.text()}
+  const master = randomBytes(32)
+  function connect() {
+    const pool = new pg.Pool({host:socket,database:'postgres',max:connections,
+      options:'-c search_path='+schema,connectionTimeoutMillis:3000,statement_timeout:5000})
+    t.after(()=>pool.end())
+    return pool
   }
-  const assist = (token,body,key)=>send('/v1/assist',token,body,'POST',key)
-  const login = subject=>db.signIn({subject,refreshToken:'fictional'})
-  return {pool,db,server,assist,send,login}
+  const first = connect()
+  await first.query('CREATE SCHEMA '+schema)
+  await first.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
+  async function replica(pool=connect()) {
+    const db = store(pool,master,{free,global,salesEnabled:false})
+    const server = api({db,identity,generate,concurrency})
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    t.after(()=>{server.close();server.closeAllConnections()})
+    const base = 'http://127.0.0.1:'+server.address().port
+    async function send(path,token,body,method='POST',key=randomUUID()) {
+      const response = await fetch(base+path,{method,signal:AbortSignal.timeout(10000),
+        headers:{authorization:'Bearer '+token,'idempotency-key':key,'content-type':'application/json'},
+        body:JSON.stringify(body)})
+      return {status:response.status,text:await response.text()}
+    }
+    const assist = (token,body,key)=>send('/v1/assist',token,body,'POST',key)
+    const login = subject=>db.signIn({subject,refreshToken:'fictional'})
+    return {pool,db,server,assist,send,login,replica}
+  }
+  return replica(first)
 }
 
 test('Six simultaneous bilingual copies leave room to end sessions before AI delivery',
@@ -141,3 +149,91 @@ test('Overlapping readiness probes share a check and a failure never sticks',asy
   assert.equal(calls,2)
   assert.equal(server.drainCounters().peak_active,0)
 })
+
+if (process.env.PAIRED === '1') {
+  test('Scheduled bilingual copies with real PostgreSQL and synthetic inference delays',
+    {skip:!socket,timeout:120000},async t=>{
+      const long = {...message,history:Array.from({length:47},(_,i)=>({
+        speaker:i%2 ? 'me':'them',text:('Planes de mañana '+i+' ').padEnd(500,'revisar horarios ')
+      })).concat(message.history)}
+      const generate = async body=>{
+        const input = JSON.parse(body.messages[1].content)
+        const delay = body.stream ? 600 : input.kind==='guidance' ? 3200 :
+          input.history.length===48 ? 3300 : 2200
+        await pause(delay)
+        return synthetic(body)
+      }
+      const pilot = await setup(t,'pilot_traffic',{generate})
+      const main = await setup(t,'paired_traffic',{generate,connections:12,concurrency:64,global:10000})
+      const second = await main.replica()
+      const tokens = []
+      // Populate the account and session indexes before measuring traffic.
+      for (let i=0;i<10000;i+=32) {
+        const batch = Array.from({length:Math.min(32,10000-i)},(_,n)=>main.login('tester-'+(i+n)))
+        tokens.push(...await Promise.all(batch))
+      }
+      const pilotUsers = await Promise.all(Array.from({length:36},(_,i)=>pilot.login('pilot-'+i)))
+      async function run(workers,users,rate,copies,slots) {
+        const {pool} = workers[0]
+        const usage = async()=> (await pool.query(`SELECT count(*)::int AS calls,
+          count(*) FILTER(WHERE billable AND NOT pending)::int AS charged,
+          count(*) FILTER(WHERE pending)::int AS pending FROM usage`)).rows[0]
+        const before = await usage()
+        const counters = {reply:0,translation:0,guidance:0}
+        const latencies = {reply:[],translation:[],guidance:[]}
+        const both = [], late = []
+        const start = performance.now()
+        await Promise.all(Array.from({length:copies},async (_,i)=>{
+          const due = start+i*1000/rate
+          await pause(Math.max(0,due-performance.now()))
+          late.push(performance.now()-due)
+          // Both halves of a copy use one account, even on different instances.
+          const token = users[(i*7919)%users.length]
+          const ask = i%5===0 ? long : message
+          async function send(input,worker) {
+            const began = performance.now()
+            const {status,text} = await workers[worker%workers.length].assist(token,input)
+            const done = performance.now()
+            if (status===503) {
+              assert.equal(JSON.parse(text).error,'capacity')
+              counters[input.kind]++
+              return null
+            }
+            assert.equal(status,200)
+            if (input.kind==='translation') assert.match(text,/Does tomorrow work\?.*\[DONE\]/s)
+            else assert.equal(JSON.parse(JSON.parse(text).choices[0].message.content).replies.length,3)
+            latencies[input.kind].push(done-began)
+            return done
+          }
+          // Alternate arrival order so that neither kind always gets the final slot.
+          const [reply,translation] = i%2 ?
+            await Promise.all([send(ask,i),send(gloss,i+1)]) :
+            (await Promise.all([send(gloss,i+1),send(ask,i)])).reverse()
+          if (reply && translation) both.push(Math.max(reply,translation)-due)
+          if (reply && i%10===0) await send({...ask,kind:'guidance'},i+1)
+        }))
+        for (let i=0;i<200 && (await usage()).pending;i++) await pause(5)
+        const after = await usage()
+        const delivered = Object.values(latencies).reduce((n,a)=>n+a.length,0)
+        assert.deepEqual(after,{calls:before.calls+delivered,charged:before.charged+delivered,pending:0})
+        const stats = workers.map(w=>w.server.drainCounters())
+        const peaks = stats.map(s=>s.peak_active)
+        assert.ok(peaks.every(p=>p<=slots))
+        const dropped = Object.values(counters).reduce((n,c)=>n+c,0)
+        assert.equal(stats.reduce((n,s)=>n+(s.capacity_rejected??0),0),dropped)
+        const pct = (values,p)=>Math.round(values.sort((a,b)=>a-b)[Math.ceil(values.length*p)-1])
+        console.log('PAIRED',JSON.stringify({accounts:users.length,workers:workers.length,slots,
+          copiesPerSecond:rate,copies,peaks,both:both.length,charged:delivered,rejected:counters,
+          p50BothMs:pct(both,0.5),p95BothMs:pct(both,0.95),p95StartLagMs:pct(late,0.95),
+          p95ReplyMs:pct(latencies.reply,0.95),p95TranslationMs:pct(latencies.translation,0.95),
+          p95GuidanceMs:pct(latencies.guidance,0.95)}))
+        return {both:both.length,dropped}
+      }
+      const trial = await run([pilot],pilotUsers,3,36,12)
+      const single = await run([main],tokens,30,300,64)
+      const paired = await run([main,second],tokens,30,300,64)
+      assert.deepEqual(trial,{both:36,dropped:0})
+      assert.ok(single.dropped>0)
+      assert.deepEqual(paired,{both:300,dropped:0})
+    })
+}
