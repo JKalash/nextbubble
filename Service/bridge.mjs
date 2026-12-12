@@ -17,9 +17,14 @@ const free = {reply:3,guidance:1,translation:2}
 const plus = billing ? {reply:10,guidance:3,translation:10} : free
 const productID = billing ? 'invalid.billing.test.plus' : undefined
 const db = store(pool,randomBytes(32),{free,plus,global:100,salesEnabled:billing})
+const continueTranslation = Promise.withResolvers()
 const identity = {
   async signIn({code}) {
     if (billing && code === 'synthetic-other') return {subject:'another-user',refreshToken:'test'}
+    if (!billing && (code === 'synthetic-stream' || code === 'synthetic-resume')) {
+      if (code === 'synthetic-resume') continueTranslation.resolve()
+      return {subject:'interrupted-stream',refreshToken:'test'}
+    }
     if (code === 'synthetic-last-use') return {subject:'last-use',refreshToken:'test'}
     if (code !== 'synthetic-only') throw Error()
     return {subject:'test-user',refreshToken:'test'}
@@ -38,6 +43,18 @@ async function generate(body, signal) {
   if (input.kind === 'translation') {
     if (!body.stream || input.language !== 'en') throw Error()
     const frame = value => 'data: '+JSON.stringify({choices:[value]})+'\n\n'
+    if (!billing && input.text === '¿Un café mañana?') {
+      // Wait until Swift has seen the prefix, signed out and requested a
+      // new login. Only the server knows the old session has ended.
+      const bytes = new TextEncoder()
+      return new Response(new ReadableStream({async start(controller) {
+        controller.enqueue(bytes.encode(frame({delta:{content:'Coffee'}})))
+        await Promise.race([continueTranslation.promise,once(signal,'abort')])
+        signal.throwIfAborted()
+        controller.enqueue(bytes.encode(frame({delta:{content:' tomorrow?'},finish_reason:'stop'})))
+        controller.close()
+      }}))
+    }
     if (input.text === 'vacío') return new Response(frame({delta:{content:'\u200d\u2060'},finish_reason:'stop'}))
     if (input.text === 'mixto') {
       return new Response(frame({delta:{content:'\u200f'}})+

@@ -5,6 +5,46 @@ final class ServiceContractTests: XCTestCase {
     struct Challenge: Decodable { let nonce: String }
     struct Login: Decodable { let account: LiveAccount; let token: String }
 
+    @MainActor func testRemoteLogoutClearsVisibleTranslationAndRestoresAllowance() async throws {
+        func signIn(_ code:String) async throws -> Login {
+            let challenge: Challenge = try await LiveService.call("challenge")
+            return try await LiveService.call("sign-in",data:["nonce":challenge.nonce,"code":code])
+        }
+        let login = try await signIn("synthetic-stream")
+        let current = LiveSession(token:login.token,account:login.account,host:LiveService.host,consent:true)
+        try current.save()
+        let meaning = Conversation()
+        defer {
+            meaning.reset()
+            try? Vault.eraseAccountData(host:current.host,id:login.account.accountID)
+            try? current.remove()
+        }
+        var settings = Preferences()
+        settings.primary = .en
+        meaning.translateOnly("¿Un café mañana?",origin:.incoming,with:settings,direction:Direction(from:.es,to:.en))
+        for _ in 0..<120 {
+            if !meaning.translation.isEmpty || !meaning.isBusy { break }
+            try await Task.sleep(for:.milliseconds(25))
+        }
+        XCTAssertEqual(meaning.translation,"Coffee")
+        XCTAssertTrue(meaning.isBusy)
+        // Keep the Keychain untouched. The service must interrupt the old
+        // stream even when the keyboard cannot observe the remote logout.
+        let result: [String:Bool] = try await LiveService.call("logout",token:login.token)
+        XCTAssertEqual(result["ok"],true)
+        let fresh = try await signIn("synthetic-resume")
+        XCTAssertEqual(fresh.account.accountID,login.account.accountID)
+        for _ in 0..<120 {
+            if !meaning.isBusy { break }
+            try await Task.sleep(for:.milliseconds(25))
+        }
+        XCTAssertFalse(meaning.isBusy)
+        XCTAssertTrue(meaning.translation.isEmpty)
+        XCTAssertNotNil(meaning.error)
+        let account: LiveAccount = try await LiveService.call("account",method:"GET",token:fresh.token)
+        XCTAssertEqual(account.remaining.translation,login.account.remaining.translation)
+    }
+
     @MainActor func testLeavingChatReleasesBothPendingUsesForRetry() async throws {
         let challenge: Challenge = try await LiveService.call("challenge")
         let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-last-use"])
