@@ -1,0 +1,42 @@
+{
+  "identifier": "120FB8DD-CAF6-406D-A6A4-48DE57F16C42",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [
+    {
+      "id": "19854001",
+      "localizations": [],
+      "name": "Offline Test Only",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "1.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "19854002",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Synthetic test data",
+              "displayName": "Test Plus",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "invalid.billing.test.plus",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Test Plus",
+          "subscriptionGroupID": "19854001",
+          "type": "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version": { "major": 3, "minor": 0 }
+}

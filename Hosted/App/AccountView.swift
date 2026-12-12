@@ -6,48 +6,30 @@ import SwiftUI
 
 @MainActor
 enum StoreAccess {
+    // A GET begun before a confirmed transaction must not undo the newer grant.
+    private static var revision = UUID()
+
     static func refresh(_ session: LiveSession) async throws -> LiveSession {
+        let started = revision
         let account: LiveAccount = try await LiveService.call("account", method:"GET", token:session.token)
+        if revision != started { return try current(session) }
         return try update(session, with: account)
     }
 
-    private static func update(_ session: LiveSession, with account: LiveAccount) throws -> LiveSession {
-        guard var current = LiveSession.current(), current.token == session.token,
-              current.account.accountID == account.accountID else { throw TranslateIssue(LiveService.signIn) }
-        current.account = account
-        try current.update()
-        return current
+    static func current(_ expected: LiveSession) throws -> LiveSession {
+        guard let session = LiveSession.current(), session.token == expected.token,
+              session.account.accountID == expected.account.accountID else { throw TranslateIssue(LiveService.signIn) }
+        return session
     }
 
-    #if NEXTBUBBLE_SALES
-    static func verify(_ result: VerificationResult<StoreKit.Transaction>) async throws -> LiveSession {
-        guard case .verified(let transaction) = result, let session = LiveSession.current(),
-              let purchaseOwner = session.account.appAccountToken,
-              transaction.appAccountToken == purchaseOwner,
-              transaction.productID == session.account.productID else {
-            throw TranslateIssue("Use the NextBubble account you purchased with.")
-        }
-        let account: LiveAccount = try await LiveService.call("subscription",
-            data: ["transaction":result.jwsRepresentation], token: session.token)
-        let updated = try update(session, with: account)
-        await transaction.finish()
-        return updated
+    static func update(_ session: LiveSession, with account: LiveAccount) throws -> LiveSession {
+        var active = try current(session)
+        guard active.account.accountID == account.accountID else { throw TranslateIssue(LiveService.signIn) }
+        active.account = account
+        try active.update()
+        revision = UUID()
+        return active
     }
-
-    static func listen() async {
-        for await update in StoreKit.Transaction.updates {
-            if Task.isCancelled { return }
-            _ = try? await verify(update)
-        }
-    }
-
-    static func recover() async {
-        guard LiveSession.current()?.account.productID != nil else { return }
-        for await update in StoreKit.Transaction.unfinished {
-            _ = try? await verify(update)
-        }
-    }
-    #endif
 }
 
 struct AllowanceNotice: View {
@@ -87,6 +69,8 @@ struct AccountView: View {
     #if NEXTBUBBLE_SALES
     @State private var product: Product?
     @State private var manage = false
+    @State private var storeMessage: String?
+    @State private var awaitingDelivery = false
     #endif
     @Environment(\.colorScheme) private var appearance
 
@@ -112,7 +96,7 @@ struct AccountView: View {
                 }
                 allowance(current.account).disabled(busy)
                 #if NEXTBUBBLE_SALES
-                if let id = current.account.productID { subscription(current.account, id:id).disabled(busy) }
+                if current.account.productID != nil || current.account.paid { subscription(current).disabled(busy) }
                 #endif
             } else {
                 Section {
@@ -204,6 +188,14 @@ struct AccountView: View {
         }
         #if NEXTBUBBLE_SALES
         .manageSubscriptionsSheet(isPresented:$manage)
+        .onReceive(NotificationCenter.default.publisher(for:StoreAccess.changed)) { _ in
+            guard let prior = session, let active = try? StoreAccess.current(prior) else { return }
+            session = active
+            if prior.account.paid != active.account.paid {
+                awaitingDelivery = false
+                storeMessage = active.account.paid ? "NextBubble Plus is active." : "NextBubble Plus is no longer active."
+            }
+        }
         #endif
         .alert("Delete your NextBubble account and usage records?", isPresented:$confirmDelete) {
             Button("Permanently delete account",role:.destructive) {
@@ -255,40 +247,67 @@ struct AccountView: View {
     }
 
     #if NEXTBUBBLE_SALES
-    private func subscription(_ account: LiveAccount, id: String) -> some View {
-        Section {
+    private func subscription(_ signedIn: LiveSession) -> some View {
+        let account = signedIn.account
+        return Section {
             if !account.paid {
                 Text("NextBubble Plus").font(.headline)
-                Text("\(account.plus.reply) replies, \(account.plus.guidance) deeper reads and \(account.plus.translation) language previews each day.")
-                if let owner = account.appAccountToken, let product, product.id == id,
-                   let period = product.subscription?.subscriptionPeriod {
-                    let term = period.unit.localizedDescription
-                    Button("Subscribe · \(product.displayPrice) / \(period.value) \(term)") {
-                        run {
-                            switch try await product.purchase(options:[.appAccountToken(owner)]) {
-                            case .success(let result): session = try await StoreAccess.verify(result)
-                            case .pending: message = "Waiting for purchase approval."
-                            case .userCancelled: break
-                            @unknown default: break
-                            }
-                        }
-                    }
-                    Text("Renews automatically until canceled. Manage your subscription in the App Store.").font(.caption)
-                } else { Text("Subscriptions are currently unavailable.").foregroundStyle(.secondary) }
-            }
-            Button("Restore purchases") {
-                run {
-                    try await AppStore.sync()
-                    for await result in StoreKit.Transaction.currentEntitlements {
-                        if case .verified(let item) = result, item.productID == id {
-                            session = try await StoreAccess.verify(result)
-                            return
-                        }
-                    }
-                    message = "No active subscription found for this Apple Account."
+                Text("\(account.plus.reply) reply requests, \(account.plus.guidance) deeper reads and \(account.plus.translation) language previews each day.")
+                if let product, let price = StoreAccess.price(for:product,account:account), LiveService.privacy != nil {
+                    Text(price).font(.title3.bold())
+                    Text("Your Apple Account is charged at confirmation. Renews automatically until canceled. Manage or cancel in the App Store.")
+                        .font(.subheadline)
+                    if AppStore.canMakePayments {
+                        Button("Subscribe to Plus") {
+                            checkPurchase(signedIn) { try await StoreAccess.purchase(product, for:signedIn) }
+                        }.disabled(awaitingDelivery)
+                    } else { Text(StoreAccess.Issue.restricted.localizedDescription) }
+                } else if !busy {
+                    Text("Subscription pricing is unavailable.").foregroundStyle(.secondary)
+                    Button("Reload price") { run { try await load() } }
                 }
             }
+            if let storeMessage { Text(storeMessage).font(.callout) }
+            Button("Restore purchases") {
+                checkPurchase(signedIn) {
+                    _ = try StoreAccess.current(signedIn)
+                    try await AppStore.sync()
+                    let restored = try await StoreAccess.restoreCurrent(signedIn)
+                    if restored == nil {
+                        awaitingDelivery = false
+                        storeMessage = "No active subscription found for this Apple Account."
+                    }
+                    return restored
+                }
+            }.disabled(account.productID == nil || account.appAccountToken == nil)
             Button("Manage subscription") { manage = true }
+        }
+    }
+
+    private func checkPurchase(_ expected: LiveSession,
+                               action: @escaping @MainActor () async throws -> LiveSession?) {
+        run {
+            storeMessage = nil
+            do {
+                guard let result = try await action() else { return }
+                let active = try StoreAccess.current(result)
+                session = active
+                awaitingDelivery = false
+                storeMessage = active.account.paid ? "NextBubble Plus is active." : "This subscription is no longer active."
+            } catch StoreKitError.userCancelled {
+                return
+            } catch {
+                guard let active = try? StoreAccess.current(expected) else {
+                    session = LiveSession.current()
+                    product = nil
+                    message = "Your account changed. Check your account and restore purchases."
+                    return
+                }
+                session = active
+                let problem = error as? StoreAccess.Issue ?? .retry
+                awaitingDelivery = [.pending, .retry, .invalid, .rejected].contains(problem)
+                storeMessage = problem.localizedDescription
+            }
         }
     }
 
@@ -324,8 +343,12 @@ struct AccountView: View {
                 throw error
             }
             #if NEXTBUBBLE_SALES
+            product = nil
             if let id = session?.account.productID, session?.account.paid == false {
-                product = try await Product.products(for:[id]).first
+                let found = try? await Product.products(for:[id]).first
+                if let active = try? StoreAccess.current(current), active.account.productID == id {
+                    product = found
+                }
             }
             #endif
         } else {
@@ -344,6 +367,11 @@ struct AccountView: View {
         }
         let login: SignIn = try await LiveService.call("sign-in",data:["code":code,"nonce":challenge])
         let current = LiveSession(token:login.token,account:login.account,host:LiveService.host)
+        #if NEXTBUBBLE_SALES
+        product = nil
+        storeMessage = nil
+        awaitingDelivery = false
+        #endif
         try current.save()
         session = current
         try await load()
@@ -389,6 +417,7 @@ struct AccountView: View {
         session = nil
         #if NEXTBUBBLE_SALES
         product = nil
+        storeMessage = nil
         #endif
         if !delete {
             do {
