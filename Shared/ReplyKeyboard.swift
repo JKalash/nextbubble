@@ -169,6 +169,8 @@ private struct DeleteKey: UIViewRepresentable {
 /// All three alternatives come from one response. Swipes never request more text.
 struct ReplyPager: View {
     let replies: [String]
+    var meanings: [String] = []
+    var expand: (() -> Void)? = nil
     let insert: (Int) -> Void
     @State private var selected = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -177,19 +179,15 @@ struct ReplyPager: View {
         HStack(spacing: 0) {
             TabView(selection: $selected) {
                 ForEach(Array(replies.enumerated()), id: \.offset) { index, text in
-                    Button { insert(index) } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "arrow.up.left").imageScale(.small)
-                                .foregroundStyle(Style.accent).accessibilityHidden(true)
-                            Text(text).font(.subheadline.weight(.semibold))
-                                .lineLimit(2).multilineTextAlignment(.leading)
-                        }
-                        .padding(.leading, 10)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                    let meaning = meanings.indices.contains(index) ? meanings[index] : ""
+                    // If the wording or its meaning would be clipped, show the full
+                    // options on tap. Never insert an unseen ending from the strip.
+                    ViewThatFits(in: .vertical) {
+                        replyButton(text, meaning: meaning, index: index, preview: false)
+                            .fixedSize(horizontal: false, vertical: true)
+                        replyButton(text, meaning: meaning, index: index, preview: true)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Insert reply \(index + 1) of \(replies.count) in the draft")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .tag(index)
                 }
             }
@@ -218,5 +216,33 @@ struct ReplyPager: View {
             RoundedRectangle(cornerRadius: 13).strokeBorder(Style.accentEdge).allowsHitTesting(false)
         }
         .onChange(of: replies) { _, _ in selected = 0 }
+    }
+
+    private func replyButton(_ text: String, meaning: String, index: Int, preview: Bool) -> some View {
+        let opensPanel = preview && expand != nil
+        return Button {
+            if opensPanel { expand?() }
+            else { insert(index) }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: opensPanel ? "chevron.up" : "arrow.up.left")
+                    .imageScale(.small).foregroundStyle(Style.accent).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(text).font(.subheadline.weight(.semibold))
+                        .lineLimit(preview ? (meaning.isEmpty ? 2 : 1) : nil)
+                    if !meaning.isEmpty {
+                        Text(meaning).font(.caption).foregroundStyle(Style.accent)
+                            .lineLimit(preview ? 1 : nil)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+            }
+            .padding(.leading, 10)
+            .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(opensPanel ? "Review the full reply before inserting"
+                                      : "Insert reply \(index + 1) of \(replies.count) in the draft")
     }
 }
