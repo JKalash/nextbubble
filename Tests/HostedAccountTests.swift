@@ -16,17 +16,38 @@ final class HostedAccountTests: XCTestCase {
         try current.save()
         defer { try? current.remove() }
         XCTAssertFalse(settings.liveRepliesAvailable)
-        XCTAssertThrowsError(try LiveService.assist(["text":"hello"]))
+        XCTAssertThrowsError(try AIClient(settings:Preferences()).approvedRequest(["text":"hello"]))
         var granted = current
         granted.consent = true
         try granted.save()
         XCTAssertTrue(settings.liveRepliesAvailable)
-        let request = try LiveService.assist(["text":"hello"])
+        let request = try AIClient(settings:Preferences()).approvedRequest(["text":"hello"])
         XCTAssertEqual(request.url?.absoluteString, "https://synthetic.invalid/v1/assist")
         XCTAssertEqual(request.value(forHTTPHeaderField:"Authorization"), "Bearer " + current.token)
         XCTAssertNotNil(request.value(forHTTPHeaderField:"Idempotency-Key"))
         try current.save()
-        XCTAssertThrowsError(try LiveService.assist(["text":"hello"]))
+        XCTAssertThrowsError(try AIClient(settings:Preferences()).approvedRequest(["text":"hello"]))
+    }
+
+    func testReplyContextCannotFollowASessionSwitch() throws {
+        let first = fixture(consent:true)
+        try first.save()
+        let previous = AIClient(settings:Preferences())
+        XCTAssertNoThrow(try previous.verifySession())
+        let second = fixture(consent:true)
+        try second.save()
+        defer { try? second.remove() }
+        XCTAssertThrowsError(try previous.approvedRequest(["kind":"guidance"]))
+        XCTAssertThrowsError(try previous.verifySession())
+        let fresh = AIClient(settings:Preferences())
+        XCTAssertNoThrow(try fresh.approvedRequest(["kind":"reply"]))
+        var denied = second
+        denied.consent = false
+        try denied.save()
+        XCTAssertThrowsError(try fresh.verifySession())
+        let unapproved = AIClient(settings:Preferences())
+        try second.save()
+        XCTAssertThrowsError(try unapproved.approvedRequest(["kind":"translation"]))
     }
 
     func testExpiredOrDifferentDeploymentRequiresNewSignIn() throws {
@@ -61,15 +82,15 @@ final class HostedAccountTests: XCTestCase {
     func testRevocationStopsFurtherRequestsButIgnoresEarlierSessions() throws {
         let old = fixture(consent:true)
         try old.save()
-        let stale = try LiveService.assist(["text":"hello"])
+        let stale = try AIClient(settings:Preferences()).approvedRequest(["text":"hello"])
         let current = fixture(consent:true)
         try current.save()
-        let request = try LiveService.assist(["text":"hello"])
+        let request = try AIClient(settings:Preferences()).approvedRequest(["text":"hello"])
         let denied = HTTPURLResponse(url:request.url!,statusCode:401,httpVersion:nil,headerFields:nil)!
         XCTAssertThrowsError(try LiveService.check(denied, Data(), request:stale))
         XCTAssertEqual(LiveSession.current()?.token, current.token)
         XCTAssertThrowsError(try LiveService.check(denied, Data(), request:request))
-        XCTAssertThrowsError(try LiveService.assist(["text":"hello"]))
+        XCTAssertThrowsError(try AIClient(settings:Preferences()).approvedRequest(["text":"hello"]))
         let client = AIClient(settings: Preferences())
         XCTAssertThrowsError(try client.makeRequest(system:"ignored",user:"ignored",options:[:]))
     }

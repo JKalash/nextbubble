@@ -20,6 +20,10 @@ struct AIClient {
         return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
     }()
 
+    #if NEXTBUBBLE_HOSTED
+    // A refinement or retry can outlive the account that approved the original exchange.
+    let approvedSession = LiveSession.approvedToken
+    #endif
     let settings: Preferences
     var session: URLSession = Self.defaultSession
     /// My real replies, for writing in my voice. Nil when the app was built without a bank.
@@ -50,7 +54,7 @@ struct AIClient {
         #if NEXTBUBBLE_HOSTED
         var input = hostedInput(kind: "translation", language: direction.to, includeVoice: direction.to != settings.primary)
         input["text"] = text
-        let request = try LiveService.assist(input)
+        let request = try approvedRequest(input)
         #else
         let request = try makeRequest(system: translationPrompt(direction, text: text), user: text,
                                       options: ["stream": true, "reasoning_effort": "none"])
@@ -62,7 +66,11 @@ struct AIClient {
             for try await byte in bytes where body.count < 4096 { body.append(byte) }
             try check(response, body: body, request: request)
         }
-        try check(response)
+        try check(response, request: request)
+        #if NEXTBUBBLE_HOSTED
+        try verifySession()
+        var lastCheck = ContinuousClock.now
+        #endif
         var output = ""
         var finished = false
         for try await line in bytes.lines {
@@ -74,6 +82,12 @@ struct AIClient {
             guard let choice = chunk.choices.first else { continue }
             if choice.delta.refusal?.isEmpty == false { throw TranslateIssue("OpenAI declined this translation.") }
             if let part = choice.delta.content, !part.isEmpty {
+                #if NEXTBUBBLE_HOSTED
+                if lastCheck.duration(to: .now) >= .seconds(1) {
+                    try verifySession()
+                    lastCheck = .now
+                }
+                #endif
                 output += part
                 await update(output)
             }
@@ -86,6 +100,9 @@ struct AIClient {
         guard finished, !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw TranslateIssue("The translation stream was incomplete. Try again.")
         }
+        #if NEXTBUBBLE_HOSTED
+        try verifySession()
+        #endif
         return output
     }
 

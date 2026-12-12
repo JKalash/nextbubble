@@ -14,7 +14,7 @@ final class ServiceContractTests: XCTestCase {
         var current = LiveSession(token:login.token,account:login.account,host:LiveService.host)
         try current.save()
         defer { try? current.remove() }
-        XCTAssertThrowsError(try LiveService.assist(["kind":"reply"]))
+        XCTAssertThrowsError(try AIClient(settings:Preferences()).approvedRequest(["kind":"reply"]))
         current.consent = true
         try current.save()
         var settings = Preferences()

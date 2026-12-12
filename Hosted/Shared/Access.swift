@@ -32,6 +32,11 @@ struct LiveSession: Codable {
         return item
     }
 
+    static var approvedToken: String? {
+        guard let session = current(), session.consent else { return nil }
+        return session.token
+    }
+
     func save() throws { try Vault.save(self, account: Self.key, service: Self.service) }
 
     func remove() throws {
@@ -65,9 +70,9 @@ enum LiveService {
         return request
     }
 
-    static func assist(_ data: [String: Any]) throws -> URLRequest {
-        guard let session = LiveSession.current(), session.consent else { throw TranslateIssue(signIn) }
-        var result = try request("assist", data: data, token: session.token)
+    fileprivate static func assist(_ data: [String: Any], using approved: String?) throws -> URLRequest {
+        guard let approved, approved == LiveSession.approvedToken else { throw TranslateIssue(signIn) }
+        var result = try request("assist", data: data, token: approved)
         result.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
         return result
     }
@@ -114,6 +119,16 @@ enum LiveService {
 }
 
 extension AIClient {
+    func verifySession() throws {
+        guard let approvedSession, approvedSession == LiveSession.approvedToken else {
+            throw TranslateIssue("Your session changed. Choose the messages again.")
+        }
+    }
+
+    func approvedRequest(_ data: Object) throws -> URLRequest {
+        try LiveService.assist(data, using: approvedSession)
+    }
+
     func hostedInput(kind: String, language: ChatLanguage, includeVoice: Bool = true) -> Object {
         var input: Object = ["kind":kind,"primary":settings.primary.rawValue,"language":language.rawValue]
         if includeVoice {
@@ -137,10 +152,11 @@ extension AIClient {
         if let replyIntent { input["intent"] = replyIntent }
         input["history"] = history.map { ["speaker":$0.speaker.rawValue,"text":$0.text] }
         if let screenTurns, screenTurns < history.count { input["screenTurns"] = screenTurns }
-        let request = try LiveService.assist(input)
+        let request = try approvedRequest(input)
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         try LiveService.check(response,data,request:request)
+        try verifySession()
         struct Envelope: Decodable {
             struct Choice: Decodable {
                 struct Message: Decodable { let content: String }
