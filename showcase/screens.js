@@ -14,6 +14,7 @@ const chapters = {
   },
   "Guided setup": {
     Setup1: "Add the keyboard in Settings",
+    Setup1Return: "Continue when iOS can’t confirm the keyboard yet",
     Setup2: "Understand Full Access",
     Setup3: "Practise switching with the globe",
     Setup4: "Copy a message and try Paste",
