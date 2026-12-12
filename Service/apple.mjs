@@ -77,6 +77,23 @@ export function apple(env) {
       check(nonempty(payload.sub, 256) && nonempty(refresh_token, 8192))
       return { subject: payload.sub, refreshToken: refresh_token }
     }),
+    verifyNotification: guarded(async ({ payload }) => {
+      check(nonempty(payload, 16384))
+      const { payload: claims } = await jwtVerify(payload, keys, {
+        issuer, audience: bundle, algorithms: ['RS256'], maxTokenAge: '7d', clockTolerance: 30,
+        requiredClaims: ['iat', 'jti', 'events']
+      })
+      check(claims.aud === bundle && nonempty(claims.jti, 256))
+      const event = typeof claims.events === 'string' ? JSON.parse(claims.events) : claims.events
+      check(nonempty(event?.type, 128))
+      // Older notifications and today's documentation use different spellings.
+      const type = event.type === 'account-deleted' ? 'account-delete' : event.type
+      if (type !== 'consent-revoked' && type !== 'account-delete') return null
+      check(nonempty(event.sub, 256) && Number.isSafeInteger(event.event_time))
+      const when = event.event_time < 1e12 ? event.event_time * 1000 : event.event_time
+      check(when > 0 && when <= (claims.iat + 30) * 1000)
+      return { subject: event.sub, type, eventID: claims.jti, occurredAt: new Date(when) }
+    }),
     revoke: guarded(async token => {
       check(nonempty(token, 8192))
       const response = await post('/auth/revoke', { token, token_type_hint: 'refresh_token' })

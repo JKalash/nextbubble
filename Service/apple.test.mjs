@@ -200,3 +200,27 @@ test('Missing, conflicting, expired or untrusted renewal data cannot grant fresh
   item.originalTransactionId = 'other'
   await assert.rejects(api.subscription(purchase), denied)
 })
+
+test('External Apple revocation and deletion events verify against the app and preserve replay metadata', async t => {
+  mockSignIn(t, () => assert.fail('Only signing keys are needed'))
+  const api = apple(env)
+  const now = Math.floor(Date.now() / 1000)
+  const event = { type: 'consent-revoked', sub: 'person', event_time: now }
+  const claims = { jti: 'notification', events: event, exp: undefined, sub: undefined, nonce: undefined }
+  const verify = async fields => api.verifyNotification({ payload: await token({ ...claims, ...fields }) })
+  const expected = { type: 'consent-revoked', subject: 'person', eventID: claims.jti, occurredAt: new Date(now * 1000) }
+  assert.deepEqual(await verify({}), expected)
+  for (const type of ['account-delete', 'account-deleted']) {
+    assert.deepEqual(await verify({ events: JSON.stringify({ ...event, type, event_time: now * 1000 }) }),
+      { ...expected, type: 'account-delete' })
+  }
+  assert.equal(await verify({ events: { ...event, type: 'email-disabled' } }), null)
+  for (const invalid of [
+    { iss: 'other' }, { aud: 'other' }, { iat: 1 }, { jti: undefined }, { events: undefined },
+    { events: '{' }, { events: { ...event, sub: '' } }, { events: { ...event, event_time: now + 120 } }
+  ]) {
+    await assert.rejects(verify(invalid), denied)
+  }
+  const key = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
+  await assert.rejects(api.verifyNotification({ payload: await token(claims, key) }), denied)
+})

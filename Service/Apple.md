@@ -15,6 +15,12 @@ Pass the challenge from `POST /v1/challenge` unchanged into the native authoriza
 
 Keep the service's master key stable and backed up. It protects the refresh token and derives the account UUID used for purchase restoration. A key change requires migration planning. Deleting the hosted account [revokes the stored Apple token](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple). Customers manage their App Store subscriptions separately.
 
+## External account changes
+
+Register the service's public HTTPS endpoint `/v1/apple-events` for [Sign in with Apple server notifications](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts). Preserve the JSON body through the ingress. Require TLS and restrict request size and rate. This endpoint receives identity events only.
+
+The adapter verifies the Apple signature, issuer, app audience, issue time and event ID. The local acceptance window is seven days with 30 seconds of clock tolerance. Use the event timestamp to protect newer sign-ins from delayed notifications. Handle duplicates idempotently. The adapter returns `consent-revoked` for withdrawn authorization and normalizes both `account-deleted` and the [earlier spelling](https://developer.apple.com/videos/play/wwdc2022/10122/?time=801) to `account-delete`. It ignores email relay events.
+
 ## StoreKit
 
 Use a separate database, service and bundle configuration for staging. Never accept Sandbox purchases on the paid production service. Restrict key access to the applicable App Store Connect account. Configure one auto-renewable subscription with Family Sharing off.
