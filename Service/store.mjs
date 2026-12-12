@@ -61,7 +61,15 @@ export function store(pool, master, limits) {
     if (!row) return
     // Release the database connection while waiting for Apple. A concurrent
     // logout, deletion or new authorization must be able to finish first.
-    const subject = await refreshIdentity(open(row.encrypted_refresh,row.subject)).catch(()=>null)
+    const grant = open(row.encrypted_refresh,row.subject)
+    let subject
+    try { subject = await refreshIdentity(grant) }
+    catch (error) {
+      // Keep verification overdue during a temporary outage. Every waiting
+      // request checks its own session again and must still fail closed.
+      if (error?.retryable === true) return
+      subject = null
+    }
     await transaction(pool,async db => {
       // Only a still-due, identical grant can accept this result. This also
       // fences off late responses from another replica after a successful check.
@@ -159,7 +167,7 @@ export function store(pool, master, limits) {
       }
       await checks.get(key)
       const latest = await account(pool,token)
-      if (latest.due) throw new Failure(401,'sign_in')
+      if (latest.due) throw new Failure(503,'temporarily_unavailable')
       return latest
     },
     async status(token) { return allowance(pool,await account(pool,token)) },

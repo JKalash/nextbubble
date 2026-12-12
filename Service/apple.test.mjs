@@ -238,6 +238,23 @@ test('Inline Apple sign-in key works without a file and rejects malformed or amb
   }
 })
 
+test('temporary token service outages carry a sanitized retry signal, invalid grants do not',async t=>{
+  let status
+  mockSignIn(t,async ()=>{
+    if (!status) throw new Error(refreshToken)
+    return new Response(refreshToken,{status})
+  })
+  const api = apple(env)
+  for (status of [undefined,429,500,503,400,401]) {
+    await assert.rejects(api.refreshIdentity(refreshToken),error=>{
+      assert.equal(error.message, denied.message)
+      assert.equal(error.retryable===true, !status || status===429 || status>=500)
+      assert.ok(!JSON.stringify(error).includes(refreshToken))
+      return true
+    })
+  }
+})
+
 test('daily identity refresh requires a signed identity for this app',async t=>{
   let aud = bundle
   mockSignIn(t,async (url,params)=>{

@@ -46,11 +46,12 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   let calls = 0, revoked = '', broken = false
   let invalid = false
   let accountID
-  let verified = 0
+  let verified = 0, outage = false
   const identity = {
     refreshIdentity:async value=>{
       assert.equal(value,'fake-refresh')
       verified++
+      if (outage) throw Object.assign(new Error('synthetic outage'),{retryable:true})
       return 'daily-user'
     },
     verifyNotification:async ({payload})=>{
@@ -211,6 +212,21 @@ test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket
   const requests = await Promise.all(Array.from({length:5},()=>call('account',undefined,daily.token,undefined,'GET')))
   assert.ok(requests.every(r=>r.ok))
   assert.equal(verified,1)
+  await t.test('overdue Apple check blocks inference without spending or signing out during an outage',async()=>{
+    await aged(daily)
+    const before = calls
+    outage = true
+    const down = await call('assist',message,daily.token)
+    assert.equal(down.status,503)
+    assert.deepEqual(await down.json(),{error:'temporarily_unavailable'})
+    assert.equal(calls,before)
+    assert.equal((await call('account',undefined,daily.token,undefined,'GET')).status,503)
+    outage = false
+    const recovered = await call('account',undefined,daily.token,undefined,'GET')
+    assert.equal(recovered.status,200)
+    assert.equal((await recovered.json()).remaining.reply,free.reply)
+    assert.equal(verified,4)
+  })
   const changed = await login('wrong-subject')
   await aged(changed)
   assert.equal((await call('assist',message,changed.token)).status,401)

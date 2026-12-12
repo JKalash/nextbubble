@@ -30,12 +30,18 @@ function signingKey(env, name, inlineName) {
   throw new Error('Invalid ' + (inline ? inlineName : name))
 }
 
+// Preserve only an explicit retry signal for a temporary token service outage.
+class AppleUnavailable extends Error {
+  constructor() { super('Apple verification failed'); this.retryable = true }
+}
+
 // Avoid passing Apple response bodies, nested errors or transaction IDs to the HTTP layer.
 function guarded(operation) {
   return async input => {
     try {
       return await operation(input)
-    } catch {
+    } catch (error) {
+      if (error instanceof AppleUnavailable) throw error
       throw new Error('Apple verification failed')
     }
   }
@@ -61,9 +67,10 @@ export function apple(env) {
     const response = await fetch(issuer + path, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
       body: new URLSearchParams({ client_id: bundle, client_secret: secret, ...params })
-    })
+    }).catch(() => { throw new AppleUnavailable() })
     if (response.status !== 200) {
-      await response.body?.cancel()
+      await response.body?.cancel().catch(() => {})
+      if (response.status === 429 || response.status >= 500) throw new AppleUnavailable()
       throw new Error('Apple authorization failed')
     }
     return response
