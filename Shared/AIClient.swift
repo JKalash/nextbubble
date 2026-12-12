@@ -114,34 +114,66 @@ struct AIClient {
     func coaching(for thread: ChatThread, language: ChatLanguage, latest: String? = nil,
                   unstitchedScreenTurns: Int? = nil, thinkFirst: Bool? = nil,
                   guidance: Bool = false) async throws -> Coaching {
-        try validateKey()
-        if let latest { try validate(latest) }
-        guard latest != nil || !thread.isEmpty else { throw TranslateIssue(Self.missingContext) }
-        // Selecting a faster route must never drop an agreed time or change a reviewed screen.
-        let turnLimit = 48
-        var turns = thread.recent(unstitchedScreenTurns == nil ? turnLimit : turnLimit * 2)
-        var screenTurnsInRequest: Int?
-        if latest == nil, let count = unstitchedScreenTurns, count > 0, count < turns.count {
-            // Leave room for the archive the user deliberately chose, even on a full screen.
-            let screen = turns.suffix(count).suffix(ChatCapture.maxLines)
-            turns = Array(turns.dropLast(count).suffix(turnLimit - screen.count)) + screen
-            screenTurnsInRequest = screen.count
-        }
-        if let latest {
-            if turns.last?.speaker == .them, turns.last?.text == String(latest.prefix(ChatThread.maxTextLength)) {
-                turns.removeLast()
+        let context = ReplyContext(thread, language: language, latest: latest, screenTurns: unstitchedScreenTurns)
+        return try await coaching(context, language: language, thinkFirst: thinkFirst, guidance: guidance)
+    }
+
+    /// The exact ordered messages available to the first reply, guidance and refinements.
+    struct ReplyContext {
+        let turns: [Turn]
+        let screenTurns: Int?
+        let omitted: Int
+        private let latest: String?
+
+        init(_ thread: ChatThread, language: ChatLanguage, latest: String? = nil, screenTurns unstitchedScreenTurns: Int? = nil) {
+            self.latest = latest
+            var total = thread.turns.count
+            // Selecting a faster route must never drop an agreed time or change a reviewed screen.
+            let turnLimit = 48
+            var turns = thread.recent(unstitchedScreenTurns == nil ? turnLimit : turnLimit * 2)
+            var screenTurnsInRequest: Int?
+            if latest == nil, let count = unstitchedScreenTurns, count > 0, count < turns.count {
+                // Leave room for the archive the user deliberately chose, even on a full screen.
+                let screen = turns.suffix(count).suffix(ChatCapture.maxLines)
+                turns = Array(turns.dropLast(count).suffix(turnLimit - screen.count)) + screen
+                screenTurnsInRequest = screen.count
             }
-            turns.append(Turn(speaker: .them, text: latest, language: language, at: Date()))
+            if let latest {
+                if turns.last?.speaker == .them, turns.last?.text == String(latest.prefix(ChatThread.maxTextLength)) {
+                    turns.removeLast()
+                } else {
+                    total += 1
+                }
+                turns.append(Turn(speaker: .them, text: latest, language: language, at: Date()))
+            }
+            var history: [Turn] = []
+            var remaining = 24_000
+            for turn in turns.suffix(turnLimit).reversed() {
+                let length = turn.text.unicodeScalars.count
+                guard length <= remaining else { break }
+                history.append(turn)
+                remaining -= length
+            }
+            history.reverse()
+            self.turns = history
+            screenTurns = screenTurnsInRequest.flatMap { $0 < history.count ? $0 : nil }
+            omitted = max(0, total - history.count)
         }
-        var history: [Turn] = []
-        var remaining = 24_000
-        for turn in turns.suffix(turnLimit).reversed() {
-            let length = turn.text.count
-            guard length <= remaining else { break }
-            history.append(turn)
-            remaining -= length
+
+        func validate(for client: AIClient) throws {
+            try client.validateKey()
+            if let latest { try client.validate(latest) }
+            guard !turns.isEmpty else { throw TranslateIssue(AIClient.missingContext) }
+            guard !turns.contains(where: { $0.text.unicodeScalars.count > 6_000 }) else {
+                throw TranslateIssue("Select a shorter message.")
+            }
         }
-        history.reverse()
+    }
+
+    func coaching(_ context: ReplyContext, language: ChatLanguage, thinkFirst: Bool?, guidance: Bool) async throws -> Coaching {
+        try context.validate(for: self)
+        let history = context.turns
+        let screenTurnsInRequest = context.screenTurns
         #if NEXTBUBBLE_HOSTED
         return try await hostedCoaching(history, language: language, screenTurns: screenTurnsInRequest, guidance: guidance)
         #else
@@ -254,7 +286,7 @@ struct AIClient {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw TranslateIssue("Copy a message or enter some text first.")
         }
-        guard text.count <= 6000 else { throw TranslateIssue("Select a shorter message (up to 6,000 characters).") }
+        guard text.unicodeScalars.count <= 6000 else { throw TranslateIssue("Select a shorter message (up to 6,000 characters).") }
         try validateKey()
     }
 

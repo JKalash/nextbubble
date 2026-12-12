@@ -320,6 +320,12 @@ private struct ReplyContextStrip: View {
                         .tint(Style.action)
                 }
             } else {
+                if let recent = state.preferredChat, state.clipboardNotice == nil {
+                    Button(action: state.openReply) {
+                        Label(recent.name, systemImage: "bubble.left.fill")
+                            .font(.caption.weight(.semibold)).lineLimit(1)
+                    }.accessibilityLabel("Recent chat, " + recent.name + ". Review context")
+                }
                 Text(state.clipboardNotice ?? (state.preferences.suggestsRepliesAutomatically
                      ? "Copy a message or share a screenshot" : "Paste a message or share a screenshot"))
                     .foregroundStyle(.secondary).font(state.clipboardNotice == nil ? .footnote : .caption)
@@ -465,6 +471,28 @@ private struct ReplyPanel: View {
                     }
                 }
                 .font(.caption)
+            }
+            if let context = chat.replyContext, context.turns.count > 1 || context.omitted > 0 {
+                DisclosureGroup("Messages in this reply (\(context.turns.count))") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if context.omitted > 0 {
+                            Text("\(context.omitted) earlier messages left out for length.")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(context.turns.indices, id: \.self) { i in
+                            let turn = context.turns[i]
+                            if let count = context.screenTurns, i == context.turns.count - count {
+                                Label("Screenshot starts here. There may be a gap.", systemImage: "text.viewfinder")
+                                    .foregroundStyle(Style.insight)
+                            }
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(turn.speaker == .them ? "Them" : "Me")
+                                    .fontWeight(.semibold).foregroundStyle(Style.accent).frame(width: 42, alignment: .leading)
+                                Text(turn.text).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                }.font(.caption)
             }
             if chat.practice != nil {
                 Label("Offline practice", systemImage: "checkmark.shield").font(.caption.weight(.medium))
@@ -718,6 +746,7 @@ private struct CaptureReviewPanel: View {
         .onAppear { state.loadSavedChats() }
         .onChange(of: state.captureAttachment?.chat.id) { _, _ in keep = false }
         .onChange(of: capture.id) { _, _ in keep = false; choosingSavedChat = false }
+        .onChange(of: capture.lines) { _, _ in keep = false }
     }
 
     private var capturedMessages: some View {
@@ -793,7 +822,12 @@ private struct CaptureReviewPanel: View {
                 Spacer()
                 Button("Detach", action: state.detachCaptureChat).font(.caption)
             }
-            Text(attachmentDetail(attached)).font(.caption2).foregroundStyle(.secondary)
+            if case .extended(let count) = attached.continuation.outcome {
+                Toggle(count == 1 ? "Keep 1 new message" : "Keep \(count) new messages", isOn: $keep)
+                    .font(.footnote.weight(.medium)).controlSize(.small)
+            } else {
+                Text(attachmentDetail(attached)).font(.caption2).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -801,7 +835,7 @@ private struct CaptureReviewPanel: View {
         HStack(spacing: 8) {
             if let attached = state.captureAttachment {
                 Button {
-                    state.replyToCapture(id: capture.id, archiveID: attached.chat.id)
+                    state.replyToCapture(id: capture.id, archiveID: attached.chat.id, keep: keep)
                 } label: {
                     Text("Reply with \(attached.chat.name)’s history").lineLimit(2).minimumScaleFactor(0.8)
                 }
@@ -828,8 +862,8 @@ private struct CaptureReviewPanel: View {
 
     private func attachmentDetail(_ attached: KeyboardState.CaptureAttachment) -> String {
         switch attached.continuation.outcome {
-        case .extended(let added):
-            return added == 1 ? "1 new message will be saved." : "\(added) new messages will be saved."
+        case .extended:
+            return "Use once or keep the new messages."
         case .alreadyIncluded:
             return "The saved chat already includes these messages."
         case .noReliableOverlap:

@@ -91,6 +91,25 @@ final class KeyboardState: ObservableObject {
     private var savedChatID: UUID?
     private var chatLanguage: ChatLanguage?
     private var lastCaptureCheck = Date.distantPast
+    private var contextStarted: Date?
+    private var confirmedChat: SavedChat?
+
+    // Even in one compose field the host can silently move to another conversation.
+    // Never use a previous chat on a fresh copy. Require confirmation after a gap.
+    @discardableResult
+    func expireContext(now: Date = Date(), verifySaved: Bool = false) -> Bool {
+        guard let started = contextStarted else { return false }
+        let expired = !(0..<300).contains(now.timeIntervalSince(started))
+        let changed = verifySaved && (confirmedChat.map {
+            (try? savedChatStore.load(id: $0.id)) != $0
+        } ?? false)
+        guard expired || changed || owner?.hasFullAccess != true else { return false }
+        clearReplyEdit()
+        clearAssist()
+        close()
+        clipboardNotice = changed ? "Saved chat changed. Choose it again." : "Copy or share a message to start again."
+        return true
+    }
 
     @Published private(set) var replyAnchorText: String?
     var capturedReplyTitle: String? { captureReply.map { captureHistoryName ?? $0.title ?? "Chat screenshot" } }
@@ -181,6 +200,7 @@ final class KeyboardState: ObservableObject {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
         guard let context = capture() else { return }
+        expireContext()
         if !editing, let edit = replyEdit {
             if !edit.isCurrent(context) { clearReplyEdit() }
             else {
@@ -251,6 +271,7 @@ final class KeyboardState: ObservableObject {
         reviewing = true
         replying = true
         document = field.document
+        contextStarted = Date()
         pasteReview = PasteReview(text: message, recipient: recipient, field: field)
         return true
     }
@@ -292,6 +313,8 @@ final class KeyboardState: ObservableObject {
             chat.rehearse(sample)
             return
         }
+        contextStarted = Date()
+        confirmedChat = nil
         latestIncoming = message
         // A fresh copy cannot identify its chat. Don't carry an earlier contact's language or voice across.
         preferredChat = nil
@@ -339,6 +362,8 @@ final class KeyboardState: ObservableObject {
     }
 
     private func clearAssist() {
+        contextStarted = nil
+        confirmedChat = nil
         latestIncoming = nil
         preferredChat = nil
         incoming.reset()
@@ -432,11 +457,14 @@ final class KeyboardState: ObservableObject {
     }
 
     func refreshCapture(force: Bool = false) {
-        guard !editing, owner?.hasFullAccess == true else { return }
+        guard !editing else { return }
+        expireContext()
+        guard owner?.hasFullAccess == true else { return }
         let now = Date()
         expireCaptureResult(now: now)
         guard force || now.timeIntervalSince(lastCaptureCheck) >= 1.6 else { return }
         lastCaptureCheck = now
+        expireContext(now: now, verifySaved: true)
         updateCaptureAvailability(try? ChatCaptureInbox.latest(now: now))
     }
 
@@ -638,23 +666,32 @@ final class KeyboardState: ObservableObject {
                 selected = newChat
                 captureHistoryName = newChat.name
                 captureNotice = "Saved for next time."
-            } else if let selected {
-                let result = try savedChatStore.continueChat(id: selected.id, with: review, expected: selected)
-                history = result.continuation.thread
-                captureHistoryName = result.chat.name
-                switch result.continuation.outcome {
-                case .extended(let added):
+            } else if let archive = selected {
+                let continuation = CaptureContinuation.build(archive: archive.thread, capture: review)
+                history = continuation.thread
+                captureHistoryName = archive.name
+                switch continuation.outcome {
+                case .extended(let added) where keep:
+                    let updated = try savedChatStore.continueChat(id: archive.id, with: review, expected: archive)
+                    selected = updated.chat
+                    if let index = savedChats.firstIndex(where: { $0.id == archive.id }) {
+                        savedChats[index] = updated.chat
+                    }
                     captureNotice = added == 1 ? "Saved 1 new message." : "Saved \(added) new messages."
+                case .extended:
+                    captureNotice = "Used once. Your saved chat hasn’t changed."
                 case .alreadyIncluded:
                     captureNotice = "These messages are already in the saved chat."
                 case .noReliableOverlap:
                     unstitchedScreenTurns = screen.turns.count
                     captureNotice = "Combined the messages for this reply only."
                 }
-                if let index = savedChats.firstIndex(where: { $0.id == result.chat.id }) {
-                    savedChats[index] = result.chat
-                }
             }
+            confirmedChat = selected
+            contextStarted = Date()
+            if let selected, !savedChats.contains(where: {
+                $0.id != selected.id && $0.name.caseInsensitiveCompare(selected.name) == .orderedSame
+            }) { preferredChat = selected }
             replyAnchorText = incomingLine.text
             savedChatID = selected?.id
             var receipt = review
@@ -678,6 +715,8 @@ final class KeyboardState: ObservableObject {
     }
 
     private func clearCapturedResult(_ notice: String) {
+        clearAssist()
+        savedChatID = nil
         captureReply = nil
         replyAnchorText = nil
         captureHistoryName = nil
@@ -727,6 +766,8 @@ final class KeyboardState: ObservableObject {
             replyInput = latest
             markClipboardHandled()
         }
+        contextStarted = Date()
+        confirmedChat = nil
         savedChatID = id
         let shortcut = preferredChat.flatMap { $0.id == id ? $0 : nil }
         savedChatName = id.flatMap { selectedID in savedChats.first(where: { $0.id == selectedID })?.name } ?? shortcut?.name
@@ -763,6 +804,7 @@ final class KeyboardState: ObservableObject {
                 throw TranslateIssue("This saved chat changed. Choose it again to use the update.")
             }
             savedChatName = selected.name
+            confirmedChat = selected
             // A paste supplies context once. It is not consent to extend the archive.
             let current = selected
             chatLanguage = replyInput.flatMap { LanguageDetector.confidentLanguage(in: $0) } ?? current.thread.languageForReply
@@ -804,7 +846,7 @@ final class KeyboardState: ObservableObject {
 
     /// Replace the draft (or insert at the caret for pasted messages and replies).
     func apply(_ value: String, captureID: UUID? = nil) {
-        guard captureID == captureReply?.id else { return }
+        guard !expireContext(verifySaved: true), captureID == captureReply?.id else { return }
         if captureID != nil {
             expireCaptureResult()
             guard captureReply != nil else { return }
@@ -856,7 +898,9 @@ final class KeyboardState: ObservableObject {
               let text = edit.editedText(field) else { sync(); return }
         let example = SavedChat.Wording(id: UUID(), text: VoiceLearning.scrub(text))
         do {
-            try savedChatStore.remember(example, in: edit.chatID)
+            let updated = try savedChatStore.remember(example, in: edit.chatID)
+            if confirmedChat?.id == updated.id { confirmedChat = updated }
+            if preferredChat?.id == updated.id { preferredChat = updated }
             remembered = example
             canRemember = false
             wordingError = nil
@@ -866,7 +910,9 @@ final class KeyboardState: ObservableObject {
     func forgetRemembered() {
         guard let edit = replyEdit, let remembered else { return }
         do {
-            try savedChatStore.forget(remembered.id, in: edit.chatID)
+            let updated = try savedChatStore.forget(remembered.id, in: edit.chatID)
+            if confirmedChat?.id == updated.id { confirmedChat = updated }
+            if preferredChat?.id == updated.id { preferredChat = updated }
             self.remembered = nil
             wordingError = nil
             sync()

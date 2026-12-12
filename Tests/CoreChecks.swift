@@ -884,6 +884,16 @@ struct CoreChecks {
         }
         _ = try await api.coaching(for: saved.thread, language: .es, latest: "turn 53")
 
+        let shown = AIClient.ReplyContext(saved.thread, language: .es, latest: "turn 53")
+        check(shown.omitted == 6 && shown.turns.count == 48 && shown.turns.last?.text == "turn 53",
+              "The inspectable context matches the submitted turn limit without a duplicate paste")
+        var manyEmoji = ChatThread()
+        for index in 0..<18 {
+            manyEmoji.add(.me, "\(index)" + String(repeating: "👍🏽", count: 1000), language: .en)
+        }
+        let mixed = AIClient.ReplyContext(manyEmoji, language: .en, screenTurns: 3)
+        check(mixed.turns.count == 11 && mixed.omitted == 7 && mixed.screenTurns == 3,
+              "Unicode scalar budget agrees with the service and preserves the uncertain join")
         var long = SavedChat(name: "Taylor")
         for index in 0..<20 {
             long.add(.them, "old \(index) " + String(repeating: "a", count: 1200), language: .es)

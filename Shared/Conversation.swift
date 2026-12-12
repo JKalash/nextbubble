@@ -20,6 +20,7 @@ final class Conversation: ObservableObject {
     private var job: Task<Void, Never>?
     // Reuse only the approved context for this result, never re-read the clipboard or append history.
     private var request: ((Bool, String?) async throws -> Coaching)?
+    @Published private(set) var replyContext: AIClient.ReplyContext?
     @Published private(set) var replyIntent: String?
     var canRetry: Bool { request != nil && !thinking && coaching == nil }
     private let metrics: LocalMetrics.Store
@@ -39,6 +40,7 @@ final class Conversation: ObservableObject {
         job?.cancel()
         job = nil
         request = nil
+        replyContext = nil
         replyIntent = nil
         eligibleForMetrics = false
         offered = nil
@@ -110,12 +112,13 @@ final class Conversation: ObservableObject {
         var client = makeClient(prefs)
         client.voiceChat = savedChat?.name
         client.learned = savedChat?.wording ?? []
+        let context = AIClient.ReplyContext(thread, language: language, latest: trimmed.isEmpty ? nil : trimmed,
+                                            screenTurns: unstitchedScreenTurns)
+        replyContext = context
         request = { [client] guidance, intent in
             var client = client
             client.replyIntent = intent
-            return try await client.coaching(for: thread, language: language, latest: trimmed.isEmpty ? nil : trimmed,
-                                      unstitchedScreenTurns: unstitchedScreenTurns, thinkFirst: thinkFirst,
-                                      guidance: guidance)
+            return try await client.coaching(context, language: language, thinkFirst: thinkFirst, guidance: guidance)
         }
         eligibleForMetrics = prefs.liveRepliesAvailable
         runReply(guidance: false, started: started)

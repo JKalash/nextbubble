@@ -145,6 +145,44 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(f.requests,[Preferences.defaultModel])
     }
 
+    @MainActor func testScreenshotContextIsTemporaryUnlessKept() async throws {
+        for keep in [false,true] {
+            let f = try Fixture(automatic:false)
+            defer { f.close() }
+            let archive = SavedChatStore.keychain
+            var chat = SavedChat(name:"Casey")
+            chat.add(.me,"I work until five today",language:.en)
+            chat.add(.them,"How about the library steps?",language:.en)
+            try archive.save(chat)
+            defer { try? archive.remove(id:chat.id) }
+            let screen = ChatCapture(title:chat.name,lines:[
+                .init(speaker:.me,text:"I work until five today"),
+                .init(speaker:.them,text:"How about the library steps?"),
+                .init(speaker:.them,text:"Can you meet at seven?")
+            ])
+            try ChatCaptureInbox.publish(screen)
+            f.state.refreshCapture(force:true)
+            f.state.openCaptureReview()
+            f.state.loadSavedChats()
+            XCTAssertTrue(f.state.attachCaptureChat(id:chat.id,to:screen.id))
+            f.state.replyToCapture(id:screen.id,archiveID:chat.id,keep:keep)
+            try await f.waitFor { f.state.chat.coaching != nil }
+            XCTAssertEqual(f.state.chat.replyContext?.turns.map(\.text),screen.lines.map(\.text))
+            XCTAssertEqual(f.state.preferredChat?.id,chat.id)
+            XCTAssertEqual(try archive.load(id:chat.id)?.thread.turns.count,keep ? 3 : 2)
+            if keep {
+                XCTAssertTrue(f.state.expireContext(now:Date().addingTimeInterval(301)))
+            } else {
+                try archive.remove(id:chat.id)
+                f.state.requestGuidance()
+            }
+            XCTAssertNil(f.state.chat.replyContext)
+            XCTAssertNil(f.state.preferredChat)
+            XCTAssertFalse(f.state.showsInlineReplies)
+            XCTAssertEqual(f.requests.count,1)
+        }
+    }
+
     @MainActor func testFilteredPasteIsLocalUntilConfirmed() async throws {
         let f = try Fixture(automatic:true)
         defer { f.close() }
