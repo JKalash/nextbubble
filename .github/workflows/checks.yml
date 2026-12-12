@@ -1,11 +1,11 @@
 name: Swift checks
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,6 +22,33 @@ jobs:
           xcodegen generate --spec hosted.yml
           xcodebuild -quiet -project NextBubbleHosted.xcodeproj -scheme NextBubble -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Hosted" NEXTBUBBLE_SERVICE_HOST=synthetic.invalid NEXTBUBBLE_PRIVACY_URL=https://synthetic.invalid/privacy CODE_SIGNING_ALLOWED=NO build
           python3 scripts/check-release.py --fixture "$RUNNER_TEMP/Hosted/Build/Products/Release-iphonesimulator/NextBubble.app"
+
+      - name: Run the on-demand iOS integration suite with synthetic data
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          brew install postgresql@17
+          export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
+          npm ci --prefix Service --ignore-scripts --no-fund
+          device=$(xcrun simctl list devices available --json | python3 -c '
+          import json,sys
+          devices = json.load(sys.stdin)["devices"]
+          available = []
+          for runtime, phones in devices.items():
+              if ".iOS-" not in runtime:
+                  continue
+              version = tuple(int(part) for part in runtime.split(".iOS-")[-1].split("-"))
+              for phone in phones:
+                  name = phone.get("name", "")
+                  if version[0] >= 17 and name.startswith("iPhone ") and phone.get("isAvailable"):
+                      available.append((version, "Pro Max" in name, name, phone["udid"]))
+          if not available:
+              raise SystemExit("Install an iPhone Simulator runtime for iOS 17 or later")
+          print(max(available)[-1])
+          ')
+          xcrun simctl bootstatus "$device" -b
+          ./scripts/check-keyboard.sh "$device"
+          bash Service/check.sh "$device"
+          bash scripts/check-companion.sh "$device"
 
   service:
     runs-on: ubuntu-latest
