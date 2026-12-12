@@ -1,0 +1,34 @@
+-- Apply once per database before starting the API. No chat, examples or response columns.
+CREATE TABLE IF NOT EXISTS accounts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  subject bytea NOT NULL UNIQUE,
+  encrypted_refresh bytea NOT NULL,
+  original_id text UNIQUE,
+  paid_until timestamptz,
+  checked_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS challenges (
+  digest bytea PRIMARY KEY,
+  expires timestamptz NOT NULL DEFAULT now() + interval '5 minutes'
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  digest bytea PRIMARY KEY,
+  account uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
+  expires timestamptz NOT NULL DEFAULT now() + interval '30 days'
+);
+CREATE INDEX IF NOT EXISTS session_account ON sessions(account);
+CREATE INDEX IF NOT EXISTS challenge_expiry ON challenges(expires);
+CREATE TABLE IF NOT EXISTS usage (
+  account uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
+  request uuid NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('reply','guidance','translation')),
+  started timestamptz NOT NULL DEFAULT now(),
+  billable boolean NOT NULL DEFAULT true,
+  PRIMARY KEY (account, request)
+);
+CREATE INDEX IF NOT EXISTS account_usage ON usage(account,started);
+CREATE INDEX IF NOT EXISTS usage_expiry ON usage(started);
+CREATE TABLE IF NOT EXISTS daily_budget (
+  day date PRIMARY KEY,
+  requests integer NOT NULL
+);

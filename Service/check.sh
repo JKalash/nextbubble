@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+work=$(mktemp -d /tmp/nextbubble-check.XXXXXXXX)
+cleanup() {
+  pg_ctl -D "$work/db" -m fast stop >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+initdb --no-locale -E UTF8 -D "$work/db" -A trust >/dev/null
+pg_ctl -D "$work/db" -o "-h '' -k $work" -l "$work/log" start >/dev/null
+export NB_TEST_SOCKET="$work"
+npm test

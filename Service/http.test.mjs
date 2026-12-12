@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { randomBytes,randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { once } from 'node:events'
+import pg from 'pg'
+import { api } from './http.mjs'
+import { store } from './store.mjs'
+
+const socket = process.env.NB_TEST_SOCKET
+test('HTTP and real Postgres with synthetic Apple and AI services',{skip:!socket},async t=>{
+  assert.match(socket,/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/)
+  const pool = new pg.Pool({host:socket,database:'postgres',max:12})
+  t.after(()=>pool.end())
+  await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
+  const free = {reply:3,guidance:1,translation:4}
+  const plus = {reply:100,guidance:10,translation:100}
+  const limits = {free,plus,global:100000}
+  const db = store(pool,randomBytes(32),limits)
+  let calls = 0, revoked = '', broken = false
+  let accountID
+  const identity = {
+    signIn:async({code})=>({subject:code,refreshToken:'fake-refresh'}),
+    revoke:async value=>{revoked=value},
+    subscription:async input=>{
+      if (input.transaction !== 'verified' || input.accountID!==accountID) throw Error()
+      return {originalID:'synthetic-store-id',expiresAt:new Date(Date.now()+3600000)}
+    },
+    refreshSubscription:async()=>({originalID:'synthetic-store-id',expiresAt:new Date(0)})
+  }
+  const generate = async body=>{
+    calls++
+    if (broken) throw Error('private upstream error')
+    if (body.stream) return new Response('data: simulated\n\n')
+    return Response.json({choices:[{finish_reason:'stop',message:{content:'{}'}}]})
+  }
+  const server = api({db,identity,generate,productID:'example.plus',plus})
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close();server.closeAllConnections()})
+  const base = 'http://127.0.0.1:'+server.address().port+'/v1/'
+  function call(path,body,token,key=randomUUID(),method='POST') {
+    return fetch(base+path,{method,headers:{'content-type':'application/json','idempotency-key':key,
+      authorization:'Bearer '+token},body:JSON.stringify(body)})
+  }
+  const challenge = async()=> (await (await call('challenge')).json()).nonce
+  const login = async code=>(await call('sign-in',{code,nonce:await challenge()})).json()
+  const message = {kind:'reply',primary:'en',language:'en',history:[{speaker:'them',text:'coffee?'}]}
+  const nonce = await challenge()
+  const auth = {code:'fake-apple-subject',nonce}
+  const {token,account} = await (await call('sign-in',auth)).json()
+  accountID = account.accountID
+  assert.ok(accountID)
+  assert.equal((await call('sign-in',auth)).status,401)
+  assert.equal((await call('assist',message)).status,401)
+  assert.equal((await call('assist',{...message,model:'other'},token)).status,400)
+  const first = randomUUID()
+  assert.equal((await call('assist',message,token,first)).status,200)
+  assert.equal((await call('assist',message,token,first)).status,409)
+  const results = await Promise.all(Array.from({length:10},()=>call('assist',message,token)))
+  assert.equal(results.filter(r=>r.ok).length,2)
+  assert.equal(results.filter(r=>r.status===429).length,8)
+  assert.equal(calls,3)
+  assert.equal((await call('subscription',{transaction:'forged'},token)).status,422)
+  const purchased = await (await call('subscription',{transaction:'verified'},token)).json()
+  assert.equal(purchased.paid,true)
+  assert.equal(purchased.remaining.reply,97)
+  broken = true
+  const failure = await call('assist',message,token)
+  assert.equal(failure.status,503)
+  assert.doesNotMatch(await failure.text(),/private/)
+  assert.equal((await db.status(token)).remaining.reply,97)
+  broken = false
+  const translation = {kind:'translation',language:'fr',primary:'en',text:'coffee?'}
+  assert.equal(await (await call('assist',translation,token)).text(),'data: simulated\n\n')
+  await pool.query("UPDATE accounts SET checked_at=now()-interval '7 hours'")
+  assert.equal((await (await call('account',undefined,token,undefined,'GET')).json()).paid,false)
+  const second = await login('second')
+  assert.equal((await call('subscription',{transaction:'verified'},second.token)).status,422)
+  assert.equal((await db.status(second.token)).remaining.reply,3)
+  const encrypted = (await pool.query('SELECT encrypted_refresh FROM accounts')).rows[0].encrypted_refresh
+  assert.equal(encrypted.includes('fake-refresh'),false)
+  const sibling = await login(auth.code)
+  assert.equal((await call('account',undefined,token,undefined,'DELETE')).status,200)
+  assert.equal(revoked,'fake-refresh')
+  await assert.rejects(db.status(sibling.token))
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM usage')).rows[0].n,0)
+  assert.equal((await login(auth.code)).account.accountID,accountID)
+  await call('logout',{},second.token)
+  await assert.rejects(db.status(second.token))
+  await db.clean()
+
+  if (process.env.BENCH === '1') {
+    const n = 10000
+    const tokens = []
+    const parallel = async (count,fn)=>{
+      let cursor = 0
+      await Promise.all(Array.from({length:32},async()=>{
+        while (cursor<count) await fn(cursor++)
+      }))
+    }
+    await parallel(n,async i=>tokens.push(await db.signIn({subject:'test-'+i,refreshToken:'synthetic'})))
+    const times = []
+    const start = performance.now()
+    await parallel(n,async i=>{
+      const before = performance.now()
+      const response = await call('assist',message,tokens[i])
+      assert.equal(response.status,200)
+      await response.text()
+      times.push(performance.now()-before)
+    })
+    times.sort((a,b)=>a-b)
+    console.log({accounts:n,parallel:32,rps:Math.round(n*1000/(performance.now()-start)),p95ms:Math.round(times[9500])})
+  }
+  limits.global = 1
+  const capped = await login('cap')
+  assert.equal((await call('assist',message,capped.token)).status,503)
+})

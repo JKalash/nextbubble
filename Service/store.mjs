@@ -1,0 +1,128 @@
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
+import { Failure } from './ai.mjs'
+
+const secret = () => randomBytes(32).toString('base64url')
+const digest = value => createHash('sha256').update(value).digest()
+const allowed = (row) => {
+  if (!row) throw new Failure(401,'sign_in')
+  return row
+}
+async function transaction(pool, fn) {
+  const db = await pool.connect()
+  try {
+    await db.query('BEGIN')
+    const result = await fn(db)
+    await db.query('COMMIT')
+    return result
+  } catch (error) {
+    await db.query('ROLLBACK')
+    throw error
+  } finally { db.release() }
+}
+
+export function store(pool, master, limits) {
+  if (master.length !== 32) throw new Error('MASTER_KEY must decode to 32 bytes')
+  const keyed = (purpose,value) => createHmac('sha256', master).update(purpose).update(value).digest()
+  const encryptionKey = keyed('refresh','v1')
+  function seal(token, subject) {
+    const iv = randomBytes(12)
+    const cipher = createCipheriv('aes-256-gcm', encryptionKey, iv)
+    cipher.setAAD(subject)
+    const body = Buffer.concat([cipher.update(token,'utf8'),cipher.final()])
+    return Buffer.concat([iv,cipher.getAuthTag(),body])
+  }
+  function open(data, subject) {
+    const cipher = createDecipheriv('aes-256-gcm', encryptionKey, data.subarray(0,12))
+    cipher.setAAD(subject)
+    cipher.setAuthTag(data.subarray(12,28))
+    return Buffer.concat([cipher.update(data.subarray(28)),cipher.final()]).toString()
+  }
+
+  async function account(db, token, lock=false) {
+    const {rows} = await db.query(`SELECT a.id, a.original_id, a.paid_until, a.checked_at, s.expires
+      FROM sessions s JOIN accounts a ON a.id=s.account WHERE s.digest=$1 AND s.expires>now()
+      ${lock ? 'FOR UPDATE OF a' : ''}`,[digest(token)])
+    return allowed(rows[0])
+  }
+  async function allowance(db, user) {
+    const {rows:[counts]} = await db.query(`SELECT
+      count(*) FILTER(WHERE kind='reply' AND billable)::int AS reply,
+      count(*) FILTER(WHERE kind='guidance' AND billable)::int AS guidance,
+      count(*) FILTER(WHERE kind='translation' AND billable)::int AS translation,
+      count(*) FILTER(WHERE started>now()-interval '1 minute')::int AS burst
+      FROM usage WHERE account=$1 AND started >= date_trunc('day',now(),'UTC')`,[user.id])
+    const paid = user.paid_until > new Date() && user.checked_at > Date.now()-86400000
+    const cap = paid ? limits.plus : limits.free
+    const remaining = Object.fromEntries(Object.keys(cap).map(k=>[k,Math.max(0,cap[k]-counts[k])]))
+    return {accountID:user.id,paid,remaining,cap,burst:counts.burst,expires:user.expires,
+      reset:new Date((Math.floor(Date.now()/86400000)+1)*86400000)}
+  }
+  return {
+    async challenge() {
+      const nonce = secret()
+      await pool.query('INSERT INTO challenges(digest) VALUES ($1)',[digest(nonce)])
+      return nonce
+    },
+    async consume(nonce) {
+      const {rowCount} = await pool.query('DELETE FROM challenges WHERE digest=$1 AND expires>now()',[digest(nonce)])
+      if (!rowCount) throw new Failure(401,'invalid_challenge')
+    },
+    async signIn({subject,refreshToken}) {
+      const hash = keyed('subject:',subject)
+      // Stable opaque appAccountToken lets the same Apple user restore after deleting their account.
+      const id = keyed('store:',subject).subarray(0,16)
+      id[6] = 0x40 | (id[6]&15)
+      id[8] = 0x80 | (id[8]&63)
+      const token = secret()
+      await transaction(pool, async db => {
+        await db.query(`INSERT INTO accounts(id,subject,encrypted_refresh) VALUES ($1,$2,$3)
+          ON CONFLICT(subject) DO UPDATE SET encrypted_refresh=EXCLUDED.encrypted_refresh`,
+          [id.toString('hex'),hash,seal(refreshToken,hash)])
+        await db.query('INSERT INTO sessions(account,digest) VALUES ($1,$2)',[id.toString('hex'),digest(token)])
+      })
+      return token
+    },
+    async account(token) { return account(pool,token) },
+    async status(token) { return allowance(pool,await account(pool,token)) },
+    async logout(token) { await pool.query('DELETE FROM sessions WHERE digest=$1',[digest(token)]) },
+    async remove(token,revoke) {
+      await transaction(pool,async db => {
+        const {id} = await account(db,token,true)
+        const {rows:[row]} = await db.query('SELECT encrypted_refresh,subject FROM accounts WHERE id=$1',[id])
+        await revoke(open(row.encrypted_refresh,row.subject))
+        await db.query('DELETE FROM accounts WHERE id=$1',[id])
+      })
+    },
+    async subscription(id, {originalID,expiresAt}, checked) {
+      await pool.query(`UPDATE accounts SET original_id=$2,paid_until=$3,checked_at=$4
+        WHERE id=$1 AND (checked_at IS NULL OR checked_at <= $4)`,[id,originalID,expiresAt,checked])
+    },
+    async reserve(token, request, kind) {
+      return transaction(pool,async db => {
+        const user = await account(db,token,true)
+        const info = await allowance(db,user)
+        if (info.burst >= 24) throw new Failure(429,'slow_down')
+        const {rowCount} = await db.query(`INSERT INTO usage(account,request,kind)
+          VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,[user.id,request,kind])
+        if (!rowCount) throw new Failure(409,'duplicate')
+        if (!info.remaining[kind]) throw new Failure(429,'daily_limit')
+        const result = await db.query(`INSERT INTO daily_budget(day,requests)
+          VALUES ((now() AT TIME ZONE 'UTC')::date,1) ON CONFLICT(day) DO UPDATE
+          SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$1`,[limits.global])
+        if (!result.rowCount) throw new Failure(503,'capacity')
+        info.remaining[kind]--
+        return info
+      })
+    },
+    async refund(account,request) {
+      // Keep the duplicate and service-wide guards even when the provider failed.
+      await pool.query('UPDATE usage SET billable=false WHERE account=$1 AND request=$2',[account,request])
+    },
+    async clean() {
+      await pool.query(`DELETE FROM challenges WHERE expires<=now();
+        DELETE FROM sessions WHERE expires<=now();
+        DELETE FROM usage WHERE started<now()-interval '48 hours';
+        DELETE FROM daily_budget WHERE day<(now() AT TIME ZONE 'UTC')::date-30`)
+    }
+  }
+}

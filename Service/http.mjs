@@ -1,0 +1,114 @@
+import { createServer } from 'node:http'
+import { completion, Failure, forward, requireInput } from './ai.mjs'
+
+async function read(req) {
+  requireInput(req.headers['content-type']?.split(';')[0] === 'application/json')
+  let size = 0
+  const chunks = []
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > 160000) throw new Failure(413,'too_large')
+    chunks.push(chunk)
+  }
+  let body
+  try { body = JSON.parse(Buffer.concat(chunks).toString()) } catch { throw new Failure(400,'invalid_json') }
+  requireInput(body && typeof body === 'object' && !Array.isArray(body))
+  return body
+}
+
+function json(res, value, status=200) {
+  res.writeHead(status,{'content-type':'application/json'})
+  res.end(JSON.stringify(value))
+}
+
+export function api({db, identity, generate, productID, plus, concurrency=64}) {
+  let active = 0
+  const attempts = new Map()
+  let period = 0
+  function guard(key,limit) {
+    const minute = Math.floor(Date.now()/60000)
+    if (period !== minute) { attempts.clear(); period = minute }
+    const count = (attempts.get(key) ?? 0)+1
+    if (count > limit || attempts.size > 20000) throw new Failure(429,'slow_down')
+    attempts.set(key,count)
+  }
+  async function status(token) {
+    const {burst, ...info} = await db.status(token)
+    return {...info, productID, plus}
+  }
+  async function route(req,res) {
+    const path = req.method+' '+req.url
+    if (path === 'GET /health') return json(res,{ok:true})
+    if (path === 'POST /v1/challenge' || path === 'POST /v1/sign-in') {
+      // Only trust the socket peer. Production ingress must also rate limit per source.
+      guard(req.socket.remoteAddress,300)
+      if (path.endsWith('challenge')) return json(res,{nonce:await db.challenge()})
+      const {code,nonce} = await read(req)
+      requireInput(typeof code === 'string' && code.length>0 && code.length<=4096 &&
+        typeof nonce === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(nonce))
+      await db.consume(nonce)
+      const user = await identity.signIn({code,nonce}).catch(()=>{throw new Failure(401,'apple_sign_in')})
+      const token = await db.signIn(user)
+      return json(res,{token, account:await status(token)})
+    }
+    const token = /^Bearer ([a-zA-Z0-9_-]{43})$/.exec(req.headers.authorization)?.[1]
+    if (!token) throw new Failure(401,'sign_in')
+    if (path === 'POST /v1/logout') {
+      await db.logout(token)
+      return json(res,{ok:true})
+    }
+    const user = await db.account(token)
+    guard(user.id,90)
+    if (path === 'DELETE /v1/account') {
+      await db.remove(token,identity.revoke)
+      return json(res,{ok:true})
+    }
+    if (path === 'POST /v1/subscription') {
+      if (!productID) throw new Failure(403,'store_closed')
+      guard('store:'+user.id,8)
+      const {transaction} = await read(req)
+      requireInput(typeof transaction === 'string' && transaction.length>0 && transaction.length<64000)
+      const checked = new Date()
+      const result = await identity.subscription({transaction,accountID:user.id})
+        .catch(()=>{throw new Failure(422,'verify_purchase')})
+      await db.subscription(user.id,result,checked)
+      return json(res,await status(token))
+    }
+    if (productID && user.original_id && user.checked_at < Date.now()-6*3600000 &&
+        user.paid_until > Date.now()-86400000) {
+      const checked = new Date()
+      const result = await identity.refreshSubscription({originalID:user.original_id,accountID:user.id}).catch(()=>null)
+      if (result) await db.subscription(user.id,result,checked)
+    }
+    if (path === 'GET /v1/account') return json(res,await status(token))
+    if (path !== 'POST /v1/assist') throw new Failure(404,'unknown_route')
+    const request = req.headers['idempotency-key']
+    requireInput(typeof request === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(request))
+    const input = await read(req)
+    const body = completion(input)
+    const cancel = new AbortController()
+    res.on('close',()=>cancel.abort())
+    const signal = AbortSignal.any([cancel.signal,AbortSignal.timeout(35000)])
+    if (res.destroyed) return
+    const info = await db.reserve(token,request,input.kind)
+    try {
+      const upstream = await generate(body,signal)
+      res.setHeader('x-replies-left',info.remaining.reply)
+      await forward(upstream,res,body.stream,signal)
+    } catch (error) {
+      if (!res.headersSent && !cancel.signal.aborted) await db.refund(user.id,request)
+      throw error
+    }
+  }
+  return createServer({requestTimeout:12000,headersTimeout:8000,maxHeaderSize:8192}, async (req,res)=>{
+    res.setHeader('cache-control','no-store')
+    if (active >= concurrency && req.url !== '/health') return json(res,{error:'capacity'},503)
+    active++
+    try { await route(req,res) }
+    catch (error) {
+      if (res.headersSent || res.destroyed) return res.destroy()
+      if (error instanceof Failure) json(res,{error:error.message},error.status)
+      else json(res,{error:'temporarily_unavailable'},503)
+    } finally { active-- }
+  })
+}

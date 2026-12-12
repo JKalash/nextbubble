@@ -1,0 +1,38 @@
+import pg from 'pg'
+import { apple } from './apple.mjs'
+import { store } from './store.mjs'
+import { provider } from './ai.mjs'
+import { api } from './http.mjs'
+
+const env = process.env
+function required(key) {
+  if (!env[key]?.trim()) throw new Error('Missing '+key)
+  return env[key]
+}
+function integer(name, fallback) {
+  const value = Number(env[name] ?? fallback)
+  if (!Number.isSafeInteger(value) || value<1) throw new Error('Set a positive integer for '+name)
+  return value
+}
+const limits = {
+  free:{reply:integer('FREE_REPLIES',10), guidance:integer('FREE_GUIDANCE',2), translation:integer('FREE_TRANSLATIONS',40)},
+  plus:{reply:integer('PLUS_REPLIES',100), guidance:integer('PLUS_GUIDANCE',10), translation:integer('PLUS_TRANSLATIONS',300)},
+  global:integer('MAX_DAILY_REQUESTS')
+}
+const url = new URL(required('DATABASE_URL'))
+if (url.search || !['postgresql:','postgres:'].includes(url.protocol)) throw new Error('Expected Postgres URL without query parameters')
+const pool = new pg.Pool({connectionString:url.href,ssl:{rejectUnauthorized:true},
+  max:integer('DB_POOL',12),connectionTimeoutMillis:3000,statement_timeout:5000,idle_in_transaction_session_timeout:20000})
+pool.on('error',()=>console.error('Database connection interrupted'))
+const db = store(pool,Buffer.from(required('MASTER_KEY'),'base64'),limits)
+const service = api({db, identity:apple(env), generate:provider(required('OPENAI_API_KEY')),
+  productID:env.APPLE_PRODUCT_ID || undefined, plus:limits.plus, concurrency:integer('MAX_IN_FLIGHT',64)})
+await db.clean()
+const timer = setInterval(()=>db.clean().catch(()=>console.error('Cleanup failed')),600000)
+service.listen(integer('PORT',8080),env.BIND_ADDRESS || '127.0.0.1')
+function stop() {
+  clearInterval(timer)
+  service.close(()=>pool.end())
+}
+process.once('SIGTERM',stop)
+process.once('SIGINT',stop)
