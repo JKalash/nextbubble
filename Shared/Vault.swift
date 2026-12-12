@@ -175,6 +175,8 @@ struct LiveAccount: Codable {
     let paid: Bool
     let productID: String?
     let remaining: Allowance
+    // Older sessions predate the distinction between held and spent uses.
+    var held: Allowance? = nil
     let cap: Allowance
     let plus: Allowance
     let expires: Date

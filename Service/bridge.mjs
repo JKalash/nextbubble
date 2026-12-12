@@ -14,13 +14,21 @@ const free = {reply:3,guidance:1,translation:2}
 const db = store(pool,randomBytes(32),{free,plus:free,global:100})
 const identity = {
   async signIn({code}) {
+    if (code === 'synthetic-last-use') return {subject:'last-use',refreshToken:'test'}
     if (code !== 'synthetic-only') throw Error()
     return {subject:'test-user',refreshToken:'test'}
   },
   async revoke() {}
 }
-async function generate(body) {
+async function generate(body, signal) {
   const input = JSON.parse(body.messages[1].content)
+  // Hold both providers before any delivery until the real Swift tasks cancel.
+  if ((input.text ?? input.history?.at(-1)?.text) === '¿Sigue en pie?') {
+    const stop = AbortSignal.any([signal,AbortSignal.timeout(10000)])
+    stop.throwIfAborted()
+    await once(stop,'abort')
+    stop.throwIfAborted()
+  }
   if (input.kind === 'translation') {
     if (!body.stream || input.language !== 'en') throw Error()
     const frame = value => 'data: '+JSON.stringify({choices:[value]})+'\n\n'

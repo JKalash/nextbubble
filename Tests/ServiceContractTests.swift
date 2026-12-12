@@ -5,6 +5,76 @@ final class ServiceContractTests: XCTestCase {
     struct Challenge: Decodable { let nonce: String }
     struct Login: Decodable { let account: LiveAccount; let token: String }
 
+    @MainActor func testLeavingChatReleasesBothPendingUsesForRetry() async throws {
+        let challenge: Challenge = try await LiveService.call("challenge")
+        let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-last-use"])
+        let current = LiveSession(token:login.token,account:login.account,host:LiveService.host,consent:true)
+        try current.save()
+        defer {
+            try? Vault.eraseAccountData(host:current.host,id:login.account.accountID)
+            try? current.remove()
+        }
+        var settings = Preferences()
+        settings.primary = .en
+        var client = AIClient(settings:settings)
+        let example = SavedChat.Wording(id:UUID(),text:"sure thing")
+        client.learned = [example]
+        var chat = SavedChat(name:"Example")
+        chat.remember(example)
+        var thread = ChatThread()
+        thread.add(.me,"working until five",language:.en)
+        let en = Direction(from:.es,to:.en)
+        // Leave one use of each kind. Both old requests will wait for cancellation.
+        for _ in 0..<2 { _ = try await client.coaching(for:thread,language:.es,latest:"¿Un café?") }
+        _ = try await client.translate("¿Un café?",direction:en) { _ in }
+        func waitForHolds(_ count:Int) async throws -> LiveAccount {
+            for _ in 0..<25 {
+                let info: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
+                if info.held?.translation == count && info.held?.reply == count { return info }
+                try await Task.sleep(for:.milliseconds(100))
+            }
+            throw TranslateIssue("Expected both pending counts to reach \(count)")
+        }
+        let oldReply = Conversation(), oldMeaning = Conversation()
+        defer { oldReply.reset(); oldMeaning.reset() }
+        oldReply.reply(to:"¿Sigue en pie?",using:thread,with:settings)
+        oldMeaning.translateOnly("¿Sigue en pie?",origin:.incoming,with:settings,direction:en)
+        let held = try await waitForHolds(1)
+        XCTAssertEqual(held.remaining.reply,0)
+        XCTAssertEqual(held.remaining.translation,0)
+        let reply = Conversation(), meaning = Conversation()
+        func settle() async throws {
+            for _ in 0..<100 {
+                if !reply.isBusy && !meaning.isBusy { return }
+                try await Task.sleep(for:.milliseconds(25))
+            }
+            throw TranslateIssue("Reply and meaning did not settle")
+        }
+        thread.add(.them,"¿Un café?",language:.es)
+        reply.reply(to:nil,using:thread,with:settings,savedChat:chat)
+        meaning.translateOnly("¿Un café?",origin:.incoming,with:settings,direction:en)
+        try await settle()
+        XCTAssertTrue(reply.coachError?.contains("in progress") == true)
+        XCTAssertTrue(meaning.error?.contains("in progress") == true)
+        XCTAssertTrue(reply.canRetry)
+        let retry = try XCTUnwrap(meaning.translationRetryID)
+        oldReply.reset()
+        oldMeaning.reset()
+        let released = try await waitForHolds(0)
+        XCTAssertEqual(released.remaining.reply,1)
+        XCTAssertEqual(released.remaining.translation,1)
+        reply.retryApprovedContext()
+        meaning.retryIncomingTranslation(retry)
+        try await settle()
+        XCTAssertEqual(reply.coaching?.replies.first?.meaning,"After five?")
+        XCTAssertEqual(meaning.translation,"Coffee?")
+        let used = try await waitForHolds(0)
+        XCTAssertEqual(used.remaining.reply,0)
+        XCTAssertEqual(used.remaining.translation,0)
+        XCTAssertNil(oldReply.coaching)
+        XCTAssertTrue(oldMeaning.translation.isEmpty)
+    }
+
     func testAccountToReplyToDeletion() async throws {
         let challenge: Challenge = try await LiveService.call("challenge")
         let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-only"])

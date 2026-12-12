@@ -409,7 +409,12 @@ final class HostedAccountTests: XCTestCase {
     func testDailyLimitUsesConsumerWording() throws {
         let response = HTTPURLResponse(url:URL(string:"https://synthetic.invalid")!,statusCode:429,
                                       httpVersion:nil,headerFields:nil)!
+        XCTAssertThrowsError(try LiveService.check(response, Data(#"{"error":"allowance_pending"}"#.utf8))) { error in
+            XCTAssertTrue(error.localizedDescription.contains("in progress"))
+            XCTAssertEqual((error as? TranslateIssue)?.retryable,true)
+        }
         XCTAssertThrowsError(try LiveService.check(response, Data(#"{"error":"daily_limit"}"#.utf8))) { error in
+            XCTAssertEqual((error as? TranslateIssue)?.retryable,false)
             XCTAssertTrue(error.localizedDescription.contains("Daily limit"))
             XCTAssertFalse(error.localizedDescription.contains("API"))
         }
