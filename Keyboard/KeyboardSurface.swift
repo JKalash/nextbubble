@@ -344,7 +344,28 @@ private struct ReplyPanel: View {
     @State private var direction = ""
 
     var body: some View {
-        if let capture = state.captureReview {
+        if let review = state.pasteReview {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Check before sharing", systemImage: "lock.shield")
+                    .font(.subheadline.weight(.semibold))
+                Text("Still on this device. Cancel if this includes a code, password or private link.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ScrollView {
+                    Text(review.text).font(.subheadline)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let name = review.recipient?.name {
+                    Text("Includes \(name)’s saved context. This paste won’t be saved.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button("Cancel", action: state.close).buttonStyle(.bordered)
+                    Spacer()
+                    Button("Share with AI") { state.confirmPaste(id: review.id) }
+                        .buttonStyle(.borderedProminent).tint(Style.action)
+                }.controlSize(.small)
+            }.padding(10)
+        } else if let capture = state.captureReview {
             CaptureReviewPanel(state: state, chat: chat, capture: capture)
         } else if draftingDirection, chat.coaching?.replies.isEmpty == false, chat.practice == nil {
             VStack(spacing: 5) {
@@ -494,8 +515,8 @@ private struct ReplyPanel: View {
                 .font(.callout).foregroundStyle(.secondary)
         } else {
             Text(state.replyInput == nil
-                 ? "Tap a chat to use its history. Use Paste to add a copied message first."
-                 : "Choose the saved chat this message belongs to.")
+                 ? "Tap a chat to use its history. Paste includes a new message for this reply only."
+                 : "Choose whose history to use. This paste won’t be saved.")
                 .font(.caption).foregroundStyle(.secondary)
             ForEach(state.savedChats) { saved in
                 savedChatRow(saved)

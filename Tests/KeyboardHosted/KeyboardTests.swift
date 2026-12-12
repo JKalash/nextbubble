@@ -145,6 +145,68 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(f.requests,[Preferences.defaultModel])
     }
 
+    @MainActor func testFilteredPasteIsLocalUntilConfirmed() async throws {
+        let f = try Fixture(automatic:true)
+        defer { f.close() }
+        let mixed = "ma ra7 2e2dar abel l 8, dont wait 3layye"
+        f.board.string = mixed
+        f.state.openClipboardIfEnabled()
+        XCTAssertNil(f.state.pasteReview)
+        f.state.pasteAndSuggest(mixed)
+        let review = try XCTUnwrap(f.state.pasteReview)
+        XCTAssertEqual(review.text,mixed)
+        XCTAssertTrue(f.requests.isEmpty)
+        XCTAssertFalse(f.state.chat.thinking)
+        XCTAssertFalse(f.state.incoming.translating)
+        f.board.string = "New clipboard content"
+        f.state.openClipboardIfEnabled { _ in XCTFail("Replaced local review"); return nil }
+        f.state.confirmPaste(id:review.id)
+        try await f.waitFor { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.replyAnchorText,mixed)
+        XCTAssertEqual(f.requests,[Preferences.defaultModel])
+    }
+
+    @MainActor func testCancelledOrStalePasteCannotBeShared() throws {
+        let f = try Fixture(automatic:false)
+        defer { f.close() }
+        f.state.pasteAndSuggest("Verification code 123456")
+        let first = try XCTUnwrap(f.state.pasteReview)
+        f.state.backToKeys()
+        f.state.confirmPaste(id:first.id)
+        XCTAssertNil(f.state.pasteReview)
+        f.state.pasteAndSuggest("See example.org today")
+        let second = try XCTUnwrap(f.state.pasteReview)
+        f.host.field.documentIdentifier = UUID()
+        f.state.confirmPaste(id:second.id)
+        XCTAssertNil(f.state.pasteReview)
+        XCTAssertNil(f.state.latestIncoming)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
+    @MainActor func testPastingForSomeoneUsesHistoryWithoutWritingIt() async throws {
+        let f = try Fixture(automatic:false)
+        defer { f.close() }
+        var chat = SavedChat(name:"Casey")
+        chat.add(.me,"Working until five",language:.en)
+        let store = SavedChatStore.keychain
+        try store.save(chat)
+        defer { try? store.remove(id:chat.id) }
+        f.state.openReply()
+        f.state.loadSavedChats()
+        f.state.reply(to:"Can you meet at 6pm?",savedChat:chat.id)
+        try await f.waitFor { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.savedChatName,chat.name)
+        XCTAssertEqual(try store.load(id:chat.id),chat)
+        f.state.reply(to:"ra7 2e2dar abel l 8",savedChat:chat.id)
+        let pending = try XCTUnwrap(f.state.pasteReview)
+        XCTAssertEqual(pending.recipient,chat)
+        _ = try store.append(id:chat.id,speaker:.me,text:"Changed",language:.en)
+        f.state.confirmPaste(id:pending.id)
+        XCTAssertNil(f.state.savedChatName)
+        XCTAssertNotNil(f.state.chat.coachError)
+        XCTAssertEqual(f.requests.count,1)
+    }
+
     @MainActor func testIsolatedAcknowledgmentWaitsForContext() throws {
         let f = try Fixture(automatic:true)
         defer { f.close() }

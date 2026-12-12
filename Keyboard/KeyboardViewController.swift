@@ -9,6 +9,14 @@ final class KeyboardState: ObservableObject {
         let continuation: CaptureContinuation
     }
 
+    struct PasteReview {
+        let id = UUID()
+        let text: String
+        let recipient: SavedChat?
+        let field: DraftExcerpt
+    }
+
+    @Published private(set) var pasteReview: PasteReview?
     @Published var preferences = Preferences()
     @Published var reviewing = false
     @Published var isCompact = false
@@ -88,6 +96,7 @@ final class KeyboardState: ObservableObject {
     var capturedReplyTitle: String? { captureReply.map { captureHistoryName ?? $0.title ?? "Chat screenshot" } }
 
     func close() {
+        pasteReview = nil
         chat.reset()
         screenshotJob?.cancel()
         anchor = nil
@@ -188,6 +197,7 @@ final class KeyboardState: ObservableObject {
             clearAssist()
         }
         document = context.document
+        if let pasteReview, pasteReview.field != context || owner?.hasFullAccess != true { close() }
         if showsInlineReplies, !reviewing, !editing, anchor != context { close() }
         if let undoEdit {
             if undoEdit.document != context.document || (undoAnchor != nil && undoAnchor != context) {
@@ -220,7 +230,43 @@ final class KeyboardState: ObservableObject {
     }
 
     func pasteAndSuggest(_ text: String) {
+        guard !needsPasteReview(text, recipient: nil) else { return }
         receiveIncoming(text)
+    }
+
+    // Only manual Paste reaches this path. Filtered automatic copies stay skipped.
+    private func needsPasteReview(_ text: String, recipient: SavedChat?) -> Bool {
+        let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ClipboardFilter.allows(message) else { return false }
+        sync()
+        guard !editing, owner?.hasFullAccess == true, let field = capture() else { return true }
+        markClipboardHandled()
+        clearReplyEdit()
+        clearAssist()
+        close()
+        guard (1...6000).contains(message.count) else {
+            clipboardNotice = "Paste a message up to 6,000 characters."
+            return true
+        }
+        reviewing = true
+        replying = true
+        document = field.document
+        pasteReview = PasteReview(text: message, recipient: recipient, field: field)
+        return true
+    }
+
+    func confirmPaste(id: UUID) {
+        sync()
+        refreshCapture(force: true)
+        guard let review = pasteReview, review.id == id, capture() == review.field,
+              owner?.hasFullAccess == true, !hasWaitingCapture else { return }
+        pasteReview = nil
+        if let recipient = review.recipient {
+            savedChats = [recipient]
+            reply(to: review.text, savedChat: recipient.id, approved: true)
+        } else {
+            receiveIncoming(review.text)
+        }
     }
 
     private func receiveIncoming(_ text: String, automaticVersion: Int? = nil) {
@@ -441,7 +487,7 @@ final class KeyboardState: ObservableObject {
     func openCaptureReview() {
         sync()
         if !reviewing { openReply() }
-        guard replying, !editing else { return }
+        guard replying, !editing, pasteReview == nil else { return }
         guard owner?.hasFullAccess == true else {
             captureNotice = "Turn on Allow Full Access for NextBubble in iOS Keyboard settings."
             return
@@ -655,9 +701,16 @@ final class KeyboardState: ObservableObject {
     }
 
     func reply(to text: String? = nil, savedChat id: UUID? = nil) {
+        reply(to: text, savedChat: id, approved: false)
+    }
+
+    private func reply(to text: String?, savedChat id: UUID?, approved: Bool) {
         sync()
         // A system paste callback may arrive after the compose field changed.
-        guard reviewing else { return }
+        guard reviewing, pasteReview == nil else { return }
+        let preview = savedChats.first { $0.id == id } ?? preferredChat.flatMap { $0.id == id ? $0 : nil }
+        guard id == nil || preview != nil else { return }
+        if let text, !approved, needsPasteReview(text, recipient: preview) { return }
         if !replying { openReply() }
         guard replying, captureReview == nil, begin(pasted: true) != nil else { return }
         captureReply = nil
@@ -684,6 +737,10 @@ final class KeyboardState: ObservableObject {
         guard let id else {
             guard let replyInput else { return }
             preferredChat = nil
+            if LanguageDetector.needsEarlierMessage(replyInput) {
+                chat.coachError = Self.missingQuestion
+                return
+            }
             chatLanguage = LanguageDetector.confidentLanguage(in: replyInput)
             showMeaning(of: replyInput)
             replyAnchorText = replyInput
@@ -698,14 +755,17 @@ final class KeyboardState: ObservableObject {
                 savedChatName = nil
                 throw TranslateIssue("This saved chat was removed. Choose another chat.")
             }
-            savedChatName = selected.name
-            var current = selected
-            if let replyInput {
-                let language = LanguageDetector.confidentLanguage(in: replyInput)
-                current = try savedChatStore.append(id: id, speaker: .them, text: replyInput, language: language)
-                if let index = savedChats.firstIndex(where: { $0.id == id }) { savedChats[index] = current }
+            guard selected == preview else {
+                preferredChat = nil
+                savedChatID = nil
+                savedChatName = nil
+                loadSavedChats()
+                throw TranslateIssue("This saved chat changed. Choose it again to use the update.")
             }
-            chatLanguage = current.thread.languageForReply
+            savedChatName = selected.name
+            // A paste supplies context once. It is not consent to extend the archive.
+            let current = selected
+            chatLanguage = replyInput.flatMap { LanguageDetector.confidentLanguage(in: $0) } ?? current.thread.languageForReply
             let ambiguous = savedChats.contains { $0.id != id && $0.name.caseInsensitiveCompare(current.name) == .orderedSame }
             preferredChat = ambiguous ? nil : current
             replyAnchorText = replyInput ?? current.thread.turns.last(where: { $0.speaker == .them })?.text
@@ -880,6 +940,7 @@ final class KeyboardState: ObservableObject {
     func openClipboardIfEnabled(read: (UIPasteboard) -> String? = { $0.string }) {
         guard !readingClipboard, !editing, !hasWaitingCapture, captureReview == nil,
               preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true else { return }
+        guard pasteReview == nil else { return }
         let board = clipboard
         let version = board.changeCount
         guard version != preferences.clipboardOptInChangeCount,
