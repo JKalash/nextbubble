@@ -1,0 +1,227 @@
+import UIKit
+import UniformTypeIdentifiers
+import XCTest
+@testable import KeyboardHost
+
+/// A UIKit compose field with a caret at the end. No real keyboard or permissions are changed.
+@MainActor private final class ComposeProxy: NSObject, UITextDocumentProxy {
+    private let field = UITextField()
+    var text: String { field.text ?? "" }
+    var documentIdentifier = UUID()
+    var documentContextBeforeInput: String? { text }
+    var documentContextAfterInput: String? { "" }
+    var documentInputMode: UITextInputMode? { nil }
+    var selectedText: String? { nil }
+    var hasText: Bool { !text.isEmpty }
+    func insertText(_ text: String) { field.insertText(text) }
+    func deleteBackward() { field.deleteBackward() }
+    func adjustTextPosition(byCharacterOffset offset: Int) { XCTFail("Unexpected cursor move") }
+    func setMarkedText(_ markedText: String, selectedRange: NSRange) { XCTFail("Unexpected marked text") }
+    func unmarkText() { XCTFail("Unexpected unmark") }
+}
+
+@MainActor private final class Host: UIInputViewController {
+    let field = ComposeProxy()
+    var access = true
+    override var textDocumentProxy: UITextDocumentProxy { field }
+    override var hasFullAccess: Bool { access }
+    override var needsInputModeSwitchKey: Bool { false }
+}
+
+private final class FakeAI: URLProtocol {
+    static let lock = NSLock()
+    static var requests: [String] = []
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        do {
+            let json: Any
+            if let body = request.httpBody { json = try JSONSerialization.jsonObject(with: body) }
+            else {
+                let stream = try XCTUnwrap(request.httpBodyStream)
+                stream.open()
+                defer { stream.close() }
+                json = try JSONSerialization.jsonObject(with: stream)
+            }
+            let body = try XCTUnwrap(json as? [String: Any])
+            let model = try XCTUnwrap(body["model"] as? String)
+            Self.lock.withLock { Self.requests.append(model) }
+            let data: Data
+            if body["stream"] as? Bool == true {
+                let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
+                let translated = messages.last?["content"] == "I need to check first" ? "Tengo que comprobarlo" : "Are you free tomorrow?"
+                data = Data("""
+                data: {"choices":[{"delta":{"content":"\(translated)"}}]}
+
+                data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+
+                """.utf8)
+            } else {
+                let options = ["¿A qué hora?", "Me gustaría", "No puedo"].map {
+                    ["style": "Choice", "reply": $0, "meaning": "Meaning"]
+                }
+                let answer: [String: Any] = ["read": "An invitation", "next_move": "Check first", "replies": options]
+                let value = String(decoding: try JSONSerialization.data(withJSONObject: answer), as: UTF8.self)
+                data = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": value]]]])
+            }
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch { client?.urlProtocol(self, didFailWithError: error) }
+    }
+}
+
+@MainActor private final class Fixture {
+    let host = Host()
+    let board = UIPasteboard.withUniqueName()
+    let session: URLSession
+    let state: KeyboardState
+    var requests: [String] { FakeAI.lock.withLock { FakeAI.requests } }
+
+    init(automatic: Bool, connected: Bool = true) throws {
+        FakeAI.lock.withLock { FakeAI.requests.removeAll() }
+        UserDefaults.standard.removeObject(forKey: "lastAutomaticPasteboardVersion")
+        var settings = Preferences()
+        settings.apiKey = connected ? "synthetic" : ""
+        settings.setAutomaticReplies(automatic, pasteboardVersion: board.changeCount)
+        try Vault.save(settings)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FakeAI.self]
+        let session = URLSession(configuration: config)
+        self.session = session
+        state = KeyboardState(pasteboard: board) { AIClient(settings: $0, session: session, voice: nil) }
+        state.owner = host
+        state.appear()
+    }
+
+    func close() {
+        state.disappear()
+        session.invalidateAndCancel()
+        UIPasteboard.remove(withName: board.name)
+    }
+
+    func waitFor(_ condition: () -> Bool) async throws {
+        for _ in 0..<200 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        throw TranslateIssue("Keyboard did not settle. \(state.chat.coachError ?? state.chat.error ?? state.outgoing.error ?? "")")
+    }
+}
+
+final class KeyboardTests: XCTestCase {
+    @MainActor func testTapOnlyAndRestrictedTyping() async throws {
+        let f = try Fixture(automatic: false)
+        defer { f.close() }
+        f.board.string = "Are you free tomorrow?"
+        f.state.openClipboardIfEnabled()
+        XCTAssertNil(f.state.latestIncoming)
+        XCTAssertFalse(f.state.showsInlineReplies)
+        f.state.pasteAndSuggest("Are you free tomorrow?")
+        try await f.waitFor { !f.state.chat.thinking }
+        XCTAssertEqual(f.requests, [Preferences.defaultModel])
+        f.state.disappear()
+        f.host.access = false
+        f.state.appear()
+        f.state.type("okay!")
+        f.state.deleteCharacter()
+        XCTAssertEqual(f.host.field.text, "okay")
+        f.state.pasteAndSuggest("another message")
+        XCTAssertEqual(f.requests.count, 1)
+        XCTAssertNil(f.state.chat.coaching)
+    }
+
+    @MainActor func testAutomaticCopyGuidanceInsertAndUndo() async throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close() }
+        f.board.string = "OTP: 123456"
+        f.state.openClipboardIfEnabled()
+        XCTAssertNil(f.state.latestIncoming)
+        f.board.string = "Are you free tomorrow?"
+        f.state.openClipboardIfEnabled()
+        try await f.waitFor { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.requests, [Preferences.defaultModel])
+        f.state.requestGuidance()
+        try await f.waitFor { !f.state.chat.thinking }
+        XCTAssertTrue(f.state.reviewing && f.state.guidanceRequested)
+        XCTAssertEqual(f.requests, [Preferences.defaultModel, Preferences.defaultPlannerModel])
+        f.state.backToKeys()
+        let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.state.applyInline(choice, captureID: nil)
+        try await f.waitFor { !f.state.editing }
+        XCTAssertEqual(f.host.field.text, choice.reply)
+        XCTAssertTrue(f.state.hasUndo)
+        f.state.undo()
+        try await f.waitFor { !f.state.editing }
+        XCTAssertEqual(f.host.field.text, "")
+        XCTAssertFalse(f.state.hasUndo)
+    }
+
+    @MainActor func testDraftPreviewRequiresTapAndUndoRestoresOriginal() async throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close() }
+        f.board.string = "¿Estás libre mañana?"
+        f.state.openClipboardIfEnabled()
+        try await f.waitFor { f.state.incoming.finished && f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.incoming.translation, "Are you free tomorrow?")
+        let original = "I need to check first"
+        f.state.type(original)
+        try await f.waitFor { f.state.outgoing.finished }
+        XCTAssertEqual(f.host.field.text, original)
+        f.state.useDraftTranslation()
+        try await f.waitFor { !f.state.editing }
+        XCTAssertEqual(f.host.field.text, "Tengo que comprobarlo")
+        f.state.undo()
+        try await f.waitFor { !f.state.editing }
+        XCTAssertEqual(f.host.field.text, original)
+    }
+
+    @MainActor func testMovingToAnotherFieldInvalidatesReply() async throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close() }
+        f.state.pasteAndSuggest("Are you free tomorrow?")
+        try await f.waitFor { f.state.chat.coaching != nil }
+        let choice = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+        f.host.field.documentIdentifier = UUID()
+        f.state.sync()
+        f.state.applyInline(choice, captureID: nil)
+        f.state.requestGuidance()
+        XCTAssertTrue(f.host.field.text.isEmpty)
+        XCTAssertNil(f.state.chat.coaching)
+        XCTAssertEqual(f.requests, [Preferences.defaultModel])
+    }
+
+    @MainActor func testExistingDraftIsNotSentByUnrelatedCopy() async throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close() }
+        f.state.type("I need to check first")
+        f.board.string = "¿Estás libre mañana?"
+        f.state.openClipboardIfEnabled()
+        try await f.waitFor { f.state.incoming.finished }
+        try await Task.sleep(for: .milliseconds(750))
+        XCTAssertEqual(f.requests.count, 1)
+        XCTAssertNil(f.state.chat.coaching)
+        XCTAssertTrue(f.state.outgoing.source.isEmpty)
+        XCTAssertEqual(f.host.field.text, "I need to check first")
+    }
+
+    @MainActor func testPracticeWithoutAPIKey() async throws {
+        let f = try Fixture(automatic: true, connected: false)
+        defer { f.close() }
+        let sample = KeyboardPracticeSample.spanish
+        f.board.setItems([[UTType.utf8PlainText.identifier: sample.message,
+                           KeyboardPracticeSample.marker: Data(sample.rawValue.utf8)]])
+        f.state.openClipboardIfEnabled()
+        try await f.waitFor { f.state.chat.coaching != nil }
+        let options = try XCTUnwrap(f.state.chat.coaching?.replies)
+        XCTAssertEqual(options.count, 3)
+        XCTAssertEqual(f.state.chat.practice, .spanish)
+        XCTAssertTrue(options.allSatisfy { !$0.meaning.isEmpty })
+        f.state.requestGuidance()
+        try await f.waitFor { !f.state.chat.thinking }
+        XCTAssertTrue(f.state.guidanceRequested)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+}
