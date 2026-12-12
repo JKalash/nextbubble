@@ -227,7 +227,7 @@ struct AccountView: View {
             }
             Button("Cancel",role:.cancel) {}
         } message: {
-            Text("First, this permanently erases this account’s chats, wording and settings on this iPhone, even if you’re offline. Deleting your account and signing you out on all devices requires a connection."
+            Text("This erases your chats, wording and settings on this iPhone immediately, even offline. Connect to delete the account and sign out everywhere. We keep an encrypted token and a coded ID until Apple disconnects or cleanup runs after seven days of retries. Signing in again may have to wait."
                  + (showsBilling ? " Cancel subscriptions separately in the App Store." : ""))
         }
         .alert("Couldn’t confirm account deletion", isPresented:$deletionUnconfirmed) {
