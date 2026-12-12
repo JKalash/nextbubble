@@ -72,39 +72,29 @@ struct SettingsView: View {
         NavigationLink(value: route) { Label(title, systemImage: symbol) }
     }
 
-    private func setSelections(_ enabled: Bool) {
-        guard let settingsOwner else { return }
+    // The Settings sheet can outlive a login or sharing grant. A switch
+    // must apply only to the same profile that supplied its displayed value.
+    private func updateSuggestions(_ update: (inout Preferences) -> Void) {
+        guard let settingsOwner, loaded else { return }
         do {
-            try settingsOwner.withCurrent {
-                var prefs = try Vault.load()
-                prefs.automaticSelections = enabled
-                try Vault.save(prefs)
-            }
-            automaticSelections = enabled
-            error = nil
-        } catch { self.error = error.localizedDescription }
-    }
-
-    private func setScreens(_ enabled: Bool) {
-        do {
-            var current = try Vault.load()
-            current.automaticScreenshotsSince = enabled && current.suggestsRepliesAutomatically ? Date() : nil
-            try Vault.save(current)
-            automaticScreens = current.automaticScreenshotsSince != nil
-            error = nil
-        } catch { self.error = error.localizedDescription }
-    }
-
-    private func setAutomatic(_ enabled: Bool) {
-        do {
-            var current = try Vault.load()
-            current.setAutomaticReplies(enabled, pasteboardVersion: UIPasteboard.general.changeCount)
-            try Vault.save(current)
-            automatic = enabled
+            let current = try settingsOwner.updateSuggestions(update)
+            automatic = current.suggestsRepliesAutomatically
             automaticSelections = current.automaticSelections == true
             automaticScreens = current.automaticScreenshotsSince != nil
             error = nil
         } catch { self.error = error.localizedDescription }
+    }
+
+    private func setSelections(_ enabled: Bool) {
+        updateSuggestions { $0.automaticSelections = enabled }
+    }
+
+    private func setScreens(_ enabled: Bool) {
+        updateSuggestions { $0.automaticScreenshotsSince = enabled && $0.suggestsRepliesAutomatically ? Date() : nil }
+    }
+
+    private func setAutomatic(_ enabled: Bool) {
+        updateSuggestions { $0.setAutomaticReplies(enabled, pasteboardVersion: UIPasteboard.general.changeCount) }
     }
 }
 

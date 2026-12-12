@@ -225,6 +225,29 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertNil(try Vault.load().clipboardOptInChangeCount)
     }
 
+    func testOldSettingsCannotChangeSharingForANewProfileOrGrant() throws {
+        let first = fixture(consent:true)
+        let second = fixture(consent:true)
+        try first.save()
+        defer {
+            try? Vault.eraseAccountData(host:first.host,id:first.account.accountID)
+            try? Vault.eraseAccountData(host:second.host,id:second.account.accountID)
+            try? second.remove()
+        }
+        let settings = try Vault.captureContext()
+        _ = try settings.updateSuggestions { $0.setAutomaticReplies(true,pasteboardVersion:7) }
+        XCTAssertEqual(try Vault.load().clipboardOptInChangeCount,7)
+        _ = try first.settingConsent(false,pasteboardVersion:8)
+        XCTAssertThrowsError(try settings.updateSuggestions { $0.automaticSelections = true })
+        XCTAssertNotEqual(try Vault.load().automaticSelections,true)
+        let setup = try Vault.captureContext()
+        try second.save()
+        XCTAssertThrowsError(try setup.updateSuggestions { $0.setAutomaticReplies(true,pasteboardVersion:9) })
+        XCTAssertThrowsError(try settings.updateSuggestions { $0.automaticScreenshotsSince = Date() })
+        XCTAssertNil(try Vault.load().automaticScreenshotsSince)
+        XCTAssertFalse(try Vault.load().suggestsRepliesAutomatically)
+    }
+
     func testCaptureHandoffRejectsAccountSwitchConsentChangeAndErasure() throws {
         let first = fixture(consent:true)
         let second = fixture()

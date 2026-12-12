@@ -288,10 +288,10 @@ extension KeyboardSetupCheck {
 }
 
 struct QuickSetupView: View {
-    let preferences: Preferences
     let onFinish: () -> Void
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @State private var setupOwner: Vault.CaptureContext?
     @State private var verified = KeyboardSetupCheck()
     @State private var automatic: Bool?
     @State private var connected = false
@@ -363,10 +363,11 @@ struct QuickSetupView: View {
 
     private func choice(_ value: Bool, _ title: String, _ detail: String) -> some View {
         Button {
+            guard let setupOwner else { return }
             do {
-                var current = try Vault.load()
-                current.setAutomaticReplies(value, pasteboardVersion: UIPasteboard.general.changeCount)
-                try Vault.save(current)
+                _ = try setupOwner.updateSuggestions {
+                    $0.setAutomaticReplies(value, pasteboardVersion: UIPasteboard.general.changeCount)
+                }
                 error = nil
                 automatic = value
             } catch { self.error = error.localizedDescription }
@@ -384,13 +385,24 @@ struct QuickSetupView: View {
             .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(automatic == value ? Style.accentEdge : Style.border) }
         }
         .buttonStyle(.plain)
+        .disabled(setupOwner == nil)
         .accessibilityAddTraits(automatic == value ? .isSelected : [])
     }
 
     private func refresh() {
-        let current = (try? Vault.load()) ?? preferences
-        automatic = current.automaticReplies
-        connected = current.liveRepliesAvailable
+        do {
+            let owner = try Vault.captureContext()
+            let current = try owner.withCurrent { try Vault.load() }
+            setupOwner = owner
+            automatic = current.automaticReplies
+            connected = current.liveRepliesAvailable
+            error = nil
+        } catch {
+            setupOwner = nil
+            automatic = nil
+            connected = false
+            self.error = error.localizedDescription
+        }
         verified = KeyboardSetupCheck.load()
     }
 }

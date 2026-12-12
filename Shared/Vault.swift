@@ -357,3 +357,14 @@ extension Vault {
     static func captureContext() throws -> CaptureContext { CaptureContext() }
 }
 #endif
+
+extension Vault.CaptureContext {
+    func updateSuggestions(_ update: (inout Preferences) -> Void) throws -> Preferences {
+        try withCurrent {
+            var prefs = try Vault.load()
+            update(&prefs)
+            try Vault.save(prefs)
+            return prefs
+        }
+    }
+}

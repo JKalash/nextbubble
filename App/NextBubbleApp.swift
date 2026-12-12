@@ -130,7 +130,7 @@ struct HomeView: View {
                     else { finishDemo() }
                 })
         case .setup:
-            QuickSetupView(preferences: preferences, onFinish: { path = [] })
+            QuickSetupView(onFinish: { path = [] })
         case .practice:
             KeyboardPracticeView(automatic: preferences.suggestsRepliesAutomatically)
         case .capture:
