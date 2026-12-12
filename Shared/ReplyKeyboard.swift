@@ -346,6 +346,18 @@ enum EmojiGroup: String, CaseIterable {
 #if canImport(UIKit)
 import SwiftUI
 
+enum KeyboardReturnAction: Equatable {
+    case lineBreak
+    case search(enabled: Bool)
+
+    @MainActor static func forField(_ field: UITextDocumentProxy?) -> Self {
+        guard let field, field.returnKeyType == .search || field.keyboardType == .webSearch else {
+            return .lineBreak
+        }
+        return .search(enabled: field.enablesReturnKeyAutomatically != true || field.hasText)
+    }
+}
+
 /// The demo and the extension share the same keys, gestures and reply picker.
 /// Only the host knows how to edit its draft or switch to another keyboard.
 struct TypingKeys<SwitchKey: View>: View {
@@ -353,6 +365,7 @@ struct TypingKeys<SwitchKey: View>: View {
     let type: (String) -> Void
     let delete: () -> Void
     var offersCorrections = false
+    var returnAction = KeyboardReturnAction.lineBreak
     @ViewBuilder let switchKey: SwitchKey
     @State private var page = KeyPage.letters
     @State private var emojiGroup: EmojiGroup?
@@ -430,11 +443,7 @@ struct TypingKeys<SwitchKey: View>: View {
                     if emojiGroup != nil {
                         deleteKey.frame(width: EmojiGroup.keyWidth(area.size.width))
                     }
-                    actionKey("return", symbol: "return") {
-                        type("\n")
-                        page = page.afterTyping("\n")
-                    }
-                    .frame(width: NumberSlide.returnWidth(area.size.width))
+                    returnKey.frame(width: NumberSlide.returnWidth(area.size.width))
                 }
                 .frame(height: area.size.height / 4)
             }
@@ -494,6 +503,22 @@ struct TypingKeys<SwitchKey: View>: View {
     private func showNumbers() {
         page = .numbers
         shift = .init()
+    }
+
+    @ViewBuilder private var returnKey: some View {
+        // The host handles Return in its own field, including submitting a search.
+        let perform = {
+            type("\n")
+            page = page.afterTyping("\n")
+        }
+        switch returnAction {
+        case .lineBreak:
+            actionKey("return", symbol: "return", action: perform)
+        case .search(let enabled):
+            actionKey("Search", symbol: "magnifyingglass", action: perform)
+                .disabled(!enabled)
+                .opacity(enabled ? 1 : 0.6)
+        }
     }
 
     private var space: some View {

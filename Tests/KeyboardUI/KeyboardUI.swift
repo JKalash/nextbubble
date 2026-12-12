@@ -267,6 +267,7 @@ import XCTest
         launch("grid")
         let h = app.buttons["h"]
         XCTAssertTrue(h.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["return"].exists)
         shot("Grid")
         try checkPortraitFaces(app.screenshot())
         let size = app.frame.size
@@ -286,6 +287,22 @@ import XCTest
         }
         h.press(forDuration: 1.5)
         XCTAssertEqual(app.staticTexts["composer"].label, "h")
+    }
+
+    func testSearchKey() throws {
+        launch("search")
+        let search = app.buttons["Search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        shot("SearchGrid")
+        try checkPortraitFaces(app.screenshot())
+        XCTAssertFalse(search.isEnabled)
+        app.buttons["h"].tap()
+        XCTAssertTrue(search.isEnabled)
+        app.buttons["Delete"].tap()
+        XCTAssertFalse(search.isEnabled)
+        app.buttons["a"].tap()
+        search.tap()
+        XCTAssertEqual(app.staticTexts["composer"].label, "a\n")
     }
 
     func testOuterLetterTargets() {

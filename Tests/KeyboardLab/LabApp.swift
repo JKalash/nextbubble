@@ -7,6 +7,8 @@ import UIKit
 @MainActor final class Field: NSObject, UITextDocumentProxy, ObservableObject {
     @Published var text = ""
     var documentIdentifier = UUID()
+    var returnKeyType: UIReturnKeyType = .default
+    var enablesReturnKeyAutomatically = false
     var documentContextBeforeInput: String? { highlighted ? "" : text }
     var documentContextAfterInput: String? { "" }
     var documentInputMode: UITextInputMode? { nil }
@@ -127,6 +129,10 @@ private final class Fixture: URLProtocol {
             prefs.setAutomaticReplies(false,pasteboardVersion:board.changeCount)
             host.field.text = scenario == "draft" ? "Can we meet tomorrow?" : "um can we can we meet?"
         }
+        if scenario == "search" {
+            host.field.returnKeyType = .search
+            host.field.enablesReturnKeyAutomatically = true
+        }
         if scenario.hasPrefix("share") { prefs.automaticScreenshotsSince = Date() }
         try! Vault.save(prefs)
         if scenario == "screen" {
@@ -204,6 +210,7 @@ struct LabScene: View {
     @ObservedObject var field: Field
     let scenario: String
     typealias H = KeyboardViewController.Heights
+    var reservesSystemBar: Bool { scenario == "grid" || scenario == "search" }
     var body: some View {
         VStack(spacing:0) {
             Text(scenario == "spanish" ? "Lucía" : "Mira").font(.headline).padding(.top)
@@ -225,10 +232,10 @@ struct LabScene: View {
                 .padding(12).background(field.highlighted ? Color.blue.opacity(0.18) : Color.secondary.opacity(0.15),in:Capsule()).padding(12)
             KeyboardSurface(state:keyboard)
                 .frame(height:keyboard.reviewing ? H.panel : H.typing + (keyboard.showsInlineReplies ? H.replies : 0))
-            if scenario == "grid" { Style.keyboard.frame(height:75) }
+            if reservesSystemBar { Style.keyboard.frame(height:75) }
         }
         .background(Style.paper)
-        .ignoresSafeArea(.container, edges: scenario == "grid" ? .bottom : [])
+        .ignoresSafeArea(.container, edges: reservesSystemBar ? .bottom : [])
         .safeAreaInset(edge:.bottom, spacing:0) { Color.clear.frame(height:0).background(Style.keyboard) }
     }
     func bubble(_ text:String, mine:Bool = false) -> some View {
@@ -247,7 +254,7 @@ struct LabScene: View {
                     .preferredColorScheme(lab.scenario == "shareAutomatic" ? .light : .dark)
             } else {
                 LabScene(keyboard:lab.keyboard,field:lab.host.field,scenario:lab.scenario)
-                    .preferredColorScheme(["screen","grid"].contains(lab.scenario) ? .dark : .light)
+                    .preferredColorScheme(["screen","grid","search"].contains(lab.scenario) ? .dark : .light)
             }
         }
     }

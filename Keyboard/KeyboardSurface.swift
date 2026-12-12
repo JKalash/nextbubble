@@ -41,7 +41,7 @@ struct KeyboardSurface: View {
                         .frame(height: state.isCompact ? KeyboardViewController.Heights.repliesLandscape - 5 : KeyboardViewController.Heights.replies)
                 }
                 TypingKeys(compact: state.isCompact, type: state.type, delete: state.deleteCharacter,
-                           offersCorrections: true) {
+                           offersCorrections: true, returnAction: state.returnAction) {
                     if state.needsKeyboardSwitch { globe }
                 }
                 .zIndex(1)

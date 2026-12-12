@@ -20,6 +20,7 @@ final class KeyboardState: ObservableObject {
     @Published var preferences = Preferences()
     @Published var reviewing = false
     @Published var isCompact = false
+    @Published private(set) var returnAction = KeyboardReturnAction.lineBreak
     @Published private(set) var hasUndo = false
     /// I edited the suggestion I inserted: offer to remember my wording for this person.
     @Published private(set) var canRemember = false
@@ -357,6 +358,8 @@ final class KeyboardState: ObservableObject {
         if reviewing || showsInlineReplies || hasWaitingCapture || highlight != nil {
             guard profileIsCurrent() else { return }
         }
+        let action = KeyboardReturnAction.forField(owner?.textDocumentProxy)
+        if returnAction != action { returnAction = action }
         if let owner, needsKeyboardSwitch != owner.needsInputModeSwitchKey {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
