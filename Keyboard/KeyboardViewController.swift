@@ -94,6 +94,37 @@ final class KeyboardState: ObservableObject {
     private var contextStarted: Date?
     private var confirmedChat: SavedChat?
 
+    #if NEXTBUBBLE_HOSTED
+    // Allowance refreshes don't change authorization. A new login (even of
+    // the same person), a consent change or losing access must drop the panel.
+    private var profile: Vault.CaptureContext?
+    private func currentProfile() -> Vault.CaptureContext? {
+        guard owner?.hasFullAccess == true else { return nil }
+        return try? Vault.captureContext()
+    }
+    #endif
+    private var profileRevision = 0
+
+    // Check at the polling boundary and before actions on existing context.
+    // Plain typing must not require a Keychain lookup on each key.
+    @discardableResult
+    private func profileIsCurrent() -> Bool {
+        #if NEXTBUBBLE_HOSTED
+        let latest = currentProfile()
+        if latest != profile {
+            disappear()
+            profile = latest
+            if latest != nil {
+                preferences = (try? Vault.load()) ?? Preferences()
+                // A copy in flight during a switch belongs to neither new context nor user.
+                if preferences.suggestsRepliesAutomatically { markClipboardHandled() }
+            }
+            return false
+        }
+        #endif
+        return true
+    }
+
     // Even in one compose field the host can silently move to another conversation.
     // Never use a previous chat on a fresh copy. Require confirmation after a gap.
     @discardableResult
@@ -196,6 +227,9 @@ final class KeyboardState: ObservableObject {
     }
 
     func sync() {
+        if reviewing || showsInlineReplies || hasWaitingCapture {
+            guard profileIsCurrent() else { return }
+        }
         if let owner, needsKeyboardSwitch != owner.needsInputModeSwitchKey {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
@@ -230,7 +264,7 @@ final class KeyboardState: ObservableObject {
 
     /// Captures the current insertion point before an AI request.
     private func begin(pasted: Bool) -> DraftExcerpt? {
-        guard !editing, let context = capture() else { return nil }
+        guard profileIsCurrent(), !editing, let context = capture() else { return nil }
         chat.reset()
         guidanceRequested = false
         anchor = context
@@ -250,6 +284,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func pasteAndSuggest(_ text: String) {
+        guard profileIsCurrent() else { return }
         guard !needsPasteReview(text, recipient: nil) else { return }
         receiveIncoming(text)
     }
@@ -346,7 +381,7 @@ final class KeyboardState: ObservableObject {
         guard draft.contains(where: \.isLetter), ClipboardFilter.allows(draft) else { return }
         draftJob = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(550))
-            guard let self, !Task.isCancelled, self.capture() == context, !self.reviewing, !self.showsInlineReplies,
+            guard let self, !Task.isCancelled, self.profileIsCurrent(), self.capture() == context, !self.reviewing, !self.showsInlineReplies,
                   self.chatLanguage == target, !self.hasWaitingCapture, self.owner?.hasFullAccess == true,
                   self.preferences.suggestsRepliesAutomatically,
                   self.preferences.automaticDraftDirection(for: draft, chatLanguage: target) != nil else { return }
@@ -376,6 +411,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func openReply() {
+        guard profileIsCurrent() else { return }
         guard !editing, let context = capture() else { return }
         if showsInlineReplies {
             reviewing = true
@@ -465,7 +501,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func refreshCapture(force: Bool = false) {
-        guard !editing else { return }
+        guard profileIsCurrent(), !editing else { return }
         expireContext()
         guard owner?.hasFullAccess == true else { return }
         let now = Date()
@@ -509,6 +545,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func discardCapture(id: UUID) {
+        guard profileIsCurrent() else { return }
         guard let original = waitingCapture, original.id == id, captureReview?.id == id else { return }
         do {
             if try ChatCaptureInbox.consume(original) {
@@ -562,10 +599,11 @@ final class KeyboardState: ObservableObject {
         captureNotice = "Reading screenshot…"
         screenshotJob = Task { [weak self] in
             do {
+                let context = try Vault.captureContext()
                 let capture = try await ChatScreenshotOCR.capture(from: image)
                 try Task.checkCancellation()
-                guard let self, self.replying, self.capture()?.document == document else { return }
-                try ChatCaptureInbox.publish(capture)
+                guard let self, self.profileIsCurrent(), self.replying, self.capture()?.document == document else { return }
+                try context.withCurrent { try ChatCaptureInbox.publish(capture) }
                 self.openCaptureReview()
             } catch {
                 guard !Task.isCancelled, let self, self.replying, self.capture()?.document == document else { return }
@@ -737,6 +775,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func loadSavedChats() {
+        guard profileIsCurrent() else { return }
         guard owner?.hasFullAccess == true else {
             savedChatsError = "Turn on Allow Full Access to use saved chats."
             return
@@ -752,6 +791,7 @@ final class KeyboardState: ObservableObject {
     }
 
     private func reply(to text: String?, savedChat id: UUID?, approved: Bool) {
+        guard profileIsCurrent() else { return }
         sync()
         // A system paste callback may arrive after the compose field changed.
         guard reviewing, pasteReview == nil else { return }
@@ -854,7 +894,7 @@ final class KeyboardState: ObservableObject {
 
     /// Replace the draft (or insert at the caret for pasted messages and replies).
     func apply(_ value: String, captureID: UUID? = nil) {
-        guard !expireContext(verifySaved: true), captureID == captureReply?.id else { return }
+        guard profileIsCurrent(), !expireContext(verifySaved: true), captureID == captureReply?.id else { return }
         if captureID != nil {
             expireCaptureResult()
             guard captureReply != nil else { return }
@@ -902,6 +942,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func rememberWording() {
+        guard profileIsCurrent() else { return }
         guard !editing, remembered == nil, let edit = replyEdit, let field = capture(),
               let text = edit.editedText(field) else { sync(); return }
         let example = SavedChat.Wording(id: UUID(), text: VoiceLearning.scrub(text))
@@ -916,6 +957,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func forgetRemembered() {
+        guard profileIsCurrent() else { return }
         guard let edit = replyEdit, let remembered else { return }
         do {
             let updated = try savedChatStore.forget(remembered.id, in: edit.chatID)
@@ -928,6 +970,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func undo() {
+        guard profileIsCurrent() else { return }
         chat.discardInsertion()
         guard !editing, let receipt = undoEdit, let current = capture(), let proxy = owner?.textDocumentProxy else { return }
         guard receipt.matches(current), undoAnchor == nil || undoAnchor == current else {
@@ -949,13 +992,16 @@ final class KeyboardState: ObservableObject {
         editing = true
         editTask = Task {
             defer { editing = false }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, profileIsCurrent() else { return }
             do { try await operation() }
             catch { if !Task.isCancelled { reviewing = true; chat.error = error.localizedDescription } }
         }
     }
 
     func appear() {
+        #if NEXTBUBBLE_HOSTED
+        profile = currentProfile()
+        #endif
         close()
         refreshPreferences()
         if owner?.hasFullAccess == true { KeyboardSetupCheck.recordKeyboardAvailable() }
@@ -964,6 +1010,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func disappear() {
+        profileRevision &+= 1
         chat.discardInsertion()
         automaticPastePaused = false
         clipboardNotice = nil
@@ -981,6 +1028,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func refreshPreferences() {
+        guard profileIsCurrent() else { return }
         let current = (try? Vault.load()) ?? Preferences()
         if current != preferences { preferences = current }
         if !current.suggestsRepliesAutomatically {
@@ -995,6 +1043,7 @@ final class KeyboardState: ObservableObject {
         guard !readingClipboard, !editing, !hasWaitingCapture, captureReview == nil,
               preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true else { return }
         guard pasteReview == nil else { return }
+        let revision = profileRevision
         let board = clipboard
         let version = board.changeCount
         // First observation, before paste permission. iOS supplies no copy timestamp.
@@ -1003,7 +1052,7 @@ final class KeyboardState: ObservableObject {
               UserDefaults.standard.object(forKey: Self.clipboardVersionKey) as? Int != version,
               board.hasStrings, let field = capture() else { return }
         refreshPreferences()
-        guard preferences.suggestsRepliesAutomatically, let baseline = preferences.clipboardOptInChangeCount,
+        guard revision == profileRevision, preferences.suggestsRepliesAutomatically, let baseline = preferences.clipboardOptInChangeCount,
               version != baseline else { return }
         // A group draft copied from the companion is outgoing text, never a new message.
         if board.contains(pasteboardTypes: [KeyboardPracticeSample.draftMarker]) {
@@ -1023,7 +1072,7 @@ final class KeyboardState: ObservableObject {
         guard board.changeCount == version, !hasWaitingCapture, captureReview == nil,
               owner?.hasFullAccess == true else { return }
         refreshPreferences()
-        guard preferences.suggestsRepliesAutomatically, preferences.clipboardOptInChangeCount == baseline,
+        guard revision == profileRevision, preferences.suggestsRepliesAutomatically, preferences.clipboardOptInChangeCount == baseline,
               practice || preferences.liveRepliesAvailable else { return }
         guard let value else {
             skipCopy(version, notice: "Can’t read this copy. Tap Paste or allow paste in Settings.")

@@ -24,11 +24,18 @@ import XCTest
 @MainActor private final class TypingHost: UIInputViewController {
     let field = TypingField()
     override var textDocumentProxy: UITextDocumentProxy { field }
-    override var hasFullAccess: Bool { false }
+    var access = false
+    override var hasFullAccess: Bool { access }
     override var needsInputModeSwitchKey: Bool { false }
 }
 
 final class TypingTests: XCTestCase {
+    private func restorePreference(_ prior: Any?) {
+        let key = TypingCorrection.preferenceKey
+        if let prior { UserDefaults.standard.set(prior, forKey: key) }
+        else { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
     @MainActor private func settle(_ state: KeyboardState) async throws {
         for _ in 0..<100 where state.editing { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertFalse(state.editing)
@@ -38,7 +45,12 @@ final class TypingTests: XCTestCase {
         let host = TypingHost()
         let state = KeyboardState()
         state.owner = host
-        defer { state.disappear() }
+        // Another run may have left the fixture's choice off when the
+        // simulator shut down. Exercise this case with corrections enabled.
+        let preference = TypingCorrection.preferenceKey
+        let prior = UserDefaults.standard.object(forKey: preference)
+        UserDefaults.standard.set(true, forKey: preference)
+        defer { restorePreference(prior); state.disappear() }
         for key in "teh " { state.type(String(key)) }
         try await settle(state)
         XCTAssertEqual(host.field.text, "the ")
@@ -60,7 +72,7 @@ final class TypingTests: XCTestCase {
         state.owner = host
         let key = TypingCorrection.preferenceKey
         let prior = UserDefaults.standard.object(forKey: key)
-        defer { UserDefaults.standard.set(prior, forKey: key); state.disappear() }
+        defer { restorePreference(prior); state.disappear() }
         func typo() { for key in "teh " { state.type(String(key)) } }
         host.field.keyboardType = .emailAddress
         typo()
@@ -76,3 +88,130 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(host.field.text, "teh teh teh teh ")
     }
 }
+
+#if NEXTBUBBLE_HOSTED
+extension TypingTests {
+    private func profile() -> LiveSession {
+        let limits = Allowance(reply: 3, guidance: 1, translation: 10)
+        let account = LiveAccount(accountID: UUID(), paid: false, productID: nil, remaining: limits,
+            cap: limits, plus: limits, expires: Date().addingTimeInterval(60), reset: Date())
+        return LiveSession(token: UUID().uuidString, account: account, host: LiveService.host, consent: true)
+    }
+
+    @MainActor func testSwitchWhileReviewingClearsAllPriorContext() throws {
+        let first = profile(), second = profile()
+        let field = TypingHost()
+        field.access = true
+        let board = UIPasteboard.withUniqueName()
+        let state = KeyboardState(pasteboard: board)
+        state.owner = field
+        defer {
+            state.disappear()
+            try? Vault.eraseAccountData(host: first.host, id: first.account.accountID)
+            try? Vault.eraseAccountData(host: second.host, id: second.account.accountID)
+            try? LiveSession.current()?.remove()
+            UIPasteboard.remove(withName: board.name)
+        }
+
+        try first.save()
+        var settings = Preferences()
+        settings.myTexts = "private wording"
+        try Vault.save(settings)
+        let screen = ChatCapture(title: "Example", lines: [.init(speaker: .them, text: "Coffee?")])
+        try ChatCaptureInbox.publish(screen)
+        let person = try XCTUnwrap(screen.conversationToKeep())
+        try SavedChatStore.keychain.save(person)
+        state.appear()
+        state.openCaptureReview()
+        state.loadSavedChats()
+        XCTAssertTrue(state.attachCaptureChat(id: person.id, to: screen.id))
+        XCTAssertEqual(state.preferences.myTexts, settings.myTexts)
+        XCTAssertTrue(state.hasWaitingCapture)
+        try second.save()
+        state.refreshCapture()
+        XCTAssertFalse(state.reviewing)
+        XCTAssertNil(state.captureReview)
+        XCTAssertNil(state.captureAttachment)
+        XCTAssertNil(state.waitingCapture)
+        XCTAssertTrue(state.savedChats.isEmpty)
+        XCTAssertTrue(state.preferences.myTexts.isEmpty)
+        state.replyToCapture(id: screen.id, archiveID: person.id)
+        XCTAssertNil(state.chat.replyContext)
+        XCTAssertFalse(state.chat.isBusy)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        try first.save()
+        XCTAssertEqual(try ChatCaptureInbox.latest(), screen, "Switching must not consume the old owner's capture")
+    }
+
+    @MainActor func testStalePasteCannotSurviveConsentChangeOrLossOfAccess() throws {
+        var current = profile()
+        try current.save()
+        let field = TypingHost()
+        field.access = true
+        let board = UIPasteboard.withUniqueName()
+        let state = KeyboardState(pasteboard: board)
+        state.owner = field
+        defer {
+            state.disappear()
+            try? current.remove()
+            UIPasteboard.remove(withName: board.name)
+        }
+        state.appear()
+        state.pasteAndSuggest("private https://synthetic.invalid")
+        let review = try XCTUnwrap(state.pasteReview)
+        current.consent = false
+        try current.update()
+        state.confirmPaste(id: review.id)
+        XCTAssertNil(state.pasteReview)
+        XCTAssertNil(state.latestIncoming)
+        XCTAssertFalse(state.reviewing)
+        XCTAssertFalse(state.chat.isBusy)
+        state.pasteAndSuggest("private https://synthetic.invalid")
+        XCTAssertNotNil(state.pasteReview)
+        field.access = false
+        state.refreshCapture()
+        XCTAssertNil(state.pasteReview)
+        XCTAssertFalse(state.reviewing)
+        state.type("k")
+        XCTAssertEqual(field.field.text, "k")
+    }
+
+    @MainActor func testSwitchDuringClipboardPromptDiscardsThatCopy() throws {
+        let first = profile(), second = profile()
+        let board = UIPasteboard.withUniqueName()
+        let field = TypingHost()
+        field.access = true
+        let state = KeyboardState(pasteboard: board)
+        state.owner = field
+        let marker = "lastAutomaticPasteboardVersion"
+        let prior = UserDefaults.standard.object(forKey: marker)
+        UserDefaults.standard.removeObject(forKey: marker)
+        defer {
+            state.disappear()
+            try? Vault.eraseAccountData(host: first.host, id: first.account.accountID)
+            try? Vault.eraseAccountData(host: second.host, id: second.account.accountID)
+            try? LiveSession.current()?.remove()
+            UserDefaults.standard.set(prior, forKey: marker)
+            UIPasteboard.remove(withName: board.name)
+        }
+        var settings = Preferences()
+        settings.setAutomaticReplies(true, pasteboardVersion: board.changeCount)
+        for login in [second, first] {
+            try login.save()
+            try Vault.save(settings)
+        }
+        state.appear()
+        board.string = "Please stop messaging me"
+        var prompted = false
+        state.openClipboardIfEnabled { copy in
+            prompted = true
+            do { try second.save() } catch { XCTFail("Could not switch test profile") }
+            return copy.string
+        }
+        XCTAssertTrue(prompted)
+        XCTAssertNil(state.latestIncoming)
+        XCTAssertNil(state.chat.coaching)
+        state.openClipboardIfEnabled { _ in XCTFail("Read a previous profile's clipboard"); return nil }
+    }
+}
+#endif
