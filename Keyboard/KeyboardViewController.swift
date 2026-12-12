@@ -806,7 +806,7 @@ final class KeyboardState: ObservableObject {
         sync()
     }
 
-    static let missingQuestion = "What were they answering? Add the earlier exchange."
+    static let missingQuestion = Conversation.missingQuestion
     private func requestInlineReply(automatically: Bool, copyObserved: ContinuousClock.Instant? = nil) {
         sync()
         guard !editing, !chat.thinking, captureReview == nil, let message = latestIncoming else { return }
@@ -822,12 +822,18 @@ final class KeyboardState: ObservableObject {
             chat.error = AIClient.connectionHint
             return
         }
-        if LanguageDetector.needsEarlierMessage(message) {
-            chat.coachError = Self.missingQuestion
+        chat.reply(to: message, with: preferences, copyObserved: copyObserved)
+        showReplyMeaning(message)
+    }
+
+    private func showReplyMeaning(_ message: String) {
+        guard chat.coachError != Self.missingQuestion else {
+            replyInput = message
+            chatLanguage = nil
+            incoming.reset()
             return
         }
         showMeaning(of: message)
-        chat.reply(to: message, with: preferences, copyObserved: copyObserved)
     }
 
     private func showMeaning(of message: String) {
@@ -1144,11 +1150,11 @@ final class KeyboardState: ObservableObject {
             receipt.lines.removeAll()
             captureReply = receipt
             chatLanguage = LanguageDetector.containsArabizi(incomingLine.text) ? nil : history.languageForReply
-            showMeaning(of: incomingLine.text)
-            showsInlineReplies = true
-            reviewing = false
             chat.reply(to: nil, using: history, with: preferences, unstitchedScreenTurns: unstitchedScreenTurns,
                        savedChat: selected)
+            showReplyMeaning(incomingLine.text)
+            showsInlineReplies = true
+            reviewing = chat.coachError == Self.missingQuestion
         } catch {
             let hint = captureReview == nil ? " Capture the screen again to try another reply." : ""
             captureNotice = error.localizedDescription + hint
@@ -1165,6 +1171,7 @@ final class KeyboardState: ObservableObject {
         clearAssist()
         savedChatID = nil
         captureReply = nil
+        replyInput = nil
         replyAnchorText = nil
         captureHistoryName = nil
         showsInlineReplies = false
@@ -1227,14 +1234,10 @@ final class KeyboardState: ObservableObject {
         guard let id else {
             guard let replyInput else { return }
             preferredChat = nil
-            if LanguageDetector.needsEarlierMessage(replyInput) {
-                chat.coachError = Self.missingQuestion
-                return
-            }
             chatLanguage = LanguageDetector.confidentLanguage(in: replyInput)
-            showMeaning(of: replyInput)
             replyAnchorText = replyInput
             chat.reply(to: replyInput, with: preferences)
+            showReplyMeaning(replyInput)
             return
         }
         do {
@@ -1260,11 +1263,11 @@ final class KeyboardState: ObservableObject {
             let ambiguous = savedChats.contains { $0.id != id && $0.name.caseInsensitiveCompare(current.name) == .orderedSame }
             preferredChat = ambiguous ? nil : current
             replyAnchorText = replyInput ?? current.thread.turns.last(where: { $0.speaker == .them })?.text
+            chat.reply(to: replyInput, using: current.thread, with: preferences, savedChat: current)
             if let replyAnchorText {
                 if LanguageDetector.containsArabizi(replyAnchorText) { chatLanguage = nil }
-                showMeaning(of: replyAnchorText)
+                showReplyMeaning(replyAnchorText)
             }
-            chat.reply(to: replyInput, using: current.thread, with: preferences, savedChat: current)
         } catch { chat.coachError = error.localizedDescription }
     }
 

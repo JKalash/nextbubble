@@ -110,6 +110,17 @@ private final class MetricsHTTP: URLProtocol {
         chat.recordInsertion()
         chat.recordEdit()
         chat.reply(to: "", with: prefs)
+        let lone = ChatCapture(title: nil, lines: [.init(speaker: .them, text: "¡Sí!")])
+        for latest in [nil, "¡Sí!"] as [String?] {
+            chat.reply(to: latest, using: lone.thread, with: prefs)
+            check(!chat.isBusy && !chat.canRetry && chat.coachError != nil &&
+                  chat.replyContext?.turns.count == 1, "An isolated screen or repeated paste asks for the missing question locally")
+        }
+        var question = ChatThread()
+        question.add(.me, "tea?", language: .en)
+        chat.reply(to: "yeah", using: question, with: prefs)
+        check(chat.thinking && chat.coachError == nil, "A short answer with a question can request replies")
+        chat.reset()
         chat.reply(to: "cancel immediately", with: prefs)
         chat.reset()
         try MetricsHTTP.respond(with: KeyboardPracticeSample.plans.coaching)

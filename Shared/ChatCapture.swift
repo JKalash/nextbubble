@@ -74,11 +74,18 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         return notices.isEmpty ? nil : notices.joined(separator: " ")
     }
 
+    var needsQuestion: Bool {
+        let included = lines.filter { $0.speaker != .unknown }
+        guard included.count == 1, let answer = included.first, answer.speaker == .them else { return false }
+        return LanguageDetector.needsEarlierMessage(answer.text)
+    }
+
     /// Match the last incoming message used for reply suggestions. Excluded
     /// rows must never reappear in the prompt, even after swapping speakers.
     var replyPrompt: String? {
         guard let incoming = lines.last(where: { $0.speaker == .them }),
               !incoming.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        if needsQuestion { return "What were they answering when they said “\(incoming.text)”?" }
         if lines.last(where: { $0.speaker != .unknown })?.speaker == .me {
             return "You wrote last. They said “\(incoming.text)”"
         }
@@ -87,7 +94,7 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
 
     /// Eligibility only. The keyboard must independently check permission, context and freshness.
     var canSuggestAutomatically: Bool {
-        guard review?.eligible == true, withinSizeLimits, lines.last?.speaker == .them,
+        guard review?.eligible == true, withinSizeLimits, !needsQuestion, lines.last?.speaker == .them,
               lines.allSatisfy({ $0.speaker != .unknown && ClipboardFilter.allows($0.text) }) else { return false }
         let rows = lines.flatMap { $0.text.components(separatedBy: .newlines) }
         return rows.allSatisfy(ClipboardFilter.allows) && ClipboardFilter.allows(rows.joined(separator: " "))

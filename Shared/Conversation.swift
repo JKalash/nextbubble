@@ -139,6 +139,8 @@ final class Conversation: ObservableObject {
         return true
     }
 
+    static let missingQuestion = "What were they answering? Add the earlier exchange."
+
     /// Use the latest pasted message, a deliberately selected history, or both.
     func reply(to incoming: String?, using history: ChatThread? = nil, with prefs: Preferences,
                unstitchedScreenTurns: Int? = nil, thinkFirst: Bool? = nil, savedChat: SavedChat? = nil,
@@ -168,6 +170,13 @@ final class Conversation: ObservableObject {
                                             screenTurns: unstitchedScreenTurns)
         replyContext = context
         guard !shouldLeaveHere(context, primary: prefs.primary) else { return }
+        // Only the final approved turns count. Exclusions, trimming or
+        // deduplicating a paste may have left just the acknowledgement.
+        if context.turns.count == 1, let answer = context.turns.first,
+           answer.speaker == .them, LanguageDetector.needsEarlierMessage(answer.text) {
+            coachError = Self.missingQuestion
+            return
+        }
         request = { [client] guidance, intent in
             var client = client
             client.replyIntent = intent

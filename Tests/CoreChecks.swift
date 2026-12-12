@@ -876,6 +876,11 @@ struct CoreChecks {
         let legacy = try JSONDecoder().decode(ChatCapture.self, from: JSONSerialization.data(withJSONObject: old))
         check(!legacy.canSuggestAutomatically, "Pre-upgrade screenshots need review")
 
+        let orphan = try screen("Sam", [(.unknown, "private"), (.them, "yeah!")]).reviewedForKeyboard()
+        check(!orphan.canSuggestAutomatically, "Reviewing an answer alone cannot restore the omitted question")
+        let exchange = try screen("Sam", [(.me, "tea?"), (.them, "yeah!")]).reviewedForKeyboard()
+        check(exchange.canSuggestAutomatically, "Keep a short answer with its question eligible")
+
         var draft = screen("Sam", [(.them, "I work untl five"), (.unknown, "private"), (.me, "Coffee at six?")])
         draft.swapSpeakers()
         check(draft.lines.map(\.speaker) == [.me, .unknown, .them], "Swap sides preserves exclusions")

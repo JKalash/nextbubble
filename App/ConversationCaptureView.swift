@@ -276,7 +276,9 @@ private struct CaptureReviewView: View {
             if draft.source != .sample, let prompt = capture.replyPrompt {
                 Label(prompt, systemImage: "arrowshape.turn.up.left")
                     .font(.subheadline.weight(.medium))
-                Text("Only the included messages go to the keyboard. With automatic screenshot replies on, it can send them to AI for suggestions.")
+                Text(capture.needsQuestion
+                     ? "Include your earlier question here or add it in the keyboard before asking for suggestions."
+                     : "Only the included messages go to the keyboard. With automatic screenshot replies on, it can send them to AI for suggestions.")
                     .foregroundStyle(.secondary).font(.footnote)
             }
             Button(draft.source == .sample ? "Use this context" : "Use in the keyboard", action: prepareForKeyboard)

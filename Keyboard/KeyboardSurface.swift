@@ -587,7 +587,7 @@ private struct ReplyPanel: View {
                 }.controlSize(.small)
             }.padding(10)
         } else if let capture = state.captureReview {
-            CaptureReviewPanel(state: state, chat: chat, capture: capture)
+            CaptureReviewPanel(state: state, chat: chat, capture: capture, addingQuestion: $addingQuestion)
         } else if let answer = addingQuestion, answer == state.replyInput, chat.coachError == KeyboardState.missingQuestion {
             LocalKeyboardEditor(state: state, title: "What did you ask?", initial: "",
                 prompt: "Include your question with “\(answer)” for this exchange. It stays out of your draft.",
@@ -1081,12 +1081,13 @@ private struct CaptureReviewPanel: View {
     @ObservedObject var state: KeyboardState
     @ObservedObject var chat: Conversation
     let capture: ChatCapture
+    @Binding var addingQuestion: String?
     @State private var choosingSavedChat = false
     @State private var editingLine: ChatCapture.Line?
     @State private var keep = false
 
     private var canKeep: Bool {
-        capture.title != nil && state.savedChatsError == nil && state.captureAttachment == nil &&
+        !capture.needsQuestion && capture.title != nil && state.savedChatsError == nil && state.captureAttachment == nil &&
             !state.savedChats.contains { $0.id == capture.id }
     }
 
@@ -1264,6 +1265,11 @@ private struct CaptureReviewPanel: View {
         }
     }
 
+    private func useScreen() {
+        state.replyToCapture(id: capture.id, keep: canKeep && keep)
+        if chat.coachError == KeyboardState.missingQuestion { addingQuestion = state.replyInput }
+    }
+
     private var sendActions: some View {
         HStack(spacing: 8) {
             if let attached = state.captureAttachment {
@@ -1273,13 +1279,13 @@ private struct CaptureReviewPanel: View {
                     Text("Reply with \(attached.chat.name)’s history").lineLimit(2).minimumScaleFactor(0.8)
                 }
                 .buttonStyle(.borderedProminent)
-                Button("Screen only") { state.replyToCapture(id: capture.id) }
+                Button(capture.needsQuestion ? "Add my question" : "Screen only") { useScreen() }
                     .buttonStyle(.bordered)
                     .fixedSize()
-                    .accessibilityLabel("Reply to this screen only")
+                    .accessibilityLabel(capture.needsQuestion ? "Add my question" : "Reply to this screen only")
             } else {
-                Button(canKeep && keep ? "Keep and reply" : "Suggest reply") {
-                    state.replyToCapture(id: capture.id, keep: canKeep && keep)
+                Button(capture.needsQuestion ? "Add my question" : (canKeep && keep ? "Keep and reply" : "Suggest reply")) {
+                    useScreen()
                 }
                 .buttonStyle(.borderedProminent).tint(Style.action)
                 if !state.savedChats.isEmpty || state.savedChatsError != nil {

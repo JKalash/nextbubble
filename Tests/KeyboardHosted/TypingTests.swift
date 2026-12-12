@@ -303,6 +303,48 @@ extension TypingTests {
         XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
     }
 
+    @MainActor func testQuestionForIsolatedScreenOnlyUsesTheApprovedExchange() throws {
+        let user = profile()
+        try user.save()
+        let field = TypingHost()
+        field.access = true
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BusyService.self]
+        let session = URLSession(configuration: config)
+        let board = UIPasteboard.withUniqueName()
+        let state = KeyboardState(pasteboard:board) { AIClient(settings:$0, session:session, voice:nil) }
+        state.owner = field
+        let marker = "lastAutomaticPasteboardVersion"
+        let prior = UserDefaults.standard.object(forKey: marker)
+        defer {
+            state.disappear()
+            session.invalidateAndCancel()
+            UserDefaults.standard.set(prior,forKey:marker)
+            UIPasteboard.remove(withName:board.name)
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? user.remove()
+        }
+        try Vault.save(Preferences(preferredLanguages:["en","es"]))
+        let shot = try ChatCapture(title:"Example", lines:[
+            .init(speaker:.unknown,text:"excluded"), .init(speaker:.them,text:"¡Sí!")]).reviewedForKeyboard()
+        try ChatCaptureInbox.publish(shot)
+        state.appear()
+        state.openCaptureReview()
+        state.replyToCapture(id:shot.id)
+        XCTAssertTrue(state.reviewing)
+        XCTAssertEqual(state.replyInput, "¡Sí!")
+        XCTAssertEqual(state.chat.coachError, KeyboardState.missingQuestion)
+        XCTAssertFalse(state.chat.isBusy || state.incoming.isBusy || state.chat.canRetry)
+        XCTAssertNil(try ChatCaptureInbox.latest())
+        state.supplyQuestion("¿Un café?",for:"¡Sí!")
+        let turns = try XCTUnwrap(state.chat.replyContext?.turns)
+        XCTAssertEqual(turns.map(\.text),["¿Un café?","¡Sí!"])
+        XCTAssertEqual(turns.map(\.speaker),[.me,.them])
+        XCTAssertTrue(state.chat.thinking)
+        XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
+        XCTAssertEqual(field.field.text,"")
+    }
+
     @MainActor func testCorrectionOfClearHandoffCannotStartAutomaticallyOnReopen() throws {
         let user = profile()
         try user.save()
