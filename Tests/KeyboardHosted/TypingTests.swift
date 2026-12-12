@@ -77,6 +77,66 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(host.field.text,"teh teh!")
     }
 
+    @MainActor func testLocalWordChoicesAndUndoWithoutFullAccess() async throws {
+        let host = TypingHost()
+        let state = KeyboardState()
+        state.owner = host
+        let key = TypingCorrection.preferenceKey
+        let prior = UserDefaults.standard.object(forKey:key)
+        UserDefaults.standard.set(true,forKey:key)
+        defer { restorePreference(prior); state.disappear() }
+        for letter in "teh" { state.type(String(letter)) }
+        for _ in 0..<120 where state.wordChoices?.alternatives.isEmpty != false { try await Task.sleep(for:.milliseconds(20)) }
+        let options = try XCTUnwrap(state.wordChoices)
+        XCTAssertEqual(options.typed,"teh")
+        XCTAssertEqual(options.alternatives.first,"the")
+        XCTAssertEqual(host.field.text,"teh")
+        state.chooseWord("the", from:options)
+        try await settle(state)
+        XCTAssertEqual(host.field.text,"the ")
+        state.deleteCharacter()
+        try await settle(state)
+        XCTAssertEqual(host.field.text,"teh")
+        state.type(" ")
+        XCTAssertEqual(host.field.text,"teh ")
+        for letter in "teh" { state.type(String(letter)) }
+        for _ in 0..<120 where state.wordChoices?.alternatives.isEmpty != false { try await Task.sleep(for:.milliseconds(20)) }
+        let fresh = try XCTUnwrap(state.wordChoices)
+        state.chooseWord(fresh.typed, from:fresh)
+        try await settle(state)
+        XCTAssertEqual(host.field.text,"teh teh ")
+    }
+
+    @MainActor func testSpellingDoesNotRewriteMovedOrProtectedText() async throws {
+        let host = TypingHost()
+        let state = KeyboardState()
+        state.owner = host
+        let key = TypingCorrection.preferenceKey
+        let prior = UserDefaults.standard.object(forKey:key)
+        UserDefaults.standard.set(true,forKey:key)
+        defer { restorePreference(prior); state.disappear() }
+        for letter in "teh" { state.type(String(letter)) }
+        for _ in 0..<120 where state.wordChoices?.alternatives.isEmpty != false { try await Task.sleep(for:.milliseconds(20)) }
+        let choices = try XCTUnwrap(state.wordChoices)
+        host.field.documentIdentifier = UUID()
+        state.chooseWord("the", from:choices)
+        XCTAssertFalse(state.editing)
+        XCTAssertNil(state.wordChoices)
+        host.field.isSecureTextEntry = true
+        for letter in " teh" { state.type(String(letter)) }
+        try await Task.sleep(for:.milliseconds(180))
+        XCTAssertNil(state.wordChoices)
+        host.field.isSecureTextEntry = false
+        for letter in " 7abibi" { state.type(String(letter)) }
+        try await Task.sleep(for:.milliseconds(180))
+        XCTAssertNil(state.wordChoices)
+        UserDefaults.standard.set(false,forKey:key)
+        for letter in " teh" { state.type(String(letter)) }
+        try await Task.sleep(for:.milliseconds(180))
+        XCTAssertNil(state.wordChoices)
+        XCTAssertEqual(host.field.text,"teh teh 7abibi teh")
+    }
+
     @MainActor func testSpaceCorrectsOfflineAndBackspaceAcceptsOriginal() async throws {
         let host = TypingHost()
         let state = KeyboardState()

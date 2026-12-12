@@ -180,12 +180,41 @@ struct KeyboardSurface: View {
         }
     }
 
+    private func localWords(_ choices: KeyboardState.WordChoices) -> some View {
+        HStack(spacing: 0) {
+            ForEach([choices.typed] + choices.alternatives, id:\.self) { word in
+                let original = word == choices.typed
+                if !original { Divider().frame(height:20) }
+                Button {
+                    state.chooseWord(word, from:choices)
+                } label: {
+                    Text(original ? "“\(word)”" : word)
+                        .font(.system(size:16, weight:original ? .regular : .medium))
+                        .foregroundStyle(original ? Color.secondary : Style.ink)
+                        .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
+                        .frame(maxWidth:.infinity, maxHeight:.infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(original ? "Keep \(word)" : "Use \(word)")
+                .accessibilityHint("Add a space after the word")
+            }
+            ForEach(choices.alternatives.count..<2, id:\.self) { _ in
+                Color.clear.frame(maxWidth:.infinity).allowsHitTesting(false)
+            }
+            chromeButton("chevron.down", label:"Hide word suggestions", action:state.hideWords)
+        }
+    }
+
     private var assistStrip: some View {
         HStack(spacing: 6) {
             if state.hasUndo {
                 chromeButton("arrow.uturn.backward", label: "Undo last insertion", action: state.undo)
             }
-            if state.showsInlineReplies && !state.hasWaitingCapture {
+            if let words = state.wordChoices, !state.showsInlineReplies, !state.hasWaitingCapture,
+               !hasDraft, state.highlight == nil, !state.canRemember, state.remembered == nil {
+                localWords(words)
+            } else if state.showsInlineReplies && !state.hasWaitingCapture {
                 ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
                 chromeButton("chevron.up", label: "See replies and guidance", action: state.openReply)
             } else {

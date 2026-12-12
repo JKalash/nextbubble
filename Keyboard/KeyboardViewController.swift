@@ -179,6 +179,84 @@ final class KeyboardState: ObservableObject {
                             selected: proxy.selectedText, after: proxy.documentContextAfterInput)
     }
 
+    // Only the word just typed on our keys goes to the local spelling
+    // dictionary. Never enumerate contacts or learn from the text field.
+    struct WordChoices: Equatable {
+        let typed: String
+        let alternatives: [String]
+        fileprivate let field: DraftExcerpt
+    }
+    @Published private(set) var wordChoices: WordChoices?
+    private var spellingJob: Task<Void,Never>?
+    private lazy var checker = UITextChecker()
+
+    func hideWords() {
+        spellingJob?.cancel()
+        if wordChoices != nil { wordChoices = nil }
+    }
+
+    private func suggestWords() {
+        hideWords()
+        guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture,
+              let proxy = owner?.textDocumentProxy, let field = correctionContext(proxy),
+              !field.hasSelection, (field.after ?? "").isEmpty,
+              let token = field.before?.suffix(33).split(omittingEmptySubsequences:false, whereSeparator:\.isWhitespace).last,
+              (2...32).contains(token.count), token.allSatisfy(\.isLetter) else { return }
+        let word = String(token)
+        guard !LanguageDetector.preserveOriginalLanguage(word) else { return }
+        // Keep the row in place between keystrokes while the dictionary
+        // catches up. The original spelling is always available immediately.
+        wordChoices = WordChoices(typed:word, alternatives:[], field:field)
+        spellingJob = Task { [weak self] in
+            do { try await Task.sleep(for:.milliseconds(90)) } catch { return }
+            guard let self, !self.editing, !self.reviewing, !self.showsInlineReplies,
+                  !self.hasWaitingCapture, !self.manualDraftPreview,
+                  let proxy = self.owner?.textDocumentProxy, self.correctionContext(proxy) == field else { return }
+            var options: [String] = []
+            func offer(_ text:String) {
+                guard text.lowercased() != word.lowercased(), !options.contains(text),
+                      (2...35).contains(text.count), text.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) else { return }
+                options.append(text)
+            }
+            // Preview the same deterministic correction that Space will apply.
+            var probe = self.correction
+            if let change = probe.key(" ",at:field), word.hasSuffix(change.remove) {
+                offer(String(word.dropLast(change.remove.count)) + change.insert.trimmingCharacters(in:.whitespaces))
+            }
+            let preferred = self.chatLanguage ?? self.preferences.primary
+            let languages = UITextChecker.availableLanguages
+            let language = languages.first { $0.prefix(2) == preferred.rawValue }
+                ?? languages.first { $0.prefix(2) == self.preferences.primary.rawValue }
+            if let language {
+                let range = NSRange(word.startIndex...,in:word)
+                let miss = self.checker.rangeOfMisspelledWord(in:word, range:range, startingAt:0, wrap:false, language:language)
+                if miss == range, word.count >= 3, let first = self.checker.guesses(forWordRange:range, in:word, language:language)?.first {
+                    offer(first)
+                }
+                if options.count < 2 {
+                    for completion in self.checker.completions(forPartialWordRange:range, in:word, language:language) ?? [] {
+                        offer(completion)
+                        if options.count == 2 { break }
+                    }
+                }
+            }
+            guard !options.isEmpty else { self.hideWords(); return }
+            self.wordChoices = WordChoices(typed:word, alternatives:options, field:field)
+        }
+    }
+
+    func chooseWord(_ value: String, from options: WordChoices) {
+        guard !editing, !reviewing, !hasWaitingCapture, wordChoices == options,
+              value == options.typed || options.alternatives.contains(value),
+              let proxy = owner?.textDocumentProxy, correctionContext(proxy) == options.field,
+              let change = correction.accept(value, replacing:options.typed, at:options.field) else {
+            hideWords()
+            return
+        }
+        hideWords()
+        applyKeyChange(change, to:options.field, proxy:proxy, fallback:{})
+    }
+
     private var correction = TypingCorrection()
 
     // A replacement may span several host callbacks. Keep accepting both
@@ -234,6 +312,7 @@ final class KeyboardState: ObservableObject {
         }
         proxy.insertText(text)
         sync()
+        if text.count == 1 && text.first?.isLetter == true { suggestWords() }
     }
 
     func deleteCharacter() {
@@ -246,10 +325,12 @@ final class KeyboardState: ObservableObject {
         }
         proxy.deleteBackward()
         sync()
+        suggestWords()
     }
 
     private func applyKeyChange(_ change: TypingCorrection.Change, to field: DraftExcerpt,
                                 proxy: UITextDocumentProxy, fallback: @escaping () -> Void) {
+        hideWords()
         correctingDocument = field.document
         editing = true
         editTask = Task {
@@ -280,8 +361,12 @@ final class KeyboardState: ObservableObject {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
         guard let context = capture() else {
+            hideWords()
             if highlight != nil || hasEditableDraft || manualDraftPreview { close(); clearAssist() }
             return
+        }
+        if let options = wordChoices, options.field != context || owner?.textDocumentProxy.isSecureTextEntry == true {
+            hideWords()
         }
         if !editing, let highlight, highlight.field != context || owner?.hasFullAccess != true || !selectionFieldAllowed() {
             if showsInlineReplies || reviewing { close(); clearAssist() }
@@ -427,6 +512,7 @@ final class KeyboardState: ObservableObject {
         draftAnchor = nil
         outgoing.reset()
         incoming.reset()
+        hideWords()
         if automatically, !(current.before ?? "").isEmpty || current.hasSelection || !(current.after ?? "").isEmpty {
             // An unrelated copy must never cause us to send an existing draft.
             // Show the gloss and wait for an actual edit before previewing their own wording.
@@ -557,6 +643,7 @@ final class KeyboardState: ObservableObject {
         preferences = settings
         draftJob?.cancel()
         outgoing.reset()
+        hideWords()
         manualDraftPreview = true
         polishing = polish
         let text = field.source
@@ -619,6 +706,7 @@ final class KeyboardState: ObservableObject {
     }
 
     private func clearAssist() {
+        hideWords()
         practiceField = nil
         manualDraftPreview = false
         hasEditableDraft = false
