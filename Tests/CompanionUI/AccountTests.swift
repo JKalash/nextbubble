@@ -70,9 +70,15 @@ import XCTest
         XCTAssertTrue(warning.waitForExistence(timeout: 5))
         XCTAssertFalse(consent.exists)
         tap("How your data is used")
+        XCTAssertTrue(app.staticTexts["Live replies are off"].waitForExistence(timeout: 5))
+        tap("What NextBubble keeps")
         XCTAssertTrue(app.staticTexts["Sign-in attempts"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'every minute'")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS '48 hours'")).firstMatch.exists)
+        app.swipeUp()
+        let retention = app.staticTexts.matching(NSPredicate(format:"label CONTAINS '48 hours'")).firstMatch
+        XCTAssertTrue(retention.waitForExistence(timeout: 4))
+        XCTAssertTrue(retention.isHittable)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'seven days'")).firstMatch.exists)
         shot("BeforeAccountPrivacy")
         app.navigationBars.buttons.firstMatch.tap()
         tap("Simulate sign-in")
@@ -80,6 +86,32 @@ import XCTest
         XCTAssertEqual(consent.value as? String, "0")
         XCTAssertFalse(warning.exists)
         assertNoSales()
+    }
+
+    func testPrivacyReflectsTapOnlyConsent() {
+        openAccount("free")
+        toggleConsent(true)
+        tap("How your data is used")
+        XCTAssertTrue(app.staticTexts["Live replies allowed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Only text you ask the keyboard to use goes to OpenAI."].exists)
+        shot("TapOnlySharing")
+    }
+
+    func testPrivacyReflectsAutomaticAndRevokedConsent() {
+        openAccount("low")
+        toggleConsent(true, choice: "When I copy")
+        tap("How your data is used")
+        XCTAssertTrue(app.staticTexts["Live replies allowed"].waitForExistence(timeout: 5))
+        let automatic = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'new copies' AND label CONTAINS 'paused drafts' AND label CONTAINS 'With live replies on'")).firstMatch
+        XCTAssertTrue(automatic.exists)
+        XCTAssertFalse(automatic.label.contains("highlighted text"))
+        XCTAssertFalse(automatic.label.contains("clear screenshots"))
+        shot("CurrentSharing")
+        app.navigationBars.buttons.firstMatch.tap()
+        toggleConsent(false)
+        tap("How your data is used")
+        XCTAssertTrue(app.staticTexts["Live replies are off"].waitForExistence(timeout: 5))
+        XCTAssertFalse(automatic.exists)
     }
 
     func testConsentAndDelete() {

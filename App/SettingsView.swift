@@ -267,6 +267,40 @@ struct ChatVoiceView: View {
 }
 
 struct CompanionPrivacyView: View {
+    #if NEXTBUBBLE_HOSTED
+    @Environment(\.scenePhase) private var phase
+    @State private var sharing: Sharing?
+
+    private enum Sharing {
+        case off
+        case allowed(AutomaticSources)
+        case unavailable
+    }
+
+    private func refreshSharing() {
+        do {
+            let context = try Vault.captureContext()
+            sharing = try context.withCurrent {
+                guard context.consent else { return Sharing.off }
+                return .allowed(AutomaticSources(try Vault.load()))
+            }
+        } catch { sharing = .unavailable }
+    }
+
+    @ViewBuilder private var sharingSummary: some View {
+        switch sharing {
+        case .off:
+            detail("Live replies are off", "Practice works offline. You can turn on live replies in Account and allowance after signing in.")
+        case .allowed(let sources):
+            detail("Live replies allowed", sources.description)
+        case .unavailable:
+            detail("Can’t check sharing", "Check Account and allowance before using live replies.")
+        case nil:
+            ProgressView()
+        }
+    }
+    #endif
+
     @State private var counts: LocalMetrics?
     @State private var hasLegacyData = false
     @State private var confirmDelete = false
@@ -274,17 +308,32 @@ struct CompanionPrivacyView: View {
 
     var body: some View {
         Form {
+            #if NEXTBUBBLE_HOSTED
+            Section {
+                sharingSummary
+            }
+            .onAppear { refreshSharing() }
+            .onChange(of: phase) { _, value in
+                if value == .active { refreshSharing() } else { sharing = nil }
+            }
+            #endif
             Section("What goes to OpenAI") {
-                detail("Replies", "OpenAI receives the messages you choose, relevant details and writing examples. Help me think it through sends the same context again for guidance. You decide what to insert and send.")
-                detail("Highlighted text", "Translate and Polish use the selection in your message box. Automatic help with foreign-language selections is a separate choice in Settings. It can start before you tap a button. Replies can include your writing examples.")
-                detail("Automatic suggestions", "With this enabled, new copied messages and drafts for translation can leave your phone while the keyboard is active. You can turn it off in Settings.")
+                #if NEXTBUBBLE_HOSTED
+                detail("Replies", "Our service passes the selected messages and relevant writing examples to OpenAI. Asking for guidance sends that context again.")
+                #else
+                detail("Replies", "OpenAI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.")
+                detail("Automatic help", "If you enable it, copies and paused drafts in another language can be sent while the keyboard is open. Highlighted text and shared screenshots have separate switches.")
+                #endif
+                detail("Drafts", "Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.")
                 Link("OpenAI API data controls", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
             #if NEXTBUBBLE_HOSTED
-            Section("What NextBubble keeps") {
-                detail("Sign-in attempts", "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.")
-                detail("Daily allowance", "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.")
-                detail("Your account", "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.")
+            Section {
+                DisclosureGroup("What NextBubble keeps") {
+                    detail("Sign-in attempts", "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.")
+                    detail("Daily allowance", "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.")
+                    detail("Your account", "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.")
+                }
             }
             #endif
             Section("On this iPhone") {
