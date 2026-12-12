@@ -194,6 +194,34 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(f.requests.count,1)
     }
 
+    @MainActor func testSelectingAPracticeReplyStaysOffline() async throws {
+        let f = try HighlightFixture(automatic:true)
+        defer { f.close() }
+        let sample = KeyboardPracticeSample.spanish
+        f.board.setItems([["public.utf8-plain-text":sample.message, KeyboardPracticeSample.marker:Data([1])]])
+        f.state.pasteAndSuggest(sample.message)
+        XCTAssertEqual(f.state.chat.practice, sample)
+        f.select("¿Estás libre mañana?")
+        try await Task.sleep(for:.milliseconds(800))
+        XCTAssertNil(f.state.highlight)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
+    @MainActor func testClearingASelectionDoesNotTranslateSurroundingText() async throws {
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.state.pasteAndSuggest("¿Estás libre mañana?")
+        try await f.settle { f.state.incoming.finished && f.state.chat.coaching != nil }
+        let count = f.requests.count
+        f.select("Can we meet tomorrow?")
+        let field = f.host.proxy.field
+        field.selectedTextRange = field.textRange(from:field.endOfDocument,to:field.endOfDocument)
+        f.state.sync()
+        try await Task.sleep(for:.milliseconds(800))
+        XCTAssertEqual(f.requests.count,count)
+        XCTAssertFalse(f.state.outgoing.finished)
+    }
+
     @MainActor func testFilteredSelectionsAndSecureOrSpecialFieldsStayLocal() async throws {
         let f = try HighlightFixture(automatic:true)
         defer { f.close() }

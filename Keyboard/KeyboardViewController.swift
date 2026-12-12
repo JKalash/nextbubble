@@ -63,6 +63,7 @@ final class KeyboardState: ObservableObject {
     private var readingClipboard = false
     private var automaticPastePaused = false
     @Published private(set) var needsKeyboardSwitch = false
+    private var practiceField: UUID?
     private var draftJob: Task<Void, Never>?
     private var draftAnchor: DraftExcerpt?
     private var screenshotJob: Task<Void, Never>?
@@ -356,9 +357,11 @@ final class KeyboardState: ObservableObject {
             pasted = true
             showsInlineReplies = true
             replyAnchorText = sample.message
+            practiceField = current.document
             chat.rehearse(sample)
             return
         }
+        practiceField = nil
         contextStarted = Date()
         confirmedChat = nil
         latestIncoming = message
@@ -399,7 +402,7 @@ final class KeyboardState: ObservableObject {
     // Only the editable selection is available to an extension. Never use the
     // surrounding text for language detection or as implicit reply history.
     private func trackHighlight(_ field: DraftExcerpt) {
-        guard field.hasSelection, !editing, !reviewing, !hasWaitingCapture,
+        guard field.hasSelection, field.document != practiceField, !editing, !reviewing, !hasWaitingCapture,
               selectionFieldAllowed(), owner?.hasFullAccess == true else { return }
         let text = field.source
         let allowed = text.unicodeScalars.count <= 6000 && ClipboardFilter.allows(text)
@@ -483,6 +486,7 @@ final class KeyboardState: ObservableObject {
 
     private func scheduleDraft(for context: DraftExcerpt) {
         guard draftAnchor != context else { return }
+        let previous = draftAnchor
         draftJob?.cancel()
         draftAnchor = context
         outgoing.reset()
@@ -491,7 +495,13 @@ final class KeyboardState: ObservableObject {
             trackHighlight(context)
             return
         }
-        guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true,
+        // Lifting selection handles is not an edit. Don't submit the entire
+        // surrounding draft just because the user deselected a phrase.
+        if let previous, previous.hasSelection, previous.document == context.document,
+           (previous.before ?? "") + previous.source + (previous.after ?? "") ==
+            (context.before ?? "") + (context.after ?? "") { return }
+        guard !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, selectionFieldAllowed(),
+              preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true,
               preferences.liveRepliesAvailable, let target = chatLanguage, target != preferences.primary,
               !context.hasSelection, (context.after ?? "").isEmpty else { return }
         let draft = context.source
@@ -500,6 +510,7 @@ final class KeyboardState: ObservableObject {
             try? await Task.sleep(for: .milliseconds(550))
             guard let self, !Task.isCancelled, self.profileIsCurrent(), self.capture() == context, !self.reviewing, !self.showsInlineReplies,
                   self.chatLanguage == target, !self.hasWaitingCapture, self.owner?.hasFullAccess == true,
+                  self.selectionFieldAllowed(),
                   self.preferences.suggestsRepliesAutomatically,
                   self.preferences.automaticDraftDirection(for: draft, chatLanguage: target) != nil else { return }
             self.outgoing.translateOnly(draft, origin: .writing, with: self.preferences, theirs: target,
@@ -516,6 +527,7 @@ final class KeyboardState: ObservableObject {
     }
 
     private func clearAssist() {
+        practiceField = nil
         highlight = nil
         polishing = false
         contextStarted = nil
