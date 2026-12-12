@@ -33,5 +33,6 @@ jobs:
           export PATH="$(pg_config --bindir):$PATH"
           npm ci --prefix Service --ignore-scripts --no-fund
           bash Service/check.sh
+          bash Service/smoke.sh
       - name: Package the service without publishing
         run: docker build --tag nextbubble-check Service

@@ -1,0 +1,49 @@
+#!/bin/bash
+# Real production entry point. Everything is temporary and restricted to loopback.
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+unset PGHOST PGHOSTADDR PGDATABASE PGSERVICE PGPORT PGUSER PGOPTIONS PGSSLMODE PGPASSWORD
+unset APPLE_PRODUCT_ID NODE_EXTRA_CA_CERTS
+work=$(mktemp -d /tmp/nb-tls.XXXXXXXX)
+cleanup() {
+  if [[ -n "${pid:-}" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+  pg_ctl -D "$work/db" -m fast stop >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+port() {
+  node -e "const s=require('node:net').createServer(); s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"
+}
+openssl rand -hex 32 > "$work/password"
+initdb --no-locale -E UTF8 -D "$work/db" -U nbtest --pwfile="$work/password" \
+  --auth-local=trust --auth-host=scram-sha-256 >/dev/null
+openssl req -new -x509 -nodes -days 1 -newkey rsa:2048 -subj '/CN=localhost' \
+  -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' \
+  -out "$work/db/server.crt" -keyout "$work/db/server.key" 2>"$work/openssl.log"
+dbport=$(port)
+pg_ctl -D "$work/db" -o "-h 127.0.0.1 -p $dbport -k $work -c ssl=on" -l "$work/log" start >/dev/null
+psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 -f schema.sql >/dev/null
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out "$work/test.p8"
+export APPLE_SIGN_IN_KEY_FILE="$work/test.p8" APPLE_SIGN_IN_KEY_ID=test APPLE_TEAM_ID=test
+export APPLE_BUNDLE_ID=org.example.offline OPENAI_API_KEY=synthetic MAX_DAILY_REQUESTS=1
+export NODE_EXTRA_CA_CERTS="$work/db/server.crt"
+export DATABASE_URL="postgresql://nbtest:$(cat "$work/password")@127.0.0.1:$dbport/postgres"
+export MASTER_KEY="$(openssl rand -base64 32)" PORT="$(port)" BIND_ADDRESS=127.0.0.1
+node server.mjs >"$work/out" 2>&1 &
+pid=$!
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {setTimeout as delay} from 'node:timers/promises'
+const origin = 'http://127.0.0.1:'+process.env.PORT
+let ready = false
+for (let i=0;i<60;i++) {
+  if (await fetch(origin+'/ready').then(r=>r.ok).catch(()=>false)) { ready=true; break }
+  await delay(100)
+}
+assert.ok(ready, 'server failed to start or connect over TLS')
+const challenge = await (await fetch(origin+'/v1/challenge',{method:'POST'})).json()
+assert.equal(challenge.nonce.length,43)
+assert.equal((await fetch(origin+'/v1/assist',{method:'POST'})).status,401)
+console.log('Production server started over verified Postgres TLS, issued a challenge and refused unauthenticated inference')
+JS
