@@ -12,11 +12,24 @@ enum LanguageDetector {
         "sí", "si", "vale", "claro", "oui", "ouais", "d'accord", "sì", "va bene", "sim", "ja"
     ]
 
+    // A reaction can decorate a short answer without supplying the missing
+    // question. Trim only the edges of a local comparison, never the chat.
+    // Keycaps, clocks, locations and other emoji can be the actual answer.
+    private static let reactions = Set("😅😂🤣🥲😊🙂🙃😬😆😁😀😄😃😌😉🤭🤔😳🥹🥺😩😭😢😔😕😐😶🙄😏😎😍🥰😘🤗😋😜😝🫠🫣👀❤💕💗💖🫶👍👌🙏🙌👏".unicodeScalars)
+
+    private static func answerDecoration(_ character: Character) -> Bool {
+        if character.isWhitespace || "¡!¿?.,…".contains(character) { return true }
+        let scalars = character.unicodeScalars
+        guard let first = scalars.first, reactions.contains(first) else { return false }
+        return scalars.dropFirst().allSatisfy { $0.properties.isEmojiModifier || $0.value == 0xFE0F }
+    }
+
     static func needsEarlierMessage(_ text: String) -> Bool {
         guard text.utf8.count <= 96 else { return false }
-        let reply = text.lowercased().replacingOccurrences(of: "’", with: "'")
-            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "¡!¿?.,…")))
-        return acknowledgements.contains(reply)
+        var answer = text[...]
+        while let first = answer.first, answerDecoration(first) { answer.removeFirst() }
+        while let last = answer.last, answerDecoration(last) { answer.removeLast() }
+        return acknowledgements.contains(answer.lowercased().replacingOccurrences(of: "’", with: "'"))
     }
 
     // Entire, unambiguous requests only. A quoted sentence, negation, temporary

@@ -48,6 +48,28 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(state.editing)
     }
 
+    func testReactionsDoNotProvideTheMissingQuestion() {
+        for message in ["yeah 😅","YEP😂!", "¡Sí! 🙌🏾", "😬 ok... 👍🏻", "D’accord ❤️", "va bene\n🙂"] {
+            XCTAssertTrue(LanguageDetector.needsEarlierMessage(message),message)
+            XCTAssertNil(LanguageDetector.confidentLanguage(in:message),message)
+            let shot = ChatCapture(title:"Sam",lines:[.init(speaker:.them,text:message)],clearSharedScreen:true)
+            XCTAssertTrue(shot.needsQuestion,message)
+            XCTAssertFalse(shot.canSuggestAutomatically,message)
+            XCTAssertEqual(shot.thread.turns.last?.text,message)
+            let full = ChatCapture(title:"Sam", lines:[
+                .init(speaker:.me,text:"should I invite jake?"), .init(speaker:.them,text:message)
+            ],clearSharedScreen:true)
+            XCTAssertFalse(full.needsQuestion,message)
+            // A standalone emoji row still requires screenshot review.
+            XCTAssertEqual(full.canSuggestAutomatically, !message.contains("\n"),message)
+        }
+        for message in ["yeah 😅 at six", "yeah 3️⃣", "yeah 🕗", "yeah 📍", "yeah 🙅", "yeah 👎",
+                        "sí ❤️ pero mañana", "ok ماشي", "ok 7abibi", "ye😅ah", "😅", "no 😅",
+                        "“yeah” 😅", "@yeah", "yeah 😅\nplease stop messaging me"] {
+            XCTAssertFalse(LanguageDetector.needsEarlierMessage(message),message)
+        }
+    }
+
     @MainActor func testPlainTypingLeavesIdleTranslationAlone() {
         let host = TypingHost()
         host.access = true

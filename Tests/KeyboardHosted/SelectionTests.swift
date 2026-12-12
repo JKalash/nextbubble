@@ -184,6 +184,45 @@ final class SelectionTests: XCTestCase {
         f.state.openClipboardIfEnabled()
     }
 
+    @MainActor func testSamNeedsTheQuestionUntilTheScreenshotIsReviewed() async throws {
+        let f = try HighlightFixture()
+        let answer = "yeah 😅"
+        let question = "should I invite jake?"
+        let shot = ChatCapture(title:"Sam", lines:[
+            .init(speaker:.me,text:"hike saturday or sunday?"),
+            .init(speaker:.them,text:"sunday’s better"),
+            .init(speaker:.them,text:question),
+            .init(speaker:.them,text:answer)
+        ])
+        defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+
+        nextMessage(f,answer)
+        try await f.settle { !f.state.chat.isBusy && !f.state.incoming.isBusy }
+        XCTAssertEqual(f.state.chat.coachError, KeyboardState.missingQuestion)
+        XCTAssertEqual(f.state.replyInput,answer)
+        XCTAssertNil(f.state.chat.coaching)
+        XCTAssertTrue(f.requests.isEmpty)
+        guard f.requests.isEmpty else { return }
+
+        try ChatCaptureInbox.publish(shot)
+        f.state.refreshCapture(force:true)
+        f.state.openCaptureReview()
+        f.state.changeCaptureSpeaker(in:shot.id,lineID:shot.lines[2].id)
+        XCTAssertEqual(f.state.captureReview?.lines[2].speaker,.me)
+        XCTAssertTrue(f.requests.isEmpty)
+        f.state.replyToCapture(id:shot.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        let context = try XCTUnwrap(f.state.chat.replyContext)
+        XCTAssertEqual(context.turns.map(\.speaker),[.me,.them,.me,.them])
+        XCTAssertEqual(context.turns.map(\.text),shot.lines.map(\.text))
+        XCTAssertEqual(f.requests.count,1)
+        let request = try XCTUnwrap(f.requests.first)
+        XCTAssertTrue(request.contains(question))
+        XCTAssertTrue(request.contains(answer))
+        XCTAssertEqual(f.host.proxy.field.text,"")
+        XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
+    }
+
     @MainActor func testFollowingCopyUsesSavedHistoryOnlyOnAnExplicitTap() async throws {
         for expanded in [false,true] {
             let mira = recentPerson()
@@ -243,7 +282,7 @@ final class SelectionTests: XCTestCase {
     }
 
     @MainActor func testNextCopySkipsRecentHistoryOnAcknowledgementStopOrDraft() async throws {
-        for event in ["yeah","Please stop messaging me","draft","other field","other person","ignored"] {
+        for event in ["yeah","yeah 😅","Please stop messaging me","draft","other field","other person","ignored"] {
             let mira = recentPerson()
             let duplicate = SavedChat(name:"mira")
             defer {
@@ -263,7 +302,7 @@ final class SelectionTests: XCTestCase {
             } else { nextMessage(f,event) }
             XCTAssertNil(f.state.followUp,event)
             XCTAssertNil(f.state.preferredChat,event)
-            if event == "yeah" || event == "Please stop messaging me" {
+            if event == "yeah" || event == "yeah 😅" || event == "Please stop messaging me" {
                 XCTAssertEqual(f.requests.count,before)
             }
         }

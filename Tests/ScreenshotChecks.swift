@@ -4,7 +4,7 @@ import AppKit
 /// All images are generated in memory. There is intentionally no file or photo-library input.
 private struct Screen {
     enum Layout: String {
-        case chat, practice, online, group, twoNames, twoTitles, unknownSender
+        case chat, practice, hike, online, group, twoNames, twoTitles, unknownSender
         case namedRow, centeredRow, crop, clipped, outgoing, protectedText, timeAnswer, composerInBubble, typing
     }
     let layout: Layout
@@ -87,12 +87,19 @@ private struct Screen {
         default:
             draw("Sam", .center, 0.08)
         }
-        draw(mine, .right, 0.30, bubble: true)
+        if layout == .hike {
+            draw("hike saturday or sunday?", .right, 0.20, bubble: true)
+            draw("sunday’s better", .left, 0.29, bubble: true)
+            draw("should I invite jake?", .right, 0.39, bubble: true)
+            draw("yeah 😅", .left, 0.49, bubble: true)
+        } else {
+            draw(mine, .right, 0.30, bubble: true)
+            draw(theirs, .left, 0.49, bubble: true)
+        }
         if layout == .namedRow { draw("Jamie:", .left, 0.415, size: 0.036) }
         if layout == .centeredRow { draw("Maybe later", .center, 0.40) }
         if layout == .clipped { draw("Wait until eight", .clipped, 0.40, bubble: true) }
         if layout == .protectedText { draw("Code 312841", .left, 0.40, bubble: true) }
-        draw(theirs, .left, 0.49, bubble: true)
         if layout == .timeAnswer { draw("7:15", .left, 0.59, bubble: true) }
         if layout == .composerInBubble {
             draw("Type a message", .left, 0.60, bubble: true)
@@ -130,13 +137,25 @@ private struct Screen {
                   !result.canSuggestAutomatically else { throw Failure.unexpectedEligibility }
             return
         }
+        if layout == .hike {
+            // Vision can drop the face and straighten the apostrophe. Require
+            // the actual question, answer and speaker order in either case.
+            guard result.lines.map(\.speaker) == [.me, .them, .me, .them] else { throw Failure.attribution }
+            let texts = result.lines.map { $0.text.lowercased().replacingOccurrences(of:"’",with:"'") }
+            guard texts[0] == "hike saturday or sunday?", texts[1] == "sunday's better",
+                  texts[2] == "should i invite jake?", ["yeah", "yeah 😅", "yeah😅"].contains(texts[3]),
+                  !result.needsQuestion else { throw Failure.transcript }
+            let answer = ChatCapture(title:result.title,lines:[result.lines[3]],clearSharedScreen:true)
+            guard answer.needsQuestion, !answer.canSuggestAutomatically else { throw Failure.unexpectedEligibility }
+            return
+        }
         guard !result.isPracticeShare else { throw Failure.unexpectedEligibility }
         guard result.lines.contains(where: { $0.text == mine && $0.speaker == .me }),
               result.lines.contains(where: { $0.text == theirs && $0.speaker == .them }) else { throw Failure.transcript }
         let clear = layout == .chat || layout == .online
         guard result.canSuggestAutomatically == clear else { throw Failure.unexpectedEligibility }
         switch layout {
-        case .practice: break
+        case .practice, .hike: break
         case .chat, .online, .crop:
             guard result.lines.map(\.text) == [mine, theirs], result.title == (clear ? "Sam" : nil)
             else { throw Failure.transcript }
@@ -164,6 +183,7 @@ struct ScreenshotChecks {
     static func main() {
         let fixtures: [Screen] = [
             .init(.practice, 750, 1334), .init(.practice, 1320, 2868),
+            .init(.hike, 750, 1334), .init(.hike, 1320, 2868, dark: true),
             .init(.chat, 750, 1334), .init(.chat, dark: true),
             .init(.chat, 1125, 2436, spanish: true), .init(.chat, 1290, 2796, spanish: true, dark: true),
             .init(.online), .init(.group), .init(.group, spanish: true, dark: true),
