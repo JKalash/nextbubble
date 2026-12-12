@@ -502,6 +502,29 @@ import XCTest
         hit(0, 87, " ")
     }
 
+    func testDeleteAndEmojiKeys() {
+        launch("grid")
+        let composer = app.staticTexts["composer"]
+        let delete = app.buttons["Delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        for letter in ["h", "e", "y"] { app.buttons[letter].tap() }
+        delete.tap()
+        XCTAssertEqual(composer.label, "he")
+        delete.press(forDuration: 0.9)
+        XCTAssertEqual(composer.label, "Message")
+        app.buttons["Emoji"].tap()
+        let face = app.buttons["emoji-Faces-0"]
+        XCTAssertTrue(face.waitForExistence(timeout: 4))
+        face.tap()
+        app.buttons["Letters"].tap()
+        app.buttons["j"].tap()
+        XCTAssertEqual(composer.label, "😂j")
+        delete.tap()
+        XCTAssertEqual(composer.label, "😂")
+        delete.tap()
+        XCTAssertEqual(composer.label, "Message")
+    }
+
     func testSearchKey() throws {
         launch("search")
         let search = app.buttons["Search"]
