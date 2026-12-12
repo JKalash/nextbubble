@@ -97,6 +97,12 @@ expect_startup_refusal NB_STAGE=eu-staging 'Check database binding'
 docker exec "$database" psql -X -U postgres -v ON_ERROR_STOP=1 \
   -c 'GRANT INSERT ON pending_revocations TO nb_runtime' >/dev/null
 echo 'PASS  Startup refused a runtime role unable to queue revocations'
+docker exec "$database" psql -X -U postgres -v ON_ERROR_STOP=1 \
+  -c 'REVOKE UPDATE ON login_windows FROM nb_runtime' >/dev/null
+expect_startup_refusal NB_STAGE=eu-staging 'Check database binding'
+docker exec "$database" psql -X -U postgres -v ON_ERROR_STOP=1 \
+  -c 'GRANT UPDATE ON login_windows TO nb_runtime' >/dev/null
+echo 'PASS  Startup refused missing shared counter permissions'
 
 api=$(docker run -d "${runtime[@]}" --env-file "$work/api.env" \
   --memory 512m --cpus 0.25 --health-interval 5s --health-retries 6 "$image")
@@ -119,8 +125,15 @@ const response = await call('v1/challenge','POST',{'x-forwarded-for':'untrusted,
 assert.equal(response.status,200)
 assert.equal(response.headers.get('cache-control'),'no-store')
 assert.equal((await response.json()).nonce.length,43)
+assert.equal((await call('v1/challenge','POST',{'x-forwarded-for':'192.0.2.35'})).status,200)
 assert.equal((await call('v1/assist','POST')).status,401)
 JS
+# The request missing its trusted source and the anonymous inference call
+# must not consume sign-in attempts. The other two pass through the writer.
+attempts=$(docker exec "$database" psql -XAt -U postgres -v ON_ERROR_STOP=1 \
+  -c 'SELECT sum(attempts) FROM login_windows')
+[[ "$attempts" == 2 ]] || { echo "Incorrect shared sign-in usage" >&2; exit 1; }
+echo 'PASS  Two private challenges counted in PostgreSQL'
 # A restricted pooled connection must actually be using TLS at the server.
 tls=$(docker exec "$database" psql -XAt -U postgres -c \
   "SELECT bool_and(s.ssl) FROM pg_stat_ssl s JOIN pg_stat_activity a USING(pid) WHERE a.usename='nb_runtime'")
