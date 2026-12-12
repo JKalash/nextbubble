@@ -22,7 +22,12 @@ function json(res, value, status=200) {
 }
 
 export function api({db, identity, generate, productID, plus, concurrency=64}) {
-  let active = 0
+  let active = 0, peak = 0
+  // A full inference window must not prevent an account from being closed
+  // before delivery. Only these exact operations get one extra slot each.
+  const priority = new Set(['POST /v1/logout','DELETE /v1/account','POST /v1/apple-events'])
+  const overflow = new Set()
+  let readiness
   const attempts = new Map()
   const refreshing = new Map()
   const retryAfter = new Map()
@@ -73,7 +78,9 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
   async function route(req,res) {
     const path = req.method+' '+req.url
     if (path === 'GET /ready') {
-      await db.ready()
+      // Concurrent probes share one database round trip under pressure.
+      readiness ??= db.ready().finally(()=>{readiness = undefined})
+      await readiness
       return json(res,{ok:true})
     }
     if (path === 'GET /health') return json(res,{ok:true})
@@ -174,17 +181,30 @@ export function api({db, identity, generate, productID, plus, concurrency=64}) {
       }
     })
     res.setHeader('cache-control','no-store')
-    if (active >= concurrency && !['/health','/ready'].includes(req.url)) return json(res,{error:'capacity'},503)
-    active++
+    const path = req.method+' '+req.url
+    const probe = path === 'GET /health' || path === 'GET /ready'
+    const extra = !probe && active >= concurrency
+    if (extra) {
+      if (!priority.has(path) || overflow.has(path)) {
+        count('capacity_rejected')
+        return json(res,{error:'capacity'},503)
+      }
+      overflow.add(path)
+    }
+    if (!probe) peak = Math.max(peak,++active)
     try { await route(req,res) }
     catch (error) {
       if (res.headersSent || res.destroyed) return res.destroy()
       if (error instanceof Failure) json(res,{error:error.message},error.status)
       else json(res,{error:'temporarily_unavailable'},503)
-    } finally { active-- }
+    } finally {
+      if (!probe) active--
+      if (extra) overflow.delete(path)
+    }
   })
   server.drainCounters = () => {
-    const snapshot = {...outcomes,active}
+    const snapshot = {...outcomes,active,peak_active:peak}
+    peak = active
     outcomes = {}
     return snapshot
   }
