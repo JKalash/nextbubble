@@ -8,12 +8,18 @@ import { api } from './http.mjs'
 
 const socket = process.env.NB_TEST_SOCKET
 if (!/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/.test(socket)) throw Error('Run via check.sh')
-const pool = new pg.Pool({host:socket,database:'ios_contract'})
+const database = process.argv[2]
+if (!['ios_contract','ios_billing'].includes(database)) throw Error('Run via check.sh')
+const billing = database === 'ios_billing'
+const pool = new pg.Pool({host:socket,database})
 await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
 const free = {reply:3,guidance:1,translation:2}
-const db = store(pool,randomBytes(32),{free,plus:free,global:100})
+const plus = billing ? {reply:10,guidance:3,translation:10} : free
+const productID = billing ? 'invalid.billing.test.plus' : undefined
+const db = store(pool,randomBytes(32),{free,plus,global:100,salesEnabled:billing})
 const identity = {
   async signIn({code}) {
+    if (billing && code === 'synthetic-other') return {subject:'another-user',refreshToken:'test'}
     if (code === 'synthetic-last-use') return {subject:'last-use',refreshToken:'test'}
     if (code !== 'synthetic-only') throw Error()
     return {subject:'test-user',refreshToken:'test'}
@@ -58,10 +64,33 @@ async function generate(body, signal) {
   return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}]})
 }
 
-const server = api({identity,db,generate,plus:free})
+// The Xcode verifier decodes simulator data without Apple certificate trust.
+// This adapter exists only in this loopback process, never in the service image.
+if (billing) {
+  const {Environment,SignedDataVerifier,Type,InAppOwnershipType} = await import('@apple/app-store-server-library')
+  const verifier = new SignedDataVerifier([],false,Environment.XCODE,'org.nextbubble.offline-billing-tests')
+  const chains = new Map()
+  identity.subscription = async ({transaction,accountID})=>{
+    const item = await verifier.verifyAndDecodeTransaction(transaction)
+    if (item.environment !== Environment.XCODE || item.productId !== productID ||
+        item.appAccountToken?.toLowerCase() !== accountID ||
+        item.type !== Type.AUTO_RENEWABLE_SUBSCRIPTION || item.inAppOwnershipType !== InAppOwnershipType.PURCHASED ||
+        !item.originalTransactionId || !item.transactionId || !Number.isSafeInteger(item.expiresDate)) {
+      throw Error('Unexpected Xcode purchase')
+    }
+    const originalID = item.originalTransactionId
+    const earlier = chains.get(originalID)
+    if (earlier && earlier.appAccountToken !== item.appAccountToken) throw Error()
+    if (!earlier || item.purchaseDate > earlier.purchaseDate ||
+        (item.transactionId === earlier.transactionId && item.revocationDate)) chains.set(originalID,item)
+    const current = chains.get(originalID)
+    return {originalID,expiresAt:new Date(current.revocationDate ? 0 : current.expiresDate)}
+  }
+}
+const server = api({identity,db,generate,plus,productID})
 server.listen(0,'127.0.0.1')
 await once(server,'listening')
-await writeFile(socket+'/port',String(server.address().port))
+await writeFile(socket+'/'+database+'.port',String(server.address().port))
 process.once('SIGTERM',()=>{
   server.shutdown().then(()=>pool.end())
   server.closeAllConnections()

@@ -12,17 +12,36 @@ trap cleanup EXIT
 initdb --no-locale -E UTF8 -D "$work/db" -A trust >/dev/null
 pg_ctl -D "$work/db" -o "-h '' -k $work" -l "$work/log" start >/dev/null
 export NB_TEST_SOCKET="$work"
-npm test
-if [[ -n "${1:-}" ]]; then
-  # A load test can spend more than the entire iOS fixture's daily budget.
-  # Use a fresh database so the contract always starts with its actual cap.
-  createdb -h "$work" ios_contract
-  node bridge.mjs &
+if [[ -n "${2:-}" && "$2" != --billing-only ]] || (( $# > 2 )); then
+  echo "Usage: bash Service/check.sh [simulator-udid [--billing-only]]" >&2
+  exit 2
+fi
+# The load test can spend the entire daily budget. Both iOS fixtures get
+# fresh databases, separate product settings and their own loopback ports.
+start_contract() {
+  local name=$1
+  createdb -h "$work" "$name"
+  node bridge.mjs "$name" &
   bridge=$!
   for _ in {1..100}; do
-    if [[ -s "$work/port" ]]; then break; fi
+    if [[ -s "$work/$name.port" ]]; then return; fi
+    kill -0 "$bridge"
     sleep 0.1
   done
-  test -s "$work/port"
-  ../scripts/check-keyboard.sh "$1" hosted "$(cat "$work/port")"
+  echo "Timed out waiting for $name" >&2
+  return 1
+}
+if [[ "${2:-}" != --billing-only ]]; then
+  npm test
+  if [[ -n "${1:-}" ]]; then
+    start_contract ios_contract
+    ../scripts/check-keyboard.sh "$1" hosted "$(cat "$work/ios_contract.port")"
+    kill "$bridge"
+    wait "$bridge"
+    bridge=
+  fi
+fi
+if [[ -n "${1:-}" ]]; then
+  start_contract ios_billing
+  ../scripts/check-billing.sh "$1" --service
 fi

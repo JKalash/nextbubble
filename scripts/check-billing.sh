@@ -9,11 +9,22 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 cp -R App Shared Hosted Tests/Billing "$out/"
 cp Config/Shared.entitlements "$out/"
+if [[ "${2:-}" == --service ]]; then
+  [[ "$NB_TEST_SOCKET" =~ ^/tmp/nextbubble-check\.[a-zA-Z0-9]+$ ]]
+  port=$(cat "$NB_TEST_SOCKET/ios_billing.port")
+  [[ "$port" =~ ^[0-9]{1,5}$ ]]
+  mv "$out/Billing/SubscriptionTests.swift" "$out/"
+  cp Tests/BillingContractTests.swift "$out/Billing/"
+  export BILLING_TEST_PORT="$port"
+else
+  unset BILLING_TEST_PORT
+fi
 cd "$out"
 mv Billing/BillingTransport.swift Hosted/App/
 mv Billing/Products.storekit App/
 python3 - <<'PY'
 from pathlib import Path
+import os
 # Do not install the application's startup listeners. Tests drive the real
 # transaction consumer after a local StoreKit session is running.
 app = Path("App/NextBubbleApp.swift")
@@ -23,6 +34,14 @@ app.write_text(body[:body.index("@main")] + """
     var body: some Scene { WindowGroup { Text("Offline billing tests") } }
 }
 """ + body[body.index("struct ConversationPrivacyCover"):])
+# Only a disposable project can be redirected to the local test service.
+if port := os.environ.get("BILLING_TEST_PORT"):
+    service = Path("Hosted/Shared/Access.swift")
+    url = r'https://\(host)/v1/'
+    source = service.read_text()
+    assert source.count(url) == 1
+    service.write_text(source.replace(url,f"http://127.0.0.1:{port}/v1/"))
+    raise SystemExit
 # Every URLSession request is handled in process or fails the test.
 client = Path("Shared/AIClient.swift")
 body = client.read_text()
