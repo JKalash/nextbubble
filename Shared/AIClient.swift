@@ -150,6 +150,7 @@ struct AIClient {
         let turns: [Turn]
         let screenTurns: Int?
         let omitted: Int
+        let mixed: Bool
         private let latest: String?
 
         init(_ thread: ChatThread, language: ChatLanguage, latest: String? = nil, screenTurns unstitchedScreenTurns: Int? = nil) {
@@ -185,6 +186,22 @@ struct AIClient {
             self.turns = history
             screenTurns = screenTurnsInRequest.flatMap { $0 < history.count ? $0 : nil }
             omitted = max(0, total - history.count)
+            // A new copy stands alone for language detection, even when the
+            // user explicitly adds a saved chat for facts and style.
+            let count = latest != nil ? 1 : (screenTurns ?? history.count)
+            mixed = Self.incomingMix(in: history.suffix(count))
+        }
+
+        private static func incomingMix(in visible: ArraySlice<Turn>) -> Bool {
+            guard let end = visible.lastIndex(where: { $0.speaker == .them }) else { return false }
+            // ChatCapture.thread gives every line from one screenshot the same
+            // capture date. Only combine consecutive bubbles from that sender.
+            // Keep the actual transcript untouched, including the bubble breaks.
+            let last = visible[end]
+            let incoming = visible[...end].reversed().prefix {
+                $0.speaker == .them && $0.at == last.at
+            }
+            return LanguageDetector.containsArabizi(incoming.reversed().map(\.text).joined(separator: "\n"))
         }
 
         func validate(for client: AIClient) throws {
@@ -202,28 +219,22 @@ struct AIClient {
 
     func coaching(_ context: ReplyContext, language: ChatLanguage, thinkFirst: Bool?, guidance: Bool) async throws -> Coaching {
         try context.validate(for: self)
-        let history = context.turns
-        let screenTurnsInRequest = context.screenTurns
         #if NEXTBUBBLE_HOSTED
-        return try await hostedCoaching(history, language: language, screenTurns: screenTurnsInRequest, guidance: guidance)
+        return try await hostedCoaching(context, language: language, guidance: guidance)
         #else
         if !guidance && (thinkFirst ?? settings.plansReplies) {
-            return try await thinkFirstCoaching(history, language: language, screenTurns: screenTurnsInRequest)
+            return try await thinkFirstCoaching(context, language: language)
         }
-        return try await requestCoaching(system: coachingPrompt(history, language: language, guidance: guidance),
-                                         user: coachingInput(history, unstitchedScreenTurns: screenTurnsInRequest),
-                                         effort: "low", requireMeaning: language != settings.primary || Self.isMixed(history),
+        return try await requestCoaching(system: coachingPrompt(context, language: language, guidance: guidance),
+                                         user: coachingInput(context.turns, unstitchedScreenTurns: context.screenTurns),
+                                         effort: "low", requireMeaning: language != settings.primary || context.mixed,
                                          model: guidance ? settings.plannerModelName : settings.modelName)
         #endif
     }
 
-    static func isMixed(_ history: [Turn]) -> Bool {
-        guard let last = history.last(where: { $0.speaker == .them }) else { return false }
-        return LanguageDetector.containsArabizi(last.text)
-    }
-
     static let mixedRule = "The incoming message may mix Lebanese Arabizi with English or French. "
-        + "Read digits inside words as possible Arabic sounds, preserving times and negation. "
+        + "Read consecutive bubbles from the same person together. Preserve times and negation across message breaks. "
+        + "Read digits inside words as possible Arabic sounds. "
         + "Match my own established language mix and spellings with this person. Keep Latin script. "
         + "If my usage is unknown, prefer my base language. Never force a dialect or endearment."
 
@@ -233,10 +244,11 @@ struct AIClient {
         + "Don't diagnose, score attraction, assume motives, or treat an invitation as a change of commitment. "
         + "If context is missing, say what would clarify it. Do not push for a reply."
 
-    func coachingPrompt(_ history: [Turn], language: ChatLanguage, guidance: Bool = false) -> String {
+    func coachingPrompt(_ context: ReplyContext, language: ChatLanguage, guidance: Bool = false) -> String {
+        let history = context.turns
         let primary = settings.primary
         let mode = settings.mode
-        let mixed = Self.isMixed(history)
+        let mixed = context.mixed
         let about = settings.aboutMe.trimmingCharacters(in: .whitespacesAndNewlines)
         var lines = [
             "Write the next message I could send in this conversation. They must sound exactly like me texting, never like an assistant.",

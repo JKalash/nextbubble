@@ -25,6 +25,7 @@ const identity = {
       if (code === 'synthetic-resume') continueTranslation.resolve()
       return {subject:'interrupted-stream',refreshToken:'test'}
     }
+    if (code === 'synthetic-mixed') return {subject:'mixed-bubbles',refreshToken:'test'}
     if (code === 'synthetic-last-use') return {subject:'last-use',refreshToken:'test'}
     if (code !== 'synthetic-only') throw Error()
     return {subject:'test-user',refreshToken:'test'}
@@ -64,10 +65,24 @@ async function generate(body, signal) {
     const bytes = frame({delta:{content:'Cof'}})+frame({delta:{content:'fee?'}})+frame({delta:{},finish_reason:'stop'})
     return new Response(bytes+'data: [DONE]\n\n')
   }
+  if (input.history.at(-1)?.text === 'dont wait 3layye') {
+    if (input.mixed !== true || input.language !== 'en' ||
+        !body.messages[0].content.includes('nonempty plain-language meaning')) throw Error()
+    const expected = [['me','should we wait?'],['them','ma ra7 2e2dar abel l 8'],['them','dont wait 3layye']]
+    if (JSON.stringify(input.history.map(t=>[t.speaker,t.text])) !== JSON.stringify(expected)) throw Error()
+    const replies = [
+      {style:'Confirm',reply:'ok khalas mnebda',meaning:'OK, we’ll start'},
+      {style:'Ask',reply:'text me when you arrive?',meaning:'Text me when you arrive?'},
+      {style:'Offer',reply:'want us to save a seat?',meaning:'Want us to save a seat?'}
+    ]
+    if (input.intent === 'test missing meaning') replies[0].meaning = ''
+    const content = JSON.stringify({read:'Not before 8. Start without them.',next_move:input.kind,replies})
+    return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
+  }
   if (input.mixed) {
     if (input.language !== 'en' || !body.messages[0].content.includes('nonempty plain-language meaning')) throw Error()
     const content = JSON.stringify({read:"They can't make it before 8.",next_move:'Acknowledge',
-      replies:['ok no worries','merci','ok'].map(reply=>({style:'short',reply,meaning:'OK'}))})
+      replies:['ok no worries','merci','ok'].map((reply,i)=>({style:'short',reply,meaning:['Okay, no worries','Thanks','Okay'][i]}))})
     return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
   }
   if (input.history[0].text !== 'working until five' || input.history.at(-1).speaker !== 'them' ||

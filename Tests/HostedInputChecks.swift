@@ -21,6 +21,7 @@ import Foundation
         precondition(pending.coachError == Conversation.missingQuestion && !pending.canRetry)
         precondition(pending.replyContext?.turns.map(\.text) == [answer])
         print("Isolated answers wait locally after copy or screenshot exclusions")
+        checkMixedBubbles()
         var settings = Preferences()
         settings.myTexts = "sure\nabc@example.com\nHELLO\nma3 mum"
         settings.aboutMe = "excluded biography"
@@ -49,5 +50,33 @@ import Foundation
         let heavy = AIClient(settings: settings, voice: nil).hostedInput(kind: "reply", language: .fr)
         precondition(heavy["examples"] as? [String] == Array(lines.prefix(10)))
         print("Hosted inputs passed for replies, guidance, incoming translation and outgoing drafts")
+    }
+
+    static func checkMixedBubbles() {
+        let captured = Date(timeIntervalSince1970: 1_800_000_000)
+        func context(_ rows: [(ChatCapture.Speaker, String)], screen: Int? = nil,
+                     latest: String? = nil) -> AIClient.ReplyContext {
+            let capture = ChatCapture(title:nil, lines:rows.map { .init(speaker:$0.0, text:$0.1) }, capturedAt:captured)
+            return AIClient.ReplyContext(capture.thread, language:.en, latest:latest, screenTurns:screen)
+        }
+        let first = "ma ra7 2e2dar abel l 8"
+        let second = "dont wait 3layye"
+        let split = context([(.them,first), (.them,second)])
+        precondition(split.mixed && split.turns.map(\.text) == [first,second])
+        precondition(context([(.them,first + ", " + second)]).mixed)
+        precondition(context([(.them,"kifak"), (.them,"shu")]).mixed)
+        precondition(context([(.them,first), (.them,"commencez sans moi")]).mixed)
+        precondition(context([(.them,"old message"), (.them,first), (.them,second)],screen:2).mixed)
+        precondition(!context([(.them,first), (.them,second)],screen:1).mixed)
+        precondition(!context([(.them,first)],latest:second).mixed)
+        precondition(!context([(.them,first), (.me,"ok"), (.them,second)]).mixed)
+        precondition(!context([(.me,first), (.them,second)]).mixed)
+        precondition(!context([(.them,"7abibi"), (.them,"did you find the book?")]).mixed)
+        precondition(!context([(.them,"3am"), (.them,"meet at 8")]).mixed)
+        var archive = ChatThread()
+        archive.add(.them,first,language:nil,now:captured)
+        archive.add(.them,second,language:nil,now:captured.addingTimeInterval(3600))
+        precondition(!AIClient.ReplyContext(archive,language:.en).mixed)
+        print("Mixed speech respects speaker, screenshot, archive and copy boundaries")
     }
 }

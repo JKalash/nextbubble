@@ -115,6 +115,41 @@ final class ServiceContractTests: XCTestCase {
         XCTAssertTrue(oldMeaning.translation.isEmpty)
     }
 
+    func testMixedScreenUsesMeaningsAcrossBubblesAndRefundsAnIncompleteReply() async throws {
+        let challenge: Challenge = try await LiveService.call("challenge")
+        let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-mixed"])
+        let current = LiveSession(token:login.token,account:login.account,host:LiveService.host,consent:true)
+        try current.save()
+        defer {
+            try? Vault.eraseAccountData(host:current.host,id:login.account.accountID)
+            try? current.remove()
+        }
+        let screen = ChatCapture(title:"Example",lines:[
+            .init(speaker:.me,text:"should we wait?"),
+            .init(speaker:.them,text:"ma ra7 2e2dar abel l 8"),
+            .init(speaker:.them,text:"dont wait 3layye")
+        ])
+        let client = AIClient(settings:Preferences(preferredLanguages:["en"]))
+        var incomplete = client
+        incomplete.replyIntent = "test missing meaning"
+        do {
+            _ = try await incomplete.coaching(for:screen.thread,language:.en)
+            XCTFail("An unexplained mixed-language reply should never be offered")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("complete result"),error.localizedDescription) }
+        let afterFailure: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
+        XCTAssertEqual(afterFailure.remaining.reply,login.account.remaining.reply)
+        for guidance in [false,true] {
+            let result = try await client.coaching(for:screen.thread,language:.en,guidance:guidance)
+            XCTAssertEqual(result.replies.count,3)
+            XCTAssertEqual(result.replies.map(\.meaning),["OK, we’ll start","Text me when you arrive?","Want us to save a seat?"])
+            XCTAssertEqual(result.nextMove,guidance ? "guidance" : "reply")
+        }
+        let balance: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
+        XCTAssertEqual(balance.remaining.reply,login.account.remaining.reply - 1)
+        XCTAssertEqual(balance.remaining.guidance,login.account.remaining.guidance - 1)
+        XCTAssertEqual(balance.remaining.translation,login.account.remaining.translation)
+    }
+
     func testAccountToReplyToDeletion() async throws {
         let challenge: Challenge = try await LiveService.call("challenge")
         let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-only"])
@@ -171,7 +206,7 @@ final class ServiceContractTests: XCTestCase {
         XCTAssertEqual(chunks,[expected])
         let mixed = try await client.coaching(for:thread,language:.en,latest:"ma ra7 2e2dar abel l 8, dont wait 3layye")
         XCTAssertEqual(mixed.read, "They can't make it before 8.")
-        XCTAssertEqual(mixed.replies.map(\.meaning), ["OK","OK","OK"])
+        XCTAssertEqual(mixed.replies.map(\.meaning), ["Okay, no worries","Thanks","Okay"])
         client.replyIntent = "after work"
         let refined = try await client.coaching(for:thread,language:.es,latest:message)
         XCTAssertEqual(refined.read,"after work")

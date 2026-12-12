@@ -145,13 +145,12 @@ extension AIClient {
         return input
     }
 
-    func hostedCoaching(_ history: [Turn], language: ChatLanguage, screenTurns: Int?,
-                        guidance: Bool) async throws -> Coaching {
+    func hostedCoaching(_ context: ReplyContext, language: ChatLanguage, guidance: Bool) async throws -> Coaching {
         var input = hostedInput(kind: guidance ? "guidance" : "reply", language: language)
-        if Self.isMixed(history) { input["mixed"] = true }
+        if context.mixed { input["mixed"] = true }
         if let replyIntent { input["intent"] = replyIntent }
-        input["history"] = history.map { ["speaker":$0.speaker.rawValue,"text":$0.text] }
-        if let screenTurns, screenTurns < history.count { input["screenTurns"] = screenTurns }
+        input["history"] = context.turns.map { ["speaker":$0.speaker.rawValue,"text":$0.text] }
+        if let screenTurns = context.screenTurns { input["screenTurns"] = screenTurns }
         let request = try approvedRequest(input)
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
@@ -164,7 +163,7 @@ extension AIClient {
             }
             let choices: [Choice]
         }
-        let meaning = language != settings.primary || Self.isMixed(history)
+        let meaning = language != settings.primary || context.mixed
         guard let raw = try? JSONDecoder().decode(Envelope.self,from:data).choices.first?.message.content,
               let value = try? JSONDecoder().decode(Coaching.self,from:Data(raw.utf8)).tidied(),
               value.read.hasVisibleText, value.nextMove.hasVisibleText,

@@ -73,6 +73,22 @@ test('An unavailable regional endpoint never retries on a different host', async
 function sink() {
   return {body:'',setHeader(){},write(data){this.body+=data;return true},end(data){this.body+=data}}
 }
+test('Mixed bubbles keep one explanation per reply without forcing the last detected language',()=>{
+  const history = ['ma ra7 2e2dar abel l 8', 'commencez sans moi'].map(text=>({speaker:'them',text}))
+  for (const kind of ['reply','guidance']) {
+    const message = {...input,kind,language:'fr',history}
+    const request = completion({...message,mixed:true})
+    const instructions = request.messages[0].content
+    assert.match(instructions,/consecutive bubbles/)
+    assert.match(instructions,/If unknown, prefer English/)
+    assert.match(instructions,/nonempty plain-language meaning for every option in English/)
+    assert.match(instructions,/sendable translation of the reply in my voice/)
+    assert.doesNotMatch(instructions,/in French/)
+    assert.deepEqual(JSON.parse(request.messages[1].content).history,history)
+    assert.match(completion(message).messages[0].content,/Write each reply in French/)
+  }
+})
+
 test('Only complete coaching results or a deliberate no-reply decision reach the keyboard',async()=>{
   const mixed = {...input,language:'en',mixed:true}
   assert.throws(()=>completion({...mixed,mixed:'yes'}),/invalid_input/)
