@@ -39,6 +39,7 @@ jobs:
           bash Deployment/rehearse-recovery.sh
       - name: Validate private staging without AWS credentials
         run: |
+          python3 -B Deployment/test_preflight.py
           python3 -m venv "$RUNNER_TEMP/lint"
           "$RUNNER_TEMP/lint/bin/pip" install cfn-lint==1.63.0
           "$RUNNER_TEMP/lint/bin/cfn-lint" -r eu-west-1 -t Deployment/eu-staging.yaml
