@@ -144,6 +144,27 @@ test('Mixed bubbles keep one explanation per reply without forcing the last dete
   }
 })
 
+test('mixed reply style cannot supply plans and applies only to the reply field',()=>{
+  const personal = ['ok ça marche khalas','merci, on se voit ba3den','tkt ma fi souci']
+  const history = [{speaker:'them',text:'ma ra7 2e2dar abel l 8, dont wait 3layye'}]
+  for (const kind of ['reply','guidance']) {
+    const message = {kind,primary:'fr',language:'fr',mixed:true,personal,history}
+    const {messages:[{content:rules},{content:data}]} = completion(message)
+    assert.deepEqual(JSON.parse(data),message)
+    assert.doesNotMatch(rules,/on se voit|3layye|Use my wording and examples first/)
+    assert.match(rules,/without examples or personal/)
+    assert.match(rules,/plans, times, participants or promises/)
+    assert.match(rules,/every reply.*established mix/)
+    assert.match(rules,/read, next_move, style and all nonempty meanings in French only/)
+    assert.match(rules,/nonempty plain-language meaning for every option in French/)
+    assert.match(completion({...message,primary:'en',personal:[]}).messages[0].content,/If unknown, prefer English/)
+    const bilingual = completion({...input,kind}).messages[0].content
+    assert.match(bilingual,/read, next_move, style and all nonempty meanings in English only/)
+    assert.match(bilingual,/Write each reply in Spanish/)
+    assert.match(bilingual,/Keep vague timing vague/)
+  }
+})
+
 test('Only complete coaching results or a deliberate no-reply decision reach the keyboard',async()=>{
   const mixed = {...input,language:'en',mixed:true}
   assert.throws(()=>completion({...mixed,mixed:'yes'}),/invalid_input/)

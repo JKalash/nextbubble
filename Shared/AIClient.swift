@@ -345,8 +345,8 @@ struct AIClient {
     static let mixedRule = "The incoming message may mix Lebanese Arabizi with English or French. "
         + "Read consecutive bubbles from the same person together. Preserve times and negation across message breaks. "
         + "Read digits inside words as possible Arabic sounds. "
-        + "Match my own established language mix and spellings with this person. Keep Latin script. "
-        + "If my usage is unknown, prefer my base language. Never force a dialect or endearment."
+        + "If my own messages or personal samples consistently mix languages, write every reply in that established mix using Latin script. "
+        + "Their language alone cannot establish mine. If unknown, prefer my base language. Never force a dialect or endearment."
 
     static let guidanceRule = "I asked for help thinking this through. In read, separate what they explicitly said "
         + "from what remains uncertain, quoting a short phrase when useful. In next_move, give one practical option "
@@ -382,15 +382,14 @@ struct AIClient {
             "Replies must not add a place, time, availability or plan that no one in the chat or my facts has mentioned. If a necessary detail is missing, ask or leave it open.",
             "- replies: Give 3 replies in my style. Put a short, distinct intent label in style in \(primary.name).",
             mixed ? "Follow my mix as described above. Explain the incoming meaning in read." : "Write replies in \(language.name).",
-            language == primary && !mixed
-                ? "  Set meaning to an empty string."
-                : "  meaning is a faithful \(primary.name) translation of the reply.",
         ]
         if language == .es || primary == .es { lines.append(settings.spanish.instruction) }
         if guidance { lines.append(Self.guidanceRule) }
         if let addressForm { lines.append(addressForm.instruction) }
         lines += voiceSection(history, language: language, mixed: mixed)
         lines.append(Self.writingRule)
+        lines.append("Write read, next_move and style in \(primary.name) only, regardless of the incoming language.")
+        lines.append(Self.meaningRule(primary:primary, language:language, mixed:mixed))
         lines.append("Exception: if they explicitly ask for no further contact, return an empty replies array instead. Explain this in read and recommend no reply in next_move.")
         return lines.joined(separator: "\n")
     }

@@ -270,6 +270,35 @@ struct VoiceChecks {
               ["si despues de las 11 donde?", "mañana mejor?", "tomar algo?"],
               "The answer keeps the plan's read and the voice pass's replies, one message each")
 
+        // A previous meeting in a style sample must never become today's plan.
+        var french = prefs
+        french.primary = .fr
+        var friend = AIClient(settings:french, session:session, voice:nil)
+        let samples = ["ok ça marche khalas", "merci, on se voit ba3den", "tkt ma fi souci"]
+        friend.learned = samples.map { .init(id:UUID(), text:$0) }
+        var timing = ChatThread()
+        timing.add(.them, "ma ra7 2e2dar abel l 8, dont wait 3layye", language:.fr)
+        for (planFirst, guidance) in [(false,false),(false,true),(true,false)] {
+            VoiceStub.requests = []
+            VoiceStub.replies = planFirst ? [planPayload] : []
+            VoiceStub.replies.append(payload("timing", ["a","b","c"]))
+            _ = try await friend.coaching(for:timing, language:.fr, thinkFirst:planFirst, guidance:guidance)
+            let writing = VoiceStub.requests.last ?? [:]
+            let rules = system(writing)
+            check(samples.allSatisfy(rules.contains) && !user(writing).contains("on se voit") &&
+                  !rules.contains("Use my wording and examples first") &&
+                  rules.contains("plans, times, participants or promises"),
+                  "Manual wording stays separate from plans (planning \(planFirst), guidance \(guidance))")
+            check(rules.contains("every reply") && rules.contains("established mix") &&
+                  rules.contains("nonempty") && rules.contains("French only"),
+                  "Each mixed draft has a separate French meaning (planning \(planFirst), guidance \(guidance))")
+            if planFirst {
+                let planning = system(VoiceStub.requests.first ?? [:])
+                check(!planning.contains("on se voit") && planning.contains("Keep vague timing vague"),
+                      "Planning cannot borrow a meeting from a style example")
+            }
+        }
+
         // A chosen decision must reach the writer even if the brief omits it.
         var directed = api
         let close = "End this exchange kindly. Do not ask a follow-up."
