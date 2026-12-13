@@ -2059,7 +2059,7 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(f.host.proxy.selectedText,original)
         f.state.useDraftTranslation()
         try await f.settle { !f.state.editing }
-        XCTAssertEqual(f.host.proxy.field.text,"before ¿Quedamos mañana? after")
+        XCTAssertEqual(f.host.proxy.field.text,"before Quedamos mañana? after")
         f.state.undo()
         try await f.settle { !f.state.editing }
         XCTAssertEqual(f.host.proxy.field.text,"before \(original) after")
@@ -2081,7 +2081,7 @@ final class SelectionTests: XCTestCase {
         let first = try XCTUnwrap(f.state.chat.coaching?.replies.first)
         f.state.applyInline(first,captureID:nil)
         try await f.settle { !f.state.editing }
-        XCTAssertEqual(f.host.proxy.field.text,"before ¿A qué hora? after")
+        XCTAssertEqual(f.host.proxy.field.text,"before A qué hora? after")
     }
 
     @MainActor func testClipboardConsentAloneDoesNotShareSelectedText() async throws {

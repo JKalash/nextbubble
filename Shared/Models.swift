@@ -63,7 +63,7 @@ enum SpanishVariety: String, Codable, CaseIterable, Identifiable {
 
     var instruction: String {
         switch self {
-        case .match: return "For Spanish, match the other person's regional variety and slang. Match their level of formality. If unclear, use neutral phrasing."
+        case .match: return "For Spanish, match the other person's regional variety and slang. If unclear, use everyday wording without local slang."
         case .spain: return "For Spanish, use casual Spanish from Spain."
         case .mexico: return "For Spanish, use casual Mexican Spanish."
         case .latinAmerica: return "For Spanish, use casual, neutral Latin American Spanish."
@@ -264,15 +264,15 @@ enum KeyboardPracticeSample: String, CaseIterable, Identifiable {
             Coaching(read: "Are you coming to the movies tonight?",
                      nextMove: "Check the time before deciding.",
                      replies: [
-                        Suggestion(style: "Interested", reply: "¡Me apunto! ¿A qué hora? 🍿", meaning: "I’m in! What time?"),
-                        Suggestion(style: "Ask", reply: "¿Qué peli vais a ver?", meaning: "What movie are you seeing?"),
-                        Suggestion(style: "Decline", reply: "Hoy no puedo, ¡otra vez!", meaning: "I can’t today, another time!")
+                        Suggestion(style: "Interested", reply: "me apunto! a qué hora? 🍿", meaning: "I’m in! What time?"),
+                        Suggestion(style: "Ask", reply: "qué peli vais a ver?", meaning: "What movie are you seeing?"),
+                        Suggestion(style: "Decline", reply: "hoy no puedo, otro día!", meaning: "I can’t today, another time!")
                      ])
         case .spanish:
             Coaching(read: "Want to meet up later? No pressure.",
                      nextMove: "They haven’t suggested a time. Ask when if you’re interested but unsure you can make it.",
                      replies: [
-                        Suggestion(style: "Ask when", reply: "¿a qué hora?", meaning: "What time?"),
+                        Suggestion(style: "Ask when", reply: "a qué hora?", meaning: "What time?"),
                         Suggestion(style: "Interested", reply: "me apetece, te confirmo luego", meaning: "I’d like to. I’ll confirm later."),
                         Suggestion(style: "Decline", reply: "hoy no, gracias", meaning: "Not today, thanks.")
                      ])

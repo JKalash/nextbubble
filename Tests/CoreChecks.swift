@@ -404,6 +404,24 @@ struct CoreChecks {
     // MARK: AI requests
 
     static func checkTranslation(_ api: AIClient) async throws {
+        let direction = Direction(from: .en, to: .es)
+        let clipped = "fun now, wbu?"
+        let context = AIClient.ReplyContext(ChatThread(), language: .en, latest: clipped, screenTurns: nil)
+        for prompt in [api.translationPrompt(direction, text: clipped), api.coachingPrompt(context, language: .en)] {
+            check(prompt.contains("busco algo ya, y tú?") && prompt.contains("having fun at the party?"),
+                  "Distinguish a clipped answer plus wbu from an enjoyment question")
+        }
+        check(!api.translationPrompt(direction, text: "funny story").contains("busco algo"),
+              "Unrelated text does not receive a slang example")
+        let spanish = Direction(from: .es, to: .es)
+        StubHTTP.respond = { req in
+            let prompts = try messages(req)
+            check(prompts[0]["content"]!.contains("Do not add opening"), "Polish stays informal")
+            return (200, Data(#"data: {"choices":[{"delta":{"content":"¿qué tal?"},"finish_reason":"stop"}]}"#.utf8))
+        }
+        let typed = try await api.translate("¿qué tal?", direction: spanish, polish: true) { _ in }
+        let added = try await api.translate("qué tal?", direction: spanish, polish: true) { _ in }
+        check(typed == "¿qué tal?" && added == "qué tal?", "Preserve authored marks and remove generated openings")
         let inbound = "¿Te apetece tomar algo?"
         StubHTTP.respond = { req in
             let json = try Self.body(of: req)
@@ -446,13 +464,23 @@ struct CoreChecks {
         StubHTTP.respond = { req in
             let prompts = try messages(req)
             let system = prompts[0]["content"]!
-            check(system.contains("my own message") && system.contains("level of formality") && system.contains("- buscas ya?"),
+            check(system.contains("my own message") && system.contains(AIClient.textingRule) && system.contains("- buscas ya?"),
                   "My outgoing message is written in my voice, with my real examples")
             check(prompts[1]["content"] == "are you free now?" && !system.contains("Recent messages"),
                   "Outgoing translation sends only the draft plus preferences")
-            return (200, stream)
+            let chunks = """
+            data: {"choices":[{"delta":{"content":"¡"}}]}
+            data: {"choices":[{"delta":{"content":"sí! "}}]}
+            data: {"choices":[{"delta":{"content":"¿"}}]}
+            data: {"choices":[{"delta":{"content":"estás libre? 🙂"},"finish_reason":"stop"}]}
+
+            """
+            return (200, Data(chunks.utf8))
         }
-        _ = try await api.translate("are you free now?", direction: Direction(from: .en, to: .es)) { _ in }
+        updates.removeAll()
+        let casual = try await api.translate("are you free now?", direction: Direction(from: .en, to: .es)) { updates.append($0) }
+        check(casual == "sí! estás libre? 🙂" && updates == ["sí! ", casual],
+              "Opening marks never flash in the preview, even across chunks")
         StubHTTP.respond = { _ in (200, Data("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n".utf8)) }
         await rejected("Reject truncated stream", contains: "incomplete") {
             _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
@@ -579,7 +607,7 @@ struct CoreChecks {
             return (200, try envelope(coachPayload))
         }
         let coaching = try await api.coaching(for: thread, language: .es)
-        check(coaching.replies.count == 3 && coaching.nextMove == "Suggest a time tonight."
+        check(coaching.replies.count == 3 && coaching.replies[0].reply == "Dónde?" && coaching.nextMove == "Suggest a time tonight."
               && coaching.replies[2].style == "Move to meeting", "Decode read, next move and three styled replies")
         StubHTTP.respond = { _ in preconditionFailure("An empty chat must not make a request") }
         await rejected("Empty chats need context", contains: "Copy a message") {
@@ -686,7 +714,7 @@ struct CoreChecks {
         let result = try await api.coaching(for: history, language: .es)
         check(lock.withLock { calls == [plannerModel, writerModel] }, "By default, the planner runs before the tuned writing model")
         check(result.read == "They're asking where to meet." && result.nextMove == "Suggest a place or ask for one." &&
-              result.replies.map(\.style) == prefs.mode.threeStyles && result.replies[0].reply == coachRows[0]["reply"],
+              result.replies.map(\.style) == prefs.mode.threeStyles && result.replies[0].reply == "Dónde?",
               "The result uses the planner's read and the writer's drafts with the configured approach labels")
 
         var defaultOn = settings

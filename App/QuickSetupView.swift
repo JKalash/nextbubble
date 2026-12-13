@@ -55,7 +55,7 @@ private struct Welcome: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var stage = 0
     @State private var drift = false
-    private let idea = "¡Claro! ¿A qué hora quedamos? 🙌"
+    private let idea = "claro! a qué hora quedamos? 🙌"
 
     var body: some View {
         GeometryReader { geo in

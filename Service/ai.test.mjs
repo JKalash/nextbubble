@@ -15,6 +15,27 @@ test('operation fixes the route, output cost and handling of untrusted examples'
   assert.equal(completion({...input,kind:'guidance'}).model,'gpt-6.1-terra')
   assert.equal(completion({kind:'translation',primary:'en',language:'es',text}).stream,true)
 })
+test('translations and replies use conversational language without changing the source',()=>{
+  const draft = {kind:'translation',primary:'en',language:'pt',text:'are you coming back?'}
+  for (const request of [input, {...input,kind:'guidance',screenTurns:1}, draft]) {
+    const {messages} = completion(request)
+    assert.match(messages[0].content,/informal text/)
+    assert.match(messages[0].content,/only closing/)
+    assert.match(messages[0].content,/vai voltar/)
+    assert.deepEqual(JSON.parse(messages[1].content),request)
+  }
+})
+test('distinguish a clipped answer from an enjoyment question in drafts and reviewed chat',()=>{
+  const text = 'fun now, wbu?'
+  const chat = [{speaker:'me',text:'what are you looking for?'},{speaker:'them',text}]
+  for (const job of [{kind:'translation',primary:'en',language:'es',text}, {...input,history:chat,screenTurns:2}]) {
+    const {messages} = completion(job)
+    assert.match(messages[0].content,/busco algo ya, y tú/)
+    assert.match(messages[0].content,/having fun at the party/)
+    assert.deepEqual(JSON.parse(messages[1].content),job)
+  }
+  assert.doesNotMatch(completion(input).messages[0].content,/busco algo/)
+})
 test('polish edits only the draft with the existing streamed text allowance',()=>{
   const text = 'um can we can we meet after five?'
   const draft = {kind:'translation',primary:'en',language:'en',polish:true,text}

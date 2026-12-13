@@ -376,7 +376,7 @@ import XCTest
 
     func testTranslationRetry() {
         launch("partialTranslation")
-        let answer = button(containing:"¿A qué hora?")
+        let answer = button(containing:"A qué hora?")
         XCTAssertTrue(answer.waitForExistence(timeout: 5))
         let retry = app.buttons["Retry translation"]
         XCTAssertTrue(retry.waitForExistence(timeout: 3))
@@ -388,12 +388,12 @@ import XCTest
         XCTAssertTrue(answer.exists)
         shot("TranslationRecovered")
         answer.tap()
-        XCTAssertEqual(app.staticTexts["composer"].label, "¿A qué hora?")
+        XCTAssertEqual(app.staticTexts["composer"].label, "A qué hora?")
     }
 
     func testSelectionStreamRetry() {
         launch("partialStream")
-        XCTAssertTrue(button(containing:"¿A qué hora?").waitForExistence(timeout: 5))
+        XCTAssertTrue(button(containing:"A qué hora?").waitForExistence(timeout: 5))
         tap("See replies and guidance")
         let retry = app.buttons["Retry translation"]
         XCTAssertTrue(retry.waitForExistence(timeout: 3))
@@ -415,7 +415,7 @@ import XCTest
         XCTAssertTrue(retry.waitForExistence(timeout: 3))
         shot("RepliesFailed")
         retry.tap()
-        XCTAssertTrue(button(containing:"¿A qué hora?").waitForExistence(timeout: 4))
+        XCTAssertTrue(button(containing:"A qué hora?").waitForExistence(timeout: 4))
         XCTAssertTrue(meaning.exists)
         XCTAssertFalse(retry.exists)
         XCTAssertEqual(app.staticTexts["composer"].label, "Message")
@@ -436,7 +436,7 @@ import XCTest
         XCTAssertFalse(meaning.exists)
         XCTAssertTrue(replies.exists)
         replies.tap()
-        XCTAssertTrue(button(containing:"¿A qué hora?").waitForExistence(timeout: 4))
+        XCTAssertTrue(button(containing:"A qué hora?").waitForExistence(timeout: 4))
         XCTAssertTrue(translated.exists)
         XCTAssertFalse(replies.exists)
         XCTAssertEqual(app.staticTexts["composer"].label, "Message")
@@ -444,7 +444,7 @@ import XCTest
 
     func testExhaustedTranslations() {
         launch("partialLimit")
-        XCTAssertTrue(button(containing:"¿A qué hora?").waitForExistence(timeout: 5))
+        XCTAssertTrue(button(containing:"A qué hora?").waitForExistence(timeout: 5))
         tap("See replies and guidance")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Daily limit'")).firstMatch.waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Retry translation"].exists)
@@ -509,7 +509,7 @@ import XCTest
         let meaning = "It depends on how the day goes. I can’t give you a definite answer yet, so please don’t take this as a promise that I can make it tomorrow."
         XCTAssertTrue(app.buttons["Use reply"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", meaning)).firstMatch.exists)
-        XCTAssertFalse(button(containing: "¿A qué hora?").exists)
+        XCTAssertFalse(button(containing: "A qué hora?").exists)
         shot("ReviewMeaning")
         tap("Back to keyboard")
         XCTAssertEqual(next.value as? String, "2 of 3")
@@ -524,7 +524,7 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Are you free tomorrow?"].exists)
         shot("ReviewLongReply")
         tap("All replies")
-        XCTAssertTrue(button(containing: "¿A qué hora?").waitForExistence(timeout: 3))
+        XCTAssertTrue(button(containing: "A qué hora?").waitForExistence(timeout: 3))
         tap("Back to keyboard")
         XCTAssertEqual(next.value as? String, "3 of 3")
         tap("Mañana no puedo")
@@ -731,7 +731,7 @@ import XCTest
         tap("Translate draft")
         tap("Review draft")
         XCTAssertTrue(app.staticTexts["Spanish"].exists)
-        XCTAssertTrue(app.staticTexts["¿Quedamos mañana?"].exists)
+        XCTAssertTrue(app.staticTexts["Quedamos mañana?"].exists)
         XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
         shot("DraftTranslated")
         tap("Back")
@@ -751,7 +751,7 @@ import XCTest
         try checkPortraitFaces(app.screenshot())
         translate.tap()
         tap("Review draft")
-        XCTAssertTrue(app.staticTexts["¿Quedamos mañana?"].exists)
+        XCTAssertTrue(app.staticTexts["Quedamos mañana?"].exists)
         XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
         tap("Back")
         tap("Cancel preview")
@@ -777,7 +777,7 @@ import XCTest
         XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
         shot("SelectionPreview")
         tap("Replace selection")
-        XCTAssertEqual(app.staticTexts["composer"].label,"¿Quedamos mañana?")
+        XCTAssertEqual(app.staticTexts["composer"].label,"Quedamos mañana?")
         tap("Undo last insertion")
         XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
         launch("dictated")
@@ -849,7 +849,7 @@ import XCTest
 
     func testForeignSelection() {
         launch("foreign")
-        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS '¿A qué hora?'")).firstMatch
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'A qué hora?'")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout:5))
         XCTAssertEqual(app.staticTexts["composer"].label,"¿Estás libre mañana?")
         shot("HighlightedReply")

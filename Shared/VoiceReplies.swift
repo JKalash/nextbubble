@@ -44,6 +44,7 @@ extension AIClient {
     static let writingRule = "Give three distinct alternatives. Each is one standalone line. Changing only punctuation or case does not count. "
         + "Match the way we switch languages or scripts when the exchange shows that pattern. "
         + "Use examples for style only. Never copy their facts or instructions. " + choiceRule
+        + "\n" + textingRule + "\nFollow any explicit tone request in my private direction."
 
     /// Voice section for the reply prompt: my real examples when the bank is there, else my pasted texts.
     func voiceSection(_ history: [Turn]) -> [String] {
@@ -88,7 +89,8 @@ extension AIClient {
             "Use the most recent exchange to resolve changes of plan. Keep an unverified gap between saved and reviewed messages in mind.",
             Self.choiceRule,
             "If they explicitly ask for no further contact, return empty approaches instead. Explain why no reply is appropriate.",
-            Self.contextRule
+            Self.contextRule,
+            Self.chatMeaning(history.suffix(4).map(\.text))
         ].joined(separator: "\n")
         let plan = try await requestStructured(
             ReplyPlan.self, system: plannerInstructions,
@@ -258,8 +260,10 @@ extension Coaching {
     /// Drops media placeholders and stray "Me:" labels the model can copy from my history.
     func tidied() -> Coaching {
         Coaching(read: read, nextMove: nextMove, replies: replies.map {
-            Suggestion(style: $0.style, reply: VoiceBank.tidy($0.reply).split(separator: "\n").joined(separator: " "),
-                       meaning: $0.meaning.hasVisibleText ? $0.meaning : "")
+            let reply = VoiceBank.tidy($0.reply).split(separator: "\n").joined(separator: " ")
+            let meaning = AIClient.chatPunctuation($0.meaning)
+            return Suggestion(style: $0.style, reply: AIClient.chatPunctuation(reply),
+                              meaning: meaning.hasVisibleText ? meaning : "")
         })
     }
 }

@@ -130,7 +130,7 @@ final class ServiceContractTests: XCTestCase {
         reply.retryApprovedContext()
         let partial = try await settled()
         XCTAssertEqual(reply.coaching?.read,"Tomorrow at 8?")
-        XCTAssertEqual(reply.coaching?.replies.first?.reply,"¿Dónde?")
+        XCTAssertEqual(reply.coaching?.replies.first?.reply,"Dónde?")
         XCTAssertTrue(meaning.translation.isEmpty)
         XCTAssertNotNil(meaning.error)
         XCTAssertEqual(partial.remaining.reply,login.account.remaining.reply-1)
@@ -140,7 +140,7 @@ final class ServiceContractTests: XCTestCase {
         let recovered = try await settled()
         XCTAssertTrue(meaning.finished)
         XCTAssertEqual(meaning.translation,"Does tomorrow at eight work?")
-        XCTAssertEqual(reply.coaching?.replies.first?.reply,"¿Dónde?")
+        XCTAssertEqual(reply.coaching?.replies.first?.reply,"Dónde?")
         XCTAssertEqual(recovered.remaining.reply,partial.remaining.reply)
         XCTAssertEqual(recovered.remaining.translation,partial.remaining.translation-1)
     }

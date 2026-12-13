@@ -93,9 +93,9 @@ struct LessonContent {
                       "Can you pick up Dani’s keys from the airport?"],
             answer: 1,
             ideas: [
-                .init("¡Claro, Marta! El sábado por la mañana las riego 🌿", meaning: "Of course! I’ll water them Saturday morning"),
-                .init("¡Sí! ¿Cuánta agua necesitan?", meaning: "Yes! How much water do they need?"),
-                .init("Este sábado no puedo, lo siento. ¿Te vale el domingo?", meaning: "I can’t this Saturday, sorry. Would Sunday work?")
+                .init("claro, Marta! el sábado por la mañana las riego 🌿", meaning: "Of course! I’ll water them Saturday morning"),
+                .init("sí! cuánta agua necesitan?", meaning: "Yes! How much water do they need?"),
+                .init("este sábado no puedo, perdona. te va bien el domingo?", meaning: "I can’t this Saturday, sorry. Would Sunday work?")
             ],
             steps: [
                 .arrive: .init(10, "A message in Spanish…", "Imagine you only half understand it."),
@@ -115,13 +115,13 @@ struct LessonContent {
             title: "Say it your way", name: "Marta",
             context: "Still chatting about Dani’s plants",
             avatar: 0xFCE7C8, initialsInk: 0x87561A,
-            messages: [.init("¡Claro, Marta! El sábado por la mañana las riego 🌿", mine: true),
+            messages: [.init("claro, Marta! el sábado por la mañana las riego 🌿", mine: true),
                        .init("¡Mil gracias! Eres un sol ☀️")],
             meaning: "Thanks a million! You’re a gem.",
             ideas: [
-                .init("¿La grande de la ventana también necesita agua?", meaning: "does the big one by the window need water too?"),
-                .init("¡Te mando una foto cuando termine!", meaning: "i’ll send you a photo when they’re done!"),
-                .init("Dile a Dani que me debe un café 😄", meaning: "tell dani he owes me a coffee 😄")
+                .init("la grande de la ventana también necesita agua?", meaning: "does the big one by the window need water too?"),
+                .init("te mando una foto cuando termine!", meaning: "i’ll send you a photo when they’re done!"),
+                .init("dile a Dani que me debe un café 😄", meaning: "tell dani he owes me a coffee 😄")
             ],
             steps: [
                 .choose: .init(15, "Now say something it didn’t suggest.", "Pick what you want to tell Marta. I’ll type it in English for you."),
