@@ -4,7 +4,7 @@ The first win is getting your words across in another language. The second is fi
 
 ## Development build under test
 
-Personal development build **273**, source `57e04d48cb74`, tagged locally as `iphone-build-273`. The app and both extensions carry that revision. This is a local development build. Public deployment, pricing, trial offers and production translation changes are on hold.
+Personal development build **274**, source `0ed24966d128`, tagged locally as `iphone-build-274`. The app and both extensions carry that revision. This is a local development build. Public deployment, pricing, trial offers and production translation changes are on hold.
 
 | Phase | In this build | Remaining decision or verification |
 | --- | --- | --- |
