@@ -26,6 +26,12 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
+	<key>NBRevenueCatPublicKey</key>
+	<string>$(NEXTBUBBLE_RC_PUBLIC_KEY)</string>
+	<key>NBRevenueCatMonthlySKU</key>
+	<string>$(NEXTBUBBLE_RC_MONTHLY_SKU)</string>
+	<key>NBRevenueCatAnnualSKU</key>
+	<string>$(NEXTBUBBLE_RC_ANNUAL_SKU)</string>
 	<key>NBSourceRevision</key>
 	<string>$(NEXTBUBBLE_SOURCE_REVISION)</string>
 	<key>CFBundleVersion</key>

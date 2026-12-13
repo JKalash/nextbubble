@@ -1,0 +1,23 @@
+# Explicit simulator/TestFlight purchase QA only. No packages or flags flow
+# back into the personal, private pilot or direct StoreKit builds.
+include:
+  - hosted.yml
+name: NextBubblePurchaseQA
+packages:
+  RevenueCat:
+    url: https://github.com/RevenueCat/purchases-ios.git
+    exactVersion: 5.102.3
+settings:
+  base:
+    TRANSLATE_BUNDLE_BASE: org.example.nextbubble.purchaseqa
+targets:
+  NextBubble:
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NEXTBUBBLE_REVENUECAT"
+      configs:
+        Release:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NEXTBUBBLE_REVENUECAT PRACTICE_PRODUCTION"
+    dependencies:
+      - package: RevenueCat
+        product: RevenueCat

@@ -194,6 +194,15 @@ struct Allowance: Codable {
     let translation: Int
 }
 
+struct LivePlan: Codable {
+    enum Plan: String, Codable { case monthly, annual }
+    enum Period: String, Codable { case trial, paid, grace }
+    let plan: Plan
+    let period: Period
+    let renews: Bool?
+    let expiresAt: Date
+}
+
 struct LiveAccount: Codable {
     // Rotates on deletion and recreation. Never key chats by a purchase token.
     let accountID: UUID
@@ -210,6 +219,10 @@ struct LiveAccount: Codable {
     // Older sessions and non-pilot services omit both fields.
     var pilotEligible: Bool? = nil
     var testerUntil: Date? = nil
+    // Preserve the server snapshot when an extension updates the shared session.
+    // Only the purchase QA companion contains a billing SDK.
+    var billingCustomerID: UUID? = nil
+    var revenueCat: LivePlan? = nil
 }
 
 struct LiveSession: Codable {

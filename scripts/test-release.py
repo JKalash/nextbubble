@@ -151,8 +151,17 @@ class ArchiveTests(unittest.TestCase):
             catalog.write_bytes(b"fixture")
             self.assertIn("Unexpected test catalogue in the free pilot", self.check())
             catalog.unlink()
+            sdk = bundle / "RevenueCat_RevenueCat.bundle"
+            sdk.mkdir()
+            self.assertIn("Unexpected RevenueCat resource in the free pilot", self.check())
+            sdk.rmdir()
             executable = bundle / "Executable"
-            for marker in (b"billing.invalid", b"invalid.billing.test.plus", b"http://127.0.0.1:"):
+            info = bundle / "Info.plist"
+            original = info.read_bytes()
+            info.write_bytes(plistlib.dumps({**plistlib.loads(original), "NBRevenueCatPublicKey":"appl_fixture"}))
+            self.assertIn("Unexpected RevenueCat configuration in the free pilot", self.check())
+            info.write_bytes(original)
+            for marker in (b"api.revenuecat.com", b"RevenueCatSandbox", b"billing.invalid", b"invalid.billing.test.plus", b"http://127.0.0.1:"):
                 executable.write_bytes(marker)
                 self.assertIn("Unexpected fixture, billing or developer API code", self.check())
             executable.write_bytes(b"fixture")

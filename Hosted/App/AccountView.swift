@@ -1,5 +1,5 @@
 import AuthenticationServices
-#if NEXTBUBBLE_SALES
+#if NEXTBUBBLE_SALES || NEXTBUBBLE_REVENUECAT
 import StoreKit
 #endif
 import SwiftUI
@@ -114,9 +114,11 @@ struct AccountView: View {
     @State private var confirmErase = false
     @State private var unassignedData = false
     @State private var confirmOlderErase = false
+    #if NEXTBUBBLE_SALES || NEXTBUBBLE_REVENUECAT
+    @State private var manage = false
+    #endif
     #if NEXTBUBBLE_SALES
     @State private var product: Product?
-    @State private var manage = false
     @State private var storeMessage: String?
     @State private var awaitingDelivery = false
     #endif
@@ -148,6 +150,11 @@ struct AccountView: View {
                 allowance(current.account).disabled(busy)
                 #if NEXTBUBBLE_SALES
                 if current.account.productID != nil || current.account.paid { subscription(current).disabled(busy) }
+                #elseif NEXTBUBBLE_REVENUECAT
+                if current.account.billingCustomerID != nil {
+                    SandboxPlans(current: current, session: $session, busy: $busy, manage: $manage)
+                        .id(current.account.billingCustomerID)
+                }
                 #endif
             } else {
                 Section {
@@ -251,12 +258,19 @@ struct AccountView: View {
         .scrollContentBackground(.hidden).background(Style.paper)
         .navigationTitle("Live replies").navigationBarTitleDisplayMode(.inline)
         .onChange(of:session?.token, initial:true) { previous, current in
-            if previous != nil && previous != current { proposedMode = nil }
+            if previous != nil && previous != current {
+                proposedMode = nil
+                #if NEXTBUBBLE_REVENUECAT
+                RevenueCatSandbox.shared.clear()
+                #endif
+            }
             sources = try? automaticSources()
         }
         .onDisappear { attempt = nil }
         .onChange(of: phase) { _, phase in
-            guard phase == .active, session?.account.isFreePilot == true else { return }
+            guard phase == .active else { return }
+            // The sandbox section owns foreground checks, including pending payments.
+            guard session?.account.isFreePilot == true else { return }
             run { try await load() }
         }
         .task(id: session?.account.pilotEnd) {
@@ -271,8 +285,10 @@ struct AccountView: View {
             unassignedData = (try? Vault.hasUnassignedData()) == true
             if LiveService.ready { await perform { try await load() } }
         }
-        #if NEXTBUBBLE_SALES
+        #if NEXTBUBBLE_SALES || NEXTBUBBLE_REVENUECAT
         .manageSubscriptionsSheet(isPresented:$manage)
+        #endif
+        #if NEXTBUBBLE_SALES
         .onReceive(NotificationCenter.default.publisher(for:StoreAccess.changed)) { _ in
             guard let prior = session, let active = try? StoreAccess.current(prior) else { return }
             session = active
@@ -324,7 +340,7 @@ struct AccountView: View {
                     try await load()
                 }
             }
-            #if NEXTBUBBLE_SALES
+            #if NEXTBUBBLE_SALES || NEXTBUBBLE_REVENUECAT
             if showsBilling { Button("Manage subscription") { manage = true } }
             #endif
         } footer: {
@@ -335,6 +351,8 @@ struct AccountView: View {
     private var showsBilling: Bool {
         #if NEXTBUBBLE_SALES
         session?.account.productID != nil || session?.account.paid == true
+        #elseif NEXTBUBBLE_REVENUECAT
+        session?.account.billingCustomerID != nil
         #else
         false
         #endif
@@ -621,6 +639,9 @@ struct AccountView: View {
             ? try current.markingDeletionPending(true)
             : try current.settingConsent(false, pasteboardVersion: 0)
         session = paused
+        #if NEXTBUBBLE_REVENUECAT
+        RevenueCatSandbox.shared.clear()
+        #endif
         carry.clear()
         if delete {
             // Deleting remotely first can strand the only copy of the account

@@ -1,0 +1,242 @@
+#if NEXTBUBBLE_REVENUECAT
+#if NEXTBUBBLE_SALES || !NEXTBUBBLE_HOSTED
+#error("RevenueCat requires the separate hosted sandbox target without direct StoreKit billing.")
+#endif
+import Foundation
+import RevenueCat
+import StoreKit
+
+/// The SDK owns transaction delivery in this build. Only the server can update allowances.
+/// Configure lazily after sign-in, on a verified sandbox installation.
+@MainActor
+final class RevenueCatSandbox {
+    static let shared = RevenueCatSandbox()
+    private init() {}
+
+    struct Catalog: Equatable {
+        let publicKey: String
+        let monthlySKU: String
+        let annualSKU: String
+    }
+
+    struct Offer: Equatable {
+        enum Plan { case monthly, annual }
+        let plan: Plan
+        let sku: String
+        let localizedPrice: String
+        let localizedPeriod: String
+        let trialDuration: String?
+        fileprivate let generation: UUID
+        fileprivate let offeringID: String
+    }
+
+    enum Issue: LocalizedError {
+        case unavailable, accountChanged, busy, pending, verification, changedOffer
+
+        var errorDescription: String? {
+            switch self {
+            case .unavailable: return "Subscription testing is unavailable. Check your connection and sandbox account."
+            case .accountChanged: return "Your account changed. Open the plan again."
+            case .busy: return "Another subscription check is still running."
+            case .pending: return "Your purchase is awaiting approval. Access starts after verification."
+            case .verification: return "We couldn’t verify access. Try restoring purchases before buying again."
+            case .changedOffer: return "The offer changed. Reload the current prices before continuing."
+            }
+        }
+    }
+
+    typealias Refresh = @MainActor (LiveSession) async throws -> LiveSession
+    private var configured: Catalog?
+    private var generation = UUID()
+    private var busy = false
+    private var offeredTo: String?
+
+    /// Never call SDK logOut, which creates an anonymous customer. The next signed-in
+    /// profile logs in directly. An in-flight payment must finish before switching IDs.
+    func clear() {
+        generation = UUID()
+        offeredTo = nil
+    }
+
+    private func current(_ session: LiveSession, _ stamp: UUID) throws -> LiveSession {
+        try Task.checkCancellation()
+        guard stamp == generation, let active = LiveSession.current(),
+              session.token == active.token, session.host == active.host,
+              session.account.accountID == active.account.accountID,
+              session.pendingDeletion != true, active.pendingDeletion != true,
+              let id = active.account.billingCustomerID, id == session.account.billingCustomerID,
+              id != active.account.accountID, active.account.productID == nil,
+              active.account.appAccountToken == nil, active.account.pilotEligible != true else {
+            throw Issue.accountChanged
+        }
+        return active
+    }
+
+    private func checked(_ session: LiveSession, _ stamp: UUID) throws -> LiveSession {
+        let active = try current(session, stamp)
+        guard Purchases.isConfigured, !Purchases.shared.isAnonymous,
+              Purchases.shared.appUserID == active.account.billingCustomerID?.uuidString.lowercased() else {
+            throw Issue.accountChanged
+        }
+        return active
+    }
+
+    private func connect(_ session: LiveSession, _ catalog: Catalog, _ stamp: UUID) async throws {
+        guard let id = try current(session, stamp).account.billingCustomerID?.uuidString.lowercased(),
+              catalog.publicKey.hasPrefix("appl_"), !catalog.monthlySKU.isEmpty,
+              !catalog.annualSKU.isEmpty, catalog.monthlySKU != catalog.annualSKU,
+              case .verified(let receipt) = try await StoreKit.AppTransaction.shared,
+              receipt.environment == .sandbox, receipt.bundleID == Bundle.main.bundleIdentifier else {
+            throw Issue.unavailable
+        }
+        _ = try current(session, stamp)
+        if Purchases.isConfigured {
+            guard configured == catalog else { throw Issue.unavailable }
+            if Purchases.shared.appUserID != id {
+                _ = try await Purchases.shared.logIn(id)
+            }
+        } else {
+            Purchases.logHandler = { _, _ in }
+            let configuration = RevenueCat.Configuration.builder(withAPIKey: catalog.publicKey)
+                .with(appUserID: id)
+                .with(automaticDeviceIdentifierCollectionEnabled: false)
+                .with(diagnosticsEnabled: false)
+                .build()
+            Purchases.configure(with: configuration)
+            configured = catalog
+        }
+        _ = try checked(session, stamp)
+    }
+
+    private static func duration(_ period: RevenueCat.SubscriptionPeriod, times: Int = 1) throws -> String {
+        let (count, overflow) = period.value.multipliedReportingOverflow(by: times)
+        guard count > 0, !overflow else { throw Issue.unavailable }
+        var components = DateComponents()
+        switch period.unit {
+        case .day: components.day = count
+        case .week: components.weekOfMonth = count
+        case .month: components.month = count
+        case .year: components.year = count
+        @unknown default: throw Issue.unavailable
+        }
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        guard let value = formatter.string(from: components), !value.isEmpty else { throw Issue.unavailable }
+        return value
+    }
+
+    /// The paywall receives display data, never an SDK object it could purchase directly.
+    private func offers(_ session: LiveSession, _ catalog: Catalog, _ stamp: UUID) async throws -> [(Offer, RevenueCat.Package)] {
+        let result = try await Purchases.shared.offerings()
+        _ = try checked(session, stamp)
+        guard let offering = result.current, let monthly = offering.monthly, let annual = offering.annual,
+              let group = monthly.storeProduct.subscriptionGroupIdentifier, !group.isEmpty,
+              group == annual.storeProduct.subscriptionGroupIdentifier else { throw Issue.unavailable }
+        var list: [(Offer, RevenueCat.Package)] = []
+        for package in [annual, monthly] {
+            let yearly = package.packageType == .annual
+            let product = package.storeProduct
+            guard product.productIdentifier == (yearly ? catalog.annualSKU : catalog.monthlySKU),
+                  product.productType == .autoRenewableSubscription, !product.isFamilyShareable,
+                  product.price > 0, !product.localizedPriceString.isEmpty,
+                  let period = product.subscriptionPeriod, period.value == 1,
+                  period.unit == (yearly ? .year : .month) else { throw Issue.unavailable }
+            if #available(iOS 26.4, *), product.installmentsInfo != nil { throw Issue.unavailable }
+            var trial: String?
+            if let intro = product.introductoryDiscount {
+                guard yearly, intro.paymentMode == .freeTrial, intro.price == 0 else { throw Issue.unavailable }
+                let status = await Purchases.shared.checkTrialOrIntroDiscountEligibility(product: product)
+                _ = try checked(session, stamp)
+                if status == .eligible {
+                    trial = try Self.duration(intro.subscriptionPeriod, times: intro.numberOfPeriods)
+                } else if status != .ineligible {
+                    // Unknown eligibility cannot support a claim about the first charge.
+                    continue
+                }
+            }
+            list.append((Offer(plan: yearly ? .annual : .monthly, sku: product.productIdentifier,
+                               localizedPrice: product.localizedPriceString, localizedPeriod: try Self.duration(period),
+                               trialDuration: trial, generation: stamp, offeringID: offering.identifier), package))
+        }
+        return list
+    }
+
+    func load(for session: LiveSession, catalog: Catalog) async throws -> [Offer] {
+        guard !busy else { throw Issue.busy }
+        busy = true
+        defer { busy = false }
+        clear()
+        let stamp = generation
+        try await connect(session, catalog, stamp)
+        let list = try await offers(session, catalog, stamp)
+        _ = try checked(session, stamp)
+        offeredTo = session.token
+        return list.map { $0.0 }
+    }
+
+    private func reconcile(_ session: LiveSession, _ stamp: UUID, _ refresh: Refresh) async throws -> LiveSession {
+        let active = try checked(session, stamp)
+        let updated: LiveSession
+        do { updated = try await refresh(active) }
+        catch {
+            _ = try checked(session, stamp)
+            throw Issue.verification
+        }
+        let latest = try checked(session, stamp)
+        guard updated.token == latest.token, updated.account.billingCustomerID == latest.account.billingCustomerID,
+              latest.account.revenueCat != nil, latest.account.paid else { throw Issue.verification }
+        return latest
+    }
+
+    /// Call only for a user-initiated purchase. Recheck the rendered offer and
+    /// eligibility immediately before checkout. A cancelled purchase returns nil.
+    func purchase(_ offer: Offer, for session: LiveSession, refresh: Refresh) async throws -> LiveSession? {
+        guard !busy else { throw Issue.busy }
+        busy = true
+        defer { busy = false }
+        let stamp = offer.generation
+        guard offeredTo == session.token, let catalog = configured, AppStore.canMakePayments else {
+            throw Issue.unavailable
+        }
+        try await connect(session, catalog, stamp)
+        let available = try await offers(session, catalog, stamp)
+        guard let package = available.first(where: { $0.0 == offer })?.1 else { throw Issue.changedOffer }
+        let active = try checked(session, stamp)
+        if active.account.paid { return active }
+        offeredTo = nil
+        do {
+            let result = try await Purchases.shared.purchase(package: package)
+            _ = try checked(session, stamp)
+            if result.userCancelled { offeredTo = session.token; return nil }
+        } catch RevenueCat.ErrorCode.paymentPendingError {
+            _ = try checked(session, stamp)
+            throw Issue.pending
+        } catch RevenueCat.ErrorCode.purchaseCancelledError {
+            _ = try checked(session, stamp)
+            offeredTo = session.token
+            return nil
+        } catch {
+            _ = try checked(session, stamp)
+            // Delivery can fail after Apple completed the transaction.
+            // Reconcile once, never initiate a second payment.
+        }
+        return try await reconcile(session, stamp, refresh)
+    }
+
+    /// Restore can show an Apple prompt. Never call it in a foreground listener.
+    func restore(for session: LiveSession, catalog: Catalog, refresh: Refresh) async throws -> LiveSession {
+        guard !busy else { throw Issue.busy }
+        busy = true
+        defer { busy = false }
+        clear()
+        let stamp = generation
+        try await connect(session, catalog, stamp)
+        do { _ = try await Purchases.shared.restorePurchases() }
+        catch {
+            _ = try checked(session, stamp)
+            throw Issue.verification
+        }
+        return try await reconcile(session, stamp, refresh)
+    }
+}
+#endif
