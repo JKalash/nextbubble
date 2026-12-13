@@ -31,7 +31,7 @@ struct SamPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text((context ?? .copy).rawValue).font(.caption2.bold())
+            Text((context ?? .copy).rawValue).font(Quiet.kicker)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(Quiet.card, in: Capsule())
                 .accessibilityIdentifier("sam.context")
@@ -40,13 +40,13 @@ struct SamPreview: View {
             } else {
                 VStack(alignment: .leading, spacing: 7) {
                     Text("**“yeah” to what?** Alone it could mean anything. A screenshot shows what came before.")
-                        .font(.subheadline)
+                        .font(Quiet.text)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 6) { choices }.fixedSize(horizontal: true, vertical: false)
                         VStack(alignment: .leading, spacing: 4) { choices }
                     }
                     Text("Take a screenshot → tap its preview → Share → NextBubble. No Photos access.")
-                        .font(.caption).foregroundStyle(Quiet.muted)
+                        .font(Quiet.caption).foregroundStyle(Quiet.muted)
                 }
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Quiet.card, in: RoundedRectangle(cornerRadius: 12))
@@ -58,7 +58,7 @@ struct SamPreview: View {
         .sheet(isPresented: $presented) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(step.rawValue).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text(step.rawValue).font(Quiet.sans(25, .semibold, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($headingFocused)
                     switch step {
                     case .preview: preview
@@ -104,11 +104,11 @@ struct SamPreview: View {
 
     @ViewBuilder private var preview: some View {
         Text("In the chat, take a screenshot, tap the preview and choose Share. No Photos access needed.")
-            .font(.subheadline).foregroundStyle(Quiet.muted)
+            .font(Quiet.text).foregroundStyle(Quiet.muted)
         VStack(alignment: .leading, spacing: 7) {
-            Text("Sam · screenshot preview").font(.caption.bold()).foregroundStyle(Quiet.muted)
+            Text("Sam · screenshot preview").font(Quiet.kicker).foregroundStyle(Quiet.muted)
             ForEach(Self.lines.indices, id: \.self) { i in
-                Text(Self.lines[i]).font(.subheadline)
+                Text(Self.lines[i]).font(Quiet.text)
                     .padding(.vertical, 8).padding(.horizontal, 12)
                     .foregroundStyle(i < 2 ? Quiet.paper : Quiet.ink)
                     .background(i < 2 ? Quiet.teal : Quiet.stone, in: RoundedRectangle(cornerRadius: 16))
@@ -124,7 +124,7 @@ struct SamPreview: View {
 
     @ViewBuilder private var share: some View {
         Text("Pick NextBubble in the share sheet. Try it here with Sam’s fictional chat.")
-            .font(.subheadline).foregroundStyle(Quiet.muted)
+            .font(Quiet.text).foregroundStyle(Quiet.muted)
         Button {
             advance(.review)
         } label: {
@@ -132,7 +132,7 @@ struct SamPreview: View {
                 Image(systemName: "bubble.left.fill").foregroundStyle(Quiet.mint)
                     .frame(width: 44, height: 44).background(Quiet.deep, in: RoundedRectangle(cornerRadius: 11))
                     .accessibilityHidden(true)
-                Text("NextBubble").font(.headline)
+                Text("NextBubble").font(Quiet.headline)
                 Spacer()
                 Image(systemName: "chevron.right").accessibilityHidden(true)
             }
@@ -149,7 +149,7 @@ struct SamPreview: View {
 
     @ViewBuilder private var review: some View {
         Text("Read on this iPhone. You asked about Jake. Check the speaker and leave out the door code.")
-            .font(.subheadline).foregroundStyle(Quiet.muted)
+            .font(Quiet.text).foregroundStyle(Quiet.muted)
         VStack(spacing: 0) {
             line(0)
             Divider()
@@ -170,7 +170,7 @@ struct SamPreview: View {
         .background(Quiet.card, in: RoundedRectangle(cornerRadius: 16))
         if !speakerSet {
             Text("One line is unsure. Tap it to set the speaker.")
-                .font(.footnote).padding(10).background(Quiet.amber, in: RoundedRectangle(cornerRadius: 12))
+                .font(Quiet.caption).padding(10).background(Quiet.amber, in: RoundedRectangle(cornerRadius: 12))
         }
         Button(!speakerSet ? "Set the speaker first" : !leftOut ? "Leave out the door code" : "Use 3 lines in keyboard") {
             guard speakerSet && leftOut else { return }
@@ -195,10 +195,10 @@ struct SamPreview: View {
         let mine = i < 2 && !unsure
         return VStack(alignment: .leading, spacing: 4) {
             Text(unsure ? "Unsure · tap to set" : excluded ? "Left out" : mine ? "You" : "Sam")
-                .font(.caption2.bold()).padding(.horizontal, 7).padding(.vertical, 2)
+                .font(Quiet.kicker).padding(.horizontal, 7).padding(.vertical, 2)
                 .foregroundStyle(mine ? Quiet.paper : Quiet.ink)
                 .background(unsure ? Quiet.amber : mine ? Quiet.teal : Quiet.stone, in: RoundedRectangle(cornerRadius: 6))
-            Text(Self.lines[i]).font(.subheadline).strikethrough(excluded)
+            Text(Self.lines[i]).font(Quiet.text).strikethrough(excluded)
                 .foregroundStyle(excluded ? Quiet.muted : Quiet.ink)
         }
         .padding(.vertical, 9).padding(.horizontal, 12)
@@ -208,11 +208,11 @@ struct SamPreview: View {
 
     @ViewBuilder private var match: some View {
         Text("Imagine two saved chats with the same name. Only use earlier messages if you’re sure.")
-            .font(.subheadline).foregroundStyle(Quiet.muted)
+            .font(Quiet.text).foregroundStyle(Quiet.muted)
         forSam(.hiking, "Hiking · 6 lines", "2 matching lines")
         forSam(.work, "Work · 4 lines", "No matching lines")
         Button { choose(.screenshot) } label: {
-            Text("Use just this screenshot").font(.subheadline.bold()).padding(.horizontal, 14)
+            Text("Use just this screenshot").font(Quiet.action).padding(.horizontal, 14)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .foregroundStyle(Quiet.paper).background(Quiet.ink, in: Capsule())
         }
@@ -222,9 +222,9 @@ struct SamPreview: View {
     private func forSam(_ selected: Context, _ detail: String, _ overlap: String) -> some View {
         Button { choose(selected) } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Sam").font(.headline)
-                Text(detail).font(.subheadline).foregroundStyle(Quiet.muted)
-                Text(overlap).font(.footnote.bold()).foregroundStyle(Quiet.deep)
+                Text("Sam").font(Quiet.headline)
+                Text(detail).font(Quiet.text).foregroundStyle(Quiet.muted)
+                Text(overlap).font(Quiet.label).foregroundStyle(Quiet.deep)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14).background(Quiet.card, in: RoundedRectangle(cornerRadius: 16))
@@ -254,9 +254,9 @@ struct SamPreview: View {
         return VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(copy ? "Last copy only" : "Your question about Jake")
-                    .textCase(.uppercase).font(.caption2.bold()).foregroundStyle(Quiet.muted)
+                    .textCase(.uppercase).font(Quiet.kicker).foregroundStyle(Quiet.muted)
                 Text(copy ? "It sounds like a yes, but to what?" : "Sam seems to be saying yes to inviting Jake. The emoji could mean a few things.")
-                    .font(.custom("Fraunces-MediumItalic", size: 16, relativeTo: .body)).foregroundStyle(Quiet.clay)
+                    .font(Tour.meaning(16)).foregroundStyle(Quiet.clay)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10).background(Quiet.card, in: RoundedRectangle(cornerRadius: 12))
@@ -267,8 +267,8 @@ struct SamPreview: View {
                         Spacer()
                         Text(count)
                     }
-                    .textCase(.uppercase).font(.caption2.bold()).foregroundStyle(Quiet.deep)
-                    Text(choices[index].1).font(.callout)
+                    .textCase(.uppercase).font(Quiet.kicker).foregroundStyle(Quiet.deep)
+                    Text(choices[index].1).font(Quiet.text)
                 }
                 .contentShape(Rectangle())
                 .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
@@ -292,7 +292,7 @@ struct SamPreview: View {
                     Button("Insert") { insert(choices[index].1) }.buttonStyle(SamplePill(primary: true))
                         .accessibilityIdentifier("sam.insert")
                 }
-                .font(.subheadline.bold()).foregroundStyle(Quiet.deep)
+                .font(Quiet.action).foregroundStyle(Quiet.deep)
             }
             .padding(9).background(Quiet.mint, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Quiet.teal))
@@ -302,7 +302,7 @@ struct SamPreview: View {
     private struct SamplePill: ButtonStyle {
         var primary = false
         func makeBody(configuration: Configuration) -> some View {
-            configuration.label.font(.footnote.bold())
+            configuration.label.font(Quiet.label)
                 .padding(.horizontal, 12).frame(minHeight: 44)
                 .foregroundStyle(configuration.role == .destructive ? Color.red : primary ? Quiet.paper : Quiet.ink)
                 .background(primary ? Quiet.teal : Quiet.stone, in: Capsule())

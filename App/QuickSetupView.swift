@@ -73,22 +73,22 @@ private struct Welcome: View {
                         QuietBrand()
                     }
                     Spacer(minLength: 0)
-                    Button("Set up now", action: skip).font(.subheadline.bold()).foregroundStyle(Quiet.muted)
+                    Button("Set up now", action: skip).font(Quiet.action).foregroundStyle(Quiet.muted)
                         .frame(minHeight: 44).accessibilityIdentifier("tour.skip")
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Know what they mean.").font(.title.bold()).tracking(-0.9)
-                    Text("Say what you mean.").font(Tour.serif(32, italic: true)).foregroundStyle(Quiet.clay)
+                    Text("Know what they mean.").font(Quiet.sans(33, .semibold, relativeTo: .title)).tracking(-0.9)
+                    Text("Say what you mean.").font(Tour.meaning(32)).foregroundStyle(Quiet.clay)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
                 Text("Try the keyboard in a conversation. Which one feels familiar?")
-                    .font(.body).foregroundStyle(Quiet.muted).lineSpacing(3)
+                    .font(Quiet.text).foregroundStyle(Quiet.muted).lineSpacing(3)
                 VStack(spacing: 10) {
                     ForEach(SampleScenario.allCases) { scene in
                         Button { scenario = scene } label: {
                             VStack(alignment: .leading, spacing: 7) {
-                                Text(scene.hook).font(.footnote.bold()).foregroundStyle(Quiet.deep)
+                                Text(scene.hook).font(Quiet.label).foregroundStyle(Quiet.deep)
                                 SampleBubble(line: scene.incoming)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -101,7 +101,7 @@ private struct Welcome: View {
                     }
                 }
                 Text("Fictional chats. No sign-in or permissions. Nothing you type here leaves this preview.")
-                    .font(.footnote).foregroundStyle(Quiet.muted)
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
                 VStack(alignment: .leading, spacing: 0) {
                     Button("Just look around first", action: explore).frame(minHeight: 44)
                     Button("Start my own chat") { practice = true }
@@ -109,7 +109,7 @@ private struct Welcome: View {
                     Button("Show me how it works", action: start).frame(minHeight: 44)
                         .accessibilityHint("Five guided examples, available offline")
                 }
-                .foregroundStyle(Quiet.deep).font(.subheadline.bold())
+                .foregroundStyle(Quiet.deep).font(Quiet.action)
             }
             .padding(.horizontal, 18).padding(.vertical, 10)
             .frame(maxWidth: 570).frame(maxWidth: .infinity)
@@ -202,9 +202,9 @@ private struct Recap: View {
         ("Type, pause, Use", "Write in English, get it in their language.", Tour.wash, Tour.teal),
         (
             "Screenshot for the full story", "Share → NextBubble when one message isn’t enough.",
-            Tour.color(0xE3E0F7), Tour.color(0x43378A)
+            Quiet.stone, Quiet.ink
         ),
-        ("Lightbulb when unsure", "A calm second opinion before you reply.", Tour.color(0xFFF3DA), Tour.ochre),
+        ("Lightbulb when unsure", "A calm second opinion before you reply.", Quiet.amber, Tour.ochre),
     ]
 
     var body: some View {
@@ -218,14 +218,14 @@ private struct Recap: View {
                 Text("50 SPARKS · ALL FIVE MOMENTS").tracking(1).font(Tour.body(12, .bold)).foregroundStyle(
                     Tour.ochre)
                 (Text("You’ve got ")
-                    + Text("the basics.").font(Tour.serif(34, italic: true)).foregroundColor(Tour.teal))
-                    .font(Tour.serif(34)).tracking(-0.6).multilineTextAlignment(.center)
+                    + Text("the basics.").font(Tour.meaning(34)).foregroundColor(Tour.teal))
+                    .font(Tour.heading(34)).tracking(-0.6).multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
                     ForEach(moves.indices, id: \.self) { i in
                         let move = moves[i]
                         HStack(spacing: 12) {
-                            Text("\(i+1)").font(Tour.serif(17)).foregroundStyle(move.3)
+                            Text("\(i+1)").font(Tour.heading(17)).foregroundStyle(move.3)
                                 .frame(minWidth: 36, minHeight: 36).background(
                                     move.2, in: RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 2) {

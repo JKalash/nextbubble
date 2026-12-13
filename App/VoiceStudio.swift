@@ -162,7 +162,7 @@ struct VoiceStudio: View {
     private var choose: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Who are you texting?").font(Tour.serif(33)).accessibilityAddTraits(.isHeader)
+                Text("Who are you texting?").font(Tour.heading(33)).accessibilityAddTraits(.isHeader)
                 Text(live ? "They’ll text first. You steer the conversation for three messages. Try a real dilemma with fictional details." :
                      "Write your own side of a conversation. Try a starting line below or make one up.")
                     .foregroundStyle(Tour.muted)
@@ -217,7 +217,7 @@ struct VoiceStudio: View {
                 if scene == title { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tour.teal) }
             }
             .font(Tour.body(14, .semibold)).padding(14).frame(maxWidth: .infinity)
-            .background(scene == title ? Tour.wash : .white, in: RoundedRectangle(cornerRadius: 18))
+            .background(scene == title ? Tour.wash : Quiet.card, in: RoundedRectangle(cornerRadius: 18))
         }.buttonStyle(TourReadableButton()).accessibilityAddTraits(scene == title ? .isSelected : [])
     }
 
@@ -240,7 +240,7 @@ struct VoiceStudio: View {
     private var conversation: some View {
         VStack(spacing: 10) {
             VStack(spacing: 4) {
-                Text(role).font(Tour.serif(22)).lineLimit(2)
+                Text(role).font(Tour.heading(22)).lineLimit(2)
                 Text(live ? "Practice · \(language.name) · OpenAI" : "Practice · You write both sides")
                     .font(Tour.body(12)).foregroundStyle(Tour.muted)
             }
@@ -254,13 +254,13 @@ struct VoiceStudio: View {
                         ForEach(lines) { line in
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(line.text)
-                                    .foregroundStyle(line.mine ? Color.white : Tour.ink)
+                                    .foregroundStyle(line.mine ? Quiet.paper : Tour.ink)
                                     .padding(.horizontal, 15).padding(.vertical, 11)
-                                    .background(line.mine ? Tour.deep : .white, in: RoundedRectangle(cornerRadius: 19))
+                                    .background(line.mine ? Tour.deep : Quiet.card, in: RoundedRectangle(cornerRadius: 19))
                                     .accessibilityLabel((line.mine ? "You. " : "Them. ") + line.text)
                                 if let meaning = line.meaning {
                                     if revealed.contains(line.id) {
-                                        Text(meaning).font(Tour.serif(16, italic: true)).foregroundStyle(Tour.peach)
+                                        Text(meaning).font(Tour.meaning(16)).foregroundStyle(Tour.peach)
                                     } else {
                                         Button {
                                             withAnimation(changes) { _ = revealed.insert(line.id) }
@@ -377,7 +377,7 @@ struct VoiceStudio: View {
                     }
                 Button(action: submit) {
                     Image(systemName: "arrow.up").font(.headline).frame(width: 44, height: 44)
-                        .foregroundStyle(.white).background(text.isEmpty ? Tour.soft : Tour.teal, in: Circle())
+                        .foregroundStyle(Quiet.paper).background(text.isEmpty ? Tour.soft : Tour.teal, in: Circle())
                 }.disabled(text.isEmpty).accessibilityLabel("Add to practice chat").accessibilityIdentifier("voice.send")
             }
         }
@@ -389,7 +389,7 @@ struct VoiceStudio: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(option.text)
             if let meaning = option.meaning {
-                Text(meaning).font(Tour.serif(14, italic: true)).foregroundStyle(Tour.peach)
+                Text(meaning).font(Tour.meaning(14)).foregroundStyle(Tour.peach)
             }
         }.multilineTextAlignment(.leading)
     }
@@ -487,7 +487,7 @@ struct VoiceStudio: View {
             VStack(alignment: .leading, spacing: 18) {
                 let same = suggestions.count == 2 && suggestions[0].text == suggestions[1].text
                 Text(same ? "How would you say it?" : "What sounds like you?")
-                    .font(Tour.serif(32)).accessibilityAddTraits(.isHeader)
+                    .font(Tour.heading(32)).accessibilityAddTraits(.isHeader)
                 if request != nil { TourDots() }
                 if same {
                     Text("You need a moment to check. Both drafts came out the same, so here’s just one.")

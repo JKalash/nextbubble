@@ -27,6 +27,7 @@ import XCTest
     private var draft: XCUIElement { app.descendants(matching: .any)["preview.draft"].firstMatch }
 
     private func shot(_ name: String) {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.45))
         let capture = XCTAttachment(screenshot: app.screenshot())
         capture.name = name
         capture.lifetime = .keepAlways
@@ -91,8 +92,10 @@ import XCTest
         tap("dani.previous")
         tap("dani.insert")
         XCTAssertEqual(draft.value as? String, "sorry, i can’t this saturday")
-        draft.tap()
+        // A second tap can select and replace the final word. Tap once at the trailing edge.
+        draft.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         draft.typeText(" love")
+        XCTAssertEqual(draft.value as? String, "sorry, i can’t this saturday love")
         tap("preview.send")
         XCTAssertTrue(app.staticTexts["You made it your own."].waitForExistence(timeout: 5))
         shot("DaniEdited")

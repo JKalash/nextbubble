@@ -180,7 +180,7 @@ struct AccountView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Account and plan")
-                    .font(.title.bold()).tracking(-0.6)
+                    .font(Quiet.title).tracking(-0.6)
                     .accessibilityAddTraits(.isHeader)
                 if let current = session, current.pendingDeletion == true {
                     deletionReminder(current)
@@ -191,7 +191,7 @@ struct AccountView: View {
                 }
                 if busy { ProgressView().frame(maxWidth: .infinity) }
                 if let message {
-                    Text(message).font(.callout).accessibilityLabel(message)
+                    Text(message).font(Quiet.text).accessibilityLabel(message)
                         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Quiet.stone, in: RoundedRectangle(cornerRadius: 16))
                 }
@@ -327,10 +327,10 @@ struct AccountView: View {
     private var signInCard: some View {
         AccountCard {
             if LiveService.ready {
-                Text("Not signed in").font(.headline)
+                Text("Not signed in").font(Quiet.headline)
                 Text("You can type and look around without an account. Sign in with Apple for live help and your daily allowance.")
                 Text("Chats and wording stay on this iPhone. You choose what to share after signing in.")
-                    .font(.subheadline).foregroundStyle(Quiet.muted)
+                    .font(Quiet.text).foregroundStyle(Quiet.muted)
                 if let challenge = attempt {
                     SignInWithAppleButton(.continue) { request in
                         request.nonce = challenge.nonce
@@ -344,7 +344,7 @@ struct AccountView: View {
                     Button("Try connecting again") { run { try await load() } }
                 }
             } else {
-                Text("Try it offline").font(.title2.bold())
+                Text("Try it offline").font(Quiet.sans(25, .semibold, relativeTo: .title2))
                 Text("Live replies aren’t configured in this build. You can still practice offline.")
                     .foregroundStyle(.secondary)
             }
@@ -353,24 +353,24 @@ struct AccountView: View {
 
     private func accountActions(_ current: LiveSession) -> some View {
         AccountCard {
-            Text("Signed in with Apple").font(.headline)
+            Text("Signed in with Apple").font(Quiet.headline)
             Text("Your saved conversations and wording belong to this account on this iPhone.")
-                .font(.footnote).foregroundStyle(Quiet.muted)
+                .font(Quiet.caption).foregroundStyle(Quiet.muted)
             Divider()
             Button("Sign out") { run { try await disconnect(current, delete:false) } }
-                .font(.headline).frame(minHeight: 44)
+                .font(Quiet.headline).frame(minHeight: 44)
             Text(current.pendingDeletion == true
                  ? "Signing out removes this reminder. It won’t retry deletion."
                  : "Hides your chats and wording until you sign back in here. You can still type.")
-                .font(.footnote).foregroundStyle(Quiet.muted)
+                .font(Quiet.caption).foregroundStyle(Quiet.muted)
             if current.pendingDeletion != true {
                 Divider()
                 Button("Delete account", role:.destructive) { requestDeletion(current) }
-                    .font(.headline).frame(minHeight: 44)
+                    .font(Quiet.headline).frame(minHeight: 44)
             }
             if showsBilling {
                 Text("Deleting your account doesn’t cancel an Apple subscription.")
-                    .font(.footnote).foregroundStyle(Quiet.muted)
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
             }
         }.disabled(busy)
     }
@@ -386,7 +386,7 @@ struct AccountView: View {
             Divider()
             Link("Terms of use", destination: URL(string:"https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
                 .frame(minHeight: 44)
-        }.font(.subheadline.weight(.semibold))
+        }.font(Quiet.action)
     }
 
     @ViewBuilder private var localData: some View {
@@ -424,7 +424,7 @@ struct AccountView: View {
             Text(session == nil
                  ? "Anyone using this app while signed out can see chats saved while signed out. Account chats stay separate."
                  : "You stay signed in. Your allowance, photos and messages in other apps are unchanged.")
-                .font(.footnote).foregroundStyle(Quiet.muted)
+                .font(Quiet.caption).foregroundStyle(Quiet.muted)
         }
         if unassignedData {
             AccountCard {
@@ -444,7 +444,7 @@ struct AccountView: View {
                     }
 
                 Text("Earlier builds may have saved a personal API key, settings and chats here. They stay separate from your account and aren’t used for replies.")
-                    .font(.footnote).foregroundStyle(Quiet.muted)
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
             }
         }
     }
@@ -456,7 +456,7 @@ struct AccountView: View {
 
     private func deletionReminder(_ current: LiveSession) -> some View {
         AccountCard {
-            Text("Account deletion unconfirmed").font(.headline)
+            Text("Account deletion unconfirmed").font(Quiet.headline)
             Text("Live replies are off. We won’t retry automatically. Reconnect and try again to finish deleting your account.")
             Button("Try deleting again", role: .destructive) { requestDeletion(current) }
             Button("Dismiss reminder") {
@@ -496,7 +496,7 @@ struct AccountView: View {
     private var liveControls: some View {
         Group {
             Toggle("Allow live replies", isOn: Binding(get:{ session?.consent == true }, set:{ setConsent($0) }))
-                .font(.headline)
+                .font(Quiet.headline)
                 .disabled(busy && session?.consent != true)
                 .alert("When should this account suggest replies?", isPresented:$chooseMode) {
                     Button("Only when I tap") { setConsent(true, automatic:false) }
@@ -538,12 +538,12 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("NextBubble sends selected text and writing examples through our service to OpenAI. Screenshots are read on your iPhone. Only the extracted text can be sent.")
             if let mode = sources?.proposedMode {
-                Text(mode ? "When I copy" : "Only when I tap").font(.subheadline.bold())
+                Text(mode ? "When I copy" : "Only when I tap").font(Quiet.action)
             }
             Text(sources?.description ?? "Check automatic sharing in What it does before allowing live replies.")
             Text("Share only what you have permission to use.")
         }
-        .font(.subheadline).foregroundStyle(Quiet.muted)
+        .font(Quiet.text).foregroundStyle(Quiet.muted)
     }
 
     private func meter(_ title: String, _ key: KeyPath<Allowance, Int>, in account: LiveAccount) -> some View {
@@ -561,7 +561,7 @@ struct AccountView: View {
                 if !vertical { Spacer(minLength: 0) }
                 Text(detail).monospacedDigit().foregroundStyle(Quiet.muted)
                     .accessibilityHidden(true)
-            }.font(.subheadline)
+            }.font(Quiet.text)
             GeometryReader { proxy in
                 Capsule().fill(Quiet.stone)
                     .overlay(alignment: .leading) {
@@ -585,26 +585,26 @@ struct AccountView: View {
             end == nil ? "Today’s free allowance" : "Tester allowance"
         return AccountCard {
             if stale {
-                Text("Daily allowance").font(.headline)
+                Text("Daily allowance").font(Quiet.headline)
                 Text("Refresh to check your current allowance.")
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(title).font(.headline).fixedSize()
+                        Text(title).font(Quiet.headline).fixedSize()
                         Spacer(minLength: 4)
                         resetTime(account).fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.headline)
+                        Text(title).font(Quiet.headline)
                         resetTime(account)
                     }
                 }
                 if account.billingVerificationPending == true {
-                    Text("Free limits apply until access is verified.").font(.subheadline)
+                    Text("Free limits apply until access is verified.").font(Quiet.text)
                 }
                 if let end {
                     Text("Free tester access until \(end.formatted(date:.abbreviated, time:.shortened)). No charge when it ends.")
-                        .font(.subheadline)
+                        .font(Quiet.text)
                 }
                 meter("Language previews", \.translation, in: account)
                 meter("Reply requests", \.reply, in: account)
@@ -615,15 +615,15 @@ struct AccountView: View {
                     }
                     Text("Translations and Polish share the language preview allowance.")
                     Text("Swiping through ideas you already have costs nothing.")
-                }.font(.footnote).foregroundStyle(Quiet.muted)
+                }.font(Quiet.caption).foregroundStyle(Quiet.muted)
             }
             Button("Refresh allowance") { run { try await load() } }
-                .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                .font(Quiet.action).frame(minHeight: 44)
             if account.isFreePilot {
                 Divider()
                 DisclosureGroup("Tester ID") {
                     Text("This ID identifies your account. Share it privately only with the NextBubble team to request extra test access.")
-                        .font(.subheadline)
+                        .font(Quiet.text)
                     Text(account.accountID.uuidString.lowercased())
                         .font(.callout.monospaced()).textSelection(.enabled)
                 }.id(account.accountID)
@@ -633,7 +633,7 @@ struct AccountView: View {
 
     private func resetTime(_ account: LiveAccount) -> some View {
         Text("Resets at \(account.reset.formatted(date: .omitted, time: .shortened))")
-            .font(.footnote).foregroundStyle(Quiet.muted)
+            .font(Quiet.caption).foregroundStyle(Quiet.muted)
     }
 
     #if NEXTBUBBLE_SALES
@@ -641,12 +641,12 @@ struct AccountView: View {
         let account = signedIn.account
         return AccountCard {
             if !account.paid {
-                Text("NextBubble Plus").font(.headline)
+                Text("NextBubble Plus").font(Quiet.headline)
                 Text("\(account.plus.reply) reply requests, \(account.plus.guidance) deeper reads and \(account.plus.translation) language previews each day.")
                 if let product, let price = StoreAccess.price(for:product,account:account), LiveService.privacy != nil {
                     Text(price).font(.title3.bold())
                     Text("Your Apple Account is charged at confirmation. Renews automatically until canceled. Manage or cancel in the App Store.")
-                        .font(.subheadline)
+                        .font(Quiet.text)
                     if AppStore.canMakePayments {
                         Button("Subscribe to Plus") {
                             checkPurchase(signedIn) { try await StoreAccess.purchase(product, for:signedIn) }
@@ -657,7 +657,7 @@ struct AccountView: View {
                     Button("Reload price") { run { try await load() } }
                 }
             }
-            if let storeMessage { Text(storeMessage).font(.callout) }
+            if let storeMessage { Text(storeMessage).font(Quiet.text) }
             Button("Restore purchases") {
                 checkPurchase(signedIn) {
                     _ = try StoreAccess.current(signedIn)

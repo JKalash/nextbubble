@@ -32,7 +32,7 @@ enum SampleScenario: String, Identifiable, CaseIterable {
 struct QuietPill: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.subheadline.bold()).multilineTextAlignment(.center)
+        configuration.label.font(Quiet.action).multilineTextAlignment(.center)
             .foregroundStyle(Quiet.paper).padding(.horizontal, 15).padding(.vertical, 7)
             .frame(minHeight: 44).background(Quiet.teal, in: Capsule())
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
@@ -45,9 +45,9 @@ struct SampleBubble: View {
     var prompt: String? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: line).font(.subheadline)
+            Text(verbatim: line).font(Quiet.text)
                 .foregroundStyle(mine ? Quiet.paper : Quiet.ink)
-            if let prompt { Text(prompt).font(.caption.bold()).foregroundStyle(Quiet.deep) }
+            if let prompt { Text(prompt).font(Quiet.kicker).foregroundStyle(Quiet.deep) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12).padding(.vertical, 9)
@@ -122,7 +122,7 @@ struct SampleConversation: View {
                 .defaultScrollAnchor(.bottom)
             }
         }
-        .font(.subheadline).foregroundStyle(Quiet.ink)
+        .font(Quiet.text).foregroundStyle(Quiet.ink)
         .background(Quiet.chat.ignoresSafeArea())
         .tint(Quiet.teal).buttonStyle(.plain)
         .task(id: draft) {
@@ -144,13 +144,13 @@ struct SampleConversation: View {
             Button(action: leave) { Label("Back", systemImage: "chevron.left").frame(minHeight: 44) }
             Spacer(minLength: 0)
             VStack(spacing: 2) {
-                Text(scene.name).font(.headline)
-                Text("Offline practice · fictional chat").font(.caption).foregroundStyle(Quiet.muted)
+                Text(scene.name).font(Quiet.headline)
+                Text("Offline practice · fictional chat").font(Quiet.caption).foregroundStyle(Quiet.muted)
             }.multilineTextAlignment(.center)
             Spacer(minLength: 0)
             Button("Setup", action: setup).frame(minHeight: 44)
         }
-        .font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, 4)
+        .font(Quiet.action).padding(.horizontal, 14).padding(.vertical, 4)
         .background(Quiet.card)
     }
 
@@ -169,7 +169,7 @@ struct SampleConversation: View {
                 SampleBubble(line: scene.incoming, prompt: copied ? "Copied" : "Tap to copy")
                     .tourHalo(!copied, color: Quiet.teal)
             }
-            .disabled(copied).accessibilityIdentifier("preview.copy")
+            .buttonStyle(TourReadableButton()).disabled(copied).accessibilityIdentifier("preview.copy")
             if let first {
                 outgoing(first)
                 SampleBubble(line: scene.followUp.line)
@@ -206,7 +206,7 @@ struct SampleConversation: View {
     private var keyboard: some View {
         VStack(alignment: .leading, spacing: 7) {
             if !copied {
-                Text("Tap their message to copy it.").font(.subheadline)
+                Text("Tap their message to copy it.").font(Quiet.text)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Quiet.card, in: RoundedRectangle(cornerRadius: 12))
             } else if first != nil {
@@ -221,7 +221,7 @@ struct SampleConversation: View {
                         draft = applied.previous
                         focused = false
                         previewReady = true
-                    }.font(.subheadline.bold()).frame(minHeight: 44).accessibilityIdentifier("preview.undo")
+                    }.font(Quiet.action).frame(minHeight: 44).accessibilityIdentifier("preview.undo")
                 }
             } else if !empty && scene != .lucia {
                 Text("Your own draft. Tap ↑ to send in practice.").padding(8)
@@ -233,7 +233,7 @@ struct SampleConversation: View {
                 }
             }
             if focused {
-                Button("Hide keyboard") { focused = false }.font(.subheadline.bold()).frame(minHeight: 44)
+                Button("Hide keyboard") { focused = false }.font(Quiet.action).frame(minHeight: 44)
             } else if !size.isAccessibilitySize {
                 keys
             }
@@ -242,7 +242,7 @@ struct SampleConversation: View {
     }
 
     private func meaning(_ text: String) -> some View {
-        Text(text).font(Tour.serif(16, italic: true)).foregroundStyle(Quiet.clay)
+        Text(text).font(Tour.meaning(16)).foregroundStyle(Quiet.clay)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -251,15 +251,15 @@ struct SampleConversation: View {
             Text("Your original is in the box. Edit it or tap ↑ to send in practice.").padding(8)
         } else if let example, previewReady {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Spanish preview").font(.caption.bold()).foregroundStyle(Quiet.deep)
-                Text(example.spanish).font(.headline)
+                Text("Spanish preview").font(Quiet.kicker).foregroundStyle(Quiet.deep)
+                Text(example.spanish).font(Quiet.headline)
                 meaning(example.meaning)
-                Text("Only the Spanish goes into your message.").font(.footnote).foregroundStyle(Quiet.muted)
+                Text("Only the Spanish goes into your message.").font(Quiet.caption).foregroundStyle(Quiet.muted)
                 HStack {
                     Button("Use Spanish") { insert(example.spanish) }.buttonStyle(QuietPill())
                         .accessibilityIdentifier("preview.apply")
                     Button("Keep mine") { kept = true; focused = false }
-                        .font(.subheadline.bold()).padding(.horizontal, 10).frame(minHeight: 44)
+                        .font(Quiet.action).padding(.horizontal, 10).frame(minHeight: 44)
                         .accessibilityIdentifier("preview.keep")
                 }
             }
@@ -271,7 +271,7 @@ struct SampleConversation: View {
             VStack(alignment: .leading, spacing: 5) {
                 if empty {
                     meaning("I’d love to see you, but I don’t know yet if I can on Friday.")
-                    Text("Friday is still open").font(.footnote.bold()).foregroundStyle(Quiet.muted)
+                    Text("Friday is still open").font(Quiet.label).foregroundStyle(Quiet.muted)
                     Text("Write in English or try a sample draft.").padding(.top, 5)
                 } else {
                     Text("This preview only translates sample lines. Keep your wording or try one of these.")
@@ -322,9 +322,9 @@ struct SampleConversation: View {
                 }
                 Button("return") { write(draft + "\n") }.frame(width: 86, height: 42)
                     .background(Quiet.stone, in: RoundedRectangle(cornerRadius: 8))
-            }.font(.footnote)
+            }.font(Quiet.caption)
         }
-        .disabled(!copied).accessibilityHidden(true)
+        .allowsHitTesting(copied).accessibilityHidden(true)
     }
 
     private func keyRow(_ letters: String) -> some View {
@@ -343,12 +343,12 @@ struct SampleConversation: View {
             VStack(alignment: .leading, spacing: 12) {
                 let changed = applied.map { $0.suggestion != message } ?? false
                 Text(changed ? "You made it your own." : "That’s your conversation.")
-                    .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    .font(Quiet.sans(25, .semibold, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
                 outgoing(message)
                 Text(changed
                      ? "You changed the wording. With learning on, the keyboard can pick up repeated edits. This exercise stays here."
                      : "That was practice. Nothing went to another person.")
-                    .font(.subheadline).foregroundStyle(Quiet.muted)
+                    .font(Quiet.text).foregroundStyle(Quiet.muted)
                 if first == nil {
                     Button {
                         first = message
@@ -358,7 +358,7 @@ struct SampleConversation: View {
                         .buttonStyle(QuietPill()).accessibilityIdentifier("preview.more")
                 }
                 Button(action: setup) {
-                    Text("Put it in my keyboard").font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+                    Text("Put it in my keyboard").font(Quiet.headline).frame(maxWidth: .infinity, minHeight: 50)
                         .foregroundStyle(Quiet.paper).background(Quiet.ink, in: Capsule())
                 }
                 Button("Try another situation", action: leave).frame(maxWidth: .infinity, minHeight: 44)

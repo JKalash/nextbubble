@@ -75,7 +75,7 @@ struct SetupPermissionChoice: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Automatic help & learning").font(.headline)
+            Text("Automatic help & learning").font(Quiet.headline)
             #if NEXTBUBBLE_HOSTED
             Text("While open, the keyboard can automatically send new copies, foreign-language selections, paused drafts for translation and text from clear screenshots you share for replies through our service to OpenAI.")
             #else
@@ -108,7 +108,7 @@ struct SetupPermissionChoice: View {
             Button(customizing ? "Back to all options" : "Choose individually") { customizing.toggle() }
                 .buttonStyle(.borderless).frame(minHeight: 44)
         }
-        .font(.subheadline)
+        .font(Quiet.text)
         .fixedSize(horizontal:false, vertical:true)
     }
 }

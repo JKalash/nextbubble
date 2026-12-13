@@ -394,6 +394,11 @@ import XCTest
         launch(true)
         tap("What it knows")
         tap("Saved conversations")
+        let previews = app.buttons["Show last messages"]
+        XCTAssertTrue(previews.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'I got the job'")).firstMatch.exists)
+        previews.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'I got the job'")).firstMatch.waitForExistence(timeout: 4))
         tap("Morgan")
         let privateLine = app.staticTexts["I got the job"]
         XCTAssertTrue(privateLine.waitForExistence(timeout:5))
@@ -478,6 +483,7 @@ import XCTest
         func openChat(_ clue: String) {
             launch(true)
             tap("What it knows")
+            XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Alex' AND label CONTAINS %@", clue)).firstMatch.exists)
             tap("Show last messages")
             let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Alex' AND label CONTAINS %@", clue)).firstMatch
             if !row.waitForExistence(timeout: 3) || !row.isHittable { app.swipeUp() }

@@ -14,14 +14,14 @@ struct CaptureConversationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             Text("Capture a conversation")
-                .font(.largeTitle.bold()).tracking(-1).accessibilityAddTraits(.isHeader)
+                .font(Quiet.title).tracking(-1).accessibilityAddTraits(.isHeader)
             if let pending {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Screenshot ready", systemImage: "text.viewfinder")
-                        .foregroundStyle(Style.accent).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Quiet.teal).font(Quiet.action)
                     Text(pending.title ?? "Conversation").font(.title2.bold()).lineLimit(1)
                     Text("Check the messages and who sent them. Available until \(pending.capturedAt.addingTimeInterval(ChatCapture.lifetime).formatted(date: .omitted, time: .shortened)).")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(Quiet.text).foregroundStyle(.secondary)
                     Button("Review screenshot") { openReview(pending) }
                         .buttonStyle(CompanionPrimaryButtonStyle())
                     Button("Discard capture", systemImage: "trash", role: .destructive) {
@@ -33,7 +33,7 @@ struct CaptureConversationView: View {
                     }
                     .font(.subheadline.weight(.medium)).frame(minHeight: 44)
                 }
-                .padding(16).cardSurface()
+                .padding(16).background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
                 .task(id: pending.id) {
                     let delay = pending.capturedAt.addingTimeInterval(ChatCapture.lifetime).timeIntervalSinceNow
                     try? await Task.sleep(for: .seconds(max(0, delay) + 0.1))
@@ -41,18 +41,18 @@ struct CaptureConversationView: View {
                 }
             } else {
                 Text("Copy one message, or share a screenshot to include the messages you can see.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(Quiet.text).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 11) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.title2.weight(.medium)).foregroundStyle(Style.accent)
-                        .frame(width: 44, height: 44).background(Style.accentWash, in: RoundedRectangle(cornerRadius: 13))
+                        .font(.title2.weight(.medium)).foregroundStyle(Quiet.teal)
+                        .frame(width: 44, height: 44).background(Quiet.mint, in: RoundedRectangle(cornerRadius: 13))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Share → NextBubble").font(.headline)
+                        Text("Share → NextBubble").font(Quiet.headline)
                         Text("Tap the screenshot preview in your chat, then share it to NextBubble.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(Quiet.text).foregroundStyle(.secondary)
                     }
                 }
                 Label("Confirm in the share sheet. Return to the keyboard and check the messages if asked.", systemImage: "keyboard")
@@ -62,10 +62,10 @@ struct CaptureConversationView: View {
                 }
                 .buttonStyle(CompanionPrimaryButtonStyle(prominent: pending == nil)).disabled(preparing)
                 Button("Try a sample", action: openSample)
-                    .font(.subheadline.weight(.semibold)).disabled(preparing).frame(minHeight: 32)
+                    .font(Quiet.action).disabled(preparing).frame(minHeight: 44)
             }
-            .padding(16).cardSurface(radius: 22)
-            if let error { Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.red) }
+            .padding(16).background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
+            if let error { Label(error, systemImage: "exclamationmark.circle").font(Quiet.caption).foregroundStyle(.red) }
         }
         .onAppear(perform: refresh)
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
@@ -83,7 +83,7 @@ struct CaptureConversationView: View {
             NavigationStack {
                 CaptureReviewView(draft: draft) { setupAfterReview = true }
             }
-            .tint(Style.accent)
+            .tint(Quiet.teal)
             .modifier(ConversationPrivacyCover())
         }
     }
@@ -203,7 +203,7 @@ private struct CaptureReviewView: View {
                 GroupDraftView(capture: capture, source: draft) { forGroup = false }
             } else if ready { readyView }
             else { reviewView }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+            if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
         }
         .navigationTitle(draft.source == .sample ? "Sample capture" : "Capture")
         .navigationBarTitleDisplayMode(.inline)
@@ -237,10 +237,10 @@ private struct CaptureReviewView: View {
                              : "Tap a message to fix its text. Change the speaker or exclude any private lines.")
             HStack {
                 if draft.source == .sample {
-                    Text(capture.title ?? "Conversation").lineLimit(1).font(.headline)
+                    Text(capture.title ?? "Conversation").lineLimit(1).font(Quiet.headline)
                 } else {
                     TextField("Name (optional)", text: $name)
-                        .font(.headline).autocorrectionDisabled().textFieldStyle(.roundedBorder)
+                        .font(Quiet.headline).autocorrectionDisabled().textFieldStyle(.roundedBorder)
                         .accessibilityLabel("Conversation name")
                 }
                 Spacer()
@@ -249,7 +249,7 @@ private struct CaptureReviewView: View {
                     .accessibilityHint("Swaps Me and Them for all included messages")
             }
             if let notice = capture.sizeNotice {
-                Label(notice, systemImage: "exclamationmark.triangle").font(.footnote)
+                Label(notice, systemImage: "exclamationmark.triangle").font(Quiet.caption)
             }
             VStack(spacing: 0) {
                 ForEach($capture.lines) { $line in
@@ -266,7 +266,7 @@ private struct CaptureReviewView: View {
                                     .accessibilityLabel("Edit \(line.speaker == .unknown ? "excluded" : "included") message")
                             }
                         }
-                        .font(.subheadline)
+                        .font(Quiet.text)
                         .foregroundStyle(line.speaker == .unknown ? .secondary : .primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Picker("Speaker for \(line.text)", selection: $line.speaker) {
@@ -281,7 +281,7 @@ private struct CaptureReviewView: View {
                     if line.id != capture.lines.last?.id { Divider().padding(.horizontal, 11) }
                 }
             }
-            .cardSurface()
+            .background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
             if draft.source != .sample, let prompt = capture.replyPrompt {
                 Label(prompt, systemImage: "arrowshape.turn.up.left")
                     .font(.subheadline.weight(.medium))
@@ -289,7 +289,7 @@ private struct CaptureReviewView: View {
                      ? "Include your earlier question here or add it in the keyboard before asking for suggestions."
                      : readiness != .ready ? "Review stays on this device. Live replies need setup."
                      : "Only the included messages go to the keyboard. With automatic screenshot replies on, it can send them to AI for suggestions.")
-                    .foregroundStyle(.secondary).font(.footnote)
+                    .foregroundStyle(.secondary).font(Quiet.caption)
             }
             Button(draft.source == .sample ? "Use this context" :
                    readiness == .ready ? "Use in the keyboard" : "Finish review", action: prepareForKeyboard)
@@ -299,11 +299,11 @@ private struct CaptureReviewView: View {
                     error = nil
                     forGroup = true
                 }
-                .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                .font(Quiet.action).frame(minHeight: 44)
             }
             if !hasIncoming {
                 Text("Choose at least one message from them to reply to.")
-                    .foregroundStyle(.secondary).font(.footnote)
+                    .foregroundStyle(.secondary).font(Quiet.caption)
             }
         }
     }
@@ -315,7 +315,7 @@ private struct CaptureReviewView: View {
             if draft.source == .sample {
                 ForEach(Array(capture.thread.turns.enumerated()), id: \.offset) { _, turn in
                     VStack(alignment: .leading) {
-                        Text(turn.speaker == .me ? "You" : "Sam").font(.caption.bold()).foregroundStyle(Style.accent)
+                        Text(turn.speaker == .me ? "You" : "Sam").font(.caption.bold()).foregroundStyle(Quiet.teal)
                         Text(turn.text)
                     }
                 }
@@ -407,7 +407,7 @@ private struct GroupDraftView: View {
                 CompanionHeading("For the group", detail: "Check names, times and places before copying. You choose where to paste.")
                 if source.source == .shared {
                     Text("Copying a draft also clears this screenshot from the keyboard.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(Quiet.caption).foregroundStyle(.secondary)
                 }
                 if result.replies.isEmpty {
                     Text(result.nextMove)
@@ -416,11 +416,11 @@ private struct GroupDraftView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(item.reply).font(.body)
                             if !item.meaning.isEmpty {
-                                Text(item.meaning).font(.subheadline).foregroundStyle(.secondary)
+                                Text(item.meaning).font(Quiet.text).foregroundStyle(.secondary)
                             }
                             Button("Copy draft", systemImage: "doc.on.doc") { copy(item.reply) }
                                 .buttonStyle(.bordered).disabled(copied)
-                        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).cardSurface()
+                        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
                     }
                 }
                 Button("Change details") { issue = nil; conversation.reset() }
@@ -436,18 +436,18 @@ private struct GroupDraftView: View {
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(selected ? Style.accent : .secondary)
-                            Text(line.text).font(.body).foregroundStyle(Style.ink)
+                                .foregroundStyle(selected ? Quiet.teal : .secondary)
+                            Text(line.text).font(.body).foregroundStyle(Quiet.ink)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                        }.padding(14).cardSurface()
+                        }.padding(14).background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
                     }.buttonStyle(.plain)
                     .accessibilityLabel(line.text)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .disabled(conversation.thinking)
                 }
                 Text("Only the selected messages go to AI. The chat title, saved conversations and writing examples stay out. Go back to edit a line.")
-                    .foregroundStyle(.secondary).font(.footnote)
+                    .foregroundStyle(.secondary).font(Quiet.caption)
                 if conversation.thinking {
                     ProgressView("Drafting a group request…")
                 } else {
@@ -456,7 +456,7 @@ private struct GroupDraftView: View {
                 }
             }
             if let problem = issue ?? conversation.coachError {
-                Text(problem).foregroundStyle(.red).font(.footnote)
+                Text(problem).foregroundStyle(.red).font(Quiet.caption)
             }
             if !copied {
                 Button("Back to messages", systemImage: "chevron.left", action: back).frame(minHeight: 44)
@@ -524,7 +524,7 @@ struct CaptureShortcutView: View {
                              icon: "bolt")
             if #available(iOS 18.0, *) {
                 VStack(alignment: .leading, spacing: 9) {
-                    Text("Add Capture Conversation").font(.headline)
+                    Text("Add Capture Conversation").font(Quiet.headline)
                     if let shortcutURL {
                         Button("Get the capture shortcut", systemImage: "arrow.up.right") { open(shortcutURL) }
                             .buttonStyle(CompanionPrimaryButtonStyle())
@@ -540,26 +540,26 @@ struct CaptureShortcutView: View {
                             Text("Add NextBubble’s Capture Chat Screenshot action. Choose the Take Screenshot result as its Screenshot input.")
                             Text("Name the shortcut Capture Conversation.")
                         }
-                        .padding(.top, 6).font(.subheadline).foregroundStyle(.secondary)
+                        .padding(.top, 6).font(Quiet.text).foregroundStyle(.secondary)
                     }.font(.subheadline.weight(.medium))
                 }
-                .padding(15).cardSurface()
+                .padding(15).background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
                 VStack(alignment: .leading, spacing: 9) {
-                    Text("Assign it to Back Tap").font(.headline)
+                    Text("Assign it to Back Tap").font(Quiet.headline)
                     Text("In iOS Settings, open Accessibility → Touch → Back Tap. Choose Double Tap or Triple Tap and select Capture Conversation.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(Quiet.text).foregroundStyle(.secondary)
                     Button("Open iOS Settings", systemImage: "arrow.up.right") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { open(url) }
                     }.buttonStyle(.bordered)
                 }
-                .padding(15).cardSurface()
+                .padding(15).background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
                 NavigationLink("Check for a recent capture", value: CompanionRoute.capture)
                     .buttonStyle(.bordered)
             } else {
                 Text("The capture shortcut is available on iOS 18 or later. You can share a screenshot to NextBubble on your current version.")
                     .foregroundStyle(.secondary)
             }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+            if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
         }
         .navigationTitle("Back Tap").navigationBarTitleDisplayMode(.inline)
         .onAppear { showSteps = shortcutURL == nil }

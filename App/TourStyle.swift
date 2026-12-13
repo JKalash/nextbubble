@@ -4,35 +4,28 @@ enum Tour {
     static func color(_ hex: UInt32) -> Color {
         Color(red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
     }
-    static let ground = color(0xFBF7F2), ink = color(0x1C1B22), muted = color(0x55515E), soft = color(0x6B6773)
-    static let teal = color(0x0E7C66), wash = color(0xEAF7F2), deep = color(0x0B6654)
-    static let peach = color(0x9A4A22), peachWash = color(0xFBEAE0)
-    static let gold = color(0xE9B44C), ochre = color(0x8A6418), bubble = color(0xF3EFEA)
-    static let keyboard = color(0xE9E4DC), line = color(0xE6DED3), purple = color(0x4E3E91),
-        lavender = color(0xEFEAF8)
+    static let ground = Quiet.paper, ink = Quiet.ink, muted = Quiet.muted, soft = Quiet.muted
+    static let teal = Quiet.teal, wash = Quiet.mint, deep = Quiet.deep
+    static let peach = Quiet.clay, peachWash = Quiet.peach
+    static let gold = Quiet.pair(0xB47713, 0xE9B44C), ochre = Quiet.pair(0x5E4000, 0xF3D58A)
+    static let bubble = Quiet.bubble, keyboard = Quiet.keys, line = Quiet.line
+    static let purple = Quiet.muted, lavender = Quiet.stone
 
     static func body(_ size: CGFloat = 15, _ weight: Font.Weight = .regular) -> Font {
-        let style: String
-        switch weight {
-        case .bold, .heavy, .black: style = "Bold"
-        case .semibold: style = "SemiBold"
-        case .medium: style = "Medium"
-        default: style = "Regular"
-        }
-        return .custom("PlusJakartaSans-" + style, size: size, relativeTo: size < 13 ? .caption : .body)
+        Quiet.sans(size, weight, relativeTo: size < 13 ? .caption : .body)
     }
-    static func serif(_ size: CGFloat, italic: Bool = false) -> Font {
-        .custom(
-            italic ? "Fraunces-MediumItalic" : "Fraunces-Medium",
-            size: size, relativeTo: size >= 24 ? .title : .body)
+    static func heading(_ size: CGFloat) -> Font {
+        Quiet.sans(size, .semibold, relativeTo: size >= 24 ? .title : .headline)
+    }
+    static func meaning(_ size: CGFloat) -> Font {
+        .custom("Fraunces-9ptItalic", size: size, relativeTo: size >= 24 ? .title : .body)
     }
 }
 
 extension View {
     func tourCard(_ radius: CGFloat = 22) -> some View {
         background {
-            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white)
-                .shadow(color: Tour.color(0xEDE5DA), radius: 0, y: 1)
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Quiet.card)
                 .shadow(color: Tour.color(0x3C2814).opacity(0.065), radius: 12, y: 8)
         }
     }
@@ -46,7 +39,6 @@ extension View {
     func onboardingSurface() -> some View {
         font(Tour.body()).foregroundStyle(Tour.ink).tint(Tour.teal)
             .background(Tour.ground.ignoresSafeArea())
-            .environment(\.colorScheme, .light)
             .toolbar(.hidden, for: .navigationBar)
     }
 }
@@ -104,7 +96,7 @@ struct TourPill: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(Tour.body(16.5, .semibold)).multilineTextAlignment(.center)
             .padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 56)
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Quiet.paper)
             .background(teal ? Tour.teal : Tour.ink, in: Capsule())
             .shadow(color: Tour.ink.opacity(0.12), radius: 8, y: 5)
             .opacity(enabled ? (configuration.isPressed ? 0.84 : 1) : 0.42)
@@ -119,7 +111,7 @@ struct TourProgress: View {
     var body: some View {
         HStack(spacing: 5) {
             ForEach(1...count, id: \.self) { i in
-                Capsule().fill(Tour.color(0xE8E1D7))
+                Capsule().fill(Quiet.stone)
                     .overlay(alignment: .leading) {
                         GeometryReader { geo in
                             Capsule().fill(Tour.teal).frame(

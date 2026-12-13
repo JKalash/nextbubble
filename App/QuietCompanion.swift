@@ -3,7 +3,7 @@ import UIKit
 
 /// Quiet companion, System board. Semantic text styles follow iOS text size.
 enum Quiet {
-    private static func pair(_ day: UInt32, _ night: UInt32) -> Color {
+    static func pair(_ day: UInt32, _ night: UInt32) -> Color {
         Color(uiColor: UIColor { traits in
             let rgb = traits.userInterfaceStyle == .dark ? night : day
             return UIColor(red: CGFloat(rgb >> 16) / 255,
@@ -11,6 +11,24 @@ enum Quiet {
                            blue: CGFloat(rgb & 255) / 255, alpha: 1)
         })
     }
+
+    static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
+        let face: String
+        switch weight {
+        case .bold, .heavy, .black: face = "Bold"
+        case .semibold, .medium: face = "SemiBold"
+        default: face = "Regular"
+        }
+        return .custom("InstrumentSans-" + face, size: size, relativeTo: style)
+    }
+
+    static let title = sans(30, .semibold, relativeTo: .title)
+    static let headline = sans(16, .semibold, relativeTo: .headline)
+    static let text = sans(15)
+    static let action = sans(15, .semibold, relativeTo: .subheadline)
+    static let caption = sans(13.5, relativeTo: .footnote)
+    static let label = sans(13.5, .semibold, relativeTo: .footnote)
+    static let kicker = sans(12, .bold, relativeTo: .caption)
 
     static let paper = pair(0xF7F3EC, 0x151417)
     static let card = pair(0xFFFFFF, 0x222026)
@@ -37,9 +55,9 @@ struct QuietHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.title.bold()).tracking(-0.65)
+            Text(title).font(Quiet.title).tracking(-0.65)
                 .foregroundStyle(Quiet.ink).accessibilityAddTraits(.isHeader)
-            Text(detail).font(.subheadline).foregroundStyle(Quiet.muted).lineSpacing(3)
+            Text(detail).font(Quiet.text).foregroundStyle(Quiet.muted).lineSpacing(3)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)
@@ -111,13 +129,13 @@ private struct QuietLink: View {
         NavigationLink(value: route) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(hint == nil ? .headline : .title3.bold()).tracking(-0.35)
-                    Text(detail).font(hint == nil ? .footnote : .subheadline.weight(.semibold))
+                    Text(title).font(hint == nil ? Quiet.headline : Quiet.sans(20, .semibold, relativeTo: .title3)).tracking(-0.35)
+                    Text(detail).font(hint == nil ? Quiet.caption : Quiet.label)
                         .foregroundStyle(accent)
-                    if let hint { Text(hint).font(.footnote).foregroundStyle(Quiet.muted) }
+                    if let hint { Text(hint).font(Quiet.caption).foregroundStyle(Quiet.muted) }
                 }.fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.medium))
+                Image(systemName: "chevron.right").font(Quiet.label)
             }
             .padding(.horizontal, 18).padding(.vertical, hint == nil ? 13 : 16)
             .background(fill, in: RoundedRectangle(cornerRadius: hint == nil ? 18 : 22))
@@ -136,7 +154,7 @@ struct QuietBrand: View {
                 Capsule().fill(.white).frame(width: 11, height: 7).offset(x: -2, y: -2)
                 Capsule().fill(Color(red: 0.37, green: 0.76, blue: 0.66)).frame(width: 11, height: 7).offset(x: 2, y: 3)
             }.frame(width: 26, height: 26).accessibilityHidden(true)
-            Text("NextBubble").font(.headline.bold()).tracking(-0.3).accessibilityAddTraits(.isHeader)
+            Text("NextBubble").font(Quiet.sans(16, .bold, relativeTo: .headline)).tracking(-0.3).accessibilityAddTraits(.isHeader)
         }.fixedSize()
     }
 }
@@ -181,14 +199,14 @@ struct QuietHome<Capture: View, Balance: View>: View {
     @ViewBuilder private var account: some View {
         #if NEXTBUBBLE_HOSTED
         NavigationLink("Account & plan", value: CompanionRoute.connection)
-            .font(.footnote.bold()).foregroundStyle(Quiet.deep).padding(.horizontal, 14)
+            .font(Quiet.label).foregroundStyle(Quiet.deep).padding(.horizontal, 14)
             .frame(minHeight: 44).background(Quiet.mint, in: Capsule()).fixedSize()
         #endif
     }
 
     private func pill(_ title: String, _ route: CompanionRoute) -> some View {
         NavigationLink(value: route) {
-            Text(title).font(.subheadline.bold()).multilineTextAlignment(.center)
+            Text(title).font(Quiet.action).multilineTextAlignment(.center)
                 .padding(.horizontal, 8).padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .overlay(Capsule().strokeBorder(Quiet.line))
@@ -229,18 +247,18 @@ struct QuietHome<Capture: View, Balance: View>: View {
                 HStack(spacing: 8) {
                     Circle().fill(ready ? Quiet.teal : Quiet.clay).frame(width: 10, height: 10)
                         .padding(3).background((ready ? Quiet.teal : Quiet.clay).opacity(0.18), in: Circle())
-                    Text(ready ? "Keyboard" : "Next step").font(.footnote.bold())
+                    Text(ready ? "Keyboard" : "Next step").font(Quiet.label)
                         .foregroundStyle(ready ? Quiet.deep : Quiet.clay)
                 }
                 Group {
                     if ready, let date = summary.lastOpened, date <= Date() {
                         Text("Last opened \(date, style: .relative) ago.")
                     } else { Text(next.0) }
-                }.font(.title2.bold()).tracking(-0.55).accessibilityAddTraits(.isHeader)
-                Text(next.1).font(.subheadline).foregroundStyle(Quiet.muted)
+                }.font(Quiet.sans(25, .semibold, relativeTo: .title2)).tracking(-0.55).accessibilityAddTraits(.isHeader)
+                Text(next.1).font(Quiet.text).foregroundStyle(Quiet.muted)
                 if !ready {
                     NavigationLink("Finish setup", value: CompanionRoute.setup)
-                        .font(.subheadline.bold()).foregroundStyle(Quiet.paper)
+                        .font(Quiet.action).foregroundStyle(Quiet.paper)
                         .padding(.horizontal, 18).frame(minHeight: 44).background(Quiet.ink, in: Capsule())
                 }
             }
@@ -280,7 +298,7 @@ struct QuietNeeds: View {
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
-                .font(.subheadline.bold()).padding(.horizontal, 18).frame(minHeight: 44)
+                .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)
                 .foregroundStyle(Quiet.paper).background(Quiet.ink, in: Capsule())
                 #if NEXTBUBBLE_HOSTED
                 Divider()
@@ -321,8 +339,8 @@ struct QuietNeeds: View {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(done ? Quiet.teal : Quiet.muted).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
-                Text(detail).font(.subheadline).foregroundStyle(Quiet.muted)
+                Text(title).font(Quiet.headline)
+                Text(detail).font(Quiet.text).foregroundStyle(Quiet.muted)
             }
         }
         .accessibilityElement(children: .combine)
@@ -333,9 +351,9 @@ struct QuietNeeds: View {
 struct QuietHelp: View {
     var body: some View {
         QuietPage {
-            Text("How do I…?").font(.title.bold()).accessibilityAddTraits(.isHeader)
+            Text("How do I…?").font(Quiet.title).accessibilityAddTraits(.isHeader)
             Text("Try one move in a fictional chat. These examples work offline and nothing is sent.")
-                .font(.subheadline).foregroundStyle(Quiet.muted)
+                .font(Quiet.text).foregroundStyle(Quiet.muted)
             VStack(spacing: 8) {
                 QuietLink(title: "Understand a message", detail: "See what Marta means", route: .lesson(2))
                 QuietLink(title: "Write in another language", detail: "Use a preview or keep your own words", route: .lesson(3))
@@ -389,7 +407,7 @@ struct QuietFinder: View {
 
     var body: some View {
         QuietPage {
-            Text("Find something").font(.title.bold()).accessibilityAddTraits(.isHeader)
+            Text("Find something").font(Quiet.title).accessibilityAddTraits(.isHeader)
             TextField("Search controls and help", text: $query)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
                 .padding(14).background(Quiet.card, in: RoundedRectangle(cornerRadius: 16))

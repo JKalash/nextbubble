@@ -84,8 +84,8 @@ import XCTest
         tap("What NextBubble keeps")
         XCTAssertTrue(app.staticTexts["Sign-in attempts"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'every minute'")).firstMatch.exists)
-        app.swipeUp()
         let retention = app.staticTexts.matching(NSPredicate(format:"label CONTAINS '48 hours'")).firstMatch
+        if !retention.exists || !retention.isHittable { app.swipeUp() }
         XCTAssertTrue(retention.waitForExistence(timeout: 4))
         XCTAssertTrue(retention.isHittable)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'seven days'")).firstMatch.exists)

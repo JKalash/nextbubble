@@ -6,7 +6,6 @@ import SwiftUI
 struct DaniPreview: View {
     let insert: (String) -> Void
     @Environment(\.dynamicTypeSize) private var size
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var intent: Intent?
     @State private var relationship = Relationship.unspecified
     @State private var index = 0
@@ -52,12 +51,12 @@ struct DaniPreview: View {
                     Label("Think it through", systemImage: "lightbulb")
                         .padding(.horizontal, 10).frame(minHeight: 44).background(Quiet.card, in: Capsule())
                 }.accessibilityIdentifier("dani.think")
-            }.font(.caption.bold())
+            }.font(Quiet.kicker)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("What they’re asking").textCase(.uppercase).font(.caption2.bold()).foregroundStyle(Quiet.muted)
+                Text("What they’re asking").textCase(.uppercase).font(Quiet.kicker).foregroundStyle(Quiet.muted)
                 Text(intent == nil ? "Dani needs cover on Saturday. What do you want to do?" : "A request for cover this Saturday.")
-                    .font(.custom("Fraunces-MediumItalic", size: 16, relativeTo: .body)).foregroundStyle(Quiet.clay)
+                    .font(Tour.meaning(16)).foregroundStyle(Quiet.clay)
             }
             .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
             .background(Quiet.card, in: RoundedRectangle(cornerRadius: 12))
@@ -74,13 +73,12 @@ struct DaniPreview: View {
         }
         .buttonStyle(.plain).foregroundStyle(Quiet.ink)
         .fixedSize(horizontal: false, vertical: true)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: intent)
         .sheet(isPresented: $thinking) { secondOpinion }
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
+            Text(title).font(Quiet.label).multilineTextAlignment(.center)
                 .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 44)
                 .foregroundStyle(selected ? Quiet.paper : Quiet.ink)
                 .background(selected ? Quiet.ink : Quiet.card, in: Capsule())
@@ -99,8 +97,8 @@ struct DaniPreview: View {
                     Text(choice.rawValue)
                     Spacer()
                     Text(count)
-                }.font(.caption2.bold()).textCase(.uppercase).foregroundStyle(Quiet.deep)
-                Text(options[index]).font(.callout)
+                }.font(Quiet.kicker).textCase(.uppercase).foregroundStyle(Quiet.deep)
+                Text(options[index]).font(Quiet.text)
             }
             .contentShape(Rectangle())
             .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { event in
@@ -127,7 +125,7 @@ struct DaniPreview: View {
                 Button("Insert") { insert(options[index]) }.buttonStyle(QuietPill())
                     .accessibilityHint("Adds this idea to your draft without sending")
                     .accessibilityIdentifier("dani.insert")
-            }.font(.subheadline.weight(.semibold)).foregroundStyle(Quiet.deep)
+            }.font(Quiet.action).foregroundStyle(Quiet.deep)
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 12))
@@ -147,21 +145,21 @@ struct DaniPreview: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Think it through").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Think it through").font(Quiet.sans(25, .semibold, relativeTo: .title2)).accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button("Back") { thinking = false }.padding(.horizontal, 16).frame(minHeight: 44)
                         .background(Quiet.card, in: Capsule()).accessibilityIdentifier("dani.back")
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("What they said").font(.caption.bold()).foregroundStyle(Quiet.deep)
+                    Text("What they said").font(Quiet.kicker).foregroundStyle(Quiet.deep)
                     Text("A favour for this Saturday. No reason, no deadline, a 🙏.")
-                    Text("What you can’t know from this").font(.caption.bold()).foregroundStyle(Quiet.clay)
+                    Text("What you can’t know from this").font(Quiet.kicker).foregroundStyle(Quiet.clay)
                     Text("Whether anyone else can cover, or how much it matters to them.")
-                    Text("A next step").font(.caption.bold()).foregroundStyle(Quiet.muted)
+                    Text("A next step").font(Quiet.kicker).foregroundStyle(Quiet.muted)
                     Text(advice)
                 }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Quiet.card, in: RoundedRectangle(cornerRadius: 16))
-                Text("Who is Dani to you?").font(.headline)
+                Text("Who is Dani to you?").font(Quiet.headline)
                 Text("It never guesses. This applies to this chat only.").foregroundStyle(Quiet.muted)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: size.isAccessibilitySize ? 210 : 120))]) {
                     ForEach(Relationship.allCases, id: \.self) { value in
@@ -171,8 +169,8 @@ struct DaniPreview: View {
                         }
                     }
                 }
-                Text("Simulated · no allowance used.").font(.footnote).foregroundStyle(Quiet.muted)
-            }.font(.subheadline).padding(18)
+                Text("Simulated · no allowance used.").font(Quiet.caption).foregroundStyle(Quiet.muted)
+            }.font(Quiet.text).padding(18)
         }
         .background(Quiet.paper.ignoresSafeArea()).buttonStyle(.plain).foregroundStyle(Quiet.ink)
         .presentationDetents([.fraction(0.75), .large])

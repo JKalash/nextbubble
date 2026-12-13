@@ -46,6 +46,10 @@
 	<string>$(NEXTBUBBLE_DAILY_ALLOWANCE)</string>
 	<key>UIAppFonts</key>
 	<array>
+		<string>InstrumentSans-400.ttf</string>
+		<string>InstrumentSans-600.ttf</string>
+		<string>InstrumentSans-700.ttf</string>
+		<string>Fraunces-Italic.ttf</string>
 		<string>Fraunces-Medium.ttf</string>
 		<string>Fraunces-MediumItalic.ttf</string>
 		<string>PlusJakartaSans-400.ttf</string>

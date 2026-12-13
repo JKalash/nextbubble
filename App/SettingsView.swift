@@ -13,7 +13,7 @@ private struct CompanionSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).textCase(.uppercase).font(.caption.bold()).foregroundStyle(color)
+            Text(title).textCase(.uppercase).font(Quiet.kicker).foregroundStyle(color)
                 .padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 12) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -30,11 +30,11 @@ private struct CompanionAction: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline).foregroundStyle(Quiet.ink)
-                if let detail { Text(detail).font(.footnote).foregroundStyle(Quiet.muted) }
+                Text(title).font(Quiet.headline).foregroundStyle(Quiet.ink)
+                if let detail { Text(detail).font(Quiet.caption).foregroundStyle(Quiet.muted) }
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Quiet.ink).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(Quiet.caption).foregroundStyle(Quiet.ink).accessibilityHidden(true)
         }
         .frame(minHeight: 44).contentShape(Rectangle())
     }
@@ -48,8 +48,8 @@ private struct CompanionSwitch: View {
     var body: some View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline).foregroundStyle(Quiet.ink)
-                Text(detail).font(.footnote).foregroundStyle(Quiet.muted)
+                Text(title).font(Quiet.headline).foregroundStyle(Quiet.ink)
+                Text(detail).font(Quiet.caption).foregroundStyle(Quiet.muted)
             }
         }
         .accessibilityLabel(title)
@@ -102,14 +102,14 @@ struct SettingsView: View {
                         .disabled(!automatic)
                     if !automatic {
                         Text("Automatic screenshots need help with copies and drafts.")
-                            .font(.footnote).foregroundStyle(Quiet.muted)
+                            .font(Quiet.caption).foregroundStyle(Quiet.muted)
                     } else if automaticScreens || automaticSelections {
                         Text("Turning off help with copies and drafts also turns off the other automatic options.")
-                            .font(.footnote).foregroundStyle(Quiet.muted)
+                            .font(Quiet.caption).foregroundStyle(Quiet.muted)
                     }
                 }
                 .disabled(!loaded)
-                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
                 CompanionSection("Learn on this iPhone", color: Quiet.teal) {
                     CompanionSwitch(title: "Learn from my edits",
                         detail: "Keeps up to 40 suggestions and your changes for up to 90 days, even if unsent. Only style hints can go to OpenAI with replies and Polish.",
@@ -121,11 +121,17 @@ struct SettingsView: View {
                         isOn: Binding(get: { typing }, set: setTyping))
                         .accessibilityIdentifier("voice.learning")
                     Text("Turning either off pauses learning and use. See or delete saved patterns in What it knows.")
-                        .font(.footnote).foregroundStyle(Quiet.muted)
+                        .font(Quiet.caption).foregroundStyle(Quiet.muted)
                 }
                 .disabled(!learningLoaded)
-                if let learningError { Text(learningError).font(.footnote).foregroundStyle(.red) }
+                if let learningError { Text(learningError).font(Quiet.caption).foregroundStyle(.red) }
                 CompanionSection("Sharing and diagnostics") {
+                    #if NEXTBUBBLE_HOSTED
+                    NavigationLink(value: CompanionRoute.connection) {
+                        CompanionAction(title: "Live replies", detail: "Review access in Account & plan")
+                    }.buttonStyle(.plain)
+                    Divider()
+                    #endif
                     NavigationLink(value: CompanionRoute.privacy) {
                         CompanionAction(title: "Privacy and data", detail: "Data use, crash reports, usage and local counts")
                     }
@@ -230,14 +236,14 @@ private struct ShortcutRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("“\(evidence.spelling.from)” → “\(evidence.spelling.to)”")
-                .font(Tour.serif(18, italic: true)).foregroundStyle(Quiet.clay)
+                .font(Tour.meaning(18)).foregroundStyle(Quiet.clay)
             Text("Learned from \(evidence.distinctDrafts) different drafts.")
-                .font(.subheadline)
+                .font(Quiet.text)
             HStack {
-                Text("Up to 90 days per edit").font(.footnote).foregroundStyle(Quiet.muted)
+                Text("Up to 90 days per edit").font(Quiet.caption).foregroundStyle(Quiet.muted)
                 Spacer()
                 Button { confirmation = evidence } label: {
-                    Text("Forget").font(.footnote.bold()).padding(.horizontal, 14)
+                    Text("Forget").font(Quiet.label).padding(.horizontal, 14)
                         .frame(minHeight: 44).background(Quiet.stone, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -266,10 +272,10 @@ private struct EditHistory: View {
         let title = "\(group) · \(pairs.count) " + (pairs.count == 1 ? "edit" : "edits")
         Button { expanded.toggle() } label: {
             HStack {
-                Text(title).font(.subheadline.bold())
+                Text(title).font(Quiet.action)
                 Spacer()
                 Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                    .font(.footnote).accessibilityHidden(true)
+                    .font(Quiet.caption).accessibilityHidden(true)
             }
             .foregroundStyle(Quiet.deep).frame(minHeight: 44).contentShape(Rectangle())
         }
@@ -279,7 +285,7 @@ private struct EditHistory: View {
             ForEach(pairs) { pair in
                 VStack(alignment: .leading, spacing: 5) {
                     Divider()
-                    Text(pair.source.rawValue.capitalized).font(.caption).foregroundStyle(Quiet.muted)
+                    Text(pair.source.rawValue.capitalized).font(Quiet.caption).foregroundStyle(Quiet.muted)
                     Text(verbatim: pair.before).foregroundStyle(Quiet.muted)
                     Text(verbatim: pair.after).fontWeight(.medium)
                     Button(role: .destructive) { remove(pair.id) } label: {
@@ -316,7 +322,7 @@ struct VoiceSettingsView: View {
                 QuietHeader(title: "What it knows",
                     detail: "Saved on this iPhone. Short style hints can go with requests for help. A saved chat is only used when you choose it.",
                     color: Quiet.peach)
-                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
                 screenshot
                 CompanionSection("How you write · in every chat") {
                     Button { practice = true } label: {
@@ -361,7 +367,7 @@ struct VoiceSettingsView: View {
 
     private var screenshot: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Right now · gone in minutes").textCase(.uppercase).font(.caption.bold())
+            Text("Right now · gone in minutes").textCase(.uppercase).font(Quiet.kicker)
                 .foregroundStyle(Quiet.muted).accessibilityAddTraits(.isHeader)
             NavigationLink(value: CompanionRoute.capture) {
                 if let pendingUntil {
@@ -390,9 +396,9 @@ struct VoiceSettingsView: View {
         if habits.samples > 0 {
             Divider()
             Text("Typing · \(habits.samples) observations · " + (habits.enabled ? "Active" : "Paused"))
-                .font(.subheadline.weight(.semibold))
+                .font(Quiet.action)
             Text(habits.cues.isEmpty ? "Still getting to know your style." :
-                habits.cues.map(\.rawValue).joined(separator: " · ")).font(.footnote)
+                habits.cues.map(\.rawValue).joined(separator: " · ")).font(Quiet.caption)
             Button("Erase typing habits", role: .destructive) { erase = true }
                 .frame(minHeight: 44)
                 .confirmationDialog("Erase habits and stop learning?", isPresented: $erase) {
@@ -408,12 +414,12 @@ struct VoiceSettingsView: View {
             }.buttonStyle(.plain)
             if chats.isEmpty {
                 Text("Save a conversation to add wording just for them. Each chat stays separate, even when two people share a name.")
-                    .font(.footnote).foregroundStyle(Quiet.muted)
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
             } else {
                 Text("Choose a person to add examples. The keyboard only uses them when you pick that conversation.")
-                    .font(.footnote).foregroundStyle(Quiet.muted)
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
                 Button(showPreviews ? "Hide last messages" : "Show last messages") { showPreviews.toggle() }
-                    .font(.subheadline.bold()).frame(minHeight: 44)
+                    .font(Quiet.action).frame(minHeight: 44)
                 ForEach(chats) { chat in
                     Divider()
                     NavigationLink {
@@ -423,13 +429,13 @@ struct VoiceSettingsView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(chat.name).fontWeight(.medium)
                                 if showPreviews, let last = chat.thread.turns.last {
-                                    Text(last.text).lineLimit(1).font(.caption).foregroundStyle(Quiet.muted)
+                                    Text(last.text).lineLimit(1).font(Quiet.caption).foregroundStyle(Quiet.muted)
                                 }
                             }
                             Spacer(minLength: 0)
                             let count = chat.wording?.count ?? 0
                             Text(count == 0 ? "Add examples" : count == 1 ? "1 example" : "\(count) examples")
-                                .font(.footnote.weight(.medium)).foregroundStyle(Quiet.teal)
+                                .font(Quiet.label).foregroundStyle(Quiet.teal)
                         }
                         .frame(minHeight: 44).contentShape(Rectangle())
                     }.buttonStyle(.plain)
@@ -442,9 +448,9 @@ struct VoiceSettingsView: View {
         CompanionSection("Examples you added yourself") {
             if loaded && saved.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("What would you text back?").font(.headline)
+                    Text("What would you text back?").font(Quiet.headline)
                     Text("Noor asks “are you still coming tonight??” You’re exhausted. Write what you’d actually send, in any mix of languages.")
-                        .font(.subheadline).foregroundStyle(Quiet.muted)
+                        .font(Quiet.text).foregroundStyle(Quiet.muted)
                 }
             }
             TextField("Your own wording", text: $examples, axis: .vertical)
@@ -453,10 +459,10 @@ struct VoiceSettingsView: View {
                 .padding(12).background(Quiet.paper, in: RoundedRectangle(cornerRadius: 12))
                 .disabled(!loaded)
             Text("Only save words you’d use across chats. Use one message per line. Up to 40 saved examples can go to OpenAI with live replies and draft translations. Leave out passwords and codes.")
-                .font(.footnote).foregroundStyle(Quiet.muted)
+                .font(Quiet.caption).foregroundStyle(Quiet.muted)
             if examples != saved {
                 Button("Save examples", action: save).buttonStyle(.borderedProminent)
-                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
             }
         }
     }
@@ -464,14 +470,14 @@ struct VoiceSettingsView: View {
     @ViewBuilder private var learnedVoice: some View {
         if memory.pairs.isEmpty && !memory.hasPractice && habits.samples == 0 {
             Text("No writing patterns yet. Practise here or turn on learning in What it does.")
-                .font(.subheadline).foregroundStyle(Quiet.muted)
+                .font(Quiet.text).foregroundStyle(Quiet.muted)
         }
         if memory.hasPracticePatterns {
             Text("Practice · " + (memory.practice.cues.isEmpty ? "Still learning" :
-                memory.practice.cues.map(\.rawValue).joined(separator: " · "))).font(.footnote)
+                memory.practice.cues.map(\.rawValue).joined(separator: " · "))).font(Quiet.caption)
             if memory.hasPracticePreference {
                 Text("A practice choice can reinforce a pattern you already use in that language. A pick alone never saves a message.")
-                    .font(.footnote).accessibilityIdentifier("voice.preference.saved")
+                    .font(Quiet.caption).accessibilityIdentifier("voice.preference.saved")
             }
         }
         if memory.hasPracticeEdits {
@@ -491,9 +497,9 @@ struct VoiceSettingsView: View {
                     if let preference = memory.reactionPreference(language: example.language, mixed: example.mixed) {
                         Label(preference == .noEmoji ? "Suggest fewer emoji" : "Use emoji when they fit",
                               systemImage: "face.smiling")
-                            .font(Tour.serif(18, italic: true)).foregroundStyle(Quiet.clay)
+                            .font(Tour.meaning(18)).foregroundStyle(Quiet.clay)
                         Text("You changed emoji at the end of at least two different suggestions. This can guide replies and Polish.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(Quiet.caption).foregroundStyle(.secondary)
                     }
                     let shortcuts = memory.shortcutEvidence(language: example.language, mixed: example.mixed)
                     ForEach(shortcuts, id: \.spelling.from) { shortcut in
@@ -628,7 +634,7 @@ struct ChatVoiceView: View {
                     }
                 }
                 Text("For languages with different forms of “you”. Used only when you choose this chat.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(Quiet.caption).foregroundStyle(.secondary)
                 TextField("Something you’d say to \(chat.name)", text: $message, axis: .vertical)
                     .lineLimit(2...5).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Add example", action: add).disabled(!(1...600).contains(cleaned.count))
@@ -638,7 +644,7 @@ struct ChatVoiceView: View {
                 Text(cleaned.count > 600 ? "Use up to 600 characters." :
                     "Only used when you choose this conversation. The latest eight examples can go to OpenAI with a reply request.")
             }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+            if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
             if let examples = chat.wording, !examples.isEmpty {
                 Section {
                     ForEach(examples.reversed()) { example in
@@ -731,6 +737,16 @@ struct CompanionPrivacyView: View {
                 if value == .active { refreshSharing() } else { sharing = nil }
             }
             #endif
+            #if NEXTBUBBLE_HOSTED
+            Section {
+                DisclosureGroup("What NextBubble keeps") {
+                    detail("Sign-in attempts", "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.")
+                    detail("Free practice", "Apple verifies the app. Our service keeps a public key, app build and counter for 30 days after the last accepted request. Coded usage counts last 30 days per installation and two days per network. These records are separate from your account and never go to OpenAI.")
+                    detail("Daily allowance", "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.")
+                    detail("Your account", "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.")
+                }
+            }
+            #endif
             Section("What goes to OpenAI") {
                 #if NEXTBUBBLE_HOSTED
                 detail("Replies", "Our service passes the selected messages and relevant writing examples to OpenAI. Asking for guidance sends that context again.")
@@ -743,16 +759,6 @@ struct CompanionPrivacyView: View {
                 detail("Drafts", "Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.")
                 Link("OpenAI API data controls", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
-            #if NEXTBUBBLE_HOSTED
-            Section {
-                DisclosureGroup("What NextBubble keeps") {
-                    detail("Sign-in attempts", "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.")
-                    detail("Free practice", "Apple verifies the app. Our service keeps a public key, app build and counter for 30 days after the last accepted request. Coded usage counts last 30 days per installation and two days per network. These records are separate from your account and never go to OpenAI.")
-                    detail("Daily allowance", "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.")
-                    detail("Your account", "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.")
-                }
-            }
-            #endif
             Section {
                 Toggle("Share crash reports", isOn: $shareCrashes)
                     .disabled(!CrashDiagnostics.configured)
@@ -761,7 +767,7 @@ struct CompanionPrivacyView: View {
                     .disabled(!UsageAnalytics.shared.configured)
                     .onChange(of: shareUsage) { _, value in UsageAnalytics.shared.setEnabled(value) }
                 if !CrashDiagnostics.configured && !UsageAnalytics.shared.configured {
-                    Text("Remote diagnostics are not configured in this build.").font(.footnote)
+                    Text("Remote diagnostics are not configured in this build.").font(Quiet.caption)
                 }
             } header: {
                 Text("Help improve NextBubble")
@@ -809,7 +815,7 @@ struct CompanionPrivacyView: View {
                                 requests: counts.replyRequests + counts.guidanceRequests + counts.translationRequests)
                             countsShared = true
                         }.disabled(countsShared)
-                        Text("Sends only totals for requests, insertions and observed edits to TelemetryDeck. Delivery requires a connection. No timing or text is included.").font(.footnote)
+                        Text("Sends only totals for requests, insertions and observed edits to TelemetryDeck. Delivery requires a connection. No timing or text is included.").font(Quiet.caption)
                     }
                     Button("Reset counts") { updateMetrics { try LocalMetrics.reset() } }
                 }
@@ -823,7 +829,7 @@ struct CompanionPrivacyView: View {
                     Text("An earlier version kept text when the draft cleared. Those records stay unused and can be removed separately.")
                 }
             }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+            if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
         }
         .scrollContentBackground(.hidden).background(Quiet.paper)
         .navigationTitle("Privacy and data").navigationBarTitleDisplayMode(.inline)
@@ -850,8 +856,8 @@ struct CompanionPrivacyView: View {
 
     private func detail(_ title: String, _ body: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.headline)
-            Text(body).font(.subheadline).foregroundStyle(.secondary)
+            Text(title).font(Quiet.headline)
+            Text(body).font(Quiet.text).foregroundStyle(.secondary)
         }.padding(.vertical, 4)
     }
 }
@@ -894,7 +900,7 @@ struct DeveloperConnectionView: View {
                      : "Replies use one request. Translation streams separately when needed. Help me think it through sends the same selected context to the guidance model.")
             }
             .textInputAutocapitalization(.never).autocorrectionDisabled()
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+            if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
         }
         .navigationTitle("AI connection").navigationBarTitleDisplayMode(.inline)
         .toolbar {

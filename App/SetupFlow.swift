@@ -261,7 +261,7 @@ struct SetupFlow: View {
     private func heading(_ eyebrow: String, _ title: String, _ hint: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(eyebrow.uppercased()).font(Tour.body(11, .bold)).tracking(1).foregroundStyle(Tour.teal)
-            Text(title).font(Tour.serif(30)).tracking(-0.6).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(Tour.heading(30)).tracking(-0.6).fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader).accessibilityFocused($titleFocus)
             Text(hint).font(Tour.body(14.5)).foregroundStyle(Tour.muted)
                 .lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
@@ -349,7 +349,7 @@ struct SetupFlow: View {
             .accessibilityLabel("Practice typing")
             .font(Tour.body(15)).focused($focused)
             .padding(.horizontal, 16).frame(minHeight: 54)
-            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            .background(Quiet.card, in: RoundedRectangle(cornerRadius: 16))
             .overlay { RoundedRectangle(cornerRadius: 16).stroke(focused ? Tour.teal : Tour.line, lineWidth: 2) }
             .tourHalo(!focused && stage == .switching && !state.switched)
             .onAppear { fieldOpened = Date() }
@@ -525,7 +525,7 @@ struct SetupFlow: View {
 
     private func bubble(_ content: String, mine: Bool) -> some View {
         Text(content).font(Tour.body(15, .medium)).fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(mine ? Color.white : Tour.ink)
+            .foregroundStyle(mine ? Quiet.paper : Tour.ink)
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(mine ? Tour.teal : Tour.bubble, in: UnevenRoundedRectangle(
                 topLeadingRadius: 16, bottomLeadingRadius: mine ? 16 : 5,
@@ -677,7 +677,7 @@ struct SetupFlow: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(18).multilineTextAlignment(.leading)
-            .background(active ? Tour.wash : .white, in: RoundedRectangle(cornerRadius: 22))
+            .background(active ? Tour.wash : Quiet.card, in: RoundedRectangle(cornerRadius: 22))
             .overlay { RoundedRectangle(cornerRadius: 22).stroke(active ? Tour.teal : Tour.line, lineWidth: 2) }
         }.accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -737,9 +737,9 @@ struct SetupFlow: View {
             VStack(spacing: 10) {
                 Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(Tour.gold)
                     .accessibilityHidden(true)
-                (Text("You’re ").font(Tour.serif(34)) +
+                (Text("You’re ").font(Tour.heading(34)) +
                  Text(state.firstUnfinished == .done ? "ready." : "almost there.")
-                    .font(Tour.serif(34, italic: true)).foregroundColor(Tour.teal))
+                    .font(Tour.meaning(34)).foregroundColor(Tour.teal))
                     .accessibilityAddTraits(.isHeader).accessibilityFocused($titleFocus)
                 Text(state.firstUnfinished == .done
                      ? (state.automatic == true ? "Open any chat, switch to NextBubble and copy a message. That’s all it takes."

@@ -192,7 +192,7 @@ private struct LessonScene: View {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     eyebrow("Moment \(number) of 5", color: Tour.teal)
-                    Text(lesson.title).font(Tour.serif(25)).tracking(-0.4)
+                    Text(lesson.title).font(Tour.heading(25)).tracking(-0.4)
                         .accessibilityAddTraits(.isHeader)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -257,7 +257,7 @@ private struct LessonScene: View {
                     if phase == .menu { copyMenu.transition(drop) }
                     if number == 3 || (number == 2 && [.browse, .inserted, .won].contains(phase)) {
                         Label(lesson.meaning, systemImage: "eye")
-                            .font(Tour.serif(14, italic: true)).foregroundStyle(Tour.peach)
+                            .font(Tour.meaning(14)).foregroundStyle(Tour.peach)
                             .accessibilityLabel("Meaning. \(lesson.meaning)")
                             .transition(drop)
                     }
@@ -305,7 +305,7 @@ private struct LessonScene: View {
 
     private func bubbleText(_ text: String, mine: Bool) -> some View {
         Text(text).font(Tour.body(14.5, mine ? .medium : .regular))
-            .foregroundStyle(mine ? .white : Tour.ink)
+            .foregroundStyle(mine ? Quiet.paper : Tour.ink)
             .multilineTextAlignment(.leading).lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 13).padding(.vertical, 8)
@@ -325,7 +325,7 @@ private struct LessonScene: View {
         HStack(spacing: 12) {
             Button("Copy") { move(.thinking) }
                 .font(Tour.body(13.5, .semibold))
-                .foregroundStyle(.white).padding(.horizontal, 14).frame(minHeight: 44)
+                .foregroundStyle(Quiet.paper).padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Tour.teal, in: RoundedRectangle(cornerRadius: 9)).tourHalo(true, radius: 10)
                 .accessibilityIdentifier("tour.copy")
             if !textSize.isAccessibilitySize {
@@ -333,7 +333,7 @@ private struct LessonScene: View {
                 if number == 1 { Text("React").accessibilityHidden(true) }
             }
         }
-        .font(Tour.body(13.5)).foregroundStyle(Tour.color(0xBDB7CA))
+        .font(Tour.body(13.5)).foregroundStyle(Quiet.paper)
         .padding(4).padding(.trailing, 10)
         .background(Tour.ink, in: RoundedRectangle(cornerRadius: 12))
     }
@@ -370,9 +370,9 @@ private struct LessonScene: View {
             }
             .padding(.horizontal, 13).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 16,
+            .background(Quiet.card, in: UnevenRoundedRectangle(topLeadingRadius: 4, bottomLeadingRadius: 16,
                                                          bottomTrailingRadius: 16, topTrailingRadius: 16))
-            .shadow(color: Tour.color(0xEDE5DA), radius: 0, y: 1)
+            .shadow(color: Quiet.stone, radius: 0, y: 1)
         }
     }
 
@@ -382,7 +382,7 @@ private struct LessonScene: View {
             ForEach(answers.indices, id: \.self) { i in
                 let correct = guess != nil && lesson.answer == i
                 let wrong = guess == i && lesson.answer != nil && !correct
-                let tint = correct ? Tour.wash : wrong ? Tour.peachWash : (number == 2 ? .white : Tour.ground)
+                let tint = correct ? Tour.wash : wrong ? Tour.peachWash : (number == 2 ? Quiet.card : Tour.ground)
                 let border = correct ? Tour.teal : wrong ? Tour.color(0xD98A63) : Tour.line
                 let shape = RoundedRectangle(cornerRadius: number == 5 ? 24 : 12)
                 Button {
@@ -438,16 +438,16 @@ private struct LessonScene: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 8).padding(.horizontal, 14)
                 .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
-                .background(.white, in: RoundedRectangle(cornerRadius: 19))
+                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 19))
                 .overlay {
                     RoundedRectangle(cornerRadius: 19).stroke(phase == .typing ? Tour.teal : Tour.line)
                 }
                 .accessibilityIdentifier("tour.draft")
             Button { if ready { move(.won) } } label: {
                 Image(systemName: "arrow.up")
-                    .font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                    .font(.system(size: 17, weight: .bold)).foregroundStyle(Quiet.paper)
                     .frame(width: 38, height: 38)
-                    .background(ready ? Tour.teal : Tour.color(0xCFC8BD), in: Circle())
+                    .background(ready ? Tour.teal : Quiet.line, in: Circle())
                     .tourHalo(ready, radius: 22)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
@@ -486,12 +486,12 @@ private struct LessonScene: View {
             let layout = textSize >= .xxLarge ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
             layout {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("“yeah” to what?").font(Tour.serif(14.5, italic: true)).foregroundStyle(Tour.peach)
+                    Text("“yeah” to what?").font(Tour.meaning(14.5)).foregroundStyle(Tour.peach)
                     Text("I need the question it answers.").font(Tour.body(12)).foregroundStyle(Tour.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Share a screenshot") { move(.shot) }
-                    .font(Tour.body(13, .bold)).foregroundStyle(.white)
+                    .font(Tour.body(13, .bold)).foregroundStyle(Quiet.paper)
                     .padding(.horizontal, 10).frame(minHeight: 44)
                     .background(Tour.teal, in: Capsule()).tourHalo(true, radius: 48)
                     .accessibilityIdentifier("tour.screenshot")
@@ -523,7 +523,7 @@ private struct LessonScene: View {
                     draft = idea.text
                     move(.used)
                 }
-                .font(Tour.body(14, .bold)).foregroundStyle(.white)
+                .font(Tour.body(14, .bold)).foregroundStyle(Quiet.paper)
                 .padding(.horizontal, 15).frame(minHeight: 44)
                 .background(Tour.teal, in: Capsule()).tourHalo(true, radius: 48)
                 .accessibilityIdentifier("tour.use")
@@ -563,7 +563,7 @@ private struct LessonScene: View {
                     Image(systemName: "lightbulb.fill").font(.system(size: 21))
                         .foregroundStyle(Tour.ochre)
                         .frame(width: 44, height: 44)
-                        .background(Tour.color(0xFFF3DA), in: RoundedRectangle(cornerRadius: 14))
+                        .background(Quiet.amber, in: RoundedRectangle(cornerRadius: 14))
                         .tourHalo(!consulted, color: Tour.gold)
                 }
                 .accessibilityLabel("Help me think it through")
@@ -584,7 +584,7 @@ private struct LessonScene: View {
                     }
                     Text(idea.text).font(Tour.body(13.5, .medium))
                     if !idea.meaning.isEmpty {
-                        Text(idea.meaning).font(Tour.serif(13, italic: true)).foregroundStyle(Tour.peach)
+                        Text(idea.meaning).font(Tour.meaning(13)).foregroundStyle(Tour.peach)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -615,7 +615,7 @@ private struct LessonScene: View {
         }
         .background {
             UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28)
-                .fill(phase == .share ? Tour.color(0xF6F3EE) : .white)
+                .fill(phase == .share ? Quiet.paper : Quiet.card)
                 .ignoresSafeArea(edges: .bottom)
                 .shadow(color: Tour.color(0x3C2814).opacity(0.13), radius: 16, y: -8)
         }
@@ -645,7 +645,7 @@ private struct LessonScene: View {
     @ViewBuilder private var quiz: some View {
         eyebrow("Quick guess · no peeking", color: Tour.ochre)
             .accessibilityLabel("Quick guess. " + spokenConversation)
-        Text("What is Marta asking you?").font(Tour.serif(23))
+        Text("What is Marta asking you?").font(Tour.heading(23))
             .accessibilityAddTraits(.isHeader).accessibilityIdentifier(phaseID)
         options
         if let guess {
@@ -698,7 +698,7 @@ private struct LessonScene: View {
     @ViewBuilder private var review: some View {
         eyebrow("Read on your iPhone · nothing sent yet", color: Tour.ochre)
             .accessibilityLabel("Read on your iPhone. Nothing sent yet. Original conversation. " + spokenConversation)
-        Text("Check who said what").font(Tour.serif(23)).accessibilityIdentifier(phaseID)
+        Text("Check who said what").font(Tour.heading(23)).accessibilityIdentifier(phaseID)
         Text(fixed ? "All four lines look right. Nice catch." : "One line is on the wrong side. Tap it to swap who said it.")
             .font(Tour.body(13.5)).foregroundStyle(Tour.muted)
         VStack(spacing: 7) {
@@ -724,7 +724,7 @@ private struct LessonScene: View {
                     }
                 } label: {
                     HStack(spacing: 8) {
-                        Text(who).font(Tour.body(11, .bold)).foregroundStyle(mine ? .white : Tour.purple)
+                        Text(who).font(Tour.body(11, .bold)).foregroundStyle(mine ? Quiet.paper : Tour.purple)
                             .padding(.horizontal, 9).padding(.vertical, 5)
                             .background(mine ? Tour.teal : Tour.lavender, in: Capsule())
                             .fixedSize()
@@ -739,7 +739,7 @@ private struct LessonScene: View {
                     }
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .frame(minHeight: 44)
-                    .background(corrected ? Tour.wash : .white, in: RoundedRectangle(cornerRadius: 12))
+                    .background(corrected ? Tour.wash : Quiet.card, in: RoundedRectangle(cornerRadius: 12))
                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(corrected ? Tour.teal : Tour.line) }
                 }
                 .tourShake(wrongLine == i ? misses : 0)
@@ -763,7 +763,7 @@ private struct LessonScene: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("A good next step").font(Tour.body(12, .bold)).foregroundStyle(Tour.teal)
             Text("Make it easy and low-pressure. Offer once, then let Alex come back to you.")
-                .font(Tour.serif(16)).foregroundStyle(Tour.deep).lineSpacing(3)
+                .font(Tour.heading(16)).foregroundStyle(Tour.deep).lineSpacing(3)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Tour.wash, in: RoundedRectangle(cornerRadius: 16))
@@ -782,7 +782,7 @@ private struct LessonScene: View {
         let copy = lesson.takeaway
         guard let range = copy.range(of: "peach italic line") else { return Text(copy) }
         return Text(copy[..<range.lowerBound])
-            + Text(copy[range]).font(Tour.serif(14.5, italic: true)).foregroundColor(Tour.peach)
+            + Text(copy[range]).font(Tour.meaning(14.5)).foregroundColor(Tour.peach)
             + Text(copy[range.upperBound...])
     }
 
@@ -792,7 +792,7 @@ private struct LessonScene: View {
             Text(number == 5 ? "+10 sparks · all five done" : "+10 sparks")
                 .font(Tour.body(13, .bold)).foregroundStyle(Tour.ochre)
         }
-        Text(lesson.celebration).font(Tour.serif(27)).tracking(-0.4)
+        Text(lesson.celebration).font(Tour.heading(27)).tracking(-0.4)
             .accessibilityIdentifier(phaseID).accessibilityAddTraits(.isHeader)
         takeaway.font(Tour.body(14.5)).foregroundStyle(Tour.muted).lineSpacing(3)
         let layout = textSize >= .xLarge ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
@@ -845,10 +845,10 @@ private struct DrawnKeys: View {
         let lit = letter.map { String($0) == text } == true
         return Text(text).font(Tour.body(text.count == 1 ? 18 : 14))
             .dynamicTypeSize(...DynamicTypeSize.large)
-            .foregroundStyle(lit ? .white : Tour.ink)
+            .foregroundStyle(lit ? Quiet.paper : Tour.ink)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-            .background(lit ? Tour.teal : (modifier ? Tour.color(0xD6D0C6) : .white),
+            .background(lit ? Tour.teal : (modifier ? Quiet.stone : Quiet.key),
                         in: RoundedRectangle(cornerRadius: 6))
-            .shadow(color: Tour.color(0xB9B2A6), radius: 0, y: 1)
+            .shadow(color: Quiet.line, radius: 0, y: 1)
     }
 }

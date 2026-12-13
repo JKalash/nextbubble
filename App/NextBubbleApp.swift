@@ -55,9 +55,9 @@ struct ConversationPrivacyCover: ViewModifier {
             .accessibilityHidden(phase != .active)
             .overlay {
                 if phase != .active {
-                    Style.paper.ignoresSafeArea().overlay {
+                    Quiet.paper.ignoresSafeArea().overlay {
                         Label("NextBubble", systemImage: "bubble.left.fill")
-                            .font(.title2.bold()).foregroundStyle(Style.accent)
+                            .font(.title2.bold()).foregroundStyle(Quiet.teal)
                     }
                 }
             }
@@ -152,9 +152,9 @@ struct HomeView: View {
                     Spacer()
                     Image(systemName: "chevron.right").accessibilityHidden(true)
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(Quiet.action)
                 .padding(.horizontal, 20).frame(minHeight: 44)
-                .background(Style.accentWash)
+                .background(Quiet.mint)
             }
             .accessibilityHint("Review or discard the shared messages")
             .task(id: pendingUntil) {
@@ -283,7 +283,7 @@ struct CompanionPage<Content: View>: View {
                 .padding(.horizontal, 22).padding(.vertical, 16)
                 .frame(maxWidth: 570).frame(maxWidth: .infinity)
         }
-        .background(Style.paper.ignoresSafeArea())
+        .background(Quiet.paper.ignoresSafeArea())
         .scrollDismissesKeyboard(.interactively)
     }
 }
@@ -304,12 +304,12 @@ struct CompanionHeading: View {
             if let icon {
                 Image(systemName: icon)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Style.accent)
+                    .foregroundStyle(Quiet.teal)
                     .frame(width: 42, height: 42)
-                    .background(Style.accentWash, in: RoundedRectangle(cornerRadius: 13))
+                    .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 13))
                     .accessibilityHidden(true)
             }
-            Text(title).font(.largeTitle.bold()).tracking(-0.9).accessibilityAddTraits(.isHeader)
+            Text(title).font(Quiet.title).tracking(-0.9).accessibilityAddTraits(.isHeader)
             Text(detail).font(.subheadline).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -322,12 +322,12 @@ struct CompanionPrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font(Quiet.action)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 48)
             .padding(.horizontal, 14)
-            .foregroundStyle(prominent ? Style.onPrimary : Style.accent)
-            .background(prominent ? Style.primaryFill : Style.accentWash, in: RoundedRectangle(cornerRadius: 13))
+            .foregroundStyle(prominent ? Quiet.paper : Quiet.teal)
+            .background(prominent ? Quiet.ink : Quiet.mint, in: RoundedRectangle(cornerRadius: 13))
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.43)
     }
 }
@@ -345,9 +345,9 @@ struct CompanionRow: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            Image(systemName: icon).foregroundStyle(Style.accent).frame(width: 24).accessibilityHidden(true)
+            Image(systemName: icon).foregroundStyle(Quiet.teal).frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Style.ink)
+                Text(title).font(Quiet.action).foregroundStyle(Quiet.ink)
                 if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 4)
@@ -361,6 +361,8 @@ struct CompanionRow: View {
 
 struct SavedChatsView: View {
     let owner: Vault.CaptureContext
+    @Environment(\.scenePhase) private var phase
+    @State private var showPreviews = false
     @State private var chats: [SavedChat] = []
     @State private var error: String?
     private let store = SavedChatStore.keychain
@@ -377,6 +379,10 @@ struct SavedChatsView: View {
                     }
                     .padding(.vertical, 7)
                 }
+                if !chats.isEmpty {
+                    Button(showPreviews ? "Hide last messages" : "Show last messages") { showPreviews.toggle() }
+                        .font(Quiet.action).frame(minHeight: 44)
+                }
                 ForEach(chats) { chat in
                     NavigationLink {
                         SavedChatDetail(initial: chat, owner: owner, onChange: refresh)
@@ -386,7 +392,7 @@ struct SavedChatsView: View {
                             let count = chat.thread.turns.count
                             Text(count == 1 ? "1 message" : "\(count) messages")
                                 .font(.caption).foregroundStyle(.secondary)
-                            if let latest = chat.thread.turns.last {
+                            if showPreviews, let latest = chat.thread.turns.last {
                                 Text(latest.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
@@ -399,7 +405,12 @@ struct SavedChatsView: View {
         }
         .navigationTitle("Saved conversations")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden).background(Quiet.paper)
         .onAppear(perform: refresh)
+        .onDisappear { showPreviews = false }
+        .onChange(of: phase) { _, value in
+            if value == .active { refresh() } else { showPreviews = false }
+        }
     }
 
     private func refresh() {
@@ -474,6 +485,7 @@ private struct SavedChatDetail: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden).background(Quiet.paper)
         .navigationTitle(chat.name)
         .onAppear {
             do {
