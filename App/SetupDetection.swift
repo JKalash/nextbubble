@@ -1,14 +1,14 @@
 import UIKit
 
 enum SetupStage: Int {
-    case add, access, switching, sample, pasteHelp, permission, share, mode, signIn, done
+    case add, switching, sample, pasteHelp, permission, share, mode, signIn, done
 
     var number: Int {
         switch self {
         case .add: 1
-        case .access: 2
-        case .switching: 3
-        case .sample, .pasteHelp, .permission: 4
+        case .switching: 2
+        case .sample, .pasteHelp: 3
+        case .permission: 4
         case .share: 5
         case .mode, .signIn, .done: 6
         }
@@ -34,8 +34,7 @@ struct SetupDetection: Equatable {
     static var complete: Bool { current().firstUnfinished == .done }
 
     var firstUnfinished: SetupStage {
-        if !added { return .add }
-        if !access { return .access }
+        if !added || !access { return .add }
         if !switched { return .switching }
         if !pasted { return .sample }
         if !allowed { return .permission }
@@ -127,6 +126,21 @@ struct SetupDetection: Equatable {
         result.allowed = result.pasted && store.bool(forKey: allowedKey)
         result.shared = (check.practiceShareAt ?? .distantPast) >= started
         return result
+    }
+
+    // Only on a deliberate tap, after the keyboard has read the tagged sample.
+    // The test word stays in memory. A successful read never proves ongoing permission.
+    static func checkOtherAppPaste() -> Bool {
+        guard current().pasted else { return false }
+        #if ONBOARDING_TESTS
+        if fixture != nil {
+            return ProcessInfo.processInfo.environment["SETUP_FIXTURE"] == "interactive"
+        }
+        #endif
+        let board = UIPasteboard.general
+        guard !board.contains(pasteboardTypes: [KeyboardPracticeSample.marker]),
+              let word = board.string else { return false }
+        return word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "popcorn"
     }
 
     static func confirmAllow() {

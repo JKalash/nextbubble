@@ -7,6 +7,12 @@ import SwiftUI
     var body: some Scene {
         WindowGroup {
             VStack {
+                if ProcessInfo.processInfo.arguments.contains("-copyPractice") {
+                    Button("Copy test word") {
+                        UIPasteboard.general.setItems([["public.utf8-plain-text": "popcorn"]],
+                                                     options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+                    }
+                }
                 if ProcessInfo.processInfo.arguments.contains("-share") {
                     Button("Share sample") { sharing = true }
                         .sheet(isPresented: $sharing) { SampleShare() }

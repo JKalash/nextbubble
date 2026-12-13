@@ -8,7 +8,6 @@ struct SetupFlow: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @FocusState private var focused: Bool
     @AccessibilityFocusState private var titleFocus: Bool
     @State private var stage: SetupStage
@@ -21,7 +20,10 @@ struct SetupFlow: View {
     @State private var shooting = false
     @State private var draft = ""
     @State private var error: String?
-    @State private var highlight = 0
+    @State private var otherPasteRead: Bool?
+
+    // Keep the text field (and its input session) mounted between the two tasks.
+    private var pageID: SetupStage { stage == .sample ? .switching : stage }
 
     init(onFinish: @escaping () -> Void, replay: @escaping () -> Void,
          selectedMode: @escaping (Vault.CaptureContext, Bool) -> Void) {
@@ -60,10 +62,10 @@ struct SetupFlow: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: max(0, available.size.height - 30), alignment: .topLeading)
                     .padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 20)
-                    .id(stage).transition(transition)
+                    .id(pageID).transition(transition)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .id(stage)
+                .id(pageID)
             }
         }
         .buttonStyle(.plain)
@@ -98,22 +100,22 @@ struct SetupFlow: View {
             }
         }
         .task(id: stage) {
-            titleFocus = true
-            guard stage == .add, !voiceOver, !reduceMotion else { return }
-            while !Task.isCancelled && !state.added {
-                do { try await Task.sleep(for: .milliseconds(900)) }
-                catch { break }
-                withAnimation(.easeInOut(duration: 0.35)) { highlight = (highlight + 1) % 5 }
-            }
+            if !focused { titleFocus = true }
+        }
+        .task(id: copied) {
+            guard stage == .sample, copied, !state.pasted, !focused else { return }
+            // On a retry the field may still be mounting during the slide.
+            await Task.yield()
+            guard !Task.isCancelled, stage == .sample, copied, !state.pasted else { return }
+            focused = true
         }
     }
 
     @ViewBuilder private var page: some View {
         switch stage {
         case .add: addKeyboard
-        case .access: fullAccess
-        case .switching: switchKeyboard
-        case .sample: sample
+        case .switching, .sample:
+            practice
         case .pasteHelp: pasteHelp
         case .permission: permission
         case .share: share
@@ -161,14 +163,15 @@ struct SetupFlow: View {
     }
 
     private func show(_ target: SetupStage) {
-        focused = false
+        let keepKeyboard = stage == .switching && target == .sample
+        if !keepKeyboard { focused = false }
         draft = ""
         fieldOpened = nil
         shooting = false
         copied = false
         requestedSettings = false
         error = nil
-        highlight = 0
+        otherPasteRead = nil
         withAnimation(reduceMotion ? .easeInOut(duration: 0.18) : .easeInOut(duration: 0.4)) {
             stage = target
         }
@@ -183,8 +186,7 @@ struct SetupFlow: View {
         // Revisit the previous check, never an optional help page.
         switch stage {
         case .add: onFinish()
-        case .access: show(.add)
-        case .switching: show(.access)
+        case .switching: show(.add)
         case .sample: show(.switching)
         case .pasteHelp, .permission: show(.sample)
         case .share: show(state.pasted ? .permission : .sample)
@@ -285,81 +287,34 @@ struct SetupFlow: View {
     private var addKeyboard: some View {
         Group {
             heading("Setup", "Add NextBubble to your keyboards",
-                    "iOS only lets you do this in Settings. We’ll open it for you. Follow the highlighted path, then come back.")
-            VStack(alignment: .leading, spacing: 0) {
-                Text("IN iOS SETTINGS").tracking(0.6).font(Tour.body(11, .bold))
-                    .foregroundStyle(Tour.soft).padding(.horizontal, 16).padding(.vertical, 10)
-                ForEach(Array(["General", "Keyboard", "Keyboards", "Add New Keyboard…", "NextBubble"].enumerated()), id: \.offset) { i, label in
-                    let active = state.added ? i == 4 : highlight == i
-                    HStack(spacing: 12) {
-                        Text("\(i + 1)").font(Tour.body(12, .bold)).foregroundStyle(.white)
-                            .frame(width: 28, height: 28)
-                            .background(i == 4 ? Tour.ink : i == 3 ? Tour.teal : Tour.soft, in: RoundedRectangle(cornerRadius: 8))
-                        Text(label).font(Tour.body(15, active || state.added || i < highlight ? .bold : .medium))
-                        Spacer()
-                        if active { Image(systemName: "smallcircle.filled.circle.fill").foregroundStyle(Tour.teal).accessibilityHidden(true) }
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(Tour.soft).accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 10).background(active ? Tour.wash : .white)
-                    .accessibilityElement(children: .combine)
-                }
-            }.padding(.vertical, 8).clipShape(RoundedRectangle(cornerRadius: 22)).tourCard()
-            // On some devices activeInputModes omits the extension even after
-            // installation. Let the user reach the real keyboard check without
-            // requiring another trip to Settings or claiming we detected it.
-            if state.added {
-                status("NextBubble is added", checked: true)
-                Spacer(minLength: 0)
-                action("Continue", verified: true) { go(.access) }
-                note("Nice. Next, one switch that lets it help you.")
-            } else if requestedSettings {
-                status("We’ll confirm when you open NextBubble in the practice field.", checked: false)
-                Spacer(minLength: 0)
-                action("I added NextBubble") { go(.access) }
-                link("Open Settings again", settings)
-            } else {
-                status("Keyboard not confirmed yet", checked: false)
-                Spacer(minLength: 0)
-                action("Open Settings", perform: settings)
-                note("If Settings opens on NextBubble, tap Keyboards or go back to General.")
-                link("Already added it? Check Full Access") { go(.access) }
-            }
-        }
-    }
-
-    private var fullAccess: some View {
-        Group {
-            heading("Setup", "Turn on Full Access",
-                    "This lets NextBubble go online to write replies. iOS shows a scary-sounding warning for every keyboard. Here’s what it really means for this one.")
-            VStack(alignment: .leading, spacing: 13) {
-                Text("Keyboards › NextBubble").font(Tour.body(12, .semibold)).foregroundStyle(Tour.soft)
-                Divider()
-                HStack {
-                    Text("Allow Full Access").font(Tour.body(15, .semibold))
-                    Spacer()
-                    Capsule().fill(Tour.teal).frame(width: 48, height: 28)
-                        .overlay(alignment: .trailing) { Circle().fill(.white).padding(2) }.accessibilityHidden(true)
-                }
-            }.padding(16).tourCard().accessibilityElement(children: .ignore)
-                .accessibilityLabel("Example setting. Turn on Allow Full Access in Settings.")
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Goes to the AI").font(Tour.body(12, .bold)).foregroundStyle(Tour.deep)
-                Text("With live replies on, messages you copy or share, context you choose and relevant wording examples. In automatic mode, paused drafts in another language can go for translation.")
-                Divider()
-                Text("Stays on your phone").font(Tour.body(12, .bold)).foregroundStyle(Tour.muted)
-                Text("Screenshot images and your saved library. Only selected text and examples leave the phone.")
+                    "Turn on both switches in one visit to Settings. Then come back here to try the keyboard.")
+            VStack(alignment: .leading, spacing: 14) {
+                instruction("1", "In NextBubble’s settings, tap Keyboards.")
+                instruction("2", "Turn on NextBubble.")
+                instruction("3", "Turn on Allow Full Access and confirm Allow.")
+            }.padding(16).tourCard()
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Why Full Access?").font(Tour.body(14, .bold)).foregroundStyle(Tour.deep)
+                Text("It lets the keyboard read copies and reach the AI. You can still type without it.")
+                Text("With live replies on, copied or shared text, chosen context and relevant examples can go to the AI. Automatic mode can also translate paused drafts. Screenshot images stay on your phone.")
+                    .foregroundStyle(Tour.muted)
             }.font(Tour.body(13)).lineSpacing(2).padding(16).tourCard()
-            status(state.access ? "Full Access checked" : "We’ll confirm on the next step when you open the keyboard.",
-                   checked: state.access)
             Spacer(minLength: 0)
             if state.access {
+                status("Full Access checked", checked: true)
                 action("Continue", verified: true) { go(.switching) }
             } else if requestedSettings {
-                action("Check on the next step") { go(.switching) }
+                status("We’ll confirm Full Access when you open the keyboard.", checked: false)
+                action("Try the keyboard") { go(.switching) }
                 link("Open Settings again", settings)
             } else {
+                status(state.added ? "Keyboard added. We’ll check Full Access next." : "Keyboard not confirmed yet", checked: state.added)
                 action("Open Settings", perform: settings)
-                link("Skip for now: typing still works, replies won’t") { go(.switching) }
+                link("Already set up? Try the keyboard") { go(.switching) }
+            }
+            if !state.access {
+                note("Missing Keyboards? Go to Settings → General → Keyboard → Keyboards → Add New Keyboard, then choose NextBubble.")
+                link("Skip for now", finishKeyboardPractice)
             }
         }
     }
@@ -375,86 +330,70 @@ struct SetupFlow: View {
             .onAppear { fieldOpened = Date() }
     }
 
-    private var switchKeyboard: some View {
+    private var practice: some View {
         Group {
-            heading("Try it here", "Switch to NextBubble",
-                    state.switched ? "That’s it. Do the same in WhatsApp, Messages, Instagram, anywhere." :
-                    focused ? "Hold the globe at the bottom left. Now pick NextBubble from the list." :
-                    "Tap the field to open your keyboard. Let’s practise the switch once, right here.")
-            practiceField
-            if state.switched {
-                status("You’re on NextBubble. That’s how you’ll switch in any app.", checked: true)
-                action("Continue", verified: true) { go(.sample) }
+            if stage == .switching {
+                heading("Try it here", "Switch to NextBubble",
+                        state.switched ? "You can switch the same way in any chat." :
+                        focused ? "Hold the globe at the bottom left, then choose NextBubble." :
+                        "Tap the field. Hold the globe on your keyboard and choose NextBubble.")
             } else {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "globe").font(.title2).foregroundStyle(Tour.teal).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("The globe is your switch.").font(Tour.body(13, .bold))
-                        Text("Tap it to jump to the next keyboard, or hold it to choose from the list.").font(Tour.body(13))
-                    }
-                }.lineSpacing(2).padding(16).tourCard()
-                if focused {
-                    status("Waiting for NextBubble with Full Access…", checked: false, waiting: true)
-                    link("Need help? Check Full Access") { go(.access) }
-                }
-                Spacer(minLength: 0)
-                link("Skip for now", finishKeyboardPractice)
+                heading("Try it here", "Paste a practice message",
+                        state.pasted ? "The keyboard read the sample offline." :
+                        copied ? "Tap Paste above the keys on NextBubble. If iOS asks, choose Allow Paste." :
+                        "Copy this message. Then tap Paste on NextBubble. This replaces your clipboard.")
             }
-        }
-    }
-
-    private var sample: some View {
-        Group {
-            heading("Try it here · part 1 of 2", "Let NextBubble read what you copy",
-                    "Copying is how you ask for help. Copy this message and watch what iOS does.")
-            VStack(alignment: .leading, spacing: 12) {
-                bubble(KeyboardPracticeSample.cinema.message, mine: false)
-                if !state.pasted {
-                    Button(action: copyPractice) {
-                        Label(copied ? "Copy again" : "Copy message", systemImage: "doc.on.doc")
-                            .font(Tour.body(14, .semibold)).foregroundStyle(copied ? Tour.deep : Color.white)
-                            .padding(.horizontal, 17).frame(minHeight: 44)
-                            .background(copied ? Tour.wash : Tour.teal, in: Capsule())
-                            .contentShape(Rectangle())
+            practiceField
+            if stage == .switching {
+                if state.switched {
+                    status("NextBubble is open with Full Access.", checked: true)
+                    action("Continue", verified: true) { go(.sample) }
+                } else {
+                    if focused {
+                        status("Waiting for NextBubble with Full Access…", checked: false, waiting: true)
+                        link("Need help? Check Full Access") { go(.add) }
                     }
-                    .tourHalo(!copied, radius: 48)
+                    note("Want Apple’s emoji keyboard? Hold the globe and choose Emoji.")
+                    link("Skip for now", finishKeyboardPractice)
                 }
-            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).tourCard()
-            if state.pasted {
+            } else if state.pasted {
                 status("Practice message read by NextBubble.", checked: true)
-                action("Stop iOS asking every time") { go(.permission) }
-            } else if copied {
-                Text("Choose NextBubble with the globe, then tap Paste above the keys. If iOS asks, tap Allow Paste.")
-                    .font(Tour.body(14, .semibold)).lineSpacing(2)
-                practiceField.onAppear { focused = true }
-                link("Paste didn’t work?") { go(.pasteHelp) }
+                action("Try a copy from another app") { go(.permission) }
+            } else {
+                if !copied {
+                    bubble(KeyboardPracticeSample.cinema.message, mine: false)
+                    action("Copy message", perform: copyPractice)
+                } else {
+                    if !focused {
+                        action("Show keyboard") { focused = true }
+                    }
+                    link("Paste didn’t work?") { go(.pasteHelp) }
+                    link("Copy again", copyPractice)
+                }
+                link("Skip for now", finishKeyboardPractice)
             }
             Spacer(minLength: 0)
-            if !state.pasted {
-                note("This practice message works offline. Copying replaces your current clipboard.")
-                link("Skip for now", finishKeyboardPractice)
-            }
         }
     }
 
     private func copyPractice() {
         draft = ""
         SetupDetection.copySample()
-        if copied { focused = true }
         copied = true
         refresh()
+        if !focused && !state.pasted { focused = true }
     }
 
     private var pasteHelp: some View {
         Group {
             heading("Paste help", "Try the practice paste again",
-                    "If you tapped Don’t Allow Paste, you can change your choice in Settings.")
+                    "Copying alone won’t finish this check. Use Paste on the NextBubble keyboard.")
             VStack(alignment: .leading, spacing: 14) {
-                instruction("1", "Open NextBubble in Settings and find Paste from Other Apps.")
-                instruction("2", "Choose Ask to decide each time, or Allow to stop repeated prompts.")
+                instruction("1", "Check Keyboards → NextBubble → Allow Full Access in Settings.")
+                instruction("2", "If Paste from Other Apps is visible and set to Deny, change it to Ask or Allow.")
                 instruction("3", "Come back here, copy the practice message again and tap Paste on NextBubble.")
             }.padding(16).tourCard()
-            Text("No Paste option? Check Keyboards → NextBubble → Allow Full Access. Then try the practice paste again.")
+            Text("No Paste from Other Apps setting yet? That’s normal. The next step uses a copy from another app.")
                 .font(Tour.body(14)).foregroundStyle(Tour.muted).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -476,42 +415,49 @@ struct SetupFlow: View {
 
     private var permission: some View {
         Group {
-            heading("Part 2 of 2", "Make it automatic",
-                    "If iOS asks every time, choose Allow once in Settings. Follow the path, then come back.")
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Settings › Apps › NextBubble › Paste from Other Apps")
-                    .font(Tour.body(12, .semibold)).foregroundStyle(Tour.soft).padding(16)
-                ForEach(["Ask", "Deny", "Allow"], id: \.self) { label in
-                    Divider()
-                    HStack {
-                        Text(label).font(Tour.body(15, label == "Allow" ? .bold : .medium))
-                        Spacer()
-                        if label == "Allow" {
-                            Image(systemName: state.allowed ? "checkmark" : "arrow.left")
-                                .foregroundStyle(Tour.teal).accessibilityHidden(true)
-                        }
-                    }.padding(14).background(label == "Allow" ? Tour.wash : .white)
-                }
-            }.clipShape(RoundedRectangle(cornerRadius: 22)).tourCard()
-            status(state.allowed ? "You confirmed Allow in Settings." :
-                    requestedSettings ? "Choose Allow, then come back…" : "iOS doesn’t tell us which option is selected.",
-                   checked: state.allowed, waiting: requestedSettings)
-            Spacer(minLength: 0)
+            heading("Copies from other apps", "Allow paste from other apps",
+                    "The practice message came from NextBubble. iOS may only ask when you copy from another app.")
             if state.allowed {
+                status("You confirmed Allow in Settings.", checked: true)
                 action("Continue", verified: true, perform: finishKeyboardPractice)
             } else {
-                Text(PastePermissionHelp.instructions).font(Tour.body(13)).lineSpacing(2).foregroundStyle(Tour.muted)
-                if requestedSettings {
-                    action("I chose Allow") {
-                        SetupDetection.confirmAllow()
-                        refresh()
+                if otherPasteRead != true && !requestedSettings {
+                    VStack(alignment: .leading, spacing: 14) {
+                        instruction("1", "Switch to Notes. In a new note, type popcorn and copy that word.")
+                        instruction("2", "Return here and tap Check paste. If iOS asks, choose Allow Paste.")
+                    }.padding(16).tourCard()
+                    note("Check paste reads your clipboard once to look for “popcorn”. This check doesn’t save or send the text.")
+                    if otherPasteRead == false {
+                        status("Couldn’t read “popcorn”. Copy just the word in Notes, or check Settings if you denied paste.", checked: false)
                     }
-                    link("Open Settings again", settings)
+                    action("Check paste") { otherPasteRead = SetupDetection.checkOtherAppPaste() }
+                    link("Open Settings", settings)
                 } else {
-                    action("Open Settings", perform: settings)
+                    if otherPasteRead == true {
+                        status("Read “popcorn”. This confirms one paste only.", checked: true)
+                    }
+                    VStack(alignment: .leading, spacing: 14) {
+                        instruction("1", "In NextBubble’s settings, tap Paste from Other Apps.")
+                        instruction("2", "Choose Allow to stop repeated prompts. Then come back and confirm your choice.")
+                    }.padding(16).tourCard()
+                    note("iOS doesn’t tell us which option is selected. You can keep Ask and skip this step.")
+                    if requestedSettings {
+                        action("I chose Allow") {
+                            SetupDetection.confirmAllow()
+                            refresh()
+                        }
+                        link("Open Settings again", settings)
+                        link("I can’t find Paste from Other Apps") {
+                            requestedSettings = false
+                            otherPasteRead = nil
+                        }
+                    } else {
+                        action("Open Settings", perform: settings)
+                    }
                 }
                 link("Skip for now", finishKeyboardPractice)
             }
+            Spacer(minLength: 0)
         }
     }
 
@@ -697,7 +643,7 @@ struct SetupFlow: View {
             }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
             VStack(spacing: 0) {
                 row("Keyboard added", state.added, .add)
-                row("Full Access checked", state.access, .access)
+                row("Full Access checked", state.access, .add)
                 row("Switching practised", state.switched, .switching)
                 row("Paste allowed", state.allowed, state.pasted ? .permission : .sample)
                 row("Share sheet practised", state.shared, .share)

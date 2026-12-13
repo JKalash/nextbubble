@@ -30,7 +30,7 @@ The tour uses fictional conversations and simulated replies. [GitHub Actions](ht
 
 On first launch, choose **Show me how it works** for five hands-on lessons. They use fictional conversations and a simulated keyboard. The tour works offline without an account, access to the clipboard or an API key.
 
-1. Copy Noor’s question, browse three different replies and send one.
+1. Copy Noor’s question, browse three scripted replies and send one. Your choice stays in the demo. After setup, **Your voice** lets you write your own example and explicitly save it.
 2. Guess what Marta needs. Read the English meaning and insert just the Spanish.
 3. Write your own message in English, preview the Spanish and try Undo.
 4. Give Sam’s “yeah 😅” some context by sharing a screenshot and fixing a speaker label.
@@ -41,14 +41,15 @@ On first launch, choose **Show me how it works** for five hands-on lessons. They
 ## Set up the development build
 
 1. Open **NextBubble.xcodeproj** in Xcode. To set your development team for the app and both extensions, put `NB_TEAM_NextBubble = YOUR_TEAM_ID` in the ignored file `Config/LocalSigning.xcconfig`. All three targets share a Keychain access group. Set `TRANSLATE_BUNDLE_BASE` to a unique identifier if needed. Run the **NextBubble** scheme on an iPhone with iOS 17 or later.
-2. Follow the in-app path to add NextBubble in iOS Settings and enable **Allow Full Access**. Open the practice field, hold the globe and choose NextBubble. The keyboard reports when it has opened with Full Access.
-3. Copy the practice message and tap **Paste** on NextBubble. The sample replaces the clipboard locally and expires after five minutes. Confirm **I chose Allow** after choosing **Paste from Other Apps → Allow** in Settings.
-4. Screenshot the practice chat. Tap the preview, choose **Share**, add NextBubble to Favorites, then choose **NextBubble → Finish practice**. The app checks that the practice chat arrived. Pinning is optional and cannot be verified. No Photos permission is needed.
-5. Pick **When I copy** or **Only when I tap**. You can change this in Settings. Add your OpenAI API key for live replies in the development build, or keep practising offline. The separate [hosted build](Deployment/README.md) uses Sign in with Apple and explicit consent. Configure the sign-in screen’s daily allowance copy with the `NEXTBUBBLE_DAILY_ALLOWANCE` build setting. Its private EU staging template keeps purchases off. See the [release review](docs/release-readiness.md) for what has been tested and what remains blocked.
+2. Tap **Open Settings → Keyboards**. Enable **NextBubble** and **Allow Full Access** together. Return to the app, tap **Try the keyboard** and focus the practice field. Hold the globe and choose NextBubble. Opening the keyboard verifies Full Access.
+3. Tap **Continue**, then **Copy message** and **Paste** on NextBubble. This offline sample replaces the clipboard locally for five minutes. It can work without a prompt.
+4. To check a copy from another app, type `popcorn` in Notes, copy the word, return and tap **Check paste**. This tap checks the clipboard locally. Choose **Allow Paste** if prompted. For ongoing access, open Settings and choose **Paste from Other Apps → Allow**, then return and confirm **I chose Allow**. You can skip this and keep asking each time.
+5. Screenshot the practice chat. Tap the preview, choose **Share**, add NextBubble to Favorites, then choose **NextBubble → Finish practice**. The app checks that the practice chat arrived. Pinning is optional and cannot be verified. No Photos permission is needed.
+6. Pick **When I copy** or **Only when I tap**. You can change this in Settings. Add your OpenAI API key for live replies in the development build, or keep practising offline. The separate [hosted build](Deployment/README.md) uses Sign in with Apple and explicit consent. Configure the sign-in screen’s daily allowance copy with the `NEXTBUBBLE_DAILY_ALLOWANCE` build setting. Its private EU staging template keeps purchases off. See the [release review](docs/release-readiness.md) for what has been tested and what remains blocked.
 
 ## Use it in a chat
 
-If iOS asks on every copy, go to **Settings → Apps → NextBubble → Paste from Other Apps → Allow**. On iOS 17, find NextBubble directly in Settings. This gives NextBubble ongoing permission to read copies from other apps. Full Access is separate. If the option is missing, try copying a message from another app with live replies connected and NextBubble open. If a read fails, automatic reads pause until you tap **Paste** or reopen the keyboard.
+If iOS asks on every copy, go to **Settings → Apps → NextBubble → Paste from Other Apps → Allow**. On iOS 17, find NextBubble directly in Settings. This gives NextBubble ongoing permission to read copies from other apps. Full Access is separate. If the option is missing, use the Notes check above. It works offline. If a read fails, automatic reads pause until you tap **Paste** or reopen the keyboard.
 
 | What you need | What to do |
 | --- | --- |

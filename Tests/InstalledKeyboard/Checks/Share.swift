@@ -104,29 +104,25 @@ import XCTest
             item.tap()
         }
         tap("Skip to setup")
-        if companion.staticTexts["Keyboard not confirmed yet"].waitForExistence(timeout: 2) {
-            tap("Open Settings")
-            XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 5))
-            companion.activate()
-            tap("I added NextBubble")
-        } else {
-            tap("Continue")
-        }
         tap("Open Settings")
         XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 5))
         companion.activate()
-        tap("Check on the next step")
+        tap("Try the keyboard")
         let field = companion.textFields["Practice typing"]
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()
-        let switched = companion.staticTexts["You’re on NextBubble. That’s how you’ll switch in any app."]
+        let switched = companion.staticTexts["NextBubble is open with Full Access."]
         if !switched.waitForExistence(timeout: 3) {
             dismissTutorial(in: companion)
             try chooseKeyboard(in: companion)
         }
         XCTAssertTrue(switched.waitForExistence(timeout: 10))
         tap("Continue")
+        let paste = companion.buttons["Paste message and suggest replies"]
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
         tap("Copy message")
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        XCTAssertFalse(companion.buttons["Show keyboard"].exists)
         let pasted = companion.staticTexts["Practice message read by NextBubble."]
         // A fresh install is tap-only. Leave the first copy unread,
         // visit Settings via help and return without changing permissions.
@@ -145,7 +141,22 @@ import XCTest
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow Paste"]
         if allow.waitForExistence(timeout: 2) { allow.tap() }
         XCTAssertTrue(pasted.waitForExistence(timeout: 8))
-        tap("Stop iOS asking every time")
+        tap("Try a copy from another app")
+        // A tagged same-app copy cannot stand in for the separate cross-app check.
+        tap("Check paste")
+        let mismatch = companion.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Couldn’t read")).firstMatch
+        XCTAssertTrue(mismatch.waitForExistence(timeout: 5))
+        let source = XCUIApplication()
+        source.launchArguments = ["-copyPractice"]
+        source.launch()
+        source.buttons["Copy test word"].tap()
+        companion.activate()
+        XCTAssertTrue(companion.buttons["Check paste"].waitForExistence(timeout: 5))
+        XCTAssertFalse(companion.buttons["I chose Allow"].exists)
+        tap("Check paste")
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        XCTAssertTrue(companion.staticTexts["Read “popcorn”. This confirms one paste only."].waitForExistence(timeout: 8))
+        XCTAssertFalse(companion.buttons["I chose Allow"].exists)
         XCTAssertFalse(companion.buttons["Continue"].exists)
         tap("Skip for now")
         tap("Take a practice screenshot")
@@ -172,7 +183,7 @@ import XCTest
         XCTAssertTrue(companion.staticTexts["When should I help?"].waitForExistence(timeout: 5))
         companion.terminate()
         companion.launch()
-        XCTAssertTrue(companion.staticTexts["Make it automatic"].waitForExistence(timeout: 5))
+        XCTAssertTrue(companion.staticTexts["Allow paste from other apps"].waitForExistence(timeout: 5))
         print("Verified installed keyboard practice, paste, screenshot and resume")
     }
 }
