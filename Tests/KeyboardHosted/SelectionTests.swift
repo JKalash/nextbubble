@@ -138,6 +138,78 @@ private final class SelectionAI: URLProtocol {
 }
 
 final class SelectionTests: XCTestCase {
+    @MainActor func testPasteReviewKeepsExplicitChoiceButRejectsANewNamesake() async throws {
+        for addedDuringReview in [true, false] {
+            let f = try HighlightFixture()
+            let chosen = recentPerson()
+            let other = SavedChat(name: "MIRA")
+            let store = SavedChatStore.keychain
+            defer { try? store.remove(id: chosen.id); try? store.remove(id: other.id); f.close() }
+            try store.save(chosen)
+            if !addedDuringReview { try store.save(other) }
+            f.state.openReply()
+            f.state.loadSavedChats()
+            f.state.reply(to: "ra7 2e2dar abel l 8", savedChat: chosen.id)
+            let review = try XCTUnwrap(f.state.pasteReview)
+            if addedDuringReview { try store.save(other) }
+            f.state.confirmPaste(id: review.id)
+            if addedDuringReview {
+                XCTAssertNil(f.state.chat.replyContext)
+                XCTAssertFalse(f.state.chat.thinking)
+                XCTAssertTrue(f.requests.isEmpty)
+            } else {
+                try await f.settle { f.state.chat.coaching != nil }
+                XCTAssertTrue(f.requests.contains { $0.contains("west entrance") })
+            }
+            XCTAssertNil(f.state.preferredChat)
+        }
+    }
+
+    @MainActor func testMixedLanguageScreenDoesNotBorrowSimilarNamesOrForms() async throws {
+        let f = try HighlightFixture()
+        let store = SavedChatStore.keychain
+        var first = recentPerson()
+        first.add(.them, "Still around this afternoon?", language: .en)
+        first.add(.me, "I finish work at five", language: .en)
+        var second = SavedChat(name: "Mira R")
+        second.add(.me, "The east door is unlocked", language: .en)
+        try store.save(first)
+        try store.save(second)
+        let chosen = try store.setAddressForm(.feminine, in: first)
+        let similar = try store.setAddressForm(.group, in: second)
+        let lines: [ChatCapture.Line] = [
+            .init(speaker: .them, text: "Still around this afternoon?"),
+            .init(speaker: .me, text: "I finish work at five"),
+            .init(speaker: .them, text: "¿Estás libre mañana?")
+        ]
+        let shot = ChatCapture(title: first.name, lines: lines, clearSharedScreen: true)
+        defer {
+            try? store.remove(id: first.id)
+            try? store.remove(id: second.id)
+            _ = try? ChatCaptureInbox.consume(shot)
+            f.close()
+        }
+        let wrongTitle = ChatCapture(title: second.name, lines: lines)
+        XCTAssertNil(CaptureContinuation.suggestedChat(for: wrongTitle, among: [chosen, similar]))
+        var prefs = try Vault.load()
+        prefs.automaticScreenshotsSince = shot.capturedAt.addingTimeInterval(-1)
+        try Vault.save(prefs)
+        try ChatCaptureInbox.publish(shot)
+        f.state.refreshCapture(force: true)
+        let offer = try XCTUnwrap(f.state.historyOffer)
+        XCTAssertTrue(f.requests.isEmpty)
+        f.state.useOfferedHistory(id: offer.id)
+        try await f.settle { f.state.chat.coaching != nil && !f.state.incoming.isBusy }
+        XCTAssertEqual(f.state.chat.replyLanguage, .es)
+        XCTAssertTrue(f.requests.contains { $0.contains("west entrance") && $0.contains("feminine singular") })
+        XCTAssertFalse(f.requests.contains { $0.contains("east door") || $0.contains(SavedChat.AddressForm.group.instruction) })
+        f.host.proxy.documentIdentifier = UUID()
+        f.state.sync()
+        XCTAssertNil(f.state.captureHistoryName)
+        XCTAssertNil(f.state.chat.replyContext)
+        XCTAssertNil(f.state.preferredChat)
+    }
+
     @MainActor func testSavedInlineContextDiesBeforeGuidanceInProtectedFields() async throws {
         for secure in [false, true] {
             let f = try HighlightFixture()
