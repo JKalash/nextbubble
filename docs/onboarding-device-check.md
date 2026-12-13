@@ -4,7 +4,7 @@ Start with the short pass below. Run the longer checks during the same session i
 
 ## Short acceptance pass
 
-Use a single candidate throughout. The personal build is **275** at `fb5f6cc8803c`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
+Use a single candidate throughout. The personal build is **277** at `9ac9d5347e49`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
 
 For a single pre-release phone session covering Apple sign-in and sponsorship, wait for the separately configured private TestFlight export. The personal build can verify the keyboard and practice experience. It cannot verify the hosted pilot. For each issue record the step, expected result and what actually happened. Omit real chats and account details.
 
@@ -35,7 +35,7 @@ Use the [private practice checklist](../Service/practice.md#pilot-acceptance) on
 - [ ] Tap the practice field. Hold the globe and choose NextBubble. The app should confirm Full Access. Repeat without Full Access and check that setup stays incomplete.
 - [ ] Skip switching. Check the assistance choice opens directly. Go back to the keyboard field, then defer setup and finish offline. Check **Paste allowed** on the checklist returns to the first unfinished prerequisite.
 - [ ] In step three, switch to Notes. Type and copy `popcorn`. Return and tap **Check paste**. If prompted, choose **Allow Paste**. Check that the successful one-time read survives relaunch but does not confirm the permanent setting. Then open Settings, choose **Paste from Other Apps → Allow**, return and confirm your choice. The mode page should show step four.
-- [ ] Repeat with **Don’t Allow Paste**. A failed read should offer the system Paste button. A Settings visit alone cannot pass the check. Confirm the missing-setting link works, and that skipping keeps paste pending.
+- [ ] Repeat with **Don’t Allow Paste**. A failed read should offer the system Paste button. A Settings visit alone cannot pass the check. After one successful read, choose **I can’t find Paste from Other Apps**. Copy the practice word again and check that **Check paste** returns. Permanent permission must still need its own confirmation. Skipping keeps paste pending.
 - [ ] Optionally, before testing Notes, try **Copy message** with NextBubble open. This replaces the clipboard with a tagged sample. Verify the keyboard stays open, use Paste above the keys, and check the app still requires a genuine external copy. Try the retry instructions if the keyboard cannot paste.
 - [ ] Leave permanent paste permission pending and finish offline. Return from **Paste allowed** and complete it. **Continue** should return to the checklist without changing the saved assistance choice.
 - [ ] Complete setup without sharing a screenshot. Home should no longer show **Finish setup**. On a separate run, try the optional **Take a practice screenshot** link. Share the screenshot to NextBubble, choose **Finish practice**, and check for four messages read. No Photos permission, saved chat or pending real capture should appear. Repeat with the title scrolled off the screen and only the last two messages and screenshot instructions visible. Expect a request for a new screenshot.
@@ -44,11 +44,17 @@ Use the [private practice checklist](../Service/practice.md#pilot-acceptance) on
 - [ ] Leave the consent screen without enabling live replies. Check that the app asks again before enabling them. Signing out and back in should preserve the account’s saved mode with live replies off.
 - [ ] Check that the reminder disappears only after all checks pass and that **Replay the tour** remains available. Leave sales off.
 - [ ] With VoiceOver enabled, share a fictional non-practice chat, hide the name and exclude a line. Open a chat field on the system keyboard. Hold the globe, select NextBubble and check that VoiceOver can reach **Review screenshot** and the letter keys immediately. Check that the review omits both private details. Repeat after a fresh launch with a single globe tap. Record whether either path requires reopening the host.
+- [ ] On a disposable hosted profile, save fictional practice, erase chats and wording before signing in, then finish setup. No old practice line or **Keep my voice** should return. Repeat with a sign-out between sign-in and the handoff. A normal uninterrupted sign-in should still offer the handoff.
 
 ## Private views after setup
 
-- [ ] Using only fictional messages on a hosted test account, open a saved conversation, its wording editor and a screenshot review in turn. Check the app switcher hides the text. After the keyboard detects a session ending, confirm the prior view closes, Home offers sign-in and the previous name and messages are gone. Repeat with VoiceOver.
+- [ ] Using only fictional messages on a hosted test account, open a saved conversation, its wording editor and a screenshot review in turn. Check the app switcher hides the text. After the keyboard detects a session ending, confirm the prior view closes, Home offers sign-in and the previous name and messages are gone. Repeat with VoiceOver. Repeat while replaying a signed-in practice chat. The practice should close when the keyboard invalidates the login.
 - [ ] While signed in, choose a few details for a group draft. Interrupt connectivity and retry. Confirm the same details stay selected, the private reason remains excluded and no draft is copied until you choose one.
+
+## Corrections and conversation boundaries
+
+- [ ] With an existing draft, copy one fictional message, then use Paste on a saved conversation for a different message. Return to the keys and reopen replies. The first message must stay gone. Check that the draft survived.
+- [ ] When available, remove only the trailing reaction from two different suggestions in one language. Pause for the edits to register. Check **Your voice** → the language → **Suggest fewer emoji**. Pause learning, resume, then delete one of the two edits. With no other evidence, the hint must disappear and stay gone after relaunch. Skip if no suitable suggestions appear.
 
 ## Simulator rehearsal
 

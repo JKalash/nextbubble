@@ -25,11 +25,13 @@ The pilot has no payment step. Check Settings for your version.
 
 - **Account and allowance** — Sign in with Apple and enable **Allow live replies**. **Free daily allowance** shows limits and reset time for **Reply requests**, **Think it through** and **Language previews**. Tap **Refresh allowance** for pending uses. Swiping between existing suggestions costs nothing extra.
 - Sponsored practice, when offered, covers up to 12 requests per verified installation in 30 days, subject to daily limits. Failed attempts can count. Continue offline if it runs out. Practice marked as using your account costs one reply per request.
-- **AI connection** — Personal build 275 uses the configured OpenAI account’s API credit. Pilot allowances don’t apply.
+- **AI connection** — Personal build 277 uses the configured OpenAI account’s API credit. Pilot allowances don’t apply.
 
 ## Pause or erase learning
 
 In **Your voice**, **Learn from my edits** keeps up to 40 eligible edits on this iPhone for up to 90 days, including unsent changes. **Learn from my typing** saves pattern counts separately. Style hints and examples you add manually can go to OpenAI. Saved edit pairs stay here.
+
+If you remove a smile or heart from the end of two different suggestions without changing the words, you can see **Suggest fewer emoji** under that language. The hint guides replies and Polish. Adding a reaction back can cancel it. A preference never removes emoji from your draft automatically.
 
 Turn either switch off to pause. Expand a group for **Delete edit** or choose **Forget all automatic learning** → **Forget and stop learning**. Manually added examples and chats remain. To remove a chat and its examples, open **Saved conversations**, choose the chat and tap the trash icon → **Delete saved conversation**.
 

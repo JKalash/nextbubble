@@ -2,6 +2,19 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Local build 277
+
+**Personal development build** `iphone-build-277` at `9ac9d5347e49`. Verified signatures, revision, shared Keychain entitlement and device coverage for the app, keyboard and share extension. Earliest profile expiry is 18 December 2026 at 19:32:33 UTC. This build uses the configured personal key. It was signed locally and left uninstalled.
+
+**Hosted build.** A separate unsigned simulator Release build with a fictional host passed package checks. The allowance matched the service and all three bundles carried the expected revision and build number. This test used the build 277 snapshot, excluding concurrent changes to diagnostics and release tooling. It does not validate distribution signing or TestFlight.
+
+- **Learning.** Two distinct corrections that only add or remove a trailing reaction can inform replies and Polish. The [simulator test](../Tests/CompanionUI/VoiceEditTests.swift) exercised pause, resume, deletion and relaunch. The [loopback test](../Tests/ServiceContractTests.swift) observed the request at a fictional provider before learning, after the second edit and after deletion. The hint appeared then disappeared. Neither stored edit travelled with it. Production translation is unchanged.
+- **Conversation boundaries.** With an existing draft, a new one-off paste into a saved chat now retires the previous copied message. Six focused keyboard checks passed, followed by all 150 personal keyboard tests. Six setup and session checks passed across simulator runs, including a retry after a missing paste setting, erasing guest practice, normal handoff and signing out mid-handoff. These checks simulated account and permission state.
+- **Speaker check.** Two known English to Arabizi speaker reversals in signed-in practice returned HTTP 502 and restored the reply allowance. A faithful response returned 200. All three attempts counted toward service limits. This narrow check covers practice translation and Polish. It cannot certify multilingual quality.
+- **Regression checks.** Swift core and hosted inputs passed along with 193 voice, 1,241 typing and 61 local diagnostic checks. Account privacy checks passed. Vision read 27 of 27 generated screenshots. The local PostgreSQL run passed 145 service tests, TLS smoke checks, 70 hosted simulator tests including 10 service contract tests, and one simulated StoreKit renewal, deletion, restore and refund journey. The added contract fixture is in `49de22a`. All chat fixtures were fictional.
+
+**Before promotion.** The image scan, recovery drills and synthetic load results below predate the practice service change. Rebuild and scan the exact image for promotion. Verify operator and privacy details, real Apple and provider configuration, EU deployment, load, recovery and alerts. Use a signed hosted candidate for [one physical acceptance session](onboarding-device-check.md#short-acceptance-pass) including App Attest. No hosted distribution, live subscription or production translation approval follows from local testing.
+
 ## Private pilot checks after build 275
 
 These changes affect the service, release checks and operator documentation. The personal iOS candidate below is unchanged. The archive, image and device all need a fresh check for the actual hosted candidate.
