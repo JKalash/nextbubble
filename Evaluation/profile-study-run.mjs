@@ -5,9 +5,11 @@ import {pathToFileURL} from 'node:url'
 import {development,arms,request,audit} from './profile-study.mjs'
 import {practiceArms,practiceRequest} from './practice-study.mjs'
 import {rows} from './voice-fidelity.mjs'
+import {cases,routes as meaningRoutes,generate,readMeaning} from './meaning-study.mjs'
 
 export function schedule(mode) {
-  if (!['development','stress','practice'].includes(mode)) throw Error('Choose development, stress or practice')
+  if(mode==='meaning') return cases.flatMap((row,i)=>meaningRoutes.map((_,j)=>({row,arm:meaningRoutes[(i+j)%meaningRoutes.length]})))
+  if (!['development','stress','practice'].includes(mode)) throw Error('Choose development, stress, practice or meaning')
   const tasks=mode==='stress'?rows:development
   const routes=mode==='practice'?practiceArms:mode==='stress'?['base','worked','lunaWorked']:arms
   return tasks.flatMap((row,i)=>routes.map((_,j)=>({row,arm:routes[(i+j)%routes.length]})))
@@ -30,7 +32,8 @@ export async function run(mode,invoke,save) {
     for(let i=0;i<jobs.length;i+=2) {
       const tasks=jobs.slice(i,i+2).map(async({row,arm})=>{
         const key=row.id+'/'+arm
-        const body=checking ? audit(row,answers.get(key))
+        const body=mode==='meaning' ? (checking ? readMeaning(row,answers.get(key)) : generate(row,arm))
+          : checking ? audit(row,answers.get(key))
           : mode==='practice' ? practiceRequest(row,arm)
           : request(row,arm)
         if(checking && mode==='stress') body.model='gpt-6.1-terra'
@@ -61,7 +64,7 @@ async function main([mode,file,...other]) {
   async function invoke(body) {
     const payload=JSON.stringify(body)
     const allowance=estimate(body.model,Buffer.byteLength(payload)+256,body.max_completion_tokens)
-    if(reserved+allowance>(mode==='practice'?0.04:0.30)) throw Error('Study estimate reached the per-run limit')
+    if(reserved+allowance>(mode==='practice'?0.04:mode==='meaning'?0.14:0.30)) throw Error('Study estimate reached the per-run limit')
     reserved+=allowance
     const response=await fetch('https://api.openai.com/v1/chat/completions',{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(60000),
