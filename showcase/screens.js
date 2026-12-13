@@ -2,6 +2,11 @@
 const chapters = {
   "Walkthrough": {
     TourWelcome: "Meet NextBubble",
+    PracticeScene: "Choose who you’re texting",
+    PracticeMeaning: "Read the opening line in your language",
+    PracticeTranslation: "Try your own draft in another language",
+    OpenAIPracticeChoices: "Pick the closer wording or write your own",
+    VoicePractice: "Choose what to keep on your iPhone",
     TourNoor: "Browse three ways to reply to Noor",
     TourWin: "Send your first practice message",
     TourGuess: "Guess what Marta needs",
@@ -13,18 +18,18 @@ const chapters = {
     TourRecap: "Review the five moves"
   },
   "Guided setup": {
-    Setup1: "Add the keyboard in Settings",
+    Setup1: "Enable the keyboard and Full Access",
     Setup1Return: "Continue when iOS can’t confirm the keyboard yet",
-    Setup2: "Understand Full Access",
+    Setup2: "Check access when you open the keyboard",
     Setup3: "Practise switching with the globe",
     Setup4: "Copy a message and try Paste",
     SetupPasteHelp: "Try again after a blocked paste",
     Setup4Allow: "Choose Allow in Settings",
-    Setup5: "Add NextBubble to Favorites",
-    PracticeShare: "Share the practice chat",
     SetupMode: "Choose when to suggest replies",
     SetupSignIn: "Connect for live replies",
-    SetupReady: "Check what’s ready"
+    SetupReady: "Check what’s ready",
+    Setup5: "Optional · Pin NextBubble in the share sheet",
+    PracticeShare: "Share the practice chat"
   },
   "In the app": {
     Home: "Capture a conversation",
@@ -90,6 +95,9 @@ const chapters = {
   "Memory": {
     MatchOffer: "Recognize a saved conversation",
     MatchResult: "Use Mira’s history",
+    WithMira: "See which conversation the keyboard used",
+    CheckMira: "Go back and check the screenshot",
+    CorrectedMira: "Review the changed reply after correcting a line",
     MatchContext: "Inspect the earlier exchange",
     MatchDuplicate: "Choose between matching names",
     NextCopy: "Copy a follow-up",
