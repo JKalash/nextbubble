@@ -59,6 +59,23 @@ struct ChatThread: Codable, Equatable {
         return thread
     }
 
+    // Keep the accepted, uninterrupted run together for both the reply and
+    // its translation. Independent copies and omitted rows break adjacency.
+    static func incomingRun(in visible: ArraySlice<Turn>) -> ArraySlice<Turn> {
+        guard let end = visible.lastIndex(where: { $0.speaker == .them }) else { return [] }
+        var start = end
+        while start > visible.startIndex, visible[start].followsIncoming == true, visible[start].gapBefore != true,
+              visible[start - 1].speaker == .them {
+            start -= 1
+        }
+        return visible[start...end]
+    }
+
+    var incomingText: String? {
+        let run = Self.incomingRun(in: turns[...])
+        return run.isEmpty ? nil : run.map(\.text).joined(separator: "\n")
+    }
+
     static func needsQuestion(_ turns: [Turn]) -> Bool {
         unansweredFragment(turns) != nil
     }

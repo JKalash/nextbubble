@@ -112,12 +112,14 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
     /// rows must never reappear in the prompt, even after swapping speakers.
     var replyPrompt: String? {
         guard let incoming = lines.last(where: { $0.speaker == .them }),
-              !incoming.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        if needsQuestion { return "What were they answering when they said “\(incoming.text)”?" }
+              !incoming.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let run = thread.incomingText else { return nil }
+        let preview = run.split(whereSeparator: \.isNewline).joined(separator: " ")
+        if needsQuestion { return "What were they answering when they said “\(preview)”?" }
         if lines.last(where: { $0.speaker != .unknown })?.speaker == .me {
-            return "You wrote last. They said “\(incoming.text)”"
+            return "You wrote last. They said “\(preview)”"
         }
-        return "Reply to “\(incoming.text)”"
+        return "Reply to “\(preview)”"
     }
 
     /// Eligibility only. The keyboard must independently check permission, context and freshness.

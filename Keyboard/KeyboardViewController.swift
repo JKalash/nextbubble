@@ -1389,6 +1389,12 @@ final class KeyboardState: ObservableObject {
             incoming.reset()
             return
         }
+        // The reply can use a longer exchange than a standalone translation.
+        // Leave the contextual read in place instead of translating a suffix.
+        guard chat.coachError == nil, AIClient.inputIssue(message) == nil else {
+            incoming.reset()
+            return
+        }
         // Local guidance can cover several bubbles. Translating just the
         // final fragment could reverse the request and spend an allowance.
         showMeaning(of: message, translateMixedSelection:translateMixedSelection,
@@ -1688,7 +1694,7 @@ final class KeyboardState: ObservableObject {
         let screen = review.thread
         var history = screen
         var unstitchedScreenTurns: Int?
-        guard let incomingLine = screen.turns.last(where: { $0.speaker == .them }) else {
+        guard let incomingText = screen.incomingText else {
             captureNotice = "Mark a message as theirs to suggest a reply."
             return
         }
@@ -1767,17 +1773,17 @@ final class KeyboardState: ObservableObject {
             } else {
                 preferredChat = nil
             }
-            replyAnchorText = incomingLine.text
+            replyAnchorText = incomingText
             savedChatID = selected?.id
             var receipt = review
             receipt.lines.removeAll()
             recheck = keep ? nil : correction
             captureReply = receipt
-            chatLanguage = LanguageDetector.containsArabizi(incomingLine.text) ? nil : history.languageForReply
+            chatLanguage = LanguageDetector.containsArabizi(incomingText) ? nil : history.languageForReply
             chat.reply(to: nil, using: history, with: preferences, unstitchedScreenTurns: unstitchedScreenTurns,
                        reviewedScreen: screen, savedChat: selected)
             if chat.replyContext?.mixed == true { chatLanguage = nil }
-            showReplyMeaning(incomingLine.text)
+            showReplyMeaning(incomingText)
             showsInlineReplies = true
             reviewing = chat.coachError == Self.missingQuestion
         } catch {
@@ -1932,7 +1938,7 @@ final class KeyboardState: ObservableObject {
             let current = selected
             chatLanguage = replyInput.flatMap { LanguageDetector.confidentLanguage(in: $0) } ?? current.thread.languageForReply
             preferredChat = CaptureContinuation.hasUniqueName(current, among: savedChats) ? current : nil
-            replyAnchorText = replyInput ?? current.thread.turns.last(where: { $0.speaker == .them })?.text
+            replyAnchorText = replyInput ?? current.thread.incomingText
             chat.reply(to: replyInput, using: current.thread, with: preferences, savedChat: current)
             if let replyAnchorText {
                 if LanguageDetector.containsArabizi(replyAnchorText) { chatLanguage = nil }

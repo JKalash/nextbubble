@@ -627,6 +627,77 @@ final class SelectionTests: XCTestCase {
         f.state.openClipboardIfEnabled()
     }
 
+    @MainActor func testScreenshotGlossPreservesAdjacentQualifiersOnly() async throws {
+        let line = "voy a ir mañana a la estación de tren"
+        for separated in [false, true] {
+            let f = try HighlightFixture()
+            let source = ChatCapture(title: "Example", lines: [
+                .init(speaker: .me, text: "Should I reserve a taxi?"),
+                .init(speaker: .them, text: "No"),
+                .init(speaker: .them, text: "private interruption"),
+                .init(speaker: .them, text: line)
+            ])
+            let shot = separated ? try source.forShare(excluding: [source.lines[2].id], allowAutomatic: false) :
+                ChatCapture(title: "Example", lines: source.lines.enumerated().filter { $0.offset != 2 }.map(\.element))
+            defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+            try ChatCaptureInbox.publish(shot)
+            f.state.refreshCapture(force: true)
+            f.state.openCaptureReview()
+            f.state.replyToCapture(id: shot.id)
+            try await f.settle { f.state.chat.coaching != nil && !f.state.incoming.isBusy }
+            let expected = separated ? line : "No\n" + line
+            XCTAssertEqual(shot.replyPrompt, "Reply to “" + expected.replacingOccurrences(of: "\n", with: " ") + "”")
+            XCTAssertEqual(f.state.replyAnchorText, expected)
+            XCTAssertEqual(f.state.incoming.source, expected)
+            let glosses = try f.requests.compactMap { text -> String? in
+                let payload = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any]
+                guard payload?["stream"] as? Bool == true else { return nil }
+                return (payload?["messages"] as? [[String:String]])?.last?["content"]
+            }
+            XCTAssertEqual(glosses, [expected])
+            XCTAssertFalse(f.requests.contains { $0.contains("private interruption") })
+        }
+    }
+
+    @MainActor func testScreenshotGlossNeverFallsBackToAnOversizeRunsLastLine() async throws {
+        let f = try HighlightFixture()
+        let lines = Array(repeating: String(repeating: "mañana ", count: 80), count: 11)
+            + ["voy a ir mañana a la estación de tren"]
+        let shot = ChatCapture(title:"Example", lines:lines.map { .init(speaker:.them,text:$0) })
+        defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+        try ChatCaptureInbox.publish(shot)
+        f.state.refreshCapture(force:true)
+        f.state.openCaptureReview()
+        f.state.replyToCapture(id:shot.id)
+        try await f.settle { f.state.chat.coaching != nil && !f.state.incoming.isBusy }
+        XCTAssertEqual(f.state.replyAnchorText?.components(separatedBy: "\n").count, lines.count)
+        XCTAssertTrue(f.state.incoming.source.isEmpty)
+        XCTAssertNil(f.state.incoming.error)
+        XCTAssertEqual(f.requests.count, 1)
+    }
+
+    @MainActor func testSavedGlossUsesLinkedRunUntilANewCopy() async throws {
+        let f = try HighlightFixture()
+        var saved = SavedChat(name: "Mira")
+        let line = "voy a ir mañana a la estación de tren"
+        saved.thread.add(.them, "earlier unlinked copy", language:.en)
+        saved.thread.add(.them, "No", language:.es)
+        saved.thread.add(.them, line, language:.es, followsIncoming:true)
+        try SavedChatStore.keychain.save(saved)
+        defer { try? SavedChatStore.keychain.remove(id:saved.id); f.close() }
+        f.state.openReply()
+        f.state.loadSavedChats()
+        f.state.reply(savedChat:saved.id)
+        try await f.settle { f.state.chat.coaching != nil && !f.state.incoming.isBusy }
+        XCTAssertEqual(f.state.replyAnchorText, "No\n" + line)
+        XCTAssertEqual(f.state.incoming.source, "No\n" + line)
+        let copy = "Mañana tengo que ir al aeropuerto"
+        f.state.reply(to:copy, savedChat:saved.id)
+        try await f.settle { f.state.chat.coaching != nil && !f.state.incoming.isBusy }
+        XCTAssertEqual(f.state.replyAnchorText, copy)
+        XCTAssertEqual(f.state.incoming.source, copy)
+    }
+
     @MainActor func testSplitStopOnScreenshotSkipsRepliesAndAutomaticTranslation() async throws {
         for lines in [["please don’t","contact me again"], ["no vuelvas","a escribirme","por favor"],
                       ["No quiero que","me escribas más"], ["Please stop messaging me","please"]] {

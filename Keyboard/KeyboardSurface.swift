@@ -529,11 +529,11 @@ private struct ReplyContextStrip: View {
                                 if state.highlight != nil {
                                     Text("Selected").font(.caption.weight(.bold)).foregroundStyle(Style.accent)
                                 }
-                                Text(original).font(.footnote)
+                                Text(original.split(whereSeparator: \.isNewline).joined(separator: " ")).font(.footnote)
                             }
                             .lineLimit(1)
                             if let gloss = gloss(for: original) {
-                                Text(gloss).font(.caption.weight(.medium)).foregroundStyle(Style.insight).lineLimit(1)
+                                Text(gloss.split(whereSeparator: \.isNewline).joined(separator: " ")).font(.caption.weight(.medium)).foregroundStyle(Style.insight).lineLimit(1)
                             }
                         }
                     }

@@ -250,7 +250,7 @@ struct AIClient {
             let visible = source.suffix(count)
             // Check before trimming. Our own later messages can exhaust the model budget.
             explicitStop = latest.map(LanguageDetector.explicitStop) ??
-                LanguageDetector.explicitStop(in: Self.incomingRun(in: visible))
+                LanguageDetector.explicitStop(in: ChatThread.incomingRun(in: visible))
             var total = thread.turns.count
             // Selecting a faster route must never drop an agreed time or change a reviewed screen.
             let turnLimit = 48
@@ -303,17 +303,7 @@ struct AIClient {
             // Only classify language from turns that still fit. Keep the
             // individual messages intact in the request and its review.
             let approved = latest == nil ? visible.suffix(history.count) : history.suffix(1)
-            mixed = LanguageDetector.containsArabizi(Self.incomingRun(in: approved).map(\.text).joined(separator:"\n"))
-        }
-
-        static func incomingRun(in visible: ArraySlice<Turn>) -> ArraySlice<Turn> {
-            guard let end = visible.lastIndex(where: { $0.speaker == .them }) else { return [] }
-            var start = end
-            while start > visible.startIndex, visible[start].followsIncoming == true, visible[start].gapBefore != true,
-                  visible[start - 1].speaker == .them {
-                start -= 1
-            }
-            return visible[start...end]
+            mixed = LanguageDetector.containsArabizi(ChatThread.incomingRun(in: approved).map(\.text).joined(separator:"\n"))
         }
 
         func localAdvice(primary: ChatLanguage) -> Coaching? {
