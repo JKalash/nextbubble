@@ -31,7 +31,7 @@ The pilot has no payment step. Check Settings for your version.
 
 - **Account and allowance** — Sign in with Apple and enable **Allow live replies**. **Free daily allowance** shows limits and reset time for **Reply requests**, **Think it through** and **Language previews**. Tap **Refresh allowance** for pending uses. Swiping between existing suggestions costs nothing extra.
 - Sponsored practice, when offered, covers up to 12 requests per verified installation in 30 days, subject to daily limits. Failed attempts can count. Continue offline if it runs out. Practice marked as using your account costs one reply per request.
-- **AI connection** — Personal build 282 uses the configured OpenAI account’s API credit. Pilot allowances don’t apply.
+- **AI connection** — Personal build 283 uses the configured OpenAI account’s API credit. Pilot allowances don’t apply.
 
 ## Pause or erase learning
 

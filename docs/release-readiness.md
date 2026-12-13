@@ -2,6 +2,16 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Local build 283
+
+Personal development build `iphone-build-283` at `256d1ec7bc50` is signed and saved locally. All three bundles match the build and revision, share the Keychain group and retain previous device coverage. Earliest development profile expiry is 18 December 2026 at 19:32:33 UTC. No phone installation or upload. The unsigned hosted simulator Release package from the same commit passed structure, revision, allowance and Sentry scrubbing checks with a fictional host.
+
+- **Split messages.** A screenshot containing “No” and “voy a ir mañana a la estación de tren” previously sent only the second line for translation. The keyboard now submits the approved adjacent lines with a newline between them. The same rule applies to linked lines in an explicitly chosen chat. A new copy stands alone. Omitted lines break the link. If the run exceeds the translation limit, the keyboard uses the contextual reading from the reply request without spending a separate translation on the last line. Three simulator tests reproduced eight failures and passed after the change. These tests inspect request contents with simulated replies. The translation model and prompts are unchanged.
+- **Boundaries.** The local detector distinguishes more reported and negated no-contact requests from direct requests. This remains a limited English and Spanish heuristic. At either the 48-turn or 24,000-scalar limit, the reply path drops incomplete linked sequences and asks for a shorter exchange when the incoming message no longer fits. The original 49-turn test reproduced the truncated qualifier.
+- **Verification.** Swift core, 265 voice, 1,241 typing, 61 diagnostic, hosted input and analytics checks passed. The iOS 27.2 simulator passed 156 personal and 62 hosted keyboard tests. Vision passed all 27 fictional screenshots.
+- **Offline language review.** [The review tool](../Evaluation/README.md#fluent-review-of-saved-translation-contrasts) uses the saved 48-source experiment. It groups identical versions within each original, yielding 48 Spanish and English choices and 71 mixed choices. All 49 offline evaluation tests passed. A browser check at 320 and 375 pixels exercised changing ratings and going back. Human judgments are pending. The development cases do not count toward the unseen preference test.
+- **Still required.** A qualified translation candidate, fluent review, configured private EU pilot, real provider and Apple checks, deployed load and recovery results and [one iPhone session](onboarding-device-check.md). Keep sales off.
+
 ## Local build 282
 
 Personal development build `iphone-build-282` at `4ee10635effd` is signed and saved locally. All three bundles match the build and revision, share the Keychain group and retain previous device coverage. Earliest profile expiry is 18 December 2026 at 19:32:33 UTC. No installation on a phone or upload. The unsigned hosted simulator Release package from the same commit passed structure, revision, allowance and Sentry scrubbing checks with a fictional host.

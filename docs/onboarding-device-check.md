@@ -4,7 +4,7 @@ Start with the short pass below. Run the longer checks during the same session i
 
 ## Short acceptance pass
 
-Use a single candidate throughout. The personal build is **282** at `4ee10635effd`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
+Use a single candidate throughout. The personal build is **283** at `256d1ec7bc50`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
 
 For a single pre-release phone session covering Apple sign-in and sponsorship, wait for the separately configured private TestFlight export. The personal build can verify the keyboard and practice experience. It cannot verify the hosted pilot. For each issue record the step, expected result and what actually happened. Omit real chats and account details.
 
@@ -62,6 +62,7 @@ Use the [private practice checklist](../Service/practice.md#pilot-acceptance) on
 
 - [ ] Give a fictional contact two style examples that mention a place and meeting later. Ask for replies to a separate vague delay with no agreed plans. Check that the suggestions keep the tone without copying the venue or promising a meeting. If languages differ, verify the explanation is readable in your own language. Ask a fluent reviewer to check the other language separately.
 
+- [ ] Share two consecutive messages from the same person, “I never said” and “leave me alone”. Check that the preview includes both and the keyboard does not give automatic no-contact advice. Remove the first line and verify that the standalone boundary is respected. Use only a fictional conversation.
 - [ ] Share an invented chat with an older invitation, a new question, “maybe” and “yeah 😅”. Hide the new question. Expect **Add my question**. Supply a different question and check the response uses the two visible answers without reviving the earlier invitation.
 - [ ] Try “we’re done” followed by “please don’t” and “contact me again” from the same person. Expect advice to stop, with no draft. On a separate open invitation, check that **Wrap it up** offers no follow-up question and **Make plans** asks for details without inventing availability.
 - [ ] With an existing draft, copy one fictional message, then use Paste on a saved conversation for a different message. Return to the keys and reopen replies. The first message must stay gone. Check that the draft survived.
