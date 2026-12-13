@@ -122,6 +122,53 @@ function draw(){
  button(i===deck.length-1?'See summary':'Next',()=>show(i+1),nav,'next').disabled=!(vote.pick==='neither'||(chosen&&vote.edit))
  button('Skip this one',()=>{votes[index]={pick:'skip',wording:vote.wording};show(i+1)})
 }
+function shareReview(votes){
+ const box=add('article')
+ add('h2','Share your results',box)
+ add('small','Includes your ratings from each round you tried. Nothing is sent automatically.',box)
+ const label=add('label','',box)
+ const include=add('input','',label)
+ include.type='checkbox'
+ add('span',' Include my own wording',label)
+ label.hidden=!cards.some(c=>votes[c.index]?.wording)
+ const preview=add('textarea','',box)
+ preview.readOnly=true
+ preview.rows=5
+ preview.setAttribute('aria-label','Review before copying')
+ const status=add('p','',box)
+ status.setAttribute('role','status')
+ function update(){
+  const lines=['NextBubble voice review']
+  for(const mixed of [false,true]){
+   const ratings=[]
+   for(const [i,card] of cards.filter(c=>c.mixed===mixed).entries()){
+    const vote=votes[card.index]
+    if(!vote)continue
+    const {pick,edit,wording}=vote
+    const ready={asIs:'good enough to send',edit:'small edit',rewrite:'rewrite'}[edit]
+    const choice=typeof pick==='number'?(pick===card.a?'personalised':'default')+' ('+(pick?'B':'A')+')':pick
+    const mine=include.checked&&wording
+    if(!ready && !['skip','neither'].includes(pick) && !mine)continue
+    const rating=ready?choice+' · '+ready:pick==='neither'?'neither':pick==='skip'?'skip':'unrated'
+    ratings.push((i+1)+'. '+rating+(mine?' — mine '+JSON.stringify(mine):''))
+   }
+   if(ratings.length)lines.push(mixed?'Arabizi + English':'English',...ratings)
+  }
+  preview.value=lines.join('\n')
+  status.textContent=''
+ }
+ include.onchange=update
+ update()
+ button('Copy results',async()=>{
+  try{
+   await navigator.clipboard.writeText(preview.value)
+   status.textContent='Copied. Paste into the chat when ready.'
+  }catch{
+   preview.focus();preview.select()
+   status.textContent='Results selected. Use Copy, then paste into the chat.'
+  }
+ },box,'next')
+}
 function results(deck){
  const {votes,mixed}=state
  add('h1','What felt ready to send?')
@@ -141,6 +188,7 @@ function results(deck){
   add('p',l+' · '+count('choice',k)+' picked, '+unchanged+' as is',box)
  }
  add('p','Both equally · '+count('choice','tie'),box)
+ shareReview(votes)
  const versions=deck.filter(({index})=>votes[index].wording)
  if(versions.length){
   const review=add('details')

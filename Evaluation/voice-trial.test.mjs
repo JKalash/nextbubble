@@ -87,6 +87,14 @@ test('personal review separates preference from editing, preserves earlier picks
   assert.ok(has('Send as is · 1'))
   assert.ok(has('Review your own wording (1)'))
   assert.ok(has(mine))
+  const preview=()=>elements().find(x=>x.readOnly).value
+  const include=elements().find(x=>x.type==='checkbox')
+  assert.match(preview(),/2. tie · good enough to send/)
+  assert.doesNotMatch(preview(),/lol nah|Arabizi/)
+  include.checked=true;include.onchange()
+  assert.ok(preview().includes(JSON.stringify(mine)))
+  include.checked=false;include.onchange()
+  assert.doesNotMatch(preview(),/lol nah/)
   tap('Edit my wording')
   assert.equal(field().value,mine)
   type('');tap('Next');tap('Next');tap('Skip this one');tap('See summary')
@@ -101,6 +109,7 @@ test('personal review separates preference from editing, preserves earlier picks
     choose(1);tap('Send as is');tap(i===4?'See summary':'Next')
   }
   assert.ok(has('Personalised · 5 picked, 5 as is'))
+  assert.match(preview(),/English[\s\S]+Arabizi \+ English/)
   tap('English summary')
   assert.ok(has('Personalised · 1 picked, 0 as is'))
   assert.equal(saved.get(key),prior)
