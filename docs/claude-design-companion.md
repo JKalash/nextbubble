@@ -52,6 +52,20 @@ These are tests of a concept, not a prescribed set of screens or routes. Use fic
 - I like automatic translation but I don’t want highlighted text processed anymore. I’ve forgotten where I enabled it.
 - I’ve just changed phones, the keyboard has stopped helping and I’m unsure whether I lost my plan. Another person has never signed in and just wants to understand the product.
 
+## Onboarding belongs to this project too
+
+Treat first launch, learning the keyboard, enabling it, making a first real request and returning a week later as one product. The earlier tour took considerable work. That gives you useful material, not an obligation to retain its structure. Decide independently what belongs before first use, what is better understood in context later, what should remain available for replay and what can disappear. You may change the tour, its order, interaction model, copy and visual language in your new design. Give each proposed change a user reason. Consistency alone does not require redrawing a working lesson.
+
+Judge it on whether a novice can get value, understand what they have allowed, leave for iOS Settings, return without losing their place, and recognise the same actions in the actual keyboard. Consider an impatient expert, someone who skips permissions, someone with no connection and a returning user who needs to fix one broken setting. We want them to feel capable, never tested on how well they speak a foreign language. The optional fictional lessons, interactive practice, real setup checks and a subscription offer serve different purposes. A convincing rehearsal cannot prove a real permission or a successful purchase.
+
+You have three complementary sources in this checkout. No prior chat history is required.
+
+1. **Original Claude Design project.** Read docs/onboarding-prototype/canvas.json for the order of the 13 boards. Main.dc.html, Lesson1–5, Recap, Setup1–5 and Ready describe layout, copy and the scripted phase transitions. Read them as design source if the Claude Design runtime is unavailable. docs/onboarding-brief.md describes the earlier intent.
+2. **How it has looked on a phone.** Open showcase/index.html or inspect showcase/screens directly. Compare TourWelcome.webp, TourNoor.webp, TourDraft.webp, PracticeScene.webp, PracticeTranslation.webp, SetupMode.webp, SetupSignIn.webp, SetupReady.webp, Home.webp, Voice.webp and Account.webp. Also look at the keyboard captures. This gallery uses fictional scenarios and can lag the source.
+3. **What it actually does.** Trace App/QuickSetupView.swift, App/TourLesson.swift, App/LessonContent.swift, App/TourStyle.swift, App/VoiceStudio.swift, App/PracticeChat.swift, App/SetupFlow.swift, App/SetupDetection.swift and the hosted account code. When the old prototype simulates success or conflicts with current app behavior, trust the working code for capabilities. Flag any new assumptions.
+
+Show the continuity of the experience in the prototype, including what happens if someone skips or returns halfway. Start by demonstrating how the first-use promise connects to a useful real task and a later visit. Use that to decide how much of the earlier tour needs redesigning. Keep the original project available for comparison.
+
 ## Where to look
 
 Start with the actual running structure in App/NextBubbleApp.swift, App/SettingsView.swift, App/ConversationCaptureView.swift, App/VoiceStudio.swift, App/SetupFlow.swift and Hosted/App/AccountView.swift. Read related files as needed, including Shared/VoiceLearning.swift, Shared/Vault.swift and Hosted/App/AccountPrivacy.swift. See the fictional screenshots in showcase/screens, the earlier design project in docs/onboarding-prototype, and the product context in Product-Spec.md, docs/next-steps.md, docs/pilot-privacy.md and docs/subscriptions.md. Earlier documents can conflict. Distinguish current implementation, proposed changes and your own ideas. No need to access secrets or personal data.
