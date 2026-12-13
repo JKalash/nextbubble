@@ -6,6 +6,13 @@ import Foundation
 // Each test chooses a distinct host. Its fake session can survive a relaunch in
 // that test while other tests see no account. Never contact an external service.
 final class AccountFixture: URLProtocol {
+    // Type one deletion in the UI test, without reading a system clipboard
+    // or asking XCTest to type six thousand characters into a scrolling field.
+    static var initialSavedMessage: String {
+        guard ProcessInfo.processInfo.environment["LONG_DRAFT"] == "1" else { return "" }
+        return String(repeating:"team notes ",count:544) + "Meet Friday 8pm!!"
+    }
+
     static func prepareFirstShare() {
         // Seed the writable domain. Command-line defaults would mask the
         // changes made by Next, Replay and Close until the next launch.
@@ -31,6 +38,12 @@ final class AccountFixture: URLProtocol {
             var prefs = Preferences()
             prefs.setAutomaticReplies(false,pasteboardVersion:0)
             try! Vault.save(prefs)
+            return
+        }
+        if ProcessInfo.processInfo.environment["LONG_DRAFT"] == "1",
+           let key = ProcessInfo.processInfo.environment["LONG_CHAT_ID"], let id = UUID(uuidString:key) {
+            precondition(LiveSession.current() == nil)
+            try! SavedChatStore.keychain.save(SavedChat(id:id,name:"Weekend " + key.prefix(6)))
             return
         }
         guard host.hasPrefix("firstshare-") else { return }

@@ -45,6 +45,41 @@ import XCTest
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
     }
 
+    func testLongSavedMessageKeepsItsEnding() {
+        let id = UUID().uuidString
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "messages-" + id.lowercased() + ".invalid"
+        app.launchEnvironment["LONG_CHAT_ID"] = id
+        app.launchEnvironment["LONG_DRAFT"] = "1"
+        func openChat() {
+            launch(true)
+            tap("Saved conversations")
+            tap("Weekend " + id.prefix(6))
+        }
+        openChat()
+        let field = app.descendants(matching:.any)["saved.message"].firstMatch
+        let warning = app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH 'This message is too long'")).firstMatch
+        let save = app.buttons["Save message"]
+        XCTAssertTrue(warning.waitForExistence(timeout:5))
+        XCTAssertFalse(save.isEnabled)
+        field.tap()
+        let delete = app.keyboards.keys["delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout:5))
+        // The first tap can focus the scrolling field with the caret at offset zero.
+        field.coordinate(withNormalizedOffset:CGVector(dx:0.65,dy:0.35)).tap()
+        delete.tap()
+        XCTAssertTrue(warning.waitForNonExistence(timeout:5))
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        let ending = app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Friday 8pm'")).firstMatch
+        XCTAssertTrue(ending.waitForExistence(timeout:5))
+        app.terminate()
+        app.launchEnvironment["LONG_DRAFT"] = "0"
+        openChat()
+        XCTAssertTrue(ending.waitForExistence(timeout:5))
+        XCTAssertEqual(ending.label.count,6_000)
+        XCTAssertFalse(save.isEnabled)
+    }
+
     func testHome() {
         launch(true)
         shot("Home")

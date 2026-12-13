@@ -22,6 +22,9 @@ def replace_once(path, before, after):
 replace_once("App/NextBubbleApp.swift",
              'struct NextBubbleApp: App {',
              'struct NextBubbleApp: App {\n    init() { AccountFixture.prepareFirstShare() }')
+replace_once("App/NextBubbleApp.swift",
+             '@State private var message = ""',
+             '@State private var message = AccountFixture.initialSavedMessage')
 replace_once("Shared/Vault.swift",
              'static let host = Bundle.main.object(forInfoDictionaryKey: "NBSERVICE_HOST") as? String ?? ""',
              'static let host = ProcessInfo.processInfo.environment["ACCOUNT_FIXTURE_HOST"] ?? ""')

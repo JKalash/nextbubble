@@ -395,6 +395,11 @@ private struct SavedChatDetail: View {
                     Text("Me").tag(Turn.Speaker.me)
                 }.pickerStyle(.segmented)
                 TextField("Message", text: $message, axis: .vertical).lineLimit(2...5)
+                    .accessibilityIdentifier("saved.message")
+                    .onChange(of: message) { _,_ in error = nil }
+                if !message.isEmpty, let messageIssue {
+                    Text(messageIssue).font(.footnote).foregroundStyle(.secondary)
+                }
                 HStack {
                     PasteButton(payloadType: String.self) { items in
                         if let text = items.first { message = text }
@@ -402,8 +407,9 @@ private struct SavedChatDetail: View {
                     Spacer()
                     Button("Save message", action: addMessage)
                         .buttonStyle(.borderless)
-                        .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(messageIssue != nil)
                 }
+                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             }
             Section("Recent messages") {
                 if chat.thread.isEmpty {
@@ -417,7 +423,6 @@ private struct SavedChatDetail: View {
                     }
                 }
             }
-            if let error { Text(error).foregroundStyle(.red) }
         }
         .navigationTitle(chat.name)
         .onAppear {
@@ -435,6 +440,10 @@ private struct SavedChatDetail: View {
         .confirmationDialog("Delete this saved conversation?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
             Button("Delete saved conversation", role: .destructive, action: remove)
         }
+    }
+
+    private var messageIssue: String? {
+        ChatThread.messageIssue(message.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private func addMessage() {
