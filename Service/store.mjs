@@ -182,6 +182,29 @@ export function store(pool, master, limits) {
       const {rows:[row]} = await pool.query('SELECT tag FROM service_binding WHERE singleton')
       if (!row?.tag.equals(expected)) throw new Error('Database binding mismatch')
     },
+    // Work is charged before the provider call. Disconnects and malformed
+    // output cannot create unlimited sponsored retries. All replicas share
+    // these counters. An installation ID is a quota key, not device proof.
+    async reservePractice(install,address) {
+      const cap=limits.practice
+      if(!Number.isSafeInteger(cap)||cap<1)throw new Failure(404,'practice_unavailable')
+      await transaction(pool,async db=>{
+        const {rows:[{day}]}=await db.query("SELECT (now() AT TIME ZONE 'UTC')::date::text AS day")
+        for (const [bucket,id,max,ttl] of [
+          ['install',install,12,30], ['source',day+'/'+address,120,2], ['total',day,cap,2]
+        ]){
+          const {rowCount}=await db.query(
+            'INSERT INTO practice_budget(tag,expires,attempts) VALUES ($1,now()+make_interval(days=>$2),1) '+
+            'ON CONFLICT(tag) DO UPDATE SET attempts=practice_budget.attempts+1 WHERE practice_budget.attempts<$3',
+            [keyed('practice:'+bucket+':',id),ttl,max])
+          if(!rowCount)throw new Failure(429,'practice_limit')
+        }
+        const global=await db.query(
+          'INSERT INTO daily_budget(day,requests) VALUES ($1,1) ON CONFLICT(day) DO UPDATE '+
+          'SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$2',[day,limits.global])
+        if(!global.rowCount)throw new Failure(503,'capacity')
+      })
+    },
     async admitLogin(address,limit) {
       // The writer supplies one UTC minute for all replicas. Keep raw addresses
       // out of SQL parameters and rotate the stored tag on every boundary.
@@ -349,6 +372,7 @@ export function store(pool, master, limits) {
       await pool.query('SELECT 1 FROM accounts LIMIT 1')
     },
     async clean() {
+      if(limits.practice)await pool.query('DELETE FROM practice_budget WHERE expires<=now()')
       await pool.query(`DELETE FROM challenges WHERE expires<=now();
         DELETE FROM login_windows WHERE minute<floor(extract(epoch FROM statement_timestamp())/60)::bigint;
         DELETE FROM sessions WHERE expires<=now();

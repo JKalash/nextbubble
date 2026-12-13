@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { isIPv4 } from 'node:net'
 import { createServer } from 'node:http'
-import { completion, Failure, forward, requireInput } from './ai.mjs'
+import { completion, practiceCompletion, Failure, forward, requireInput } from './ai.mjs'
 
 // Same upper bounds as the keyboard's optional timing display. Keep the
 // server clock separate from the user's wait, which starts at clipboard read.
@@ -68,7 +68,7 @@ function source(req,privateALB) {
   return address
 }
 
-export function api({db, identity, generate, productID, plus, concurrency=64, privateALB=false}) {
+export function api({db, identity, generate, productID, plus, concurrency=64, privateALB=false, sponsored=false}) {
   let active = 0, peak = 0
   let routes = 0, drained, shutdown
   // A full inference window must not prevent an account from being closed
@@ -76,6 +76,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
   const priority = new Set(['POST /v1/logout','DELETE /v1/account','POST /v1/apple-events'])
   const overflow = new Set()
   let readiness
+  const practiceLimit = minuteLimit(36)
   const loginCap = 300
   const loginLimit = minuteLimit(loginCap)
   const notificationLimit = minuteLimit(300)
@@ -151,6 +152,23 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       return json(res,{ok:true})
     }
     if (path === 'GET /health') return json(res,{ok:true})
+    if(path==='POST /v1/practice'){
+      if(!sponsored)throw new Failure(404,'practice_unavailable')
+      const address=source(req,privateALB)
+      practiceLimit(address)
+      const id=req.headers['x-practice-installation']
+      requireInput(typeof id==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
+      const input=await read(req)
+      const body=practiceCompletion(input)
+      const cancel=new AbortController()
+      res.on('close',()=>cancel.abort())
+      const signal=AbortSignal.any([cancel.signal,AbortSignal.timeout(35000)])
+      if(res.destroyed)return
+      await db.reservePractice(id.toLowerCase(),address)
+      signal.throwIfAborted()
+      await forward(await generate(body,signal),res,input,signal,async()=>signal.throwIfAborted())
+      return
+    }
     if (path === 'POST /v1/apple-events') {
       notificationLimit(source(req,privateALB))
       const {payload} = await read(req)

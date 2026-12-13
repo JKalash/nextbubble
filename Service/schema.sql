@@ -77,3 +77,11 @@ ALTER TABLE sessions ALTER COLUMN issued_at SET DEFAULT now();
 -- during rollout. Only new code marks work pending before contacting AI.
 ALTER TABLE usage ADD COLUMN IF NOT EXISTS pending boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS usage_pending ON usage(started) WHERE pending;
+
+-- No text, installation IDs, account links or raw addresses.
+CREATE TABLE IF NOT EXISTS practice_budget (
+  tag bytea PRIMARY KEY CHECK (octet_length(tag)=32),
+  expires timestamptz NOT NULL,
+  attempts integer NOT NULL CHECK (attempts>0)
+);
+CREATE INDEX IF NOT EXISTS practice_expiry ON practice_budget(expires);
