@@ -2,6 +2,12 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Purchase QA · checkout recovery and quota rehearsal
+
+Through `6239a4f`, 99 offline Swift checks passed. The unsigned QA Release simulator build passed companion-only billing inspection. Independent StoreKit checks gate payment and an account-scoped Keychain marker protects pending purchases. Tests used a memory fixture for the Keychain. Verify real Apple approval, interrupted delivery, relaunch and cancellation in the [device session](onboarding-device-check.md). Four local dashboard checker tests passed.
+
+Both [cold verification runs](revenuecat-sandbox.md#synchronized-subscription-stress-test) passed 174 tests with no skips, including two independent service replicas and a shared disposable database. All 10,000 accounts succeeded while grants remained valid. Forced rechecks served 51 with the default budget and 10,000 with a simulated 24,000 RPM provider limit. The latter requires a higher operator ceiling and recent provider response evidence. The TLS smoke and synthetic erasure rehearsal passed. Actual capacity, signed transactions and dedicated dashboard credentials remain external gates. Sales remain disabled.
+
 ## Purchase QA · synchronized recovery fails the availability goal
 
 Two isolated runs with 172 tests including the [subscription stress case](revenuecat-sandbox.md#synchronized-subscription-stress-test) passed the accounting and quota checks. Both served all 10,000 accounts while grants remained valid. At a forced synchronized reverification, 52 and 54 requests respectively completed. Remaining requests were deferred without charging usage. The hosted keyboard shows a retryable verification error in this situation. The local Swift suite passed including the error check. The workload demonstrates a provider capacity gap under recovery conditions. Keep sales disabled.

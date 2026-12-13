@@ -45,7 +45,7 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 
 ## Release and business
 
-- **Paid capacity remains open.** See the [synchronized recovery test](revenuecat-sandbox.md#synchronized-subscription-stress-test). All 10,000 valid requests completed. When every profile needed a new check at once and free uses were exhausted, only 54 completed on the last run. Negotiate capacity or validate an alternate entitlement strategy and retest before enabling sales.
+- **Paid capacity remains open.** See the [synchronized recovery test](revenuecat-sandbox.md#synchronized-subscription-stress-test). All 10,000 valid requests completed. When every profile needed a new check at once and free uses were exhausted, 51 completed with the default budget. All 10,000 completed with a simulated higher limit confirmed by the fixture. The real quota remains unverified. Negotiate capacity or validate an alternate entitlement strategy and retest before enabling sales.
 
 - [RevenueCat sandbox](revenuecat-sandbox.md) has local simulator and synthetic service coverage. A separate [erasure worker](revenuecat-sandbox.md#sandbox-account-erasure) has passed a synthetic rehearsal and remains off. Start with the [local catalogue check](revenuecat-sandbox.md#first-dashboard-check). Isolated credentials and ingress approval, provider privacy review, signed purchase and restore checks and the companion design remain open. Keep sales disabled.
 - [Subscription proposal](subscriptions.md) covers the launch offer, testing access, the account flow and the separation between RevenueCat and the current StoreKit implementation. Prices are hypotheses only. Keep the existing free pilot unchanged.
