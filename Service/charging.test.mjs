@@ -129,7 +129,7 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
       await idle(fast)
       const final = await send(slow,token,randomUUID(),kind)
       assert.equal(final.status,429)
-      assert.deepEqual(await final.json(),{error:'daily_limit'})
+      assert.deepEqual(await final.json(),{error:'daily_limit',reset:after.reset.toISOString()})
       assert.equal((await db.status(token)).held[kind],0)
       assert.equal(calls,1)
       assert.equal(await total(),before+2)

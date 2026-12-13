@@ -358,8 +358,11 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
         if (error.message==='practice_proof' || error.message==='practice_challenge') count('sponsored_unverified')
       }
       if (res.headersSent || res.destroyed) return res.destroy()
-      if (error instanceof Failure) json(res,{error:error.message},error.status)
-      else json(res,{error:'temporarily_unavailable'},503)
+      if (error instanceof Failure) {
+        const body = {error:error.message}
+        if (error.message === 'daily_limit' && error.reset instanceof Date) body.reset = error.reset
+        json(res,body,error.status)
+      } else json(res,{error:'temporarily_unavailable'},503)
     } finally {
       if (!probe) active--
       if (extra) overflow.delete(path)

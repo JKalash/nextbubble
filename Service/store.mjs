@@ -410,7 +410,12 @@ export function store(pool, master, limits) {
           VALUES ($1,$2,$3,$4,true) ON CONFLICT DO NOTHING`,[user.id,request,kind,observed])
         if (!rowCount) throw new Failure(409,'duplicate')
         if (info.burst >= 24) throw new Failure(429,'slow_down')
-        if (!info.remaining[kind]) throw new Failure(429,info.held[kind] ? 'allowance_pending' : 'daily_limit')
+        if (!info.remaining[kind]) {
+          if (info.held[kind]) throw new Failure(429,'allowance_pending')
+          // Use the UTC boundary from this allowance snapshot, even if the
+          // transaction rolls back on the other side of midnight.
+          throw Object.assign(new Failure(429,'daily_limit'),{reset:info.reset})
+        }
         const result = await db.query(`INSERT INTO daily_budget(day,requests)
           VALUES (($2::timestamptz AT TIME ZONE 'UTC')::date,1) ON CONFLICT(day) DO UPDATE
           SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$1`,[limits.global,observed])
