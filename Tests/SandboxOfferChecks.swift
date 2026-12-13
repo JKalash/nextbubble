@@ -17,6 +17,8 @@ struct LiveSession {
         var appAccountToken: UUID?
         var pilotEligible: Bool?
         var revenueCat: Bool?
+        var stale = false
+        func needsPlanRefresh() -> Bool { stale }
         var paid = false
         var plus = Allowance()
         var cap = Allowance(reply:10, guidance:2, translation:40)
@@ -412,6 +414,11 @@ struct SandboxOfferChecks {
         app.clear()
         expect(try Checkout.status(first) == .approval)
         expect(try Checkout.afterRefresh(first) == .approval)
+        LiveSession.active.account.paid = true
+        LiveSession.active.account.revenueCat = true
+        LiveSession.active.account.stale = true
+        expect(try Checkout.afterRefresh(LiveSession.active, declined:true) == .approval)
+        LiveSession.active = first
         await reject(.verification, load)
         LiveSession.active = LiveSession()
         expect(try Checkout.status(LiveSession.active) == .ready)

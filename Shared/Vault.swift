@@ -201,6 +201,9 @@ struct LivePlan: Codable {
     let period: Period
     let renews: Bool?
     let expiresAt: Date
+    // Older cached sessions have only a period end. That cannot establish
+    // when the server last verified access after refunds and transfers.
+    var verifiedUntil: Date? = nil
 }
 
 struct LiveAccount: Codable {
@@ -224,6 +227,19 @@ struct LiveAccount: Codable {
     var billingCustomerID: UUID? = nil
     var billingVerificationPending: Bool? = nil
     var revenueCat: LivePlan? = nil
+
+    var planDeadline: Date? {
+        guard paid, billingCustomerID != nil, billingVerificationPending != true,
+              let plan = revenueCat, let verifiedUntil = plan.verifiedUntil else { return nil }
+        return min(verifiedUntil, plan.expiresAt, expires)
+    }
+
+    // Only the service can grant access. This check can only retire a stale
+    // presentation or prevent it from clearing a pending checkout.
+    func needsPlanRefresh(at now: Date = Date()) -> Bool {
+        guard revenueCat != nil || (paid && billingCustomerID != nil) else { return false }
+        return (planDeadline ?? .distantPast) <= now
+    }
 }
 
 struct LiveSession: Codable {

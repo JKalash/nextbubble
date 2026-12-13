@@ -8,8 +8,10 @@ struct SandboxPlans: View {
     @Binding var session: LiveSession?
     @Binding var busy: Bool
     @Binding var manage: Bool
+    let stale: Bool
     @State private var offers: [RevenueCatSandbox.Offer] = []
     @State private var notice: String?
+    @State private var noticeIsSuccess = false
     @State private var checkout: RevenueCatSandbox.Checkout?
     @State private var resumePending = true
     @State private var confirmDecline = false
@@ -29,7 +31,9 @@ struct SandboxPlans: View {
 
     var body: some View {
         Section("Subscription testing · Sandbox") {
-            if let plan = current.account.revenueCat {
+            if stale {
+                Text("Check purchase status to confirm your current subscription.")
+            } else if let plan = current.account.revenueCat {
                 Text(plan.plan == .annual ? "Annual Pro" : "Monthly Pro")
                 let end = plan.expiresAt.formatted(date:.abbreviated, time:.shortened)
                 switch plan.period {
@@ -58,7 +62,7 @@ struct SandboxPlans: View {
             Text("Purchase updates can continue after sign-out while this app runs. Deleting your account flags this test ID for separate cleanup. RevenueCat’s records may remain.")
                 .font(.footnote)
             if let catalog {
-                if !current.account.paid && checkout == .ready && current.account.billingVerificationPending != true {
+                if !stale && !current.account.paid && checkout == .ready && current.account.billingVerificationPending != true {
                     Button("Check sandbox offers") {
                         perform {
                             offers = try await RevenueCatSandbox.shared.load(for:current, catalog:catalog)
@@ -86,6 +90,7 @@ struct SandboxPlans: View {
                         offers = []
                         let restored = try await RevenueCatSandbox.shared.restore(for:current, catalog:catalog, refresh:refresh)
                         session = restored
+                        noticeIsSuccess = true
                         notice = "Access restored."
                     }
                 }
@@ -94,7 +99,7 @@ struct SandboxPlans: View {
             }
             Button("Check purchase status") { check() }
             Button("Manage subscription") { manage = true }
-            if let notice { Text(notice).font(.footnote) }
+            if let notice, !noticeIsSuccess || (!stale && current.account.paid) { Text(notice).font(.footnote) }
         }
         .disabled(busy)
         .onChange(of: busy, initial:true) { _, working in
@@ -115,7 +120,7 @@ struct SandboxPlans: View {
         guard active.pendingDeletion != true else { throw RevenueCatSandbox.Issue.accountChanged }
         let account: LiveAccount = try await LiveService.call("billing/refresh",data:[:],token:active.token)
         guard account.billingCustomerID == active.account.billingCustomerID,
-              (account.revenueCat != nil) == account.paid,
+              (account.revenueCat != nil) == account.paid, !account.needsPlanRefresh(),
               try StoreAccess.current(active).pendingDeletion != true else { throw RevenueCatSandbox.Issue.verification }
         return try StoreAccess.update(active, with:account)
     }
@@ -140,8 +145,10 @@ struct SandboxPlans: View {
             let updated = try await refresh(current)
             session = updated
             checkout = try RevenueCatSandbox.Checkout.afterRefresh(updated, declined:declined)
-            if updated.account.paid { notice = "Access verified." }
-            else if checkout == .ready && updated.account.billingVerificationPending != true {
+            if updated.account.paid {
+                noticeIsSuccess = true
+                notice = "Access verified."
+            } else if checkout == .ready && updated.account.billingVerificationPending != true {
                 notice = "No active purchase found."
             } else {
                 notice = "No active subscription yet. We’ll keep the reminder."
@@ -154,6 +161,7 @@ struct SandboxPlans: View {
             offers = []
             if let result = try await RevenueCatSandbox.shared.purchase(offer, for:current, refresh:refresh) {
                 session = result
+                noticeIsSuccess = true
                 notice = "Access verified."
             } else {
                 notice = "Purchase cancelled."
@@ -165,6 +173,7 @@ struct SandboxPlans: View {
         guard !busy else { return }
         busy = true
         notice = nil
+        noticeIsSuccess = false
         Task { @MainActor in
             defer { busy = false }
             do { try await action() }

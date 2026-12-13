@@ -60,7 +60,7 @@ private extension LiveAccount {
     var pendingAllowance: AllowanceKind? { AllowanceKind.allCases.first(where: isPending) }
 
     var allowanceNotice: (title: String, detail: String)? {
-        guard reset > Date(), (pilotEnd ?? .distantFuture) > Date() else { return nil }
+        guard reset > Date(), (pilotEnd ?? .distantFuture) > Date(), !needsPlanRefresh() else { return nil }
         if billingVerificationPending == true {
             return ("Check your allowance", "Free limits apply until access is verified.")
         }
@@ -99,6 +99,15 @@ struct AllowanceNotice: View {
             balance = current.account
         }
         #endif
+        .task(id: balance?.planDeadline) {
+            guard let deadline = balance?.planDeadline else { return }
+            if deadline > Date() {
+                do { try await Task.sleep(for: .seconds(deadline.timeIntervalSinceNow)) }
+                catch { return }
+            }
+            guard !Task.isCancelled, balance?.planDeadline == deadline else { return }
+            balance = nil
+        }
         .task(id: phase) {
             balance = nil
             guard phase == .active, let current = LiveSession.current(), current.consent else { return }
@@ -129,6 +138,7 @@ struct AccountView: View {
     @State private var proposedMode: Bool?
     @State private var offerAll = false
     @State private var session = LiveSession.current()
+    @State private var lastPlanExpiry = Date.distantPast
     @Environment(\.scenePhase) private var phase
     @State private var checkedPilot = false
     @State private var attempt: AccountSignIn?
@@ -180,7 +190,8 @@ struct AccountView: View {
                 if current.account.productID != nil || current.account.paid { subscription(current).disabled(busy) }
                 #elseif NEXTBUBBLE_REVENUECAT
                 if current.account.billingCustomerID != nil {
-                    SandboxPlans(current: current, session: $session, busy: $busy, manage: $manage)
+                    SandboxPlans(current: current, session: $session, busy: $busy, manage: $manage,
+                                 stale: current.account.needsPlanRefresh(at: max(Date(), lastPlanExpiry)))
                         .id(current.account.billingCustomerID)
                 }
                 #endif
@@ -300,6 +311,16 @@ struct AccountView: View {
             // The sandbox section owns foreground checks, including pending payments.
             guard session?.account.isFreePilot == true else { return }
             run { try await load() }
+        }
+        .task(id: session?.account.planDeadline) {
+            // One refresh per new server deadline. Opening the page already
+            // refreshes expired sessions. A failed request never restarts this task.
+            guard let deadline = session?.account.planDeadline, deadline > Date() else { return }
+            do { try await Task.sleep(for: .seconds(deadline.timeIntervalSinceNow)) }
+            catch { return }
+            guard !Task.isCancelled, session?.account.planDeadline == deadline else { return }
+            lastPlanExpiry = deadline
+            if phase == .active { await perform { try await load() } }
         }
         .task(id: session?.account.pilotEnd) {
             guard let end = session?.account.pilotEnd, end > Date() else { return }
@@ -454,7 +475,8 @@ struct AccountView: View {
             return held > 0 ? "\(left) left · \(held) pending" : "\(left) of \(account.cap[keyPath:kind]) left"
         }
         let end = account.pilotEnd
-        let stale = end.map { !checkedPilot || $0 <= Date() } ?? false
+        let stale = account.needsPlanRefresh(at: max(Date(), lastPlanExpiry))
+            || (end.map { !checkedPilot || $0 <= Date() } ?? false)
         #if NEXTBUBBLE_REVENUECAT
         let paidName = "NextBubble Pro"
         #else

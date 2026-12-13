@@ -10,6 +10,38 @@ final class HostedAccountTests: XCTestCase {
         return LiveSession(token: UUID().uuidString, account: account, host: host, consent: consent)
     }
 
+    func testDisplayedPlanIsBoundedByVerificationPeriodAndLogin() throws {
+        let now = Date()
+        let limits = fixture().account.cap
+        let end = now.addingTimeInterval(600)
+        var account = LiveAccount(accountID: UUID(), paid: true, productID: nil, remaining: limits,
+            cap: limits, plus: limits, expires: end, reset: end)
+        XCTAssertFalse(account.needsPlanRefresh(at:now)) // Other billing modes are unaffected.
+        account.billingCustomerID = UUID()
+        let deadline = now.addingTimeInterval(60)
+        for period in [LivePlan.Period.trial, .paid, .grace] {
+            account.revenueCat = LivePlan(plan:.annual, period:period, renews:false, expiresAt:end,
+                                          verifiedUntil:deadline)
+            XCTAssertFalse(account.needsPlanRefresh(at:now))
+            XCTAssertTrue(account.needsPlanRefresh(at:deadline))
+            XCTAssertEqual(account.revenueCat?.expiresAt,end)
+            account.revenueCat = LivePlan(plan:.annual, period:period, renews:true, expiresAt:deadline,
+                                          verifiedUntil:end)
+            XCTAssertEqual(account.planDeadline,deadline)
+            XCTAssertTrue(account.needsPlanRefresh(at:deadline))
+        }
+        account.revenueCat = LivePlan(plan:.monthly,period:.paid,renews:nil,
+                                      expiresAt:end.addingTimeInterval(1),verifiedUntil:end.addingTimeInterval(2))
+        XCTAssertEqual(account.planDeadline,end)
+        account.billingVerificationPending = true
+        XCTAssertTrue(account.needsPlanRefresh(at:now))
+        account.billingVerificationPending = nil
+        account.revenueCat?.verifiedUntil = nil
+        let old = try JSONDecoder().decode(LiveAccount.self, from:JSONEncoder().encode(account))
+        XCTAssertTrue(old.needsPlanRefresh(at:now))
+        XCTAssertFalse(fixture().account.needsPlanRefresh(at:now))
+    }
+
     func testHostedHasNoPersonalKeyFallbackOrImplicitConsent() throws {
         var settings = Preferences()
         settings.apiKey = "developer-fixture"

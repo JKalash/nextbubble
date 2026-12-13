@@ -289,6 +289,11 @@ final class AccountFixture: URLProtocol {
                 try! ChatCaptureInbox.publish(capture)
             }
             Self.reads += 1
+            if Self.host.hasPrefix("planexpiry-") && Self.reads == 3 {
+                // A failed timer refresh must not keep showing paid limits.
+                send(["error":"temporarily_unavailable"],status:503)
+                return
+            }
             if Self.host.hasPrefix("quota-"), LiveSession.current()?.consent == true {
                 var account = Self.account(8)
                 account.removeValue(forKey: "productID")
@@ -393,6 +398,16 @@ final class AccountFixture: URLProtocol {
             "expires":formatter.string(from: Date().addingTimeInterval(3600)),
             "reset":formatter.string(from: Date().addingTimeInterval(900))
         ]
+        if host.hasPrefix("planexpiry-"), reads == 2 {
+            account.removeValue(forKey:"productID")
+            account["billingCustomerID"] = "08934567-1234-4567-89ab-cdef12345678"
+            account["paid"] = true
+            account["cap"] = account["plus"]
+            account["remaining"] = ["reply":91, "guidance":9, "translation":280]
+            account["revenueCat"] = ["plan":"annual", "period":"trial",
+                                     "expiresAt":formatter.string(from:Date().addingTimeInterval(3600)),
+                                     "verifiedUntil":formatter.string(from:Date().addingTimeInterval(4))]
+        }
         if host.hasPrefix("pilot-") {
             account.removeValue(forKey:"productID")
             account["pilotEligible"] = true

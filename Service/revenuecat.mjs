@@ -149,13 +149,17 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
         monthlySKU:sku('monthly'),annualSKU:sku('annual')}
     },
     async access(db,profile) {
-      const {rows:[row]} = await db.query(`SELECT customer,plan,period,renews,expires_at,subscription IS NOT NULL AS known,
-        expires_at > statement_timestamp() AND checked_at > statement_timestamp()-interval '5 minutes' AS active
-        FROM rc_access WHERE profile=$1`,[profile])
+      // Expose the same deadline the server enforces. Reading a cached grant
+      // again must never give the client another five minutes of apparent access.
+      const {rows:[row]} = await db.query(`SELECT *, known AND verified_until > statement_timestamp() AS active
+        FROM (SELECT customer,plan,period,renews,expires_at,subscription IS NOT NULL AS known,
+          least(expires_at,checked_at+interval '5 minutes') AS verified_until
+          FROM rc_access WHERE profile=$1) snapshot`,[profile])
       if (!row) throw unavailable()
-      const {customer,plan,period,renews,expires_at:expiresAt,active} = row
+      const {customer,plan,period,renews,expires_at:expiresAt,verified_until:verifiedUntil} = row
+      const {active} = row
       return {billingCustomerID:customer, billingVerificationPending:row.known && !active ? true : undefined,
-        revenueCat:active ? {plan,period,renews,expiresAt} : undefined}
+        revenueCat:active ? {plan,period,renews,expiresAt,verifiedUntil} : undefined}
     },
     async refresh(profile,explicit=false,background) {
       // No request to RevenueCat for ordinary free users. Recheck previously

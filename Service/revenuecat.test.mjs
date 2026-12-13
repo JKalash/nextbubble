@@ -130,7 +130,11 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     assert.equal(active.remaining.reply,4)
     assert.deepEqual(await second('billing/connect',token,{}),{billingCustomerID:customer,
       knownPurchase:true,monthlySKU:'test.month',annualSKU:'test.year',plus})
-    assert.deepEqual(active.revenueCat,{plan:'annual',period:'trial',renews:true,expiresAt:grant.expiresAt.toISOString()})
+    const {rows:[{checked_at}]} = await pool.query('SELECT checked_at FROM rc_access WHERE customer=$1',[customer])
+    const verifiedUntil = new Date(checked_at.getTime()+300000).toISOString()
+    assert.deepEqual(active.revenueCat,{plan:'annual',period:'trial',renews:true,
+      expiresAt:grant.expiresAt.toISOString(),verifiedUntil})
+    assert.equal((await second('account',token)).revenueCat.verifiedUntil,verifiedUntil)
     assert.equal(JSON.stringify(active).includes('subtrial'),false)
     answers.set(customer,()=>({...grant,renews:false}))
     await hook(event({type:'CANCELLATION'}))
@@ -343,7 +347,7 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     assert.equal(report.paid,true)
     assert.deepEqual(report.cap,plus)
     assert.deepEqual(report.revenueCat,{plan:'annual',period:'trial',renews:true,
-      expiresAt:new Date(now+60000).toISOString()})
+      expiresAt:new Date(now+60000).toISOString(),verifiedUntil:new Date(now+60000).toISOString()})
     assert.equal(report.billingCustomerID,id)
     assert.ok(!JSON.stringify(report).includes(trial.id))
     trial.gives_access=false

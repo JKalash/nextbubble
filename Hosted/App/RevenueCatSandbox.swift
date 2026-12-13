@@ -95,7 +95,8 @@ final class RevenueCatSandbox {
         // check, a verified transaction or Apple cancellation releases it.
         static func afterRefresh(_ session: LiveSession, declined: Bool = false) throws -> Self {
             let existing = try status(session)
-            guard existing != .ready, session.account.billingVerificationPending != true else { return existing }
+            guard existing != .ready, session.account.billingVerificationPending != true,
+                  !session.account.needsPlanRefresh() else { return existing }
             let verified = session.account.paid && session.account.revenueCat != nil
             let inactive = !session.account.paid && session.account.revenueCat == nil
             guard verified || (declined && inactive) else { return existing }
@@ -264,7 +265,8 @@ final class RevenueCatSandbox {
         }
         let latest = try checked(session, stamp)
         guard updated.token == latest.token, updated.account.billingCustomerID == latest.account.billingCustomerID,
-              latest.account.revenueCat != nil, latest.account.paid else { throw Issue.verification }
+              latest.account.revenueCat != nil, latest.account.paid,
+              !latest.account.needsPlanRefresh() else { throw Issue.verification }
         _ = try Checkout.afterRefresh(latest)
         return latest
     }
@@ -326,6 +328,7 @@ final class RevenueCatSandbox {
         try await Self.validateStoreTerms(offer, package: package)
         guard AppStore.canMakePayments else { throw Issue.unavailable }
         let active = try checked(session, stamp)
+        guard !active.account.needsPlanRefresh() else { throw Issue.verification }
         if active.account.paid { return active }
         guard active.account.plus == offer.daily else { throw Issue.changedOffer }
         guard active.account.billingVerificationPending != true,

@@ -153,6 +153,20 @@ import XCTest
         assertNoSales()
     }
 
+    func testExpiredVerificationHidesPaidCountersWhenRefreshFails() {
+        openAccount("planexpiry")
+        tap("Refresh allowance")
+        let paid = app.staticTexts["Reply requests, 91 of 100 left"]
+        XCTAssertTrue(paid.waitForExistence(timeout:5))
+        XCTAssertTrue(app.staticTexts["Refresh to check your current allowance."].waitForExistence(timeout:10))
+        XCTAssertFalse(paid.exists)
+        XCTAssertTrue(app.staticTexts["NextBubble couldn’t finish. Try again shortly."].waitForExistence(timeout:5))
+        tap("Refresh allowance")
+        XCTAssertTrue(app.staticTexts["Reply requests, 1 of 10 left"].waitForExistence(timeout:5))
+        XCTAssertFalse(paid.exists)
+        assertNoSales()
+    }
+
     func testPilotGrantAndExpiry() {
         openAccount("pilot")
         let testerID = app.descendants(matching:.any)["Tester ID"].firstMatch
