@@ -107,20 +107,21 @@ final class VoiceBank: Sendable {
         return sum > 0 ? sqrt(sum) : 1
     }
 
-    static func folded(_ name: String) -> String {
-        words(name).filter { $0.unicodeScalars.allSatisfy(\.isASCII) }.joined(separator: " ")
+    // Search tokenization discards non-Latin letters, punctuation and emoji.
+    // Keep those distinctions in a name so two contacts don't become one.
+    private static func folded(_ name: String) -> String {
+        name.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    /// Which of my chats are with this person, from the chat's name ("Dana Example", "Dana", "Mum").
-    /// Only a clear match counts: a full name, or a first name that points to one kind of person.
+    /// The optional developer bank has no common ID with saved conversations.
+    /// A shared first name or relationship must never pick a person's style.
     func people(named name: String?) -> Set<Int> {
-        guard let name, case let query = Self.folded(name), query.count >= 3 else { return [] }
-        let exact = Set(names.indices.filter { names[$0] == query })
-        if !exact.isEmpty { return exact }
-        guard let first = query.split(separator: " ").first, first.count >= 3 else { return [] }
-        let byFirst = Set(names.indices.filter { names[$0].split(separator: " ").first == first })
-        let kinds = Set(byFirst.compactMap { relationOfPerson[$0] })
-        return byFirst.count <= 3 && kinds.count == 1 ? byFirst : []
+        guard let name else { return [] }
+        let query = Self.folded(name)
+        guard query.filter({ $0.isLetter || $0.isNumber }).count >= 3 else { return [] }
+        let matches = names.indices.filter { names[$0] == query }
+        return matches.count == 1 ? Set(matches) : []
     }
 
     /// The kind of person these chats are with.

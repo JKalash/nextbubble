@@ -92,10 +92,16 @@ struct VoiceChecks {
 
     static func personChecks() async throws {
         let bank = personBank()
-        check(bank.people(named: "Dana Example") == [0] && bank.people(named: "dana") == [0] && bank.people(named: "Dána 🙂") == [0],
-              "A chat name finds my chats with that person")
-        check(bank.people(named: "Da").isEmpty && bank.people(named: "Someone New").isEmpty && bank.people(named: nil).isEmpty,
-              "Unknown or too-short names match nobody")
+        check(bank.people(named: " Dana   EXAMPLE ") == [0] && bank.people(named: "Alex") == [2],
+              "One full name matches across casing and extra whitespace")
+        for name in ["Da", "Dana", "Dána 🙂", "Dana Other", "Alex علي", "Alex 🐱", "Alexandria"] {
+            check(bank.people(named: name).isEmpty, "A partial or similar name cannot choose someone’s voice")
+        }
+        let duplicates = VoiceBank(file: .init(version: 2, relations: ["friend"], cards: [:], examples: [],
+                                              names: ["Alex", "ALEX", "Dana Moore", "Dana Miles"]))
+        check(duplicates.people(named: "Alex").isEmpty && duplicates.people(named: "Dana").isEmpty &&
+                duplicates.people(named: "Dana Moore") == [2] && duplicates.people(named: nil).isEmpty,
+              "Ambiguous names never combine two people's habits")
         check(bank.relation(of: [0]) == "brother", "The person tells me the kind of person")
         let near = bank.pick(app: "WhatsApp", relation: "brother", people: [0], context: ["Them: you coming tonight"], closest: 1, typical: 1)
         check(near.closest.first?.m == "yala hb", "Their own chats come first")
