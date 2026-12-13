@@ -17,11 +17,16 @@ import XCTest
         guard item.waitForExistence(timeout: 5) else { shot("missing" + text); XCTFail(app.debugDescription); return }
         item.tap()
     }
-    func testSponsoredPractice() {
+    private func openPracticeComparison(fromSettings: Bool) {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
-        launch(false)
-        tap("Start my own chat")
+        launch(fromSettings)
+        if fromSettings {
+            tap("Your voice")
+            tap("Practice a conversation")
+        } else {
+            tap("Start my own chat")
+        }
         tap("A match in Madrid")
         tap("Start with OpenAI")
         tap("See meaning")
@@ -46,7 +51,29 @@ import XCTest
         shot("OpenAIPracticeChoices")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'lemme check'")).firstMatch.exists)
         first.tap()
+        XCTAssertTrue(app.staticTexts["voice.preference"].waitForExistence(timeout: 3))
+    }
+
+    func testPreferenceIsOptionalAndForgettable() {
+        openPracticeComparison(fromSettings: true)
+        app.swipeUp()
+        let optIn = app.switches["voice.optin"].firstMatch
+        XCTAssertEqual(optIn.value as? String, "0")
+        optIn.switches.firstMatch.tap()
+        tap("Save habits")
+        XCTAssertTrue(app.staticTexts["Habits saved to this profile"].waitForExistence(timeout: 5))
+        app.buttons["voice.done"].tap()
+        let saved = app.staticTexts["voice.preference.saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        tap("Forget practice patterns")
+        XCTAssertTrue(saved.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["Forget all automatic learning"].exists)
+    }
+
+    func testSponsoredPractice() {
+        openPracticeComparison(fromSettings: false)
         tap("Neither")
+        XCTAssertTrue(app.staticTexts["voice.preference"].waitForNonExistence(timeout: 3))
         let rewrite = app.descendants(matching: .any)["voice.rewrite"].firstMatch
         XCTAssertTrue(rewrite.waitForExistence(timeout: 4))
         rewrite.tap()
