@@ -1092,6 +1092,58 @@ struct CoreChecks {
         _ = try await api.coaching(for: long.thread, language: .es, latest: "último mensaje")
     }
 
+    @MainActor static func checkIncomingRunBudget(_ api: AIClient) async throws {
+        var saved = screen(nil, [
+            (.them, "Only if I finish early"), (.them, "meet at eight"), (.them, "at the station"),
+            (.unknown, "excluded"), (.them, "What time is your train?")
+        ]).thread
+        for index in 0..<45 { saved.add(.me, "update \(index)", language: .en) }
+        let bounded = AIClient.ReplyContext(saved, language: .en)
+        check(bounded.omitted == 3 && bounded.turns == Array(saved.turns.dropFirst(3))
+              && bounded.turns.first?.gapBefore == true,
+              "The 48-turn cutoff drops a partial incoming sequence up to the reviewed omission")
+        StubHTTP.respond = { req in
+            let input = try messages(req)[1]["content"]!
+            check(input.split(separator: "\n").dropFirst().joined(separator: "\n") == ChatThread.transcript(bounded.turns),
+                  "The submitted history matches the review without the unqualified invitation")
+            return (200, try envelope(coachPayload))
+        }
+        _ = try await api.coaching(for: saved, language: .en)
+
+        func longExchange(_ first: String, _ last: String) -> ChatThread {
+            var chat = screen(nil, [(.them, first), (.them, last)]).thread
+            for _ in 0..<3 {
+                chat.add(.me, String(repeating: "👍🏽", count: 3000), language: .en, deduplicate: false)
+            }
+            chat.add(.me, String(repeating: "x", count: 6000 - last.unicodeScalars.count), language: .en)
+            return chat
+        }
+        let partial = longExchange("Only if I finish early", "meet at eight")
+        StubHTTP.respond = { _ in preconditionFailure("An incomplete reply target must stay local") }
+        let chat = Conversation { _ in preconditionFailure("Do not start a request without the full target") }
+        chat.reply(to: nil, using: partial, with: Preferences())
+        check(chat.coachError?.contains("shorter exchange") == true && !chat.canRetry && !chat.isBusy,
+              "When 24,000 scalars cut the only incoming sequence, ask for a shorter exchange")
+        await rejected("Direct coaching also rejects a truncated target locally", contains: AIClient.missingContext) {
+            _ = try await api.coaching(for: partial, language: .en)
+        }
+        let stop = longExchange("please don't", "contact me again")
+        let advice = try await api.coaching(for: stop, language: .en)
+        check(advice.replies.isEmpty && advice.read.contains("stop messaging"),
+              "A split explicit stop still takes precedence over the request budget")
+
+        let line = String(repeating: "👍🏽", count: 600)
+        let reviewed = screen(nil, (0..<20).map { _ in (.them, line) }).thread
+        var overlap = ChatThread()
+        overlap.add(.them, "Earlier message", language: .en)
+        for turn in reviewed.turns {
+            overlap.add(.them, turn.text, language: nil, deduplicate: false, followsIncoming: true)
+        }
+        let approved = AIClient.ReplyContext(overlap, language: .en, reviewedScreen: reviewed)
+        check(approved.turns.count == 20 && approved.omitted == 1 && approved.screenTurns == nil,
+              "A full reviewed screen survives a cutoff at the start of its overlap with saved history")
+    }
+
     static func checkCapturedReply(_ api: AIClient) async throws {
         var saved = SavedChat(name: "Alex")
         saved.add(.them, "Ahora vivo cerca del centro.", language: .es)
@@ -1433,6 +1485,7 @@ struct CoreChecks {
         try await checkScreenTrust()
         try await checkScreenCapture(api)
         try await checkContextBounds(api)
+        try await checkIncomingRunBudget(api)
         try await checkCapturedReply(api)
         try await checkFullScreenBudget(api)
         await checkErrors(api, session: session)

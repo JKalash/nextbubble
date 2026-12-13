@@ -279,6 +279,23 @@ struct AIClient {
                 history.append(turn)
                 remaining -= length
             }
+            // A budget cut can leave "meet at eight" without "only if ...".
+            // Drop the linked remainder, stopping at an independent copy, gap
+            // or reviewed screen. An overlapping archive may have older links.
+            while let oldest = history.last, history.count != screenTurnsInRequest {
+                let first: Turn
+                if latest == nil, let reviewedScreen, history.count <= reviewedScreen.turns.count {
+                    first = reviewedScreen.turns[reviewedScreen.turns.count - history.count]
+                } else {
+                    first = oldest
+                }
+                guard first.speaker == .them, first.followsIncoming == true, first.gapBefore != true else { break }
+                history.removeLast()
+            }
+            // Never send just my follow-ups when the reply target didn't fit.
+            if !history.contains(where: { $0.speaker == .them }), thread.turns.contains(where: { $0.speaker == .them }) {
+                history.removeAll()
+            }
             history.reverse()
             self.turns = history
             screenTurns = screenTurnsInRequest.flatMap { $0 < history.count ? $0 : nil }
@@ -289,10 +306,10 @@ struct AIClient {
             mixed = LanguageDetector.containsArabizi(Self.incomingRun(in: approved).map(\.text).joined(separator:"\n"))
         }
 
-        private static func incomingRun(in visible: ArraySlice<Turn>) -> ArraySlice<Turn> {
+        static func incomingRun(in visible: ArraySlice<Turn>) -> ArraySlice<Turn> {
             guard let end = visible.lastIndex(where: { $0.speaker == .them }) else { return [] }
             var start = end
-            while start > visible.startIndex, visible[start].followsIncoming == true,
+            while start > visible.startIndex, visible[start].followsIncoming == true, visible[start].gapBefore != true,
                   visible[start - 1].speaker == .them {
                 start -= 1
             }
