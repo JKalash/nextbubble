@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { once } from 'node:events'
+import { randomBytes,randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import pg from 'pg'
+import { api } from './http.mjs'
+import { store } from './store.mjs'
+import { serviceConfig } from './config.mjs'
+import { revenueCatProvider } from './revenuecat-provider.mjs'
+import { sandboxBilling,sandboxConfig } from './revenuecat.mjs'
+
+const socket=process.env.NB_TEST_SOCKET
+const env={
+  NB_BILLING:'revenuecat-sandbox', NB_STAGE:'global', REVENUECAT_PROJECT_ID:'projtest1',
+  REVENUECAT_APP_ID:'apptest1', REVENUECAT_ENTITLEMENT_ID:'entltest1',
+  REVENUECAT_SECRET_KEY:'sk_'+randomBytes(24).toString('hex'), REVENUECAT_WEBHOOK_SECRET:randomBytes(32).toString('hex'),
+  REVENUECAT_MONTHLY_PRODUCT_ID:'prodtest1', REVENUECAT_MONTHLY_SKU:'test.month',
+  REVENUECAT_ANNUAL_PRODUCT_ID:'prodtest2', REVENUECAT_ANNUAL_SKU:'test.year'
+}
+const config=sandboxConfig(env)
+
+test('Only the dedicated sandbox service can load RevenueCat',()=>{
+  assert.equal(serviceConfig(env).productID,undefined)
+  for(const flags of [{NB_STAGE:'eu-staging'},{NB_STAGE:undefined},{NB_BILLING:'production'},
+    {NB_BILLING:undefined},{APPLE_PRODUCT_ID:'direct'},{APPLE_STORE_ENVIRONMENT:'Sandbox'}]){
+    assert.throws(()=>serviceConfig({...env,...flags}),/RevenueCat/)
+    assert.throws(()=>sandboxConfig({...env,...flags}),/RevenueCat/)
+  }
+  for(const flags of [{REVENUECAT_SECRET_KEY:'public'}, {REVENUECAT_WEBHOOK_SECRET:config.apiKey},
+    {REVENUECAT_ANNUAL_PRODUCT_ID:'prodtest1'},{REVENUECAT_ANNUAL_SKU:'test.month'}]){
+    assert.throws(()=>sandboxConfig({...env,...flags}))
+  }
+  assert.throws(()=>api({productID:'direct',revenueCat:{}}),/Conflicting/)
+})
+
+test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},async t=>{
+  assert.match(socket,/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/)
+  const pool=new pg.Pool({host:socket,database:'postgres',options:'-c search_path=revenuecat_tests,pg_catalog'})
+  t.after(()=>pool.end())
+  await pool.query('CREATE SCHEMA revenuecat_tests')
+  const schema=async name=>pool.query(await readFile(new URL(name,import.meta.url),'utf8'))
+  await schema('schema.sql')
+  const master=randomBytes(32)
+  const free={reply:1,guidance:1,translation:1}, plus={reply:5,guidance:3,translation:10}
+  const answers=new Map()
+  const lookups=[]
+  const verify=async id=>{ lookups.push(id); return answers.get(id)?.() ?? null }
+  const revenueCat=sandboxBilling(pool,config,verify)
+  const limits={free,plus,global:100,salesEnabled:false,revenueCat}
+  const db=store(pool,master,limits)
+  const binding={stage:'global',team:'synthetic',bundle:'org.example.offline'}
+  await assert.rejects(db.bind(binding))
+  await schema('revenuecat.sql')
+  await schema('revenuecat.sql')
+  await db.bind(binding)
+  await assert.rejects(store(pool,master,{...limits,revenueCat:undefined}).bind(binding),/binding mismatch/)
+  const different=sandboxBilling(pool,{...config,projectID:'projother'},verify)
+  await assert.rejects(store(pool,master,{...limits,revenueCat:different}).bind(binding),/binding mismatch/)
+  const login=subject=>db.signIn({subject,refreshToken:'fictional'})
+  const identity={revoke:async()=>{}}
+  const start=async billing=>{
+    const server=api({db:store(pool,master,{...limits,revenueCat:billing}),identity,plus,revenueCat:billing})
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    t.after(()=>{server.close();server.closeAllConnections()})
+    return async (path,key,body,expected=200)=>{
+      const response=await fetch('http://127.0.0.1:'+server.address().port+'/v1/'+path,{
+        method:body?'POST':'GET',headers:{authorization:'Bearer '+key,'content-type':'application/json'},
+        body:body ? JSON.stringify(body):undefined,signal:AbortSignal.timeout(6000)
+      })
+      const json=await response.json()
+      assert.equal(response.status,expected,JSON.stringify(json))
+      return json
+    }
+  }
+  const first=await start(revenueCat)
+  const second=await start(sandboxBilling(pool,config,verify))
+  const token=await login('first')
+  const profile=await first('account',token)
+  const customer=profile.billingCustomerID
+  const user=await db.account(token)
+  assert.ok(customer && customer!==user.id && customer!==user.incarnation)
+  assert.equal(profile.appAccountToken,undefined)
+  assert.equal(profile.productID,undefined)
+  assert.equal(profile.paid,false)
+  assert.equal((await second('account',await login('first'))).billingCustomerID,customer)
+  assert.equal(lookups.length,0)
+  const grant={plan:'annual',period:'trial',renews:true,expiresAt:new Date(Date.now()+3600000),subscriptionID:'subtrial'}
+  const event=(fields={})=>({api_version:'1.0',event:{app_user_id:customer,app_id:config.appID,
+    environment:'SANDBOX',type:'RENEWAL',id:randomUUID(),...fields}})
+  const hook=(value,expected=200,send=first)=>send('revenuecat-events',config.webhookKey,value,expected)
+  const refresh=(expected=200)=>first('billing/refresh',token,{},expected)
+
+  await t.test('server identity and product verification own all access decisions',async()=>{
+    await first('subscription',token,{transaction:'ignored'},403)
+    await first('billing/refresh',token,{paid:true,billingCustomerID:customer},400)
+    await first('revenuecat-events',token,event(),401)
+    await hook(event({environment:'PRODUCTION'}),400)
+    await hook(event({app_id:'other'}),400)
+    await hook(event({app_user_id:randomUUID()}))
+    assert.deepEqual(lookups,[])
+    await hook(event({paid:true,expires_at:Date.now()+3600000}))
+    assert.equal((await db.status(token)).paid,false)
+    const key=randomUUID()
+    await db.reserve(token,key,'reply')
+    await db.complete(user,key)
+    await assert.rejects(db.reserve(token,randomUUID(),'reply'),{message:'daily_limit'})
+    answers.set(customer,()=>grant)
+    const active=await refresh()
+    assert.equal(active.paid,true)
+    assert.equal(active.remaining.reply,4)
+    assert.deepEqual(active.revenueCat,{plan:'annual',period:'trial',renews:true,expiresAt:grant.expiresAt.toISOString()})
+    assert.equal(JSON.stringify(active).includes('subtrial'),false)
+    answers.set(customer,()=>({...grant,renews:false}))
+    await hook(event({type:'CANCELLATION'}))
+    assert.equal((await db.status(token)).revenueCat.renews,false)
+    assert.equal((await db.status(token)).paid,true)
+  })
+  await t.test('webhook retries, concurrent duplicate and a later refund beat a slow refresh',async()=>{
+    const update=event({type:'EXPIRATION'})
+    answers.set(customer,()=>{throw Error('offline')})
+    await hook(update,503)
+    await refresh(503)
+    assert.equal((await db.status(token)).paid,true)
+    const pending=Promise.withResolvers(), started=Promise.withResolvers()
+    answers.set(customer,()=>{started.resolve();return pending.promise})
+    const delayed=hook(update)
+    await started.promise
+    try {
+      await hook(update,503,second)
+      answers.delete(customer)
+      await hook(event({type:'CANCELLATION'}),200,second)
+    } finally { pending.resolve(grant) }
+    await delayed
+    const n=lookups.length
+    await hook(update,200,second)
+    assert.equal(lookups.length,n)
+    const after=await db.status(token)
+    assert.deepEqual(after.cap,free)
+    assert.equal(after.revenueCat,undefined)
+    assert.equal(after.remaining.reply,0)
+    await assert.rejects(db.reserve(token,randomUUID(),'reply'),{message:'daily_limit'})
+  })
+  await t.test('an outage cannot extend time, successful renewal rechecks without checkout',async()=>{
+    answers.set(customer,()=>grant)
+    await refresh()
+    await pool.query("UPDATE rc_access SET checked_at=now()-interval '6 minutes',attempted_at=now()-interval '6 minutes'")
+    answers.set(customer,()=>{throw Error('offline')})
+    assert.equal((await first('account',token)).paid,false)
+    await pool.query("UPDATE rc_access SET checked_at=now()-interval '40 seconds',attempted_at=now()-interval '30 seconds', expires_at=now()-interval '20 seconds'")
+    assert.equal((await db.status(token)).paid,false)
+    answers.set(customer,()=>({...grant,period:'grace',renews:null}))
+    const n=lookups.length
+    const reports=await Promise.all([second('account',token),first('account',token)])
+    assert.equal(lookups.length,n+1)
+    assert.ok(reports.some(report=>report.revenueCat?.period==='grace'))
+    assert.equal((await db.status(token)).revenueCat.period,'grace')
+  })
+  await t.test('a transfer cannot double grant, erasure invalidates the old identifier',async()=>{
+    const other=await login('other')
+    const destination=(await db.status(other)).billingCustomerID
+    answers.set(destination,()=>grant)
+    await second('billing/refresh',other,{},503)
+    assert.equal((await db.status(other)).paid,false)
+    answers.delete(customer)
+    await hook(event({type:'TRANSFER',transferred_from:[customer],transferred_to:[destination]}))
+    assert.equal((await db.status(token)).paid,false)
+    assert.equal((await db.status(other)).paid,true)
+    await db.remove(other,async()=>{})
+    const recreated=await login('other')
+    const n=lookups.length
+    await hook(event({app_user_id:destination}))
+    assert.equal(lookups.length,n)
+    assert.notEqual((await db.status(recreated)).billingCustomerID,destination)
+    assert.equal((await db.status(recreated)).paid,false)
+    await pool.query("UPDATE rc_events SET expires_at=now()-interval '1 minute'")
+    await db.clean()
+    assert.equal((await pool.query('SELECT FROM rc_events')).rowCount,0)
+  })
+  await t.test('a v2 subscription updates the app allowance and a verified refund removes it',async()=>{
+    const appToken=await login('end-to-end')
+    const {billingCustomerID:id}=await db.status(appToken)
+    const list=items=>({object:'list',items,next_page:null})
+    const now=Date.now()
+    const product={object:'product',type:'subscription',id:'prodtest2',store_identifier:'test.year',app_id:config.appID}
+    const trial={object:'subscription',id:'sub-test-annual',customer_id:id,product_id:product.id,
+      environment:'sandbox',store:'app_store',ownership:'purchased',status:'trialing',
+      current_period_starts_at:now-60000,current_period_ends_at:now+60000,ends_at:null,
+      auto_renewal_status:'will_renew',gives_access:true,
+      entitlements:list([{object:'entitlement',id:config.entitlementID,project_id:config.projectID}])}
+    const root='https://api.revenuecat.com/v2/projects/'+config.projectID
+    const fetchFake=async(url,options)=>{
+      assert.equal(options.headers.authorization,'Bearer '+config.apiKey)
+      if (url===root+'/products/'+product.id) return Response.json(product)
+      assert.equal(url,root+'/customers/'+id+'/subscriptions?environment=sandbox&limit=100')
+      return Response.json(list([trial]))
+    }
+    const app=await start(sandboxBilling(pool,config,revenueCatProvider(config,fetchFake)))
+    const report=await app('billing/refresh',appToken,{})
+    assert.equal(report.paid,true)
+    assert.deepEqual(report.cap,plus)
+    assert.deepEqual(report.revenueCat,{plan:'annual',period:'trial',renews:true,
+      expiresAt:new Date(now+60000).toISOString()})
+    assert.equal(report.billingCustomerID,id)
+    assert.ok(!JSON.stringify(report).includes(trial.id))
+    trial.gives_access=false
+    await hook(event({app_user_id:id,type:'CANCELLATION',cancel_reason:'CUSTOMER_SUPPORT'}),200,app)
+    const after=await second('account',appToken)
+    assert.equal(after.paid,false)
+    assert.equal(after.revenueCat,undefined)
+    assert.deepEqual(after.cap,free)
+  })
+})

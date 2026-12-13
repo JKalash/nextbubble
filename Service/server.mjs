@@ -37,9 +37,14 @@ pool.on('error',()=>console.error('Database connection interrupted'))
 if(limits.practice && (stage!=='eu-staging'||!privateALB||limits.practice>limits.global)){
   throw new Error('Sponsored practice requires private EU staging and a cap within the global budget')
 }
+// The free pilot container deliberately excludes the sandbox adapter.
+if (env.NB_BILLING==='revenuecat-sandbox') {
+  const {sandboxBilling,sandboxConfig} = await import('./revenuecat.mjs')
+  limits.revenueCat = sandboxBilling(pool,sandboxConfig(env))
+}
 const db = store(pool,decodeSecret(required('MASTER_KEY'),'MASTER_KEY'),limits)
 const identity = apple(env)
-const service = api({db, identity, generate:provider(required('OPENAI_API_KEY'),stage),
+const service = api({db, identity, revenueCat:limits.revenueCat, generate:provider(required('OPENAI_API_KEY'),stage),
   verifyPractice:limits.practice ? practiceVerifier(env) : undefined, privateALB, productID, plus:limits.plus, concurrency:integer('MAX_IN_FLIGHT',64)})
 await db.bind({stage,team:required('APPLE_TEAM_ID'),bundle:required('APPLE_BUNDLE_ID')})
   .catch(() => { throw new Error('Check database binding, schema, runtime grants and service configuration') })

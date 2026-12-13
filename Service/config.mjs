@@ -41,6 +41,12 @@ function databaseCA(encoded) {
 export function serviceConfig(env) {
   const stage = env.NB_STAGE ?? (env.NODE_ENV === 'production' ? undefined : 'global')
   if (stage !== 'global' && stage !== 'eu-staging') throw new Error('Set NB_STAGE to global or eu-staging')
+  if (env.NB_BILLING !== undefined || Object.keys(env).some(k=>k.startsWith('REVENUECAT_'))) {
+    if (env.NB_BILLING!=='revenuecat-sandbox' || env.NB_STAGE!=='global' ||
+        env.APPLE_PRODUCT_ID!==undefined || Object.keys(env).some(k=>k.startsWith('APPLE_STORE_'))) {
+      throw Error('RevenueCat requires an isolated sandbox without direct Apple billing')
+    }
+  }
   if (env.NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new Error('TLS verification is required')
   if (stage === 'eu-staging') {
     // This is an operator attestation, not a way to enable residency on an API key.

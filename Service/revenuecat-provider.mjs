@@ -1,0 +1,172 @@
+// RevenueCat v2. The subscription grants access. The product lookup only
+// verifies which app and SKU the configured RevenueCat product represents.
+const customer = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
+const identifier = /^[a-zA-Z0-9_-]{1,255}$/
+const origin = 'https://api.revenuecat.com'
+const maxBytes = 1024 * 1024
+
+function check(ok) {
+  if (!ok) throw new Error('Invalid RevenueCat response')
+}
+
+function id(value) {
+  return typeof value === 'string' && identifier.test(value)
+}
+
+async function parse(response) {
+  if (response.status !== 200 || Number(response.headers.get('content-length')) > maxBytes) {
+    await response.body?.cancel()
+    throw new Error('RevenueCat unavailable')
+  }
+  let size = 0
+  const chunks = []
+  for await (const chunk of response.body) {
+    size += chunk.length
+    check(size <= maxBytes)
+    chunks.push(chunk)
+  }
+  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,size)))
+}
+
+function items(list) {
+  check(list?.object === 'list' && Array.isArray(list.items) &&
+    (list.next_page == null || typeof list.next_page === 'string' && list.next_page.length > 0))
+  return list.items
+}
+
+function subscriptionID(value) {
+  // RevenueCat defines this as an opaque string, not an Apple transaction ID.
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= 255 &&
+    value.isWellFormed() && !/[\u0000-\u001f\u007f]/.test(value)
+}
+
+function active(object) {
+  // Older v2 responses can omit configuration state.
+  return object.state === undefined || object.state === 'active'
+}
+
+function renewal(status) {
+  if (status === 'will_renew' || status === 'has_already_renewed') return true
+  if (status === 'will_not_renew' || status === 'will_pause') return false
+  return null
+}
+
+function period(status) {
+  if (status === 'active') return 'paid'
+  if (status === 'trialing') return 'trial'
+  if (status === 'in_grace_period') return 'grace'
+  return null
+}
+
+export function revenueCatProvider({projectID, appID, entitlementID, products, apiKey}, request = fetch) {
+  const plans = new Map(Object.entries(products ?? {}))
+  const skus = new Set()
+  const labels = new Set()
+  for (const [key,product] of plans) {
+    if (!id(key) || !['monthly','annual'].includes(product?.plan) ||
+        typeof product.sku !== 'string' || !/^[a-zA-Z0-9_.-]{1,255}$/.test(product.sku)) {
+      throw new Error('Invalid RevenueCat products')
+    }
+    skus.add(product.sku)
+    labels.add(product.plan)
+  }
+  if (![projectID,appID,entitlementID].every(id) || plans.size !== 2 || skus.size !== 2 ||
+      labels.size !== 2 || typeof apiKey !== 'string' || !/^[!-~]{1,4096}$/.test(apiKey)) {
+    throw new Error('Invalid RevenueCat settings')
+  }
+
+  const root = origin+'/v2/projects/'+projectID
+  const verifiedUntil = new Map()
+  async function get(url, signal) {
+    signal.throwIfAborted()
+    const response = await request(url, {redirect:'error', signal,
+      headers:{authorization:'Bearer '+apiKey, accept:'application/json'}})
+    const result = await parse(response)
+    signal.throwIfAborted()
+    return result
+  }
+
+  async function matchesProduct(entitlement, productID, signal) {
+    // The customer endpoint need not expand entitlement.products. Cache
+    // successful catalogue checks only. Never cache a customer's access.
+    let product
+    if (entitlement.products != null) {
+      product = items(entitlement.products).find(item=>item.id === productID)
+      if (!product && !entitlement.products.next_page) return false
+    }
+    if (!product) {
+      if (verifiedUntil.get(productID) > Date.now()) return true
+      product = await get(root+'/products/'+productID, signal)
+    }
+    check(product?.object === 'product' && product.id === productID &&
+      typeof product.app_id === 'string' && typeof product.store_identifier === 'string')
+    if (!active(product) || product.type !== 'subscription' || product.app_id !== appID ||
+        product.store_identifier !== plans.get(productID).sku) {
+      verifiedUntil.delete(productID)
+      return false
+    }
+    verifiedUntil.set(productID, Date.now()+300000)
+    return true
+  }
+
+  async function candidate(sub, customerID, signal) {
+    // On transfer, original_customer_id can refer to the former owner.
+    if (sub.customer_id !== customerID || sub.environment !== 'sandbox' ||
+        sub.store !== 'app_store' || sub.ownership !== 'purchased' || !plans.has(sub.product_id)) return null
+    check(typeof sub.gives_access === 'boolean' && typeof sub.status === 'string')
+    const kind = period(sub.status)
+    if (!sub.gives_access || !kind) return null
+    const start = sub.current_period_starts_at
+    const end = sub.current_period_ends_at
+    check(Number.isSafeInteger(start) && start > 0 && Number.isSafeInteger(end) &&
+      end > start && Number.isFinite(new Date(end).getTime()) &&
+      (sub.ends_at === null || Number.isSafeInteger(sub.ends_at) && sub.ends_at >= end))
+    // Recheck at the period boundary even if the following period has
+    // already been paid for. Its product or access could be different.
+    const now = Date.now()
+    if (start > now || end <= now) return null
+    const entitlement = items(sub.entitlements).find(item=>item.id === entitlementID)
+    if (!entitlement) {
+      check(!sub.entitlements.next_page)
+      return null
+    }
+    check(entitlement.object === 'entitlement')
+    if (!active(entitlement) || entitlement.project_id !== projectID ||
+        !await matchesProduct(entitlement,sub.product_id,signal)) return null
+    return {subscriptionID:sub.id, plan:plans.get(sub.product_id).plan, period:kind,
+      renews:renewal(sub.auto_renewal_status), expiresAt:new Date(end)}
+  }
+
+  return async (customerID, signal) => {
+    try {
+      check(typeof customerID === 'string' && customer.test(customerID))
+      const timeout = AbortSignal.timeout(5000)
+      const deadline = signal ? AbortSignal.any([signal,timeout]) : timeout
+      const endpoint = root+'/customers/'+customerID+'/subscriptions'
+      const seen = new Set()
+      let best = null, after = ''
+      for (let page=0;page<5;page++) {
+        const list = await get(endpoint+'?environment=sandbox&limit=100'+after,deadline)
+        const records = items(list)
+        check(records.length <= 100)
+        for (const sub of records) {
+          check(sub?.object === 'subscription' && subscriptionID(sub.id) && !seen.has(sub.id))
+          seen.add(sub.id)
+          const next = await candidate(sub,customerID,deadline)
+          if (next && (!best || next.expiresAt > best.expiresAt)) best = next
+        }
+        if (!list.next_page) return best?.expiresAt > Date.now() ? best : null
+        // Never follow a supplied URL with the server key. Recreate the
+        // next request from the last validated ID and pin the sandbox.
+        const cursor = records.at(-1)?.id
+        check(cursor)
+        after = '&starting_after='+encodeURIComponent(cursor)
+      }
+      throw new Error('Incomplete RevenueCat result')
+    } catch {
+      // Neither transport errors nor parsing failures may expose credentials,
+      // customer IDs, subscription records, or provider response text.
+      throw new Error('RevenueCat verification unavailable')
+    }
+  }
+}

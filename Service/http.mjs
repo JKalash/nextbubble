@@ -66,7 +66,8 @@ function source(req,privateALB) {
   return address
 }
 
-export function api({db, identity, generate, productID, plus, concurrency=64, privateALB=false, verifyPractice}) {
+export function api({db, identity, generate, productID, plus, concurrency=64, privateALB=false, verifyPractice, revenueCat}) {
+  if (revenueCat && (privateALB || productID)) throw Error('Conflicting billing modes')
   let active = 0, peak = 0
   let routes = 0, drained, shutdown
   // A full inference window must not prevent an account from being closed
@@ -192,6 +193,13 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       await forward(await generate(body,signal),res,input,signal,async()=>signal.throwIfAborted())
       return
     }
+    if (path === 'POST /v1/revenuecat-events') {
+      if (!revenueCat) throw new Failure(404,'unknown_route')
+      revenueCat.authenticate(req.headers.authorization)
+      notificationLimit(source(req,privateALB))
+      await revenueCat.event(await read(req))
+      return json(res,{ok:true})
+    }
     if (path === 'POST /v1/apple-events') {
       notificationLimit(source(req,privateALB))
       const {payload} = await read(req)
@@ -238,6 +246,18 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       requireInput(typeof transaction === 'string' && transaction.length>0 && transaction.length<64000)
       await restorePurchase(user,transaction)
       return json(res,await status(token))
+    }
+    if (path === 'POST /v1/billing/refresh') {
+      if (!revenueCat) throw new Failure(403,'store_closed')
+      purchaseLimit(user.id)
+      requireInput(Object.keys(await read(req)).length===0)
+      await revenueCat.refresh(user.incarnation,true)
+      return json(res,await status(token))
+    }
+    if (revenueCat && (path==='GET /v1/account' || path==='POST /v1/assist')) {
+      // Keep free help available during an outage. A failed refresh never
+      // extends the previous subscription or its verification deadline.
+      await revenueCat.refresh(user.incarnation).catch(()=>count('subscription_refresh_failed'))
     }
     await recheckPurchase(user)
     if (path === 'GET /v1/account') return json(res,await status(token))

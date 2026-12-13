@@ -123,6 +123,8 @@ export function store(pool, master, limits) {
 
   // Check again at reservation, even when the app has cached a higher cap.
   const pilot = limits.privatePilot === true && limits.salesEnabled === false
+  const billing = limits.revenueCat
+  if (billing && (limits.salesEnabled !== false || limits.privatePilot)) throw Error('Conflicting billing modes')
   const pilotColumn = pilot
     ? '(SELECT expires_at FROM pilot_access WHERE profile=$2 AND expires_at>statement_timestamp()) AS tester_until,'
     : ''
@@ -144,7 +146,9 @@ export function store(pool, master, limits) {
         FROM usage WHERE account=$1 AND started>=least(date_trunc('day',statement_timestamp(),'UTC'),
           statement_timestamp()-interval '1 minute')) recent`,pilot ? [user.id,user.incarnation] : [user.id])
     const now = counts.observed.getTime()
-    const paid = limits.salesEnabled === true && user.paid_until > now && user.checked_at > now-86400000
+    const verified = billing ? await billing.access(db,user.incarnation) : undefined
+    const paid = billing ? Boolean(verified.revenueCat)
+      : limits.salesEnabled === true && user.paid_until > now && user.checked_at > now-86400000
     const testerUntil = counts.tester_until ?? undefined
     const cap = paid || testerUntil ? limits.plus : limits.free
     const remaining = Object.fromEntries(Object.keys(cap).map(k=>[k,Math.max(0,cap[k]-counts[k])]))
@@ -155,7 +159,7 @@ export function store(pool, master, limits) {
     // The device profile survives repeat sign-ins but ends at deletion.
     // Only the purchase token may link a new account to an old transaction.
     return {observed:counts.observed,accountID:user.incarnation,appAccountToken:limits.salesEnabled === true ? user.id : undefined,
-      ...(pilot ? {pilotEligible:true, testerUntil} : {}),
+      ...verified, ...(pilot ? {pilotEligible:true, testerUntil} : {}),
       paid,remaining,held,cap,burst:counts.burst,expires:user.expires,
       reset:new Date((Math.floor(now/86400000)+1)*86400000)}
   }
@@ -186,7 +190,11 @@ export function store(pool, master, limits) {
           CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS grants(priv)
           WHERE NOT has_table_privilege(rel,priv)) AS complete`)
       if (!grants.complete) throw new Error('Incomplete runtime grants')
-      const expected = keyed('service-binding:v1:', JSON.stringify([stage,team,bundle]))
+      if (billing) {
+        if (stage!=='global') throw Error('RevenueCat sandbox requires its own database')
+        await billing.bind()
+      }
+      const expected = keyed('service-binding:v1:', JSON.stringify([stage,team,bundle,...(billing?.binding ?? [])]))
       // A unique row serializes competing first launches. Read in a new
       // statement so a concurrent winner is visible after ON CONFLICT.
       await pool.query(`INSERT INTO service_binding(tag)
@@ -296,6 +304,7 @@ export function store(pool, master, limits) {
         // Never install a fresh session while an old revocation can race it.
         const pending = await db.query('SELECT 1 FROM pending_revocations WHERE subject=$1',[hash])
         if (pending.rowCount) throw new Failure(503,'temporarily_unavailable')
+        if (billing) await billing.register(db,id.toString('hex'))
         await db.query('INSERT INTO sessions(account,digest) VALUES ($1,$2)',[id.toString('hex'),digest(token)])
       })
       return token
@@ -412,6 +421,7 @@ export function store(pool, master, limits) {
       await pool.query('SELECT 1 FROM accounts LIMIT 1')
     },
     async clean() {
+      if (billing) await billing.clean()
       // Retention applies even if the operator switches sponsorship off.
       await pool.query(`DELETE FROM practice_challenges WHERE expires<=now();
         DELETE FROM practice_keys WHERE expires<=now();

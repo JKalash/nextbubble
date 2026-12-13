@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { revenueCatProvider } from './revenuecat-provider.mjs'
+
+const customer = '7579885b-c06a-48b0-96d2-ceb083bfca41'
+const previous = '9718b538-d70b-4183-ac9f-64ab052a92be'
+const config = {
+  projectID:'projTest', appID:'appTest', entitlementID:'entlPlus', apiKey:'fictional-secret',
+  products:{
+    prodA:{sku:'org.example.month',plan:'monthly'},
+    prodB:{sku:'org.example.year',plan:'annual'}
+  }
+}
+const root = 'https://api.revenuecat.com/v2/projects/projTest'
+const list = (items, next_page=null)=>({object:'list',items,next_page})
+const month = {object:'product',type:'subscription',id:'prodA',store_identifier:'org.example.month',app_id:'appTest'}
+const year = {...month,id:'prodB',store_identifier:'org.example.year'}
+const plus = {object:'entitlement',id:'entlPlus',project_id:'projTest'}
+const inline = (product)=>list([{...plus,products:list([product])}])
+const now = Date.now()
+const subscription = {
+  object:'subscription',id:'subMonthly',customer_id:customer,original_customer_id:customer,
+  environment:'sandbox',store:'app_store',ownership:'purchased',product_id:'prodA',
+  status:'active',gives_access:true,pending_payment:false,auto_renewal_status:'will_renew',
+  current_period_starts_at:now-60000,current_period_ends_at:now+60000,ends_at:now+60000,
+  entitlements:inline(month)
+}
+
+function mock(...pages) {
+  const calls = []
+  const read = revenueCatProvider(config,async (url,options)=>{
+    calls.push(url)
+    assert.equal(options.headers.authorization,'Bearer '+config.apiKey)
+    assert.equal(options.redirect,'error')
+    assert.ok(options.signal instanceof AbortSignal)
+    const page = pages.shift()
+    assert.ok(page)
+    return page instanceof Response ? page : Response.json(page)
+  })
+  return {calls,read}
+}
+const verify = (fields={})=>mock(list([{...subscription,...fields}])).read(customer)
+const unavailable = {message:'RevenueCat verification unavailable'}
+
+test('The customer subscription and exact sandbox product determine the current period',async()=>{
+  const base = {plan:'monthly',period:'paid',renews:true,subscriptionID:'subMonthly',expiresAt:new Date(now+60000)}
+  assert.deepEqual(await verify(),base)
+  assert.deepEqual(await verify({auto_renewal_status:'will_not_renew'}),{...base,renews:false})
+  assert.deepEqual(await verify({status:'trialing',ends_at:null}),{...base,period:'trial'})
+  assert.deepEqual(await verify({status:'in_grace_period',pending_payment:true,
+    auto_renewal_status:'requires_price_increase_consent'}),{...base,period:'grace',renews:null})
+  assert.deepEqual(await verify({auto_renewal_status:'has_already_renewed',ends_at:now+120000}),base)
+  assert.deepEqual(await verify({original_customer_id:previous}),base)
+  assert.equal(await verify({customer_id:previous}),null)
+})
+
+test('Unrelated or revoked subscriptions and inactive entitlements grant nothing',async()=>{
+  for (const fields of [
+    {gives_access:false}, {environment:'production'}, {store:'test_store'}, {store:'promotional'},
+    {ownership:'family_shared'}, {ownership:'assigned'}, {product_id:'unrelated',entitlements:null},
+    {status:'expired'}, {status:'in_billing_retry'}, {status:'paused',current_period_ends_at:null},
+    {status:'unknown'}, {status:'incomplete'}, {current_period_starts_at:now+30000},
+    {current_period_ends_at:now-1,ends_at:now-1}, {entitlements:list([])},
+    {entitlements:list([{...plus,id:'entlOther'}])}, {entitlements:list([{...plus,project_id:'projOther'}])},
+    {entitlements:list([{...plus,state:'inactive'}])}, {entitlements:inline({...month,app_id:'appOther'})},
+    {entitlements:inline({...month,type:'one_time'})}, {entitlements:inline({...month,store_identifier:year.store_identifier})},
+    {entitlements:inline({...month,state:'inactive'})}, {entitlements:inline(year)}
+  ]) assert.equal(await verify(fields),null)
+  assert.equal(await mock(list([])).read(customer),null)
+})
+
+test('Missing nested products use the catalogue, never assume a SKU or cache customer access',async()=>{
+  const approved = list([{...subscription,entitlements:list([plus])}])
+  const {calls,read} = mock(approved,month,approved,list([]))
+  assert.equal((await read(customer)).plan,'monthly')
+  assert.equal((await read(customer)).plan,'monthly')
+  assert.equal(await read(customer),null)
+  const lookup = root+'/customers/'+customer+'/subscriptions?environment=sandbox&limit=100'
+  assert.deepEqual(calls,[lookup,root+'/products/prodA',lookup,lookup])
+  assert.equal(await mock(approved,{...month,app_id:'appOther'}).read(customer),null)
+  await assert.rejects(mock(approved,year).read(customer),unavailable)
+})
+
+test('The best verified period across pages wins and supplied page URLs never receive the key',async()=>{
+  const monthly = {...subscription,id:'sub/a?&env=production'}
+  const annual = {...subscription,id:'subYear',product_id:'prodB',entitlements:inline(year),
+    current_period_ends_at:now+120000,ends_at:now+120000}
+  const {read,calls} = mock(list([monthly],'https://example.invalid/'),list([annual]))
+  assert.deepEqual(await read(customer),{plan:'annual',period:'paid',renews:true,subscriptionID:'subYear',expiresAt:new Date(now+120000)})
+  assert.equal(calls[1],calls[0]+'&starting_after='+encodeURIComponent(monthly.id))
+  const loop = mock(...Array.from({length:6},(_,n)=>list([{...monthly,id:'sub'+n}],'next')))
+  await assert.rejects(loop.read(customer),unavailable)
+  assert.equal(loop.calls.length,5)
+  await assert.rejects(mock(list([monthly],'next'),list([monthly])).read(customer),unavailable)
+})
+
+test('Invalid, partial, aborted and oversized responses fail closed without leaking provider details',async()=>{
+  for (const page of [
+    {items:[]}, list([null]), list([],'next'), list([{...subscription,entitlements:list([],'next')}]),
+    list([{...subscription,current_period_ends_at:null}]), list([{...subscription,ends_at:'tomorrow'}]),
+    list([{...subscription,gives_access:'false'}]), list([{...subscription,id:''}]),
+    new Response('private transaction detail'), new Response('x'.repeat(1024*1024+1)),
+    ...[302,401,404,429,503].map(status=>new Response('private customer detail',{status}))
+  ]) await assert.rejects(mock(page).read(customer),unavailable)
+  const {calls,read} = mock(list([subscription]))
+  await assert.rejects(read('../other'),unavailable)
+  await assert.rejects(read(customer,AbortSignal.abort()),unavailable)
+  assert.equal(calls.length,0)
+  const outage = revenueCatProvider(config,async()=>{ throw new Error(config.apiKey) })
+  await assert.rejects(outage(customer),unavailable)
+})

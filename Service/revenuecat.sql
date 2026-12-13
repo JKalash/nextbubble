@@ -1,0 +1,27 @@
+-- Only for a separate, empty RevenueCat sandbox after schema.sql. The private
+-- pilot and direct StoreKit builds have no need for these tables or grants.
+CREATE TABLE IF NOT EXISTS rc_access (
+  profile uuid PRIMARY KEY REFERENCES accounts(incarnation) ON DELETE CASCADE,
+  customer uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  subscription text UNIQUE,
+  plan text CHECK (plan IN ('monthly','annual')),
+  period text CHECK (period IN ('trial','paid','grace')),
+  renews boolean,
+  expires_at timestamptz,
+  checked_at timestamptz,
+  attempted_at timestamptz,
+  attempt bigint NOT NULL DEFAULT 0,
+  applied bigint NOT NULL DEFAULT 0,
+  CHECK (applied <= attempt),
+  CHECK ((subscription IS NULL AND expires_at IS NULL AND period IS NULL AND plan IS NULL AND renews IS NULL)
+    OR (subscription IS NOT NULL AND isfinite(expires_at) AND expires_at IS NOT NULL
+      AND plan IS NOT NULL AND period IS NOT NULL AND checked_at IS NOT NULL))
+);
+-- No webhook bodies, customer IDs or transaction details.
+CREATE TABLE IF NOT EXISTS rc_events (
+  digest bytea PRIMARY KEY CHECK (octet_length(digest)=32),
+  lease uuid NOT NULL DEFAULT gen_random_uuid(),
+  complete boolean NOT NULL DEFAULT false,
+  expires_at timestamptz NOT NULL DEFAULT clock_timestamp()+interval '60 seconds'
+);
+CREATE INDEX IF NOT EXISTS rc_event_expiry ON rc_events(expires_at);
