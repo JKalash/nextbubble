@@ -46,6 +46,16 @@ struct HomeView: View {
     @State private var setupChoice: (owner: Vault.CaptureContext, automatic: Bool)?
     @State private var path: [CompanionRoute] = []
     @State private var profile: Vault.CaptureContext?
+    @State private var captureIdentity = UUID()
+    #if NEXTBUBBLE_HOSTED
+    @State private var sessionEnded = false
+
+    private var watchedProfile: Vault.CaptureContext? {
+        guard scenePhase == .active, profile?.hasLogin == true,
+              path.last != .connection, path.last != .demo, path.last != .setup else { return nil }
+        return profile
+    }
+    #endif
     @State private var pendingUntil: Date?
 
     var body: some View {
@@ -79,6 +89,14 @@ struct HomeView: View {
             }
             refresh()
         }
+        #if NEXTBUBBLE_HOSTED
+        .task(id: watchedProfile) {
+            guard let owner = watchedProfile else { return }
+            do { try await owner.waitForChange() } catch { return }
+            guard !Task.isCancelled, owner == watchedProfile else { return }
+            refresh()
+        }
+        #endif
         #if NEXTBUBBLE_HOSTED && NEXTBUBBLE_SALES
         .task(id: scenePhase) {
             if scenePhase == .active { await StoreAccess.recover() }
@@ -90,8 +108,7 @@ struct HomeView: View {
             if !routes.contains(.setup) || (old.contains(.connection) && !routes.contains(.connection)) {
                 setupChoice = nil
             }
-            if old.last == .connection { profile = try? Vault.captureContext() }
-            if routes.isEmpty || old.last == .connection { refresh() }
+            if routes.isEmpty || old.last == .connection { refresh(leavingAccount: old.last == .connection) }
             else { refreshShortcut() }
         }
     }
@@ -136,12 +153,21 @@ struct HomeView: View {
             // Restart at setup even if this review was opened from setup itself.
             finishDemo()
         }
+        // The Home capture can own a presented review even with an empty
+        // navigation path. Drop its pending title, image task and sheet together.
+        .id(captureIdentity)
     }
 
     private var home: some View {
         CompanionPage {
             #if NEXTBUBBLE_HOSTED
             let current = LiveSession.current()
+            if sessionEnded && current == nil && path.isEmpty {
+                NavigationLink(value: CompanionRoute.connection) {
+                    CompanionRow("Your session ended", icon: "person.crop.circle.badge.exclamationmark",
+                                 detail: "Sign in again to see your saved conversations.")
+                }.buttonStyle(.plain).cardSurface()
+            }
             if !setupActive && path.isEmpty && current?.pendingDeletion == true {
                 NavigationLink(value: CompanionRoute.connection) {
                     CompanionRow("Account deletion unconfirmed", icon: "exclamationmark.circle",
@@ -197,7 +223,11 @@ struct HomeView: View {
         case .shortcut:
             CaptureShortcutView()
         case .conversations:
-            SavedChatsView()
+            if let profile {
+                SavedChatsView(owner: profile)
+            } else {
+                Text("Couldn’t open saved conversations. Unlock your iPhone and try again.")
+            }
         case .voice:
             VoiceSettingsView()
         case .privacy:
@@ -219,10 +249,17 @@ struct HomeView: View {
         path = [.setup]
     }
 
-    private func refresh() {
+    private func refresh(leavingAccount: Bool = false) {
         let current = try? Vault.captureContext()
-        if profile != current, path.contains(where: { [CompanionRoute.conversations, .voice, .privacy, .capture].contains($0) }) {
-            path = []
+        if profile != current {
+            captureIdentity = UUID()
+            #if NEXTBUBBLE_HOSTED
+            sessionEnded = !leavingAccount && path.last != .connection &&
+                profile?.hasLogin == true && current?.hasLogin == false
+            #endif
+            if !leavingAccount, path.contains(where: { [CompanionRoute.conversations, .voice, .privacy, .capture].contains($0) }) {
+                path = []
+            }
         }
         profile = current
         setupComplete = SetupDetection.complete
@@ -316,6 +353,7 @@ struct CompanionRow: View {
 }
 
 struct SavedChatsView: View {
+    let owner: Vault.CaptureContext
     @State private var chats: [SavedChat] = []
     @State private var error: String?
     private let store = SavedChatStore.keychain
@@ -334,7 +372,7 @@ struct SavedChatsView: View {
                 }
                 ForEach(chats) { chat in
                     NavigationLink {
-                        SavedChatDetail(initial: chat, onChange: refresh)
+                        SavedChatDetail(initial: chat, owner: owner, onChange: refresh)
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(chat.name)
@@ -359,9 +397,12 @@ struct SavedChatsView: View {
 
     private func refresh() {
         do {
-            chats = try store.list()
+            chats = try owner.withCurrent { try store.list() }
             error = nil
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            chats = []
+            self.error = error.localizedDescription
+        }
     }
 }
 
@@ -374,17 +415,19 @@ private struct SavedChatDetail: View {
     @Environment(\.dismiss) private var dismiss
     private let store = SavedChatStore.keychain
     private let onChange: () -> Void
+    private let owner: Vault.CaptureContext
 
-    init(initial: SavedChat, onChange: @escaping () -> Void) {
+    init(initial: SavedChat, owner: Vault.CaptureContext, onChange: @escaping () -> Void) {
         _chat = State(initialValue: initial)
         self.onChange = onChange
+        self.owner = owner
     }
 
     var body: some View {
         List {
             Section {
                 NavigationLink {
-                    ChatVoiceView(chat: chat)
+                    ChatVoiceView(chat: chat, owner: owner)
                 } label: {
                     Label("How you text \(chat.name)", systemImage: "waveform")
                 }
@@ -427,7 +470,7 @@ private struct SavedChatDetail: View {
         .navigationTitle(chat.name)
         .onAppear {
             do {
-                guard let latest = try store.load(id: chat.id) else { dismiss(); return }
+                guard let latest = try owner.withCurrent({ try store.load(id: chat.id) }) else { dismiss(); return }
                 chat = latest
                 onChange()
             } catch { self.error = error.localizedDescription }
@@ -449,7 +492,9 @@ private struct SavedChatDetail: View {
     private func addMessage() {
         guard !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         do {
-            chat = try store.append(id: chat.id, speaker: speaker, text: message, language: nil)
+            chat = try owner.withCurrent {
+                try store.append(id: chat.id, speaker: speaker, text: message, language: nil)
+            }
             message = ""
             error = nil
             onChange()
@@ -458,7 +503,7 @@ private struct SavedChatDetail: View {
 
     private func remove() {
         do {
-            try store.remove(id: chat.id)
+            try owner.withCurrent { try store.remove(id: chat.id) }
             onChange()
             dismiss()
         } catch { self.error = error.localizedDescription }

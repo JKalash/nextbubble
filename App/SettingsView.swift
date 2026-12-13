@@ -128,7 +128,7 @@ struct VoiceSettingsView: View {
                 }
                 ForEach(chats) { chat in
                     NavigationLink {
-                        ChatVoiceView(chat: chat)
+                        if let owner { ChatVoiceView(chat: chat, owner: owner) }
                     } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
@@ -224,7 +224,12 @@ struct ChatVoiceView: View {
     @State private var error: String?
     private let store = SavedChatStore.keychain
 
-    init(chat: SavedChat) { _chat = State(initialValue: chat) }
+    private let owner: Vault.CaptureContext
+
+    init(chat: SavedChat, owner: Vault.CaptureContext) {
+        _chat = State(initialValue: chat)
+        self.owner = owner
+    }
 
     private var cleaned: String { message.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -263,7 +268,9 @@ struct ChatVoiceView: View {
 
     private func add() {
         do {
-            chat = try store.remember(.init(id: UUID(), text: VoiceLearning.checkedWording(cleaned)), in: chat.id)
+            chat = try owner.withCurrent {
+                try store.remember(.init(id: UUID(), text: VoiceLearning.checkedWording(cleaned)), in: chat.id)
+            }
             message = ""
             error = nil
         } catch { self.error = error.localizedDescription }
@@ -271,7 +278,7 @@ struct ChatVoiceView: View {
 
     private func forget(_ example: SavedChat.Wording) {
         do {
-            chat = try store.forget(example.id, in: chat.id)
+            chat = try owner.withCurrent { try store.forget(example.id, in: chat.id) }
             error = nil
         } catch { self.error = error.localizedDescription }
     }

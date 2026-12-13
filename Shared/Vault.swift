@@ -264,6 +264,16 @@ extension Vault {
         fileprivate let epoch: UUID?
         let consent: Bool
         fileprivate let consentID: UUID?
+        var hasLogin: Bool { fingerprint != nil }
+
+        // A keyboard or share extension can invalidate a login while the app
+        // stays active. Keep periodic Keychain reads off the main actor.
+        nonisolated func waitForChange() async throws {
+            while true {
+                try await Task.sleep(for: .seconds(1))
+                if (try? Vault.captureContext()) != self { return }
+            }
+        }
 
         fileprivate func validate() throws {
             guard self == (try Vault.captureContext()) else {
