@@ -125,7 +125,7 @@ For an approved rehearsal only, give a separate process the QA database and bind
 
 ## Paired translation and reply recovery
 
-Run `BILLING_PAIRED_BENCH=1 bash Service/check.sh` separately. The test issues 100 pairs per second for 100 seconds across two local workers, with up to 32 pairs in flight. All 10,000 synthetic accounts have stale verification. For 9,500, both tools still have a free use. For 250 only translation has one. The other 250 need Pro for both. The fixture uses one free use per tool to reach these boundaries quickly. The mix is a stress input, not a conversion estimate.
+Run `BILLING_PAIRED_BENCH=1 bash Service/check.sh` separately. The manual [Swift checks workflow](../.github/workflows/checks.yml) includes this run in the service job. The test issues 100 pairs per second for 100 seconds across two local workers, with up to 32 pairs in flight. All 10,000 synthetic accounts have stale verification. For 9,500, both tools still have a free use. For 250 only translation has one. The other 250 need Pro for both. The fixture uses one free use per tool to reach these boundaries quickly. The mix is a stress input, not a conversion estimate.
 
 The same workload ran before and after the reservation change. Both runs used synthetic 100 ms customer reads, simulated model results and a shared disposable PostgreSQL database per run. Both measured 1 ms p95 dispatch lag. One incomplete pair can account for two deferred requests.
 

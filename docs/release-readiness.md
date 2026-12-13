@@ -6,6 +6,7 @@
 
 - The [paired workload](revenuecat-sandbox.md#paired-translation-and-reply-recovery) reproduced 499 incomplete copies on the previous service. With `3881c6a` the service completed all 10,000 synthetic copies and settled 20,000 new requests. A check for an uncovered reply no longer delays a free translation. Two tools requiring Pro can share verification across workers. Existing proof deadlines and allowances are unchanged. Reapply the QA schema before upgrading the service.
 - The paired and two synchronized runs each finished with 184 passes and no skips. One initial run exposed a test ordering assumption. The final test waits for both response delivery and provider lookup to start while the lookup is stalled, then checks shutdown drains the late refund. Local TLS startup and isolated erasure checks passed. The synchronized default still deferred 9,944 requests. No real hosted or purchase traffic was used.
+- With the same service code, the separate free workload delivered and settled all 10,000 synthetic requests at 2,207 requests per second and 26 ms p95 without model latency. Both pilot restore rehearsals passed. An incomplete archive blocked promotion. Complete replay recovered 9,998 expected accounts and invalidated old sessions and challenges. These drills exclude the sandbox purchase tables. The manual CI workflow now includes paired recovery. Its hosted run remains unverified.
 
 ## Local build 286
 
