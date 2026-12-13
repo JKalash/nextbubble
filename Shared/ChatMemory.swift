@@ -79,6 +79,32 @@ struct SavedChat: Codable, Equatable, Identifiable {
     var thread: ChatThread
     let source: String?
 
+    /// Explicit second-person grammar, independent of anyone's name or identity.
+    /// Older chats and new screenshots have no preference until the user picks one.
+    enum AddressForm: String, Codable, CaseIterable, Sendable {
+        case masculine, feminine, group
+
+        var label: String {
+            switch self {
+            case .masculine: return "Masculine"
+            case .feminine: return "Feminine"
+            case .group: return "Group"
+            }
+        }
+
+        var instruction: String {
+            let form: String
+            switch self {
+            case .masculine: form = "masculine singular"
+            case .feminine: form = "feminine singular"
+            case .group: form = "plural"
+            }
+            return "When the language distinguishes forms of address, use \(form) for the recipient only. Preserve the speaker and meaning."
+        }
+    }
+
+    fileprivate(set) var addressForm: AddressForm?
+
     /// Optional so conversations saved before Remember remain readable.
     struct Wording: Identifiable, Codable, Equatable, Sendable {
         let id: UUID
@@ -165,6 +191,18 @@ struct SavedChatStore {
         if let issue = ChatThread.messageIssue(trimmed) { throw TranslateIssue(issue) }
         return try mutate(id: id) { chat in
             chat.add(speaker, trimmed, language: language)
+        }.chat
+    }
+
+    /// Merge unrelated edits, but never overwrite another address choice
+    /// made after this settings screen opened.
+    @discardableResult
+    func setAddressForm(_ form: SavedChat.AddressForm?, in expected: SavedChat) throws -> SavedChat {
+        try mutate(id: expected.id) { chat in
+            guard chat.addressForm == expected.addressForm || chat.addressForm == form else {
+                throw TranslateIssue("The form of address changed. Reopen this chat and try again.")
+            }
+            chat.addressForm = form
         }.chat
     }
 

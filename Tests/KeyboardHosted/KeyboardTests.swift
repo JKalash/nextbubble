@@ -117,6 +117,34 @@ private final class FakeAI: URLProtocol {
 }
 
 final class KeyboardTests: XCTestCase {
+    func testAddressFormsAreExplicitScopedAndSurviveOtherUpdates() throws {
+        let store = SavedChatStore.keychain
+        let first = SavedChat(name: "Same name")
+        let second = SavedChat(name: first.name)
+        XCTAssertTrue(try store.save(first))
+        defer { try? store.remove(id: first.id) }
+        XCTAssertTrue(try store.save(second))
+        defer { try? store.remove(id: second.id) }
+        XCTAssertNil(try store.load(id: first.id)?.addressForm)
+        let selected = try store.setAddressForm(.feminine, in: first)
+        XCTAssertEqual(selected.addressForm, .feminine)
+        XCTAssertNil(try store.load(id: second.id)?.addressForm)
+        XCTAssertThrowsError(try store.setAddressForm(.group, in: first))
+        let appended = try store.append(id: first.id, speaker: .them, text: "When?", language: .en)
+        XCTAssertEqual(appended.addressForm, .feminine)
+        let example = SavedChat.Wording(id: UUID(), text: "after work")
+        let remembered = try store.remember(example, in: first.id)
+        XCTAssertEqual(remembered.addressForm, .feminine)
+        let group = try store.setAddressForm(.group, in: selected)
+        XCTAssertEqual(group.addressForm, .group)
+        XCTAssertEqual(group.thread, appended.thread)
+        XCTAssertEqual(group.wording, [example])
+        let cleared = try store.setAddressForm(nil, in: group)
+        XCTAssertNil(cleared.addressForm)
+        XCTAssertNil(try store.load(id: first.id)?.addressForm)
+        XCTAssertEqual(Set(SavedChat.AddressForm.allCases.map(\.instruction)).count, 3)
+    }
+
     @MainActor func testReplyGoalsReuseOneExchangeAndLeaveComposerAlone() async throws {
         let f = try Fixture(automatic: false)
         defer { f.close() }
