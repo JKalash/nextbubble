@@ -24,13 +24,18 @@ net=$(docker network create --internal "nb-test-$(openssl rand -hex 8)")
 runtime=(--platform linux/amd64 --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges)
 docker run --rm -i "${runtime[@]}" "$image" node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
-import {readdirSync} from 'node:fs'
+import {existsSync,readdirSync} from 'node:fs'
 import {freeAllowance} from './config.mjs'
 assert.deepEqual(freeAllowance(process.env),{reply:10,guidance:2,translation:40})
 assert.equal(process.platform,'linux')
 assert.equal(process.arch,'x64')
 assert.equal(process.versions.node.split('.')[0],'24')
-assert.notEqual(process.getuid(),0)
+assert.equal(process.getuid(),1000)
+assert.equal(process.getgid(),1000)
+for (const tool of ['npm', 'npx', 'yarn', 'corepack']) {
+  assert.ok(!process.env.PATH.split(':').some(dir => existsSync(dir + '/' + tool)), tool)
+}
+assert.ok(!existsSync('/usr/local/lib/node_modules'))
 assert.equal(process.env.NODE_ENV,'production')
 assert.deepEqual(readdirSync('/app').sort(),['ai.mjs','apple.mjs','config.mjs','free-allowance.json','http.mjs','node_modules',
   'package-lock.json','package.json','practice-proof.mjs','server.mjs','store.mjs'])
