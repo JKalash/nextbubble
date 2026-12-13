@@ -158,6 +158,55 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
       assert.equal(await total(),before+1)
     })
   }
+  await t.test('damaged draft input is rejected before inference or reservation',async()=>{
+    const token = await login('damaged-input')
+    const before = await total()
+    let calls = 0
+    const replica = await listen(async()=>{calls++; throw Error()})
+    const body = Buffer.from(JSON.stringify({kind:'translation',primary:'en',language:'es',text:'Meet at 8'}))
+    body[body.indexOf('8')] = 0xff
+    const response = await fetch('http://127.0.0.1:'+replica.address().port+'/v1/assist',{
+      method:'POST',body,signal:AbortSignal.timeout(5000),
+      headers:{authorization:'Bearer '+token,'idempotency-key':randomUUID(),'content-type':'application/json'}
+    })
+    await idle(replica)
+    assert.equal(response.status,400)
+    assert.deepEqual(await response.json(),{error:'invalid_json'})
+    assert.equal(calls,0)
+    assert.equal(await total(),before)
+  })
+  for (const kind of ['reply','guidance']) {
+    await t.test(kind+' returns the allowance after a damaged or oversized provider answer',async()=>{
+      const token = await login('damaged-output-'+kind)
+      const before = await total()
+      let calls = 0
+      const replica = await listen(async()=>{
+        const read = kind==='reply' ? 'Wait until 8' : '👋'.repeat(16384)
+        const content = JSON.stringify({read,next_move:'Wait',replies:[]})
+        if (++calls===1) {
+          const bytes = Buffer.from(JSON.stringify({choices:[{message:{content},finish_reason:'stop'}]}))
+          if (kind==='reply') bytes[bytes.indexOf('8')] = 0xff
+          return new Response(bytes)
+        }
+        const ok = JSON.stringify({read:'Wait until 8',next_move:'Wait',replies:[]})
+        return Response.json({choices:[{message:{content:ok},finish_reason:'stop'}]})
+      })
+      const key = randomUUID()
+      const failed = await send(replica,token,key,kind)
+      await idle(replica)
+      assert.equal(failed.status,502)
+      assert.deepEqual(await failed.json(),{error:'incomplete'})
+      assert.equal((await db.status(token)).remaining[kind],limits.free[kind])
+      const {rows} = await pool.query('SELECT pending,billable FROM usage WHERE request=$1',[key])
+      assert.deepEqual(rows,[{pending:false,billable:false}])
+      const retry = await send(replica,token,randomUUID(),kind)
+      assert.equal(retry.status,200)
+      assert.match(await retry.text(),/Wait until 8/)
+      await idle(replica)
+      assert.equal((await db.status(token)).remaining[kind],limits.free[kind]-1)
+      assert.equal(await total(),before+2)
+    })
+  }
   for (const disconnect of [false,true]) {
     await t.test(disconnect ? 'closing after visible output cannot bypass the allowance' :
       'a provider interruption after partial output returns the allowance',async()=>{

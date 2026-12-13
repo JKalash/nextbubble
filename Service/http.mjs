@@ -17,7 +17,10 @@ async function read(req) {
     chunks.push(chunk)
   }
   let body
-  try { body = JSON.parse(Buffer.concat(chunks).toString()) } catch { throw new Failure(400,'invalid_json') }
+  try {
+    const text = new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,size))
+    body = JSON.parse(text)
+  } catch { throw new Failure(400,'invalid_json') }
   requireInput(body && typeof body === 'object' && !Array.isArray(body))
   return body
 }

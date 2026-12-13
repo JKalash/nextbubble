@@ -129,6 +129,27 @@ export function provider(apiKey, stage) {
 }
 
 const incomplete = () => new Failure(502,'incomplete')
+// The token caps are provider instructions. Bound the decoded response here
+// as well, including metadata the keyboard never receives. Count actual body
+// bytes after HTTP decompression, even when there is no Content-Length.
+const maxCoachingBytes = 256 * 1024
+const maxTextBytes = 64 * 1024
+
+async function readCoaching(upstream) {
+  if (!upstream.body) throw incomplete()
+  const decoder = new TextDecoder('utf-8',{fatal:true})
+  let bytes = 0, text = ''
+  try {
+    for await (const chunk of upstream.body) {
+      bytes += chunk.byteLength
+      if (bytes > maxCoachingBytes) throw incomplete()
+      text += decoder.decode(chunk,{stream:true})
+    }
+    text += decoder.decode()
+  } catch { throw incomplete() }
+  return parse(text)
+}
+
 function parse(raw) {
   try { return JSON.parse(raw) } catch { throw incomplete() }
 }
@@ -152,6 +173,7 @@ function choiceKey(text) {
 function coaching(response, input) {
   const choice = response?.choices?.[0]
   if (choice?.finish_reason !== 'stop' || choice.message?.refusal || !present(choice.message?.content)) throw incomplete()
+  if (Buffer.byteLength(choice.message.content) > maxTextBytes) throw incomplete()
   const value = parse(choice.message.content)
   if (!present(value?.read) || !present(value.next_move) || !Array.isArray(value.replies) ||
       ![0,3].includes(value.replies.length)) throw incomplete()
@@ -175,7 +197,7 @@ function coaching(response, input) {
 async function translation(upstream, res, signal, beforeDelivery) {
   res.setHeader('content-type','text/event-stream')
   res.setHeader('x-accel-buffering','no')
-  let pending = '', prefix = '', total = 0, visible = false
+  let pending = '', prefix = '', total = 0, textBytes = 0, visible = false
   for await (const chunk of upstream.body.pipeThrough(new TextDecoderStream('utf-8',{fatal:true}))) {
     total += chunk.length
     if (total > 8388608) throw incomplete()
@@ -196,10 +218,13 @@ async function translation(upstream, res, signal, beforeDelivery) {
       const reason = choice?.finish_reason
       if (!choice?.delta || choice.delta.refusal || (text != null && !wellFormed(text)) ||
           (reason != null && reason !== 'stop')) throw incomplete()
+      if (text) {
+        textBytes += Buffer.byteLength(text)
+        if (textBytes > maxTextBytes) throw incomplete()
+      }
       if (!visible && text && !present(text)) {
         // Buffer invisible prefixes until the first usable content.
         prefix += text
-        if (prefix.length > 65536) throw incomplete()
       } else if (text) {
         if (!approved) {
           await beforeDelivery?.()
@@ -229,7 +254,7 @@ async function translation(upstream, res, signal, beforeDelivery) {
 
 export async function forward(upstream, res, input, signal, beforeDelivery) {
   if (input.kind === 'translation') return translation(upstream,res,signal,beforeDelivery)
-  const content = coaching(await upstream.json(),input)
+  const content = coaching(await readCoaching(upstream),input)
   await beforeDelivery?.()
   res.setHeader('content-type','application/json')
   res.end(JSON.stringify({choices:[{message:{content}}]}))

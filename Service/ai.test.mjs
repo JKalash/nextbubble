@@ -250,3 +250,50 @@ test('Translation shares checks across synchronous frames and checks again after
     assert.equal(ended,!blocked)
   }
 })
+
+test('Coaching preserves split UTF-8 but rejects damaged bytes before delivery',async()=>{
+  const content = JSON.stringify({read:'café 👋',next_move:'Wait',replies:[]})
+  const bytes = Buffer.from(JSON.stringify({choices:[{message:{content},finish_reason:'stop'}]}))
+  const split = bytes.indexOf('👋')+1
+  const stream = new ReadableStream({start(controller){
+    controller.enqueue(bytes.subarray(0,split))
+    controller.enqueue(bytes.subarray(split))
+    controller.close()
+  }})
+  const res = sink()
+  await forward(new Response(stream),res,input)
+  assert.equal(JSON.parse(res.body).choices[0].message.content,content)
+  bytes[split] = 0xff
+  const broken = sink()
+  await assert.rejects(forward(new Response(bytes),broken,input),/incomplete/)
+  assert.equal(broken.body,'')
+})
+
+test('Oversized provider envelopes stop reading without waiting for the rest',async()=>{
+  let reads = 0, cancelled = false
+  const stream = new ReadableStream({
+    pull(controller) {
+      if (++reads > 6) return controller.close()
+      controller.enqueue(Buffer.alloc(65536,32))
+    },
+    cancel() { cancelled = true }
+  })
+  const res = sink()
+  await assert.rejects(forward(new Response(stream),res,input),/incomplete/)
+  assert.equal(cancelled,true)
+  assert.ok(reads<=6)
+  assert.equal(res.body,'')
+})
+
+test('The delivered text budget counts UTF-8 across translation frames, including invisible prefixes',async()=>{
+  const frame = (content,finish_reason=null)=>'data: '+JSON.stringify({choices:[{delta:{content},finish_reason}]})+'\n\n'
+  const full = '👋'.repeat(8192)
+  const exact = sink()
+  await forward(new Response(frame(full)+frame(full,'stop')),exact,{kind:'translation'})
+  assert.match(exact.body,/\[DONE\]/)
+  for (const prefix of [' ', 'ñ']) {
+    const res = sink()
+    await assert.rejects(forward(new Response(frame(prefix)+frame(full)+frame(full,'stop')),res,{kind:'translation'}),/incomplete/)
+    assert.doesNotMatch(res.body,/finish_reason|\[DONE\]/)
+  }
+})
