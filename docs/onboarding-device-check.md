@@ -27,6 +27,11 @@ Run this before merging. Record the build number, commit, iPhone model, iOS vers
 - [ ] Check that the reminder disappears only after all checks pass and that **Replay the tour** remains available. Leave sales off.
 - [ ] With VoiceOver enabled, share a fictional non-practice chat, hide the name and exclude a line. Open a chat field on the system keyboard. Hold the globe, select NextBubble and check that VoiceOver can reach **Review screenshot** and the letter keys immediately. Check that the review omits both private details. Repeat after a fresh launch with a single globe tap. Record whether either path requires reopening the host.
 
+## Private views after setup
+
+- [ ] Using only fictional messages on a hosted test account, open a saved conversation, its wording editor and a screenshot review in turn. Check the app switcher hides the text. After the keyboard detects a session ending, confirm the prior view closes, Home offers sign-in and the previous name and messages are gone. Repeat with VoiceOver.
+- [ ] While signed in, choose a few details for a group draft. Interrupt connectivity and retry. Confirm the same details stay selected, the private reason remains excluded and no draft is copied until you choose one.
+
 ## Simulator rehearsal
 
 For the setup UI with simulated permissions and Apple sign-in, run `SETUP_ONLY=1 bash scripts/check-companion.sh "$DEVICE"` with a dedicated test simulator identifier.
