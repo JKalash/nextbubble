@@ -61,6 +61,7 @@ private final class MetricsHTTP: URLProtocol {
 
         check(try store.read() == nil, "off by default")
         check(LocalMetrics.Ticket(.reply, store: store) == nil, "no automatic enrollment")
+        check(LocalMetrics.EditTracker(store: store) == nil, "No tracking without metrics consent")
         try store.reset()
         check(try store.read() == nil, "reset cannot opt in")
         try store.setEnabled(true)
@@ -69,6 +70,36 @@ private final class MetricsHTTP: URLProtocol {
         check(empty.estimatedCostPerInsertion(reply: 1, guidance: 2, translation: 3) == nil, "no cost before use")
         let legacy = try JSONDecoder().decode(LocalMetrics.self, from: JSONEncoder().encode(empty))
         check(legacy.automaticTiming == nil, "old records decode without copy timings")
+        check(legacy.activeDays == 0 && legacy.smallEdits == 0 && legacy.substantialEdits == 0, "Legacy counts start empty")
+        let midnight = Date(timeIntervalSince1970: 86400 * 20000)
+        var daily = LocalMetrics.Ticket(.reply, store: store, now: midnight)!
+        daily.append(.translation, now: midnight.addingTimeInterval(86399))
+        daily.append(.guidance, now: midnight.addingTimeInterval(86400))
+        daily.append(.reply, now: midnight)
+        daily.append(.translation, now: midnight.addingTimeInterval(86400 * 7))
+        daily.append(.insertion)
+        check(await daily.saved?.value == true, "Daily metrics completed")
+        check(try snapshot().activeDays == 3, "Count request days once, even with late arrivals and gaps")
+        check(try snapshot().uneditedInsertions == 1, "An insertion has no observed edit at first")
+        let tracker = LocalMetrics.EditTracker(store: store)!
+        tracker.settle(before: "ok", after: "", source: .reply)
+        tracker.settle(before: "hey", after: "hey", source: .reply)
+        tracker.settle(before: "check", after: "check it", source: .practice)
+        tracker.settle(before: "ok", after: "ok🤷🏽‍♀️", source: .reply)
+        tracker.settle(before: "ok", after: "totally different", source: .reply)
+        LocalMetrics.EditTracker(store: store)!.settle(before: "we can meet", after: "I would rather call", source: .translation)
+        LocalMetrics.EditTracker(store: store)!.settle(before: "aqui mismo", after: "aquí mismo!", source: .polish)
+        try await wait { try snapshot().smallEdits + snapshot().substantialEdits >= 3 }
+        let measured = try snapshot()
+        check(measured.smallEdits == 2 && measured.substantialEdits == 1, "Count first eligible settled edit once per insertion")
+        check(measured.translationCorrections == 1 && measured.polishCorrections == 1, "Count draft corrections separately")
+        let buckets = try JSONSerialization.jsonObject(with: JSONEncoder().encode(measured)) as! [String: Any]
+        let counts = buckets["activity"] as! [String: Int]
+        check(counts == ["days":3,"latestDay":20007,"small":2,"substantial":1,"translations":1,"polishes":1],
+              "Only aggregate counts and one UTC day number persist")
+        let staleTracker = LocalMetrics.EditTracker(store: store)!
+        try store.reset()
+        staleTracker.settle(before: "before", after: "after", source: .reply)
         var timing = LocalMetrics.AutomaticTiming()
         for _ in 0..<10 { timing.record(.milliseconds(2000)) }
         for _ in 0..<8 { timing.record(.milliseconds(2001)) }
@@ -84,6 +115,7 @@ private final class MetricsHTTP: URLProtocol {
         ticket.append(.ready(.milliseconds(1500), automatic: .seconds(3)))
         ticket.append(.insertion)
         check(await ticket.saved?.value == true, "retry a stale revision")
+        check(try snapshot().substantialEdits == 0 && snapshot().activeDays == 1, "Stale edits ignored after reset")
         try store.setEnabled(true)
         check(try snapshot().averageReplySeconds == 1.5, "retoggling on preserves earlier timings")
         check(try snapshot().automaticTiming?.withinTwoSeconds == 0, "observed clipboard time is separate from network time")
@@ -158,6 +190,7 @@ private final class MetricsHTTP: URLProtocol {
         check(try snapshot().usableReplies == 1, "only the first result is timed")
         check(try snapshot().inserted == 1 && snapshot().edited == 1, "count first edit once across panel close")
 
+        check(try snapshot().uneditedInsertions == 0, "First observed reply edit removes the insertion from the unchanged count")
         chat.reply(to: "What time?", with: prefs)
         try await wait { !chat.isBusy }
         chat.recordDismissal()
@@ -182,7 +215,7 @@ private final class MetricsHTTP: URLProtocol {
         check(total.estimatedCostPerInsertion(reply: 3, guidance: 4, translation: 1) == 14, "cost includes all operations")
         let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(total)) as! [String: Any]
         check(Set(object.keys) == ["generation", "replyRequests", "guidanceRequests", "translationRequests",
-                                   "usableReplies", "inserted", "edited", "dismissed", "totalSeconds"], "aggregate fields only")
+                                   "usableReplies", "inserted", "edited", "dismissed", "totalSeconds", "activity"], "aggregate fields only")
         check(object.values.compactMap { $0 as? String }.allSatisfy { UUID(uuidString: $0) != nil }, "no stored free text")
         try store.reset()
         try MetricsHTTP.respond(with: KeyboardPracticeSample.plans.coaching)

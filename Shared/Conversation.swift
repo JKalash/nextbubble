@@ -343,7 +343,7 @@ extension ChatThread {
 }
 
 /// A single opt-in record in this device's shared Keychain. No event log,
-/// message content, contact information, language, model IDs or timestamps.
+/// message content, contact information, language, model IDs or precise timestamps.
 /// Counts are logical attempts, including failed network calls. A custom
 /// planner + writer still represents one attempt to get reply suggestions.
 struct LocalMetrics: Codable, Sendable {
@@ -386,6 +386,25 @@ struct LocalMetrics: Codable, Sendable {
         }
     }
 
+    // Optional for aggregate-v1 records created before these measurements.
+    // The last UTC day number deduplicates repeated requests without a log.
+    private struct Activity: Codable, Sendable {
+        var days = 0
+        var latestDay: Int?
+        var small = 0
+        var substantial = 0
+        var translations = 0
+        var polishes = 0
+    }
+    private var activity: Activity?
+    var activeDays: Int { activity?.days ?? 0 }
+    var smallEdits: Int { activity?.small ?? 0 }
+    var substantialEdits: Int { activity?.substantial ?? 0 }
+    var translationCorrections: Int { activity?.translations ?? 0 }
+    var polishCorrections: Int { activity?.polishes ?? 0 }
+    // Reply insertions with no observed key edit. This does not imply a send.
+    var uneditedInsertions: Int { max(0, inserted - edited) }
+
     init() { generation = UUID() }
 
     /// Initial reply request to first available suggestions. This excludes the
@@ -412,9 +431,21 @@ struct LocalMetrics: Codable, Sendable {
 
     enum Event: Sendable {
         case reply, guidance, translation, ready(Duration, automatic: Duration? = nil), insertion, edit, dismissal
+        case settled(EditMemory.Source, small: Bool)
     }
 
-    private mutating func record(_ event: Event) {
+    private mutating func record(_ event: Event, on date: Date) {
+        switch event {
+        case .reply, .guidance, .translation:
+            let day = Int(floor(date.timeIntervalSince1970 / 86_400))
+            var value = activity ?? Activity()
+            if day > (value.latestDay ?? Int.min) {
+                value.days += 1
+                value.latestDay = day
+                activity = value
+            }
+        default: break
+        }
         switch event {
         case .reply: replyRequests += 1
         case .guidance: guidanceRequests += 1
@@ -430,6 +461,53 @@ struct LocalMetrics: Codable, Sendable {
         case .insertion: inserted += 1
         case .edit: edited += 1
         case .dismissal: dismissed += 1
+        case .settled(let source, let small):
+            guard source != .practice else { return }
+            var value = activity ?? Activity()
+            if small { value.small += 1 } else { value.substantial += 1 }
+            if source == .translation { value.translations += 1 }
+            if source == .polish { value.polishes += 1 }
+            activity = value
+        }
+    }
+
+    /// One tracker follows one confirmed insertion. A pause followed by more
+    /// edits must not count twice. No words enter a ticket or a queued write.
+    @MainActor final class EditTracker {
+        private var ticket: Ticket?
+
+        init?(store: Store = .keychain) {
+            guard let ticket = Ticket(store: store) else { return nil }
+            self.ticket = ticket
+        }
+
+        func settle(before: String, after: String, source: EditMemory.Source) {
+            guard var first = ticket, source != .practice, before != after,
+                  before.hasVisibleText, after.hasVisibleText else { return }
+            ticket = nil
+            first.append(.settled(source, small: Self.isSmall(before, after)))
+        }
+
+        // A single changed character or up to a quarter of the longer text.
+        // Count grapheme edits, so a single emoji or accent is one change.
+        private static func isSmall(_ before: String, _ after: String) -> Bool {
+            let a = Array(before), b = Array(after)
+            let limit = max(1, max(a.count, b.count) / 4)
+            guard abs(a.count - b.count) <= limit else { return false }
+            var row = Array(0...b.count)
+            for (i, left) in a.enumerated() {
+                var diagonal = row[0]
+                row[0] = i + 1
+                var least = row[0]
+                for (j, right) in b.enumerated() {
+                    let above = row[j + 1]
+                    row[j + 1] = left == right ? diagonal : 1 + min(diagonal, above, row[j])
+                    diagonal = above
+                    least = min(least, row[j + 1])
+                }
+                if least > limit { return false }
+            }
+            return row[b.count] <= limit
         }
     }
 
@@ -475,20 +553,24 @@ struct LocalMetrics: Codable, Sendable {
         private let generation: UUID
         private(set) var saved: Task<Bool, Never>?
 
-        init?(_ event: Event, store: Store) {
+        fileprivate init?(store: Store) {
             guard let snapshot = try? store.read()?.value else { return nil }
             self.store = store
             generation = snapshot.generation
-            append(event)
         }
 
-        mutating func append(_ event: Event) {
+        init?(_ event: Event, store: Store, now: Date = Date()) {
+            self.init(store: store)
+            append(event, now: now)
+        }
+
+        mutating func append(_ event: Event, now: Date = Date()) {
             saved = Task.detached(priority: .utility) { [saved, generation, store] in
                 if let saved, !(await saved.value) { return false }
                 return (try? store.update { current in
                     guard current.generation == generation else { return nil }
                     var result = current
-                    result.record(event)
+                    result.record(event, on: now)
                     return result
                 }) ?? false
             }
