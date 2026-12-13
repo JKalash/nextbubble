@@ -519,6 +519,47 @@ struct VoiceChecks {
         phrases.remove(phrases.pairs.last!.id)
         check(phrases.styled(fresh, language:.en, mixed:false) == fresh,
               "Deleting a distinct supporting edit removes the shortcut")
+        // A whole-word match can still abbreviate a different grammatical role.
+        var idioms = EditMemory()
+        idioms.setEnabled(true)
+        for (long, short) in [("right now","rn"), ("to be honest","tbh"), ("by the way","btw"),
+                              ("talk to you later","ttyl"), ("let me","lemme"), ("please","pls"),
+                              ("what about you","wbu"), ("i don't know","idk")] {
+            for ending in ["!", " thanks"] { idioms.learn(pair(long + ending, short + ending)!) }
+        }
+        check(idioms.spellings(language:.en,mixed:false).count == 8,
+              "Exercise all eight active English shortcuts together")
+        for text in ["turn right now at the bridge", "is this right now?",
+                     "I need you to be honest with me", "I was hurt by the way you left",
+                     "Did you let me in?", "it would please her", "I can’t talk to you later",
+                     "what about you and him?", "talk to you later about this",
+                     "he said “i don't know”", "copy the words \"right now\" exactly",
+                     "please quote ‘let me know’ exactly", "i don't know what 'right now' means"] {
+            check(idioms.styled(text, language:.en, mixed:false) == text, "Keep the original sense of “\(text)”")
+        }
+        for (text, expected) in [("right now, yes", "rn, yes"), ("To be honest, no", "Tbh, no"),
+                                 ("by the way, thanks", "btw, thanks"), ("ok, talk to you later!", "ok, ttyl!"),
+                                 ("i don’t know yet, what about you?", "idk yet, wbu?"),
+                                 ("Please let me check", "Pls lemme check")] {
+            check(idioms.styled(text, language:.en, mixed:false) == expected, "Use a familiar shortcut in “\(text)”")
+        }
+        for ending in ["😂", " 👀", ";", "—", "!", "…"] {
+            var expanded = idioms
+            let original = "i don’t know" + ending
+            let suggestion = expanded.styled(original, language:.en, mixed:false)
+            check(suggestion == "idk" + ending, "Style a reaction or punctuation without rewriting it")
+            expanded.learn(pair(suggestion, original)!)
+            check(expanded.styled(original, language:.en, mixed:false) == original &&
+                  expanded.styled("what about you?", language:.en, mixed:false) == "wbu?",
+                  "Expanding the shortcut beside “\(ending)” retires only that spelling")
+        }
+        var repeated = idioms
+        let twice = "i don't know😂, i don't know!"
+        let twiceShort = repeated.styled(twice, language:.en, mixed:false)
+        check(twiceShort == "idk😂, idk!", "Apply two eligible phrases around a multi-byte reaction")
+        repeated.learn(pair(twiceShort, "i don't know😂, idk!")!)
+        check(repeated.styled(twice, language:.en, mixed:false) == twice,
+              "Expanding one of two occurrences retires the shortcut")
         var requests = EditMemory()
         requests.setEnabled(true)
         for word in ["espera","ven"] {

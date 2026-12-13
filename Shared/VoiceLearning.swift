@@ -529,10 +529,46 @@ struct EditMemory: Codable, Equatable, Sendable {
     struct Spelling: Equatable {
         let from: String
         let to: String
-        var pattern: String {
+
+        // A word boundary cannot distinguish "turn right now" from the time
+        // expression or the verb in "it would please her" from a request.
+        private func fits(_ text: String, at range: Range<String.Index>) -> Bool {
+            let prefix = text[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+            let startsClause = prefix.isEmpty || prefix.last.map { ",.!?;…".contains($0) } == true
+            switch from {
+            case "let me":
+                return startsClause || ["please", "pls"].contains(prefix.lowercased())
+            case "right now", "by the way", "to be honest", "please", "i don't know":
+                return startsClause
+            case "what about you", "talk to you later":
+                return startsClause && text[range.upperBound...].allSatisfy {
+                    $0.isWhitespace || $0.isPunctuation || LanguageDetector.isReaction($0)
+                }
+            default:
+                return true
+            }
+        }
+
+        func applying(to text: String) -> String {
             let phrase = NSRegularExpression.escapedPattern(for: from)
                 .replacingOccurrences(of: "'", with: "['’]")
-            return #"(?<![\p{L}\p{M}'’_-])"# + phrase + #"(?![\p{L}\p{M}'’_-])"#
+            let pattern = #"(?<![\p{L}\p{M}'’_-])"# + phrase + #"(?![\p{L}\p{M}'’_-])"#
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return text }
+            // Work backwards so changing the length of one match never
+            // changes the UTF-16 offsets of a match still to process.
+            var result = text
+            for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+                guard let range = Range(match.range, in: text), fits(text, at: range),
+                      let destination = Range(match.range, in: result) else { continue }
+                let actual = text[range].replacingOccurrences(of:"’", with:"'")
+                if actual == from {
+                    result.replaceSubrange(destination, with: to)
+                } else if range.lowerBound == text.startIndex, actual == from.prefix(1).uppercased() + from.dropFirst() {
+                    // Preserve sentence case but leave names and emphasis alone.
+                    result.replaceSubrange(destination, with: to.prefix(1).uppercased() + to.dropFirst())
+                }
+            }
+            return result
         }
     }
 
@@ -561,6 +597,13 @@ struct EditMemory: Codable, Equatable, Sendable {
             text.lowercased().replacingOccurrences(of: "’", with: "'")
                 .split { $0.isWhitespace || ",.?!¿¡…".contains($0) }
         }
+        // An attached emoji or dash must not make an expansion invisible.
+        // Keep positive learning stricter: adding or changing symbols must
+        // not count as evidence that the author prefers an abbreviation.
+        func reversalWords(_ text: String) -> [Substring] {
+            text.lowercased().replacingOccurrences(of: "’", with: "'")
+                .split { !$0.isLetter && !"'_-".contains($0) }
+        }
         let rules = forms.map { (words: tokens($0.0), short: Substring($0.1)) }
         var observations = [Int: Set<[Substring]>]()
         var stopped = Set<Int>()
@@ -569,8 +612,11 @@ struct EditMemory: Codable, Equatable, Sendable {
             guard old != new else { continue }
             // Scan newest first. Expanding a shortcut cancels older evidence
             // for that form, even when the user rewrote other words too.
-            for k in rules.indices where old.contains(rules[k].short) && !new.contains(rules[k].short) {
-                if new.indices.contains(where: { new[$0...].starts(with: rules[k].words) }) { stopped.insert(k) }
+            let previous = reversalWords(pair.before), revised = reversalWords(pair.after)
+            for (k, rule) in rules.enumerated() where previous.contains(rule.short) {
+                // A user may expand just one of several occurrences.
+                guard revised.filter({ $0 == rule.short }).count < previous.filter({ $0 == rule.short }).count else { continue }
+                if revised.indices.contains(where: { revised[$0...].starts(with: rule.words) }) { stopped.insert(k) }
             }
             var i = 0, j = 0
             var edits = Set<Int>()
@@ -600,16 +646,12 @@ struct EditMemory: Codable, Equatable, Sendable {
     }
 
     func styled(_ text: String, language: ChatLanguage, mixed: Bool) -> String {
-        guard enabled, Self.safe(text) else { return text }
-        return spellings(language: language, mixed: mixed).reduce(text) { result, spelling in
-            let replaced = result.replacingOccurrences(of: spelling.pattern, with: spelling.to, options: .regularExpression)
-            // Preserve a capitalized sentence start without changing mid-line
-            // names, emphatic capitals or the rest of the user's casing.
-            let initial = spelling.from.prefix(1).uppercased() + spelling.from.dropFirst()
-            guard replaced.hasPrefix(initial) else { return replaced }
-            let title = Spelling(from: initial, to: spelling.to.prefix(1).uppercased() + spelling.to.dropFirst())
-            return replaced.replacingOccurrences(of: "^" + title.pattern, with: title.to, options: .regularExpression)
-        }
+        // Preserve quoted material verbatim. Apostrophes inside words are
+        // contractions, not quote boundaries.
+        guard enabled, Self.safe(text),
+              text.range(of: #"["«»“”„‘`]|(?<!\p{L})['’]|['’](?!\p{L})"#, options:.regularExpression) == nil
+        else { return text }
+        return spellings(language: language, mixed: mixed).reduce(text) { $1.applying(to: $0) }
     }
 
     static func load(now: Date = Date()) throws -> Self {
