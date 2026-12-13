@@ -1,0 +1,201 @@
+import XCTest
+
+/// Fictional messages only. The interactive receipt fixture replaces trips to Settings.
+@MainActor class FirstRunCase: XCTestCase {
+    let app = XCUIApplication()
+
+    enum Chapter: Int { case hello, learn, keyboard, live, save, paste, ready }
+
+    func start(_ fixture: String = "interactive", from chapter: Chapter = .hello) {
+        continueAfterFailure = false
+        let trial = UUID().uuidString.lowercased()
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + trial + ".invalid"
+        app.launchEnvironment["SETUP_FIXTURE"] = fixture
+        app.launchEnvironment["SETUP_TRIAL"] = trial
+        if chapter != .hello { app.launchEnvironment["SEED_FIRST_RUN"] = String(chapter.rawValue) }
+        app.launch()
+        app.launchEnvironment.removeValue(forKey: "SEED_FIRST_RUN")
+        button("maya.start")
+        XCTAssertFalse(app.buttons["preview.lucia"].exists)
+        XCTAssertFalse(app.buttons["Just look around first"].exists)
+        if chapter != .hello {
+            see("Welcome back.")
+            tap("maya.start")
+        }
+    }
+
+    @discardableResult func button(_ name: String, line: UInt = #line) -> XCUIElement {
+        let match = app.buttons[name].firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 7), name, line: line)
+        return match
+    }
+
+    func tap(_ name: String, line: UInt = #line) {
+        let control = button(name, line: line)
+        XCTAssertTrue(control.wait(for: \.isEnabled, toEqual: true, timeout: 5), name, line: line)
+        control.tap()
+    }
+
+    func see(_ label: String, line: UInt = #line) {
+        XCTAssertTrue(app.staticTexts[label].firstMatch.waitForExistence(timeout: 7), label, line: line)
+    }
+
+    func openFeature(_ label: String, line: UInt = #line) {
+        let link = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 5), label, line: line)
+        link.tap()
+    }
+
+    func shot(_ name: String, settle: TimeInterval = 0.55) {
+        RunLoop.current.run(until: Date().addingTimeInterval(settle))
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "V2-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func type(_ message: String, into id: String, line: UInt = #line) {
+        let field = app.descendants(matching: .any)[id].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6), id, line: line)
+        field.tap()
+        field.typeText(message)
+    }
+
+    func practice() {
+        tap("maya.start")
+        see("Maya")
+        for (i, reply) in ["uh oh what did you do", "maya why haha", "not weird he can come"].enumerated() {
+            type(reply, into: "maya.message")
+            tap("maya.send")
+            if i == 0, app.alerts.buttons["Stay offline"].waitForExistence(timeout: 1) {
+                tap("Stay offline")
+            }
+            if i == 1 { shot("Chat", settle: 1.7) }
+        }
+        see("Keep learning how you text?")
+        see("lowercase")
+        shot("Learning")
+    }
+
+    func focusLive() {
+        let field = app.descendants(matching: .any)["live.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 7))
+        field.tap()
+    }
+
+    func tryCopy() {
+        tap("paste.copy")
+        tap("paste.insert")
+        tap("Next")
+        see("Let it see what you copy.")
+    }
+}
+
+final class FirstRunTests: FirstRunCase {
+    func testOnePathFromFirstReplyToHome() {
+        start()
+        shot("Welcome")
+        practice()
+        tap("maya.learn")
+        see("Add the keyboard.")
+        see("Full Access lets it help with what you type.")
+        shot("AddKeyboard")
+        tap("Open Settings")
+        button("Next")
+        shot("CheckAccess")
+        tap("Next")
+        let live = app.descendants(matching: .any)["live.field"].firstMatch
+        XCTAssertTrue(live.waitForExistence(timeout: 6))
+        shot("Live")
+        live.tap()
+        button("Turn on")
+        shot("Consent")
+        tap("Turn on")
+        type("yeah", into: "live.field")
+        tap("live.suggestion")
+        button("live.send")
+        shot("Draft")
+        tap("live.send")
+        tap("Next")
+        button("first.signIn.later")
+        shot("SignIn")
+        tap("first.signIn.later")
+        tap("paste.copy")
+        button("paste.insert")
+        shot("Meaning")
+        tap("paste.insert")
+        tap("Next")
+        button("Later")
+        shot("Paste")
+        tap("Later")
+        see("You’re ready.")
+        button("Done")
+        shot("Ready")
+        tap("Done")
+        button("Account and plan")
+        shot("Home")
+        app.terminate()
+        app.launch()
+        button("Account and plan")
+        XCTAssertFalse(app.buttons["maya.start"].exists)
+    }
+
+    func testSkipAndDiscoverOnDaySeven() {
+        start("ready")
+        tap("tour.skip")
+        button("Account and plan")
+        app.terminate()
+        app.launchArguments = ["-quiet.firstHomeVisit", "1"]
+        app.launch()
+        see("Hi again.")
+        shot("DaySeven")
+        openFeature("What it can do")
+        see("Help as you type.")
+        shot("LiveDemo", settle: 2)
+        tap("Next")
+        see("sure, everything ok?")
+        shot("CopyDemo")
+        tap("Next")
+        see("¡sí! ¿sobre las 7?")
+        shot("TranslationDemo")
+        tap("Next")
+        see("can’t this saturday, sorry!")
+        shot("ReplyDemo")
+        tap("Next")
+        see("want to meet up next week?")
+        shot("SelectionDemo")
+        tap("Next")
+        see("It shows up when it can help.")
+        shot("EndDemo")
+        tap("Done")
+        openFeature("Share a screenshot")
+        button("Take a screenshot")
+        shot("ShareStart")
+        tap("Take a screenshot")
+        button("Screenshot preview")
+        shot("Thumbnail")
+        tap("Screenshot preview")
+        button("NextBubble")
+        shot("Sheet")
+        tap("NextBubble")
+        see("Not sure who said what? It asks you.")
+        shot("Context")
+        tap("Done")
+        button("Account and plan")
+    }
+
+    func testDeclineLearningAndResumeAtKeyboard() {
+        start()
+        practice()
+        tap("maya.decline")
+        button("Open Settings")
+        app.terminate()
+        app.launch()
+        see("Welcome back.")
+        shot("Resume")
+        tap("maya.start")
+        see("Add the keyboard.")
+        button("Open Settings")
+        XCTAssertFalse(app.buttons["maya.send"].exists)
+    }
+}

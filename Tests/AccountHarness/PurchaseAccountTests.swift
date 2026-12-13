@@ -18,14 +18,14 @@ import XCTest
 
     func testAccountRechecksWithoutAnotherCheckout() {
         continueAfterFailure = false
-        app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
+        app.launchArguments = ["-firstRun.v2.done", "YES", "-onboardingSetupActive", "NO"]
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "sandboxui-" + UUID().uuidString.lowercased() + ".invalid"
         app.launch()
         app.openAccountRow()
-        let offers = app.buttons["Check sandbox offers"]
+        let offers = app.buttons["Try Pro"]
         XCTAssertFalse(offers.exists)
         tap("Simulate sign-in")
-        XCTAssertTrue(app.switches["Allow live replies"].firstMatch.waitForExistence(timeout:5))
+        XCTAssertTrue(app.switches["AI help"].firstMatch.waitForExistence(timeout:5))
         app.swipeUp()
         XCTAssertTrue(offers.waitForExistence(timeout:5))
         XCTAssertTrue(app.buttons["Restore purchases"].exists)

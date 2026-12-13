@@ -21,7 +21,7 @@ import XCTest
         XCTAssertEqual(toggle.value as? String, "1")
 
         if ProcessInfo.processInfo.environment["NB_CHECK_SETUP"] == "1" {
-            return try verifyGuidedSetup()
+            try verifyGuidedSetup()
         }
         let app = XCUIApplication()
         app.launchArguments = ["-share"]
@@ -103,10 +103,9 @@ import XCTest
             XCTAssertTrue(item.waitForExistence(timeout: 8), title)
             item.tap()
         }
-        // Full Access is already enabled. A private practice field must
-        // still exclude third-party keyboards, even via the system picker.
-        tap("voice.start")
-        let scene = companion.textFields["voice.scene"]
+        // Even after enabling Full Access the private Maya chat cannot use the extension.
+        tap("maya.start")
+        let scene = companion.textFields["maya.message"]
         XCTAssertTrue(scene.waitForExistence(timeout: 8))
         scene.tap()
         dismissTutorial(in: companion)
@@ -118,108 +117,88 @@ import XCTest
             XCTAssertFalse(option.waitForExistence(timeout: 2))
             scene.tap()
         }
-        tap("Close practice")
-        tap("tour.skip")
-        tap("Open Settings")
-        XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 5))
-        companion.activate()
-        tap("Try the keyboard")
-        let field = companion.textFields["Practice typing"]
+        for line in ["what happened", "oh wow", "sure he can come"] {
+            scene.tap()
+            scene.typeText(line)
+            let send = companion.buttons["maya.send"]
+            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+            send.tap()
+            if companion.alerts.buttons["Stay offline"].waitForExistence(timeout: 0.8) { tap("Stay offline") }
+        }
+        tap("maya.decline")
+        func visitSettings() {
+            tap("Open Settings")
+            XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 6))
+            companion.activate()
+        }
+        visitSettings()
+        tap("Next")
+        let field = companion.descendants(matching: .any)["live.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()
-        let switched = companion.staticTexts["NextBubble is open with Full Access."]
+        // The AI prompt is gated on an actual, current Full Access receipt.
+        let switched = companion.buttons["Turn on"]
         if !switched.waitForExistence(timeout: 3) {
             dismissTutorial(in: companion)
             try chooseKeyboard(in: companion)
         }
-        // The system can leave its own keys up after the globe menu closes.
-        // Retry only from that state. Still require the real Full Access receipt.
         if !switched.waitForExistence(timeout: 10) {
-            let retry = companion.staticTexts["Still seeing Apple’s keys? Tap the globe once to switch, or hold it and choose NextBubble again."]
-            XCTAssertTrue(retry.exists)
             XCTAssertTrue(companion.keys.matching(NSPredicate(format: "label ==[c] 'h'")).firstMatch.exists)
             print("Installed keyboard needed the single-tap globe retry")
             globe.tap()
             XCTAssertTrue(switched.waitForExistence(timeout: 10))
         }
-        tap("Continue")
-        let paste = companion.buttons["Paste message and suggest replies"]
-        XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        tap("Copy message")
-        XCTAssertTrue(paste.waitForExistence(timeout: 5))
-        XCTAssertFalse(companion.buttons["Show keyboard"].exists)
-        let pasted = companion.staticTexts["Practice message read by NextBubble."]
-        // A fresh install is tap-only. Leave the first copy unread,
-        // visit Settings via help and return without changing permissions.
-        // None of those actions may earn a paste or an Allow check.
-        tap("Paste didn’t work?")
-        tap("Open Settings")
-        XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 5))
-        companion.activate()
-        XCTAssertTrue(companion.buttons["Copy and try again"].waitForExistence(timeout: 6))
-        XCTAssertFalse(pasted.exists)
+        try capture("SystemLiveHelp")
+        tap("Turn on")
+        // Type with the installed extension, not XCTest's system keyboard.
+        for key in ["y", "e", "a", "h"] {
+            let letter = companion.buttons.matching(NSPredicate(format: "label ==[c] %@", key)).firstMatch
+            XCTAssertTrue(letter.waitForExistence(timeout: 8))
+            letter.tap()
+        }
+        tap("live.suggestion")
+        XCTAssertTrue(companion.staticTexts["In the box. Nothing sent."].waitForExistence(timeout: 5))
+        tap("live.send")
+        tap("Next")
+        tap("first.signIn.later")
+        tap("paste.copy")
+        tap("paste.insert")
+        tap("Next")
+        visitSettings()
         XCTAssertFalse(companion.buttons["I chose Allow"].exists)
-        tap("Copy and try again")
-        XCTAssertTrue(companion.buttons["Paste message and suggest replies"].waitForExistence(timeout: 8))
-        XCTAssertFalse(pasted.exists)
-        tap("Paste message and suggest replies")
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow Paste"]
-        if allow.waitForExistence(timeout: 2) { allow.tap() }
-        XCTAssertTrue(pasted.waitForExistence(timeout: 8))
-        tap("Try a copy from another app")
-        // A tagged same-app copy cannot stand in for the separate cross-app check.
         tap("Check paste")
-        let mismatch = companion.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Couldn’t read")).firstMatch
+        let mismatch = companion.staticTexts["Copy only the word popcorn and allow paste."]
         XCTAssertTrue(mismatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(companion.buttons["I chose Allow"].exists)
+        // The same-app tagged copy is insufficient. Supply a genuine cross-app copy.
         let source = XCUIApplication()
         source.launchArguments = ["-copyPractice"]
         source.launch()
         source.buttons["Copy test word"].tap()
         XCTAssertTrue(source.buttons["Test word copied"].waitForExistence(timeout: 4))
         companion.activate()
-        XCTAssertTrue(companion.buttons["Check paste"].waitForExistence(timeout: 5))
-        XCTAssertFalse(companion.buttons["I chose Allow"].exists)
         tap("Check paste")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow Paste"]
         if allow.waitForExistence(timeout: 3) { allow.tap() }
         else if companion.alerts.buttons["Allow Paste"].exists { companion.alerts.buttons["Allow Paste"].tap() }
-        // The simulator can deny a programmatic read without presenting an alert.
-        // Require an explicit system Paste and a real receipt in that case.
-        if mismatch.exists {
-            XCTAssertFalse(companion.buttons["I chose Allow"].exists)
-            let once = companion.buttons["setup.pasteOnce"]
-            XCTAssertTrue(once.waitForExistence(timeout: 4))
-            once.tap()
-        }
-        XCTAssertTrue(companion.staticTexts["Read “popcorn”. This confirms one paste only."].waitForExistence(timeout: 8))
+        if mismatch.exists { tap("setup.pasteOnce") }
+        XCTAssertTrue(companion.buttons["Later"].waitForExistence(timeout: 8))
         XCTAssertFalse(companion.buttons["I chose Allow"].exists)
-        XCTAssertFalse(companion.buttons["Continue"].exists)
-        tap("Skip for now")
-        tap("Take a practice screenshot")
-        XCTAssertTrue(companion.staticTexts["Waiting for the practice chat…"].waitForExistence(timeout: 5))
-        XCTAssertFalse(companion.buttons["Continue"].exists)
-
-        // Send only this simulator's fictional lesson to the probe. No Photos
-        // access, clipboard transfer, app test flags or fabricated receipt.
-        let shot = companion.screenshot()
-        let image = try XCTUnwrap(shot.image.jpegData(compressionQuality: 0.8))
-        let probe = XCUIApplication()
-        probe.launchArguments = ["-share"]
-        probe.launchEnvironment["PRACTICE_IMAGE"] = image.base64EncodedString()
-        probe.launch()
-        try openShare(in: probe)
-        let finish = probe.buttons["Finish practice"]
-        XCTAssertTrue(finish.waitForExistence(timeout: 20))
-        XCTAssertFalse(probe.buttons["Keep for review"].exists)
-        finish.tap()
-        XCTAssertTrue(finish.waitForNonExistence(timeout: 6))
-        companion.activate()
-        XCTAssertTrue(companion.staticTexts["4 messages read on your iPhone. You’ve practised sharing."].waitForExistence(timeout: 8))
-        tap("Continue")
-        XCTAssertTrue(companion.staticTexts["When should I help?"].waitForExistence(timeout: 5))
+        visitSettings()
+        XCTAssertTrue(companion.buttons["I chose Allow"].waitForExistence(timeout: 8))
+        // Do not falsely assert an iOS Allow setting. Resume this chapter after relaunch.
         companion.terminate()
         companion.launch()
-        XCTAssertTrue(companion.staticTexts["Allow paste from other apps"].waitForExistence(timeout: 5))
-        print("Verified installed keyboard practice, paste, screenshot and resume")
+        XCTAssertTrue(companion.staticTexts["Welcome back."].waitForExistence(timeout: 8))
+        tap("maya.start")
+        tap("paste.copy")
+        tap("paste.insert")
+        tap("Next")
+        tap("Later")
+        tap("Done")
+        XCTAssertTrue(companion.buttons["Account and plan"].waitForExistence(timeout: 6))
+        print("Verified installed keyboard practice, paste and resume")
+        // verifyHandoff follows with the real share extension and a fictional image.
     }
 }
 #endif

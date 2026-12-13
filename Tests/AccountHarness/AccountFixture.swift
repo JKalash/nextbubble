@@ -20,6 +20,13 @@ final class AccountFixture: URLProtocol {
     }
 
     static func prepareFirstShare() {
+        #if ONBOARDING_TESTS
+        if let trial = ProcessInfo.processInfo.environment["SETUP_TRIAL"], UUID(uuidString: trial) != nil,
+           let chapter = ProcessInfo.processInfo.environment["SEED_FIRST_RUN"].flatMap(Int.init),
+           (1...6).contains(chapter) {
+            UserDefaults.standard.set(chapter, forKey: "firstRun.v2." + trial + ".chapter")
+        }
+        #endif
         // Seed the writable domain. Command-line defaults would mask the
         // changes made by Next, Replay and Close until the next launch.
         if let page = ProcessInfo.processInfo.environment["TOUR_PAGE"].flatMap(Int.init) {
@@ -257,6 +264,23 @@ final class AccountFixture: URLProtocol {
                 switch history.last?["text"] {
                 case nil:
                     precondition(history.isEmpty)
+                case "i cancelled it actually":
+                    precondition(history.map { $0["speaker"] } == ["them", "me"])
+                    precondition(history.map { $0["text"] } == ["ok don’t be mad", "i cancelled it actually"])
+                    value = ["text1":"oh no, should i tell sam?", "meaning1":""]
+                case "yes please":
+                    precondition(history.map { $0["speaker"] } == ["them", "me", "them", "me"])
+                    precondition(history.map { $0["text"] } == [
+                        "ok don’t be mad", "i cancelled it actually", "oh no, should i tell sam?", "yes please"
+                    ])
+                    value = ["text1":"will do. anything else?", "meaning1":""]
+                case "all good thanks":
+                    precondition(history.map { $0["speaker"] } == ["them", "me", "them", "me", "them", "me"])
+                    precondition(history.map { $0["text"] } == [
+                        "ok don’t be mad", "i cancelled it actually", "oh no, should i tell sam?", "yes please",
+                        "will do. anything else?", "all good thanks"
+                    ])
+                    value = ["text1":"sorted, i told him", "meaning1":""]
                 case "meet at 6":
                     precondition(history.last?["speaker"] == "me")
                     value = ["text1":"a las seis sigo en el curro", "meaning1":"I’m still at work at six"]

@@ -2,7 +2,7 @@
 # Exercise the packaged keyboard in a different process. Never modify a
 # pre-existing simulator or pair with a phone. SHARE_HANDOFF=1 instead
 # tests a synthetic screenshot with Full Access on the temporary simulator.
-# GUIDED_SETUP=1 checks actual onboarding receipts before Apple sign-in.
+# GUIDED_SETUP=1 checks V2 onboarding receipts, then the real share handoff.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
@@ -43,7 +43,8 @@ xcodebuild -project Probe.xcodeproj -scheme Probe -jobs 2 -destination "id=$devi
     test-without-building > test.log 2>&1 || result=$?
 grep -E 'error:|failed|Test Case|TEST SUCCEEDED|Installed keyboard needed|Verified installed keyboard' test.log | cut -c1-220 | tail -20 || true
 if [[ "${GUIDED_SETUP:-0}" == 1 ]]; then
-  if ! grep -q 'Verified installed keyboard practice, paste, screenshot and resume' test.log; then
+  if ! grep -q 'Verified installed keyboard practice, paste and resume' test.log ||
+     ! grep -q 'Verified shared screenshot in installed keyboard' test.log; then
     echo 'Missing guided setup verification' >&2
     result=1
   fi

@@ -89,6 +89,7 @@ fi
 xcodegen generate --spec ui.yml
 result=0
 set --
+if [[ "${FIRST_RUN_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/FirstRunTests -only-testing:CompanionUITests/OpeningTests; fi
 if [[ "${ACCOUNT_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/AccountTests; fi
 if [[ "${SETUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests; fi
 if [[ "${GROUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/AccountTests/testGroupDraftFromPrivateExchange; fi

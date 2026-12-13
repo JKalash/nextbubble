@@ -1,9 +1,15 @@
 import XCTest
 @MainActor final class UX: XCTestCase {
     let app = XCUIApplication()
-    func launch(_ home: Bool, large: Bool = false) {
+    func launch(_ home: Bool, large: Bool = false, entry: String? = nil) {
         continueAfterFailure = false
-        app.launchArguments = ["-companionSeenDemo", home ? "YES" : "NO", "-onboardingSetupActive", "NO", "-nextBubbleTourMoment", "0"]
+        let trial = app.launchEnvironment["SETUP_TRIAL"] ?? UUID().uuidString
+        app.launchEnvironment["SETUP_TRIAL"] = trial
+        // Isolate legacy editors from the real V2 journey. Entry points are
+        // available only in the isolated simulator host.
+        app.launchEnvironment["UX_ENTRY"] = entry
+        app.launchArguments = ["-onboardingSetupActive", "NO"]
+        if home { app.launchArguments += ["-firstRun.v2.\(trial).done", "YES"] }
         if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"] }
         app.launch()
     }
@@ -22,14 +28,9 @@ import XCTest
         if same { app.launchEnvironment["PRACTICE_SAME"] = "1" }
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
-        launch(fromSettings)
-        if fromSettings {
-            tap("What it knows")
-            XCTAssertFalse(app.buttons["Forget practice patterns"].exists)
-            tap("Practice a conversation")
-        } else {
-            tap("Start my own chat")
-        }
+        launch(true, entry: "voice")
+        XCTAssertFalse(app.buttons["Forget practice patterns"].exists)
+        tap("Practice a conversation")
         tap("A match in Madrid")
         if !fromSettings { shot("PracticeScene") }
         tap("Start with OpenAI")
@@ -140,8 +141,7 @@ import XCTest
         XCTAssertTrue(group.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Forget all automatic learning"].exists)
         app.terminate()
-        launch(true)
-        tap("What it knows")
+        launch(true, entry: "voice")
         XCTAssertTrue(app.buttons["Practice a conversation"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(group.exists)
         XCTAssertFalse(app.buttons["Forget practice edits and patterns"].exists)
@@ -169,8 +169,8 @@ import XCTest
     private func openPracticeIdeas(large: Bool = false) -> XCUIElement {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
-        launch(false, large: large)
-        tap("Start my own chat")
+        launch(true, large: large, entry: "voice")
+        tap("Practice a conversation")
         tap("A match in Madrid")
         tap("Start with OpenAI")
         tap("See meaning")
@@ -229,14 +229,14 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Them. en el parque"].waitForExistence(timeout: 5))
         tap("Close practice")
         app.alerts.buttons["Discard and close"].tap()
-        XCTAssertTrue(app.buttons["voice.start"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Practice a conversation"].firstMatch.waitForExistence(timeout: 5))
     }
 
     func testFinishPracticeProtectsUnsentDraft() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
-        launch(false)
-        tap("Start my own chat")
+        launch(true, entry: "voice")
+        tap("Practice a conversation")
         tap("A match in Madrid")
         tap("Start with OpenAI")
         let field = app.descendants(matching: .any)["voice.message"].firstMatch
@@ -294,8 +294,7 @@ import XCTest
 
     func testFilteredPracticeOnlyEnablesEditLearning() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
-        launch(true)
-        tap("What it knows")
+        launch(true, entry: "voice")
         tap("Practice a conversation")
         saveFilteredPractice()
         XCTAssertFalse(app.staticTexts["Habits saved to this profile"].exists)
@@ -312,8 +311,8 @@ import XCTest
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
         app.launchEnvironment["PRACTICE_LIMIT"] = "1"
-        launch(false)
-        tap("Start my own chat")
+        launch(true, entry: "voice")
+        tap("Practice a conversation")
         tap("A match in Madrid")
         tap("Start with OpenAI")
         tap("See meaning")
@@ -342,162 +341,163 @@ import XCTest
         rewrite.tap()
         rewrite.typeText("gimme a sec")
         app.swipeUp()
-        tap("Set up my keyboard")
-        XCTAssertTrue(app.buttons["voice.start"].waitForNonExistence(timeout: 5))
+        button("voice.done")
+        XCTAssertTrue(app.buttons["Practice a conversation"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Forget practice patterns"].exists)
     }
 
-    private func openGuestHandoff(hostPrefix: String = "freshsetup-", recommended: Bool = false) {
+    private func button(_ key: String, line: UInt = #line) {
+        let control = app.buttons[key].firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 7), key, line: line)
+        XCTAssertTrue(control.wait(for: \.isEnabled, toEqual: true, timeout: 5), key, line: line)
+        control.tap()
+    }
+
+    private func openGuestHandoff(hostPrefix: String = "freshsetup-", learn: Bool = true,
+                                  live: Bool = true, filtered: Bool = false) {
         app.launchEnvironment["SETUP_FIXTURE"] = "allowed"
-        app.launchEnvironment["SETUP_TRIAL"] = UUID().uuidString
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = hostPrefix + UUID().uuidString.lowercased() + ".invalid"
         launch(false)
-        tap("Start my own chat")
-        let role = app.textFields["voice.scene"]
-        XCTAssertTrue(role.waitForExistence(timeout: 5))
-        role.tap()
-        role.typeText("my old flatmate\n")
-        tap("Practice my wording")
-        let draft = app.descendants(matching: .any)["voice.message"].firstMatch
-        for line in ["7abibi wait pls","where r u hala2","omw now"] {
-            XCTAssertTrue(draft.waitForExistence(timeout: 5))
-            draft.tap()
-            draft.typeText(line)
-            app.buttons["voice.send"].tap()
+        button("maya.start")
+        let field = app.descendants(matching: .any)["maya.message"].firstMatch
+        let replies = filtered ? ["meet at 6", "maybe 7", "8 for sure"] : ["7abibi wait pls", "where r u hala2", "omw now"]
+        for (index, line) in replies.enumerated() {
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(line)
+            button("maya.send")
+            if index == 0, app.alerts.buttons["Stay offline"].waitForExistence(timeout: 1) {
+                button("Stay offline")
+            }
         }
-        XCTAssertTrue(app.staticTexts["lowercase starts"].waitForExistence(timeout: 5))
-        let habit = "keep Arabizi spellings when present"
-        XCTAssertTrue(app.staticTexts[habit].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Keep learning how you text?"].waitForExistence(timeout: 7))
+        if !filtered { XCTAssertTrue(app.staticTexts["lowercase"].exists) }
         shot("VoicePractice")
-        let toggle = app.switches["voice.optin"].firstMatch
-        XCTAssertEqual(toggle.value as? String, "0")
-        toggle.switches.firstMatch.tap()
-        tap("Save habits")
-        XCTAssertTrue(app.staticTexts["Habits saved to this profile"].waitForExistence(timeout: 5))
-        tap("Set up my keyboard")
-        XCTAssertTrue(app.buttons["voice.start"].waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["When should I help?"].waitForExistence(timeout: 6))
-        if !recommended { tap("Only when I tap") }
-        tap("Continue")
-        tap("Sign in with Apple")
-    }
-
-    private func approveGuestSetup(all: Bool) {
-        openGuestHandoff(recommended: true)
-        tap("Simulate sign-in")
-        if all { tap("Allow all") }
-        else {
-            tap("Choose individually")
-            tap("Use my choices")
+        button(learn ? "maya.learn" : "maya.decline")
+        XCTAssertTrue(app.staticTexts["Add the keyboard."].waitForExistence(timeout: 5))
+        button("Next")
+        let composer = app.descendants(matching: .any)["live.field"].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        composer.tap()
+        if live {
+            button("Turn on")
+            composer.tap()
+            composer.typeText("yeah")
+            button("live.suggestion")
+            button("live.send")
+            button("Next")
+        } else {
+            button("Not now")
         }
-        XCTAssertTrue(app.switches["Allow live replies"].firstMatch.waitForExistence(timeout: 6))
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["Start chatting"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["first.signIn.apple"].waitForExistence(timeout: 7))
     }
 
-    private func checkGuestStayedSeparate(learning: String) {
-        tap("Start chatting")
-        tap("What it knows")
-        XCTAssertTrue(app.staticTexts["No writing patterns yet. Practise here or turn on learning in What it does."].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Forget practice patterns"].exists)
-        tap("Learning controls")
-        let edits = app.switches["voice.edits"].firstMatch
-        XCTAssertTrue(edits.waitForExistence(timeout: 5))
-        XCTAssertEqual(edits.value as? String, learning)
+    private func finishCopyDemo() {
+        button("paste.copy")
+        button("paste.insert")
+        button("Next")
+        button("Later")
+        button("Done")
+        button("Account and plan")
+    }
+
+    private func expandAccountPrivacy() {
+        let control = app.descendants(matching: .any)["Privacy and data"].firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 5))
+        if !control.isHittable { app.swipeUp() }
+        if !app.buttons["How your data is used"].exists { control.tap() }
+        XCTAssertTrue(app.buttons["How your data is used"].waitForExistence(timeout: 5))
+    }
+
+    private func checkGuestStayedSeparate(live: Bool) {
+        let toggle = app.switches["AI help"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        XCTAssertEqual(toggle.value as? String, live ? "1" : "0")
+        button("How you text")
+        XCTAssertTrue(app.buttons["Teach it how you text"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Forget all of it"].exists)
+        let learning = app.switches.matching(NSPredicate(format: "label CONTAINS 'Learn from my activity'")).firstMatch
+        XCTAssertTrue(learning.waitForExistence(timeout: 5))
+        XCTAssertEqual(learning.value as? String, "0")
     }
 
     func testFilteredExerciseDoesNotOfferEmptyTransfer() {
-        app.launchEnvironment["SETUP_FIXTURE"] = "allowed"
-        app.launchEnvironment["SETUP_TRIAL"] = UUID().uuidString
-        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
-        launch(false)
-        tap("Start my own chat")
-        saveFilteredPractice()
-        tap("Set up my keyboard")
-        tap("Only when I tap")
-        tap("Continue")
-        tap("Sign in with Apple")
-        confirmNoGuestHandoffAfterSignIn()
+        openGuestHandoff(live: false, filtered: true)
+        button("first.signIn.apple")
+        finishCopyDemo()
+        XCTAssertFalse(app.alerts["Keep this practice?"].exists)
+        checkGuestStayedSeparate(live: false)
     }
 
     func testDecliningEditLearningDoesNotReofferGuestPractice() {
-        approveGuestSetup(all: false)
-        XCTAssertFalse(app.buttons["setup.practice.copy"].exists)
-        XCTAssertFalse(app.buttons["Keep my voice"].exists)
-        XCTAssertFalse(app.buttons["Leave practice separate"].exists)
-        checkGuestStayedSeparate(learning: "0")
+        openGuestHandoff(learn: false)
+        button("first.signIn.apple")
+        finishCopyDemo()
+        XCTAssertFalse(app.alerts["Keep this practice?"].exists)
+        checkGuestStayedSeparate(live: true)
     }
 
     func testAllowAllStillNeedsPermissionToCopyPractice() {
-        approveGuestSetup(all: true)
-        XCTAssertTrue(app.buttons["setup.practice.copy"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["setup.practice.copy"].label, "Keep my voice")
+        openGuestHandoff()
+        button("first.signIn.apple")
+        XCTAssertTrue(app.alerts["Keep this practice?"].waitForExistence(timeout: 5))
         shot("PracticeAfterAllowAll")
-        tap("Leave practice separate")
-        checkGuestStayedSeparate(learning: "1")
+        button("Leave separate")
+        finishCopyDemo()
+        checkGuestStayedSeparate(live: true)
     }
 
     func testEraseBeforeSignInDiscardsPracticeAndRefreshesSignIn() {
         openGuestHandoff()
+        button("first.signIn.later")
+        finishCopyDemo()
+        XCTAssertTrue(app.buttons["Simulate sign-in"].waitForExistence(timeout: 5))
+        expandAccountPrivacy()
         tap("Erase chats and wording")
         tap("Erase from this iPhone")
         XCTAssertTrue(app.staticTexts["Chats, captures, wording and local counts erased."].waitForExistence(timeout: 5))
-        confirmNoGuestHandoffAfterSignIn()
+        button("Simulate sign-in")
+        checkGuestStayedSeparate(live: false)
     }
 
     func testSignOutDropsPendingGuestPractice() {
-        // Only the low- account fixture implements the logout endpoint.
         openGuestHandoff(hostPrefix: "low-")
-        tap("Simulate sign-in")
-        XCTAssertTrue(app.switches["Allow live replies"].firstMatch.waitForExistence(timeout: 5))
-        app.swipeUp()
-        tap("Sign out")
-        confirmNoGuestHandoffAfterSignIn()
-    }
-
-    private func confirmNoGuestHandoffAfterSignIn() {
-        tap("Simulate sign-in")
-        XCTAssertTrue(app.switches["Allow live replies"].firstMatch.waitForExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
-        tap("Not now, keep practising offline")
-        XCTAssertTrue(app.buttons["Start chatting"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Keep my voice"].exists)
-        XCTAssertFalse(app.buttons["setup.practice.copy"].exists)
-        XCTAssertFalse(app.buttons["Leave practice separate"].exists)
+        button("first.signIn.apple")
+        button("Leave separate")
+        finishCopyDemo()
+        button("Sign out")
+        button("Simulate sign-in")
+        XCTAssertFalse(app.alerts["Keep this practice?"].exists)
+        checkGuestStayedSeparate(live: false)
     }
 
     func testPersonalPractice() {
-        openGuestHandoff()
-        tap("Simulate sign-in")
-        let consent = app.switches["Allow live replies"].firstMatch
-        XCTAssertTrue(consent.waitForExistence(timeout: 6))
-        consent.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: consent)
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
-        app.navigationBars.buttons.firstMatch.tap()
-        let copy = app.buttons["setup.practice.copy"]
-        XCTAssertTrue(copy.waitForExistence(timeout: 6))
-        XCTAssertEqual(copy.label, "Turn on learning and copy")
+        openGuestHandoff(live: false)
+        button("first.signIn.apple")
+        XCTAssertTrue(app.alerts["Keep this practice?"].waitForExistence(timeout: 5))
         shot("PracticeManualConsent")
-        copy.tap()
-        XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
-        tap("Start chatting")
-        tap("What it knows")
-        let learned = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'lowercase starts'")).firstMatch
+        button("Keep learning")
+        finishCopyDemo()
+        let ai = app.switches["AI help"].firstMatch
+        XCTAssertTrue(ai.waitForExistence(timeout: 5))
+        XCTAssertEqual(ai.value as? String, "0")
+        button("How you text")
+        let learned = app.buttons["lowercase"]
         XCTAssertTrue(learned.waitForExistence(timeout: 5))
-        let habit = "keep Arabizi spellings when present"
-        let mixed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", habit)).firstMatch
-        XCTAssertTrue(mixed.waitForExistence(timeout: 5))
+        let mixed = app.buttons["Arabizi"]
+        XCTAssertTrue(mixed.exists)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '7abibi'")).firstMatch.exists)
-        tap("Forget all automatic learning")
-        tap("Forget and stop learning")
+        button("Forget all of it")
         XCTAssertTrue(learned.waitForNonExistence(timeout: 4))
         XCTAssertFalse(mixed.exists)
+        button("Undo")
+        XCTAssertTrue(learned.waitForExistence(timeout: 4))
+        XCTAssertTrue(mixed.exists)
     }
 
     func testOwnWordingIsOptionalAndExplicit() {
-        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
-        launch(true)
-        tap("What it knows")
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "examples-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(true, entry: "voice")
         let prompt = app.staticTexts["What would you text back?"]
         XCTAssertTrue(prompt.waitForExistence(timeout: 5))
         let field = app.descendants(matching: .any)["voice.examples"].firstMatch
@@ -505,7 +505,9 @@ import XCTest
         field.typeText("one drink w lina")
         XCTAssertTrue(app.buttons["Save examples"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
-        tap("What it knows")
+        XCTAssertTrue(app.buttons["Account and plan"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
         XCTAssertTrue(prompt.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Save examples"].exists)
         field.tap()
@@ -513,7 +515,9 @@ import XCTest
         tap("Save examples")
         XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
-        tap("What it knows")
+        XCTAssertTrue(app.buttons["Account and plan"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, "just one then home")
     }
@@ -522,8 +526,7 @@ import XCTest
         // Use an isolated profile that persists. The freshsetup fixture
         // deliberately resets preferences on every launch.
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "examples-" + UUID().uuidString.lowercased() + ".invalid"
-        launch(true)
-        tap("What it knows")
+        launch(true, entry: "voice")
         let prompt = app.staticTexts["What would you text back?"]
         let field = app.descendants(matching: .any)["voice.examples"].firstMatch
         XCTAssertTrue(prompt.waitForExistence(timeout: 5))
@@ -551,8 +554,9 @@ import XCTest
         // Privacy must return to the existing editor. A single Back now
         // reaches Home instead of revealing a stale instance underneath.
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["What it does"].waitForExistence(timeout: 4))
-        tap("What it knows")
+        XCTAssertTrue(app.buttons["Account and plan"].waitForExistence(timeout: 4))
+        app.terminate()
+        app.launch()
         XCTAssertTrue(prompt.waitForExistence(timeout: 4))
         if !field.isHittable { app.swipeUp() }
         field.tap()
@@ -569,7 +573,6 @@ import XCTest
         XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
         app.terminate()
         app.launch()
-        tap("What it knows")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, "maybe later")
     }
@@ -579,7 +582,7 @@ import XCTest
         app.launchEnvironment["SETUP_FIXTURE"] = "missing"
         launch(false)
         XCTAssertTrue(app.buttons["Screenshot ready"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Show me how it works"].exists)
+        XCTAssertTrue(app.buttons["maya.start"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Private contact"].exists)
         XCTAssertFalse(app.staticTexts["Coffee at six?"].exists)
         shot("FirstShare")
@@ -591,36 +594,30 @@ import XCTest
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'sign in and share'")).firstMatch.waitForExistence(timeout: 4))
         shot("FirstShareOffline")
         tap("Continue setup")
-        XCTAssertTrue(app.staticTexts["Add NextBubble to your keyboards"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Add the keyboard."].waitForExistence(timeout: 5))
         tap("Screenshot ready")
         tap("Discard capture")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Add NextBubble to your keyboards"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Add the keyboard."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Screenshot ready"].exists)
-        tap("Back")
-        XCTAssertTrue(app.buttons["What it knows"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Open Settings"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
     }
 
     func testKeyboardSignOutClosesReplayPractice() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "saved-end-" + UUID().uuidString.lowercased() + ".invalid"
         launch(true)
-        tap("How do I")
-        tap("Replay the tour")
-        tap("Start my own chat")
-        tap("A match in Madrid")
-        tap("Practice my wording")
-        let field = app.descendants(matching: .any)["voice.message"].firstMatch
+        tap("Teach it how you text")
+        let field = app.descendants(matching: .any)["maya.message"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["voice.start"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Account and plan"].waitForExistence(timeout: 5))
     }
 
     func testKeyboardSignOutClosesSavedConversation() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "saved-end-" + UUID().uuidString.lowercased() + ".invalid"
-        launch(true)
-        tap("What it knows")
+        launch(true, entry: "voice")
         tap("Saved conversations")
         let previews = app.buttons["Show last messages"]
         XCTAssertTrue(previews.waitForExistence(timeout: 5))
@@ -634,23 +631,28 @@ import XCTest
         field.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout:5))
         XCTAssertFalse(privateLine.exists)
-        XCTAssertTrue(app.buttons["What it knows"].waitForExistence(timeout:5))
-        tap("What it knows")
-        tap("Saved conversations")
+        XCTAssertTrue(app.buttons["Account and plan"].waitForExistence(timeout:5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label BEGINSWITH 'People'")).firstMatch.exists)
+        button("Account and plan")
+        expandAccountPrivacy()
+        tap("How your data is used")
+        let manage = app.buttons["Manage saved conversations"]
+        for _ in 0..<6 where !manage.exists || !manage.isHittable { app.swipeUp() }
+        tap("Manage saved conversations")
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Morgan'")).firstMatch.exists)
     }
 
     func testKeyboardSignOutClosesPersonalExamples() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "saved-end-" + UUID().uuidString.lowercased() + ".invalid"
-        launch(true)
-        tap("What it knows")
+        launch(true, entry: "voice")
         tap("Morgan")
         let field = app.descendants(matching:.any)["Something you’d say to Morgan"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout:5))
         field.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout:5))
         XCTAssertFalse(app.buttons["Add example"].exists)
-        XCTAssertTrue(app.buttons["What it knows"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["Account and plan"].waitForExistence(timeout:5))
     }
 
     func testLongSavedMessageKeepsItsEnding() {
@@ -659,8 +661,7 @@ import XCTest
         app.launchEnvironment["LONG_CHAT_ID"] = id
         app.launchEnvironment["LONG_DRAFT"] = "1"
         func openChat() {
-            launch(true)
-            tap("What it knows")
+            launch(true, entry: "voice")
             tap("Saved conversations")
             tap("Weekend " + id.prefix(6))
         }
@@ -692,9 +693,11 @@ import XCTest
     func testHome() {
         launch(true)
         shot("Home")
-        tap("How do I")
+        tap("What it can do")
+        XCTAssertTrue(app.staticTexts["Help as you type."].waitForExistence(timeout: 5))
         shot("HowTo")
-        tap("Capture a conversation")
+        app.terminate()
+        launch(true, entry: "capture")
         tap("Try a sample")
         XCTAssertTrue(app.buttons["Use this context"].waitForExistence(timeout: 5))
         shot("Review")
@@ -709,8 +712,7 @@ import XCTest
         let example = app.staticTexts[line]
         let forget = app.buttons["Forget example " + line]
         func openChat(_ clue: String) {
-            launch(true)
-            tap("What it knows")
+            launch(true, entry: "voice")
             XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Alex' AND label CONTAINS %@", clue)).firstMatch.exists)
             tap("Show last messages")
             let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Alex' AND label CONTAINS %@", clue)).firstMatch
@@ -746,12 +748,11 @@ import XCTest
     }
 
     func testHostedAccountUnavailable() {
-        launch(true)
-        tap("What it does")
+        launch(true, entry: "settings")
         XCTAssertTrue(app.switches["Help when I copy or pause a draft"].firstMatch.waitForExistence(timeout: 4))
         shot("Settings")
         app.navigationBars.buttons.firstMatch.tap()
-        app.openAccountRow()
+        button("Account and plan")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'configured in this build'")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.secureTextFields.firstMatch.exists)
         XCTAssertFalse(app.buttons["Subscribe"].exists)

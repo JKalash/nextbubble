@@ -12,12 +12,15 @@ import XCTest
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "shortcut-edits-" + UUID().uuidString.lowercased() + ".invalid"
-        app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
+        app.launchArguments = ["-firstRun.v2.done", "YES", "-onboardingSetupActive", "NO"]
         func openVoice() {
             app.launch()
-            let voice = app.buttons["What it knows"].firstMatch
-            XCTAssertTrue(voice.waitForExistence(timeout: 5))
-            voice.tap()
+            let style = app.buttons.matching(NSPredicate(format: "label CONTAINS 'How you text'")).firstMatch
+            XCTAssertTrue(style.waitForExistence(timeout: 5))
+            style.tap()
+            let edits = app.buttons["Saved edits and examples"].firstMatch
+            XCTAssertTrue(edits.waitForExistence(timeout: 5))
+            edits.tap()
         }
         app.launchEnvironment["SEED_EDITS"] = "1"
         openVoice()
@@ -53,12 +56,15 @@ import XCTest
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "reaction-edits-" + UUID().uuidString.lowercased() + ".invalid"
-        app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
+        app.launchArguments = ["-firstRun.v2.done", "YES", "-onboardingSetupActive", "NO"]
         func openVoice() {
             app.launch()
-            let voice = app.buttons["What it knows"].firstMatch
-            XCTAssertTrue(voice.waitForExistence(timeout: 5))
-            voice.tap()
+            let style = app.buttons.matching(NSPredicate(format: "label CONTAINS 'How you text'")).firstMatch
+            XCTAssertTrue(style.waitForExistence(timeout: 5))
+            style.tap()
+            let edits = app.buttons["Saved edits and examples"].firstMatch
+            XCTAssertTrue(edits.waitForExistence(timeout: 5))
+            edits.tap()
         }
         app.launchEnvironment["SEED_EDITS"] = "1"
         openVoice()
@@ -67,17 +73,14 @@ import XCTest
         let hint = app.staticTexts["Suggest fewer emoji"]
         XCTAssertTrue(hint.waitForExistence(timeout: 4))
         XCTAssertFalse(app.switches["voice.edits"].firstMatch.exists)
-        let controls = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Learning controls'")).firstMatch
         func setLearning(_ enabled: Bool) {
-            XCTAssertTrue(controls.waitForExistence(timeout: 5))
-            controls.tap()
-            let toggle = app.switches["voice.edits"].firstMatch
+            app.navigationBars.buttons.firstMatch.tap()
+            let toggle = app.switches["style.learning"].firstMatch
             XCTAssertTrue(toggle.waitForExistence(timeout: 4))
             XCTAssertEqual(toggle.value as? String, enabled ? "0" : "1")
-            let inner = toggle.switches.firstMatch
-            (inner.exists ? inner : toggle).tap()
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
             XCTAssertEqual(toggle.value as? String, enabled ? "1" : "0")
-            app.navigationBars.buttons.firstMatch.tap()
+            app.buttons["Saved edits and examples"].tap()
             XCTAssertTrue(group.waitForExistence(timeout: 4))
         }
         setLearning(false)
