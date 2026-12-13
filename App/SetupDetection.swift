@@ -140,7 +140,11 @@ struct SetupDetection: Equatable {
         let board = UIPasteboard.general
         guard let word = board.string,
               !board.contains(pasteboardTypes: [KeyboardPracticeSample.marker]) else { return false }
-        return word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "popcorn"
+        return isPracticeWord(word)
+    }
+
+    static func isPracticeWord(_ word: String) -> Bool {
+        word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "popcorn"
     }
 
     static func confirmAllow() {

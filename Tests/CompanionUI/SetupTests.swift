@@ -105,7 +105,7 @@ import XCTest
         start("paste")
         tap("Finish setup")
         tap("Check paste")
-        see("Couldn’t read “popcorn”. Copy just the word in Notes, or check Settings if you denied paste.")
+        see("Couldn’t read “popcorn”. Copy just that word, or tap Paste below to try once.")
         XCTAssertFalse(app.buttons["I chose Allow"].exists)
         tap("Open Settings")
         tap("I can’t find Paste from Other Apps")

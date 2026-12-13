@@ -157,6 +157,14 @@ import XCTest
         tap("Check paste")
         if allow.waitForExistence(timeout: 3) { allow.tap() }
         else if companion.alerts.buttons["Allow Paste"].exists { companion.alerts.buttons["Allow Paste"].tap() }
+        // The simulator can deny a programmatic read without presenting an alert.
+        // Require an explicit system Paste and a real receipt in that case.
+        if mismatch.exists {
+            XCTAssertFalse(companion.buttons["I chose Allow"].exists)
+            let once = companion.buttons["setup.pasteOnce"]
+            XCTAssertTrue(once.waitForExistence(timeout: 4))
+            once.tap()
+        }
         XCTAssertTrue(companion.staticTexts["Read “popcorn”. This confirms one paste only."].waitForExistence(timeout: 8))
         XCTAssertFalse(companion.buttons["I chose Allow"].exists)
         XCTAssertFalse(companion.buttons["Continue"].exists)

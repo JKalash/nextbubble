@@ -430,9 +430,17 @@ struct SetupFlow: View {
                     }.padding(16).tourCard()
                     note("Check paste reads your clipboard once to look for “popcorn”. This check doesn’t save or send the text.")
                     if otherPasteRead == false {
-                        status("Couldn’t read “popcorn”. Copy just the word in Notes, or check Settings if you denied paste.", checked: false)
+                        status("Couldn’t read “popcorn”. Copy just that word, or tap Paste below to try once.", checked: false)
+                        PasteButton(payloadType: String.self) { items in
+                            guard stage == .permission, state.pasted, !requestedSettings else { return }
+                            otherPasteRead = items.count == 1 && SetupDetection.isPracticeWord(items[0])
+                        }
+                        .controlSize(.large)
+                        .accessibilityIdentifier("setup.pasteOnce")
+                        .frame(maxWidth: .infinity)
+                    } else {
+                        action("Check paste") { otherPasteRead = SetupDetection.checkOtherAppPaste() }
                     }
-                    action("Check paste") { otherPasteRead = SetupDetection.checkOtherAppPaste() }
                     link("Open Settings", settings)
                 } else {
                     if otherPasteRead == true {
