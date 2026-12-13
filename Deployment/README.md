@@ -83,7 +83,7 @@ The service also requires `usage.pending` for request accounting and `sessions.i
 3. Prepare one dedicated JSON secret in Secrets Manager under `nextbubble/staging/`. Pass the ARN as `RuntimeSecret` and keep all values out of the template and source control. Use the Secrets Manager default encryption key. The execution role can fetch only this secret. Restart tasks after any secret rotation. [AWS secret injection](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-secrets-manager.html)
 4. Run `python3 Deployment/preflight.py --help` and check the initial parameter file against independently reviewed account, zone, service and digest values. The check is offline and requires both activation flags off. Keep the file outside the repository. Review the CloudFormation change set including IAM, networking, costs, snapshots and backups. On an approved initial creation, leave `EnableAfterReview=no` and `EuropeanProjectVerified=false`. The output gives the private database host. Retrieve the RDS-managed administrator password only on the operator host. Using psql with verified TLS, apply `Service/schema.sql`, then `Deployment/runtime.sql` to the dedicated nextbubble database. Set the runtime role's password interactively with `\password nb_runtime`.
 5. Populate the secret. Use the table below and [Apple setup](../Service/Apple.md). Never place credentials on the command line. Supply values as strings, with standard base64 on a single line where indicated.
-6. Once reviewed, enable both flags. Confirm `GET /ready` succeeds through the VPN and is unreachable outside it. Check the TLS hostname, no public DNS record or ingress, login and deletion, disabled purchases, and the behavior of limits. Use synthetic content only until the privacy and pilot review is complete. A service health check never generates an AI request.
+6. Complete the [alarm delivery review](#alarm-delivery-review-before-activation) before enabling either flag. After approval and activation, confirm `GET /ready` succeeds through the VPN and is unreachable outside it. Check the TLS hostname, no public DNS record or ingress, login and deletion, disabled purchases, and the behavior of limits. Use synthetic content only until the privacy and pilot review is complete. A service health check never generates an AI request.
 7. The task allows 75 seconds after a stop signal. The API stops accepting new connections and waits for active handlers, including the final database writes for disconnected clients. In a private rehearsal, stop a task during a delayed reply and a cancelled translation. Verify both usage records settle before the process exits, no new requests reach the retiring task and the replacement passes readiness. A forced stop can still leave pending reservations for up to two minutes.
 8. For rollback, return to the last verified image digest or set `EnableAfterReview=no`. Verify draining has finished. No automatic down migration runs. Keep deletion protection on until retention, costs and deletion are reviewed. Pausing Fargate does not stop RDS or load balancer charges.
 
@@ -113,7 +113,36 @@ cfn-lint -r eu-west-1 -t Deployment/eu-staging.yaml
 python3 Deployment/check-monitoring.py
 ```
 
-Enabling the pilot creates thirteen regional CloudWatch alarms and seven custom metrics. Budget for both. The alarms have actions disabled and this stack adds no notification targets. A designated operator should watch their state in the Ireland console during tests. Find each alarm by its physical ID in the stack's Resources tab. Check existing account-level forwarding and permissions before enabling the pilot. [EventBridge receives CloudWatch alarm events](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-and-eventbridge.html) even when the template defines no action.
+### Alarm delivery review before activation
+
+**Leave the pilot stopped until activation and the private recipient list have separate approval.** The original 15-parameter preflight still omits `AlarmTopicName`. Its default is `off`. A stopped pilot has no alarm or notification resources. The template creates no SNS topic or subscription in either state.
+
+For an approved first activation, prepare a separate 16-parameter file outside the checkout. Include every original parameter, set `EnableAfterReview=yes` and `EuropeanProjectVerified=true`, and add `AlarmTopicName` with the reviewed **name** of an existing standard SNS topic in the pilot account in Ireland. Keep practice and sales off. Run the template checks above and compare the planned change set with the stopped configuration. Only the two switches and the topic name should change.
+
+CloudFormation rejects activation with the topic name unset. All thirteen conditional [CloudWatch alarms](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudwatch-alarm.html) route their ALARM transition to that one topic. The service never sends test alerts itself. Budget for alarm, custom metric and delivery costs. Review the existing topic policy, any encryption key permissions, every recipient and account-level [EventBridge forwarding](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-and-eventbridge.html). The private recipient must reach the designated operator and CloudWatch must be allowed to publish.
+
+Use a fresh, redacted [SNS subscription attributes](https://docs.aws.amazon.com/sns/latest/api/API_GetSubscriptionAttributes.html) snapshot from the authorized operator. Save only the five fields below as a flat JSON object, outside source control. Preserve the strings exactly, and use JSON `null` for an absent filter. Never include an endpoint, address, token or credentials. The example uses fictional values.
+
+```json
+{
+  "Owner": "012345678901",
+  "TopicArn": "arn:aws:sns:eu-west-1:012345678901:pilot-alerts",
+  "SubscriptionArn": "arn:aws:sns:eu-west-1:012345678901:pilot-alerts:12345678-0000-0000-0000-abcdef123456",
+  "PendingConfirmation": "false",
+  "FilterPolicy": null
+}
+```
+
+With the same lint environment and independently reviewed inputs, run this offline check.
+
+```sh
+python3 -B Deployment/check_activation.py --account "$PILOT_ACCOUNT" \
+  --service-host "$NEXTBUBBLE_SERVICE_HOST" --private-zone "$PILOT_ZONE_ID" \
+  --image "$REVIEWED_ECR_IMAGE_WITH_DIGEST" --topic-name "$REVIEWED_TOPIC_NAME" \
+  --subscription "$REDACTED_SUBSCRIPTION_FILE" "$ACTIVATION_PARAMETERS_FILE"
+```
+
+Compare the printed SHA-256 with the exact parameter file before change-set review. This offline check cannot authenticate the snapshot or verify live delivery. After separate approval and before admitting testers, verify all thirteen deployed alarm actions and run an authorized synthetic alarm drill. Confirm receipt with the operator and record the time and escalation owner. If delivery fails, stop the pilot and verify recovery before resuming.
 
 | Signal | Starting threshold | First check |
 | --- | --- | --- |

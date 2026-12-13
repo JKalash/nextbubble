@@ -2,6 +2,7 @@
 from pathlib import Path
 from cfnlint.decode import decode
 from preflight import validate_service
+from check_activation import validate_routes
 
 root = Path(__file__).resolve().parent
 template, errors = decode(str(root / "eu-staging.yaml"))
@@ -19,7 +20,8 @@ def properties(name):
     return resources[name]["Properties"]
 
 
-# An alarm must never start the service or route a notification.
+# Only an explicitly activated pilot may notify the existing operator topic.
+validate_routes(template)
 require(template["Parameters"]["EnableAfterReview"]["Default"] == "no", "pilot must default to off")
 require(template["Conditions"]["Enabled"] == {"Fn::Equals": [{"Ref": "EnableAfterReview"}, "yes"]},
         "unexpected activation condition")
@@ -157,7 +159,6 @@ for name, resource in resources.items():
         continue
     alarm = properties(name)
     require(resource["Type"] == "AWS::CloudWatch::Alarm" and resource["Condition"] == "Enabled", name)
-    require(alarm["ActionsEnabled"] is False and not any(k.endswith("Actions") for k in alarm), name)
     ns, dims, stat, period, n, m, normal, incident, missing = cases.pop(alarm["MetricName"])
     require(alarm["Namespace"] == ns and {d["Name"]: d["Value"] for d in alarm.get("Dimensions", [])} == dims, name)
     require(alarm["Statistic"] == stat and alarm["Period"] == period and alarm["EvaluationPeriods"] == n, name)

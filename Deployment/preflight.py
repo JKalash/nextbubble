@@ -10,7 +10,7 @@ file outside the checkout. Use the same hostname as scripts/check-release.py.
 The file is the AWS CLI --parameters JSON list. Include all 15 parameters
 once as strings, including {"ParameterKey":"EnableAfterReview","ParameterValue":"no"},
 EuropeanProjectVerified set to "false" and DailyRequests (usually "100").
-Keep DailyPractice at "0" and PracticeBuilds at "off" in this first change set.
+Omit AlarmTopicName in this stopped rehearsal. Keep DailyPractice at "0" and PracticeBuilds at "off" in this first change set.
 RuntimeSecret takes the full staging secret ARN only. Never supply its contents.
 See https://docs.aws.amazon.com/cli/latest/reference/cloudformation/create-change-set.html
 
@@ -51,9 +51,7 @@ def unique(pairs):
     return dict(pairs)
 
 
-def validate(raw, *, region, account, service_host, private_zone, image):
-    require(region == "eu-west-1", "Expected the Ireland pilot region")
-    require(re.fullmatch("[0-9]{12}", account), "Expected a twelve-digit pilot account ID")
+def parse_parameters(raw, keys):
     entries = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
     require(isinstance(entries, list), "Expected a JSON parameter list")
     values = {}
@@ -61,16 +59,27 @@ def validate(raw, *, region, account, service_host, private_zone, image):
         require(isinstance(entry, dict) and set(entry) == {"ParameterKey", "ParameterValue"},
                 "Use explicit ParameterKey and ParameterValue entries only")
         key, value = entry["ParameterKey"], entry["ParameterValue"]
-        require(isinstance(key, str) and key in KEYS and key not in values, "Unknown or duplicate parameter")
+        require(isinstance(key, str) and key in keys and key not in values, "Unknown or duplicate parameter")
         require(isinstance(value, str) and 0 < len(value) <= 512, f"Expected a short string for {key}")
         values[key] = value
-    require(values.keys() == KEYS, "Missing " + ", ".join(sorted(KEYS - values.keys())))
+    require(values.keys() == keys, "Missing " + ", ".join(sorted(keys - values.keys())))
+    return values
+
+
+def validate(raw, **reviewed):
+    values = parse_parameters(raw, KEYS)
     require(values["EnableAfterReview"] == "no" and values["EuropeanProjectVerified"] == "false",
             "Initial change set must keep both activation flags off")
+    validate_pilot(values, **reviewed)
+
+
+def validate_pilot(values, *, region, account, service_host, private_zone, image):
+    require(region == "eu-west-1", "Expected the Ireland pilot region")
+    require(re.fullmatch("[0-9]{12}", account), "Expected a twelve-digit pilot account ID")
     require(re.fullmatch("[1-9][0-9]{0,2}|1000", values["DailyRequests"]), "DailyRequests must be 1 through 1000")
 
     require(values["DailyPractice"] == "0" and values["PracticeBuilds"] == "off",
-            "Initial change set must keep practice off")
+            "Keep practice off until a separate review")
     labels = service_host.split(".")
     blocked = ("invalid", "test", "example", "local", "localhost", "example.com", "example.net", "example.org")
     require(values["Host"] == service_host and len(service_host) <= 253 and len(labels) >= 2

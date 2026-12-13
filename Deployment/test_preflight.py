@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import check_activation
 import preflight
 
 
@@ -46,7 +47,7 @@ class PreflightTests(unittest.TestCase):
     def test_initial_inputs_and_template_match(self):
         template = Path(__file__).with_name("eu-staging.yaml").read_text()
         block = template.split("\nParameters:\n")[1].split("\nRules:\n")[0]
-        self.assertEqual(preflight.KEYS, set(re.findall(r"^  (\w+):", block, re.M)))
+        self.assertEqual(preflight.KEYS | {"AlarmTopicName"}, set(re.findall(r"^  (\w+):", block, re.M)))
         for cap in ("1", "100", "1000"):
             check(entries(DailyRequests=cap))
 
@@ -68,6 +69,7 @@ class PreflightTests(unittest.TestCase):
 
     def test_closed_schema(self):
         for data in (VALUES, entries()[1:], entries() + entries()[:1], entries(APPLE_PRODUCT_ID="product"),
+                     entries(AlarmTopicName="unapproved"),
                      entries(DailyRequests=100), entries(EuropeanProjectVerified=False),
                      [{**entries()[0], "UsePreviousValue": True}] + entries()[1:]):
             with self.assertRaises(ValueError):
@@ -123,6 +125,69 @@ class PreflightTests(unittest.TestCase):
                 self.assertEqual(failure.exception.code, 2)
             self.assertNotIn("do-not-print-this", output.getvalue())
             self.assertNotIn(ACCOUNT, output.getvalue())
+
+
+class ActivationTests(unittest.TestCase):
+    def setUp(self):
+        self.topic = "private-notices"
+        self.topic_arn = f"arn:aws:sns:eu-west-1:{ACCOUNT}:{self.topic}"
+        self.reviewed = dict(EXPECTED, topic_name=self.topic)
+        del self.reviewed["region"]
+        self.active = dict(EnableAfterReview="yes", EuropeanProjectVerified="true", AlarmTopicName=self.topic)
+        self.evidence = dict(Owner=ACCOUNT, TopicArn=self.topic_arn, PendingConfirmation="false", FilterPolicy=None,
+                             SubscriptionArn=self.topic_arn + ":12345678-0000-0000-0000-abcdef123456")
+
+    def verify(self, changes=None, **fields):
+        raw = json.dumps(entries(**{**self.active, **(changes or {})})).encode()
+        check_activation.validate_activation(raw, json.dumps({**self.evidence, **fields}).encode(), **self.reviewed)
+
+    def test_activation_is_separate_from_stopped_and_sponsored_checks(self):
+        self.verify()
+        with self.assertRaises(ValueError):
+            check(entries(**self.active))
+        for key, wrong in (("EnableAfterReview", "no"), ("EuropeanProjectVerified", "false"),
+                           ("AlarmTopicName", "off"), ("AlarmTopicName", "different"), ("DailyPractice", "5"),
+                           ("Host", "other.private.internal"), ("APPLE_PRODUCT_ID", "test")):
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                self.verify({key: wrong})
+
+    def test_confirmed_unfiltered_subscription_only(self):
+        for key, wrong in (("PendingConfirmation", "true"), ("PendingConfirmation", False),
+                           ("Owner", "000000000001"), ("TopicArn", self.topic_arn.replace("eu-west-1", "us-east-1")),
+                           ("SubscriptionArn", "pending confirmation"),
+                           ("SubscriptionArn", self.evidence["SubscriptionArn"].replace(self.topic, "other")),
+                           ("FilterPolicy", '{"only":["some"]}'), ("Endpoint", "private")):
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                self.verify(**{key: wrong})
+        del self.evidence["FilterPolicy"]
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_check_every_alarm_and_preserve_the_off_switch(self):
+        route = {"Fn::Sub": "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:${AlarmTopicName}"}
+        topic = {"Default": "off", "AllowedPattern": "[A-Za-z0-9_-]{1,256}"}
+        guard = {"Fn::Or": [{"Fn::Equals": [{"Ref": "EnableAfterReview"}, "no"]},
+                            {"Fn::Not": [{"Fn::Equals": [{"Ref": "AlarmTopicName"}, "off"]}]}]}
+        alarms = {i: {"Type": "AWS::CloudWatch::Alarm", "Condition": "Enabled",
+                      "Properties": {"ActionsEnabled": True, "AlarmActions": [route]}} for i in range(13)}
+        template = {"Parameters": {"AlarmTopicName": topic, "EnableAfterReview": {"Default": "no"}},
+                    "Conditions": {"Enabled": {"Fn::Equals": [{"Ref": "EnableAfterReview"}, "yes"]}},
+                    "Rules": {"Environment": {"Assertions": [{"Assert": guard}]}}, "Resources": alarms}
+        check_activation.validate_routes(template)
+        for alarm in alarms.values():
+            with patch.dict(alarm["Properties"], AlarmActions=[]), self.assertRaises(ValueError):
+                check_activation.validate_routes(template)
+        for change in ({"AlarmActions": ["wrong"]}, {"AlarmActions": [route, "extra"]},
+                       {"ActionsEnabled": False}, {"OKActions": [route]}):
+            with patch.dict(alarms[0]["Properties"], change), self.assertRaises(ValueError):
+                check_activation.validate_routes(template)
+        with patch.dict(topic, Default="enabled"), self.assertRaises(ValueError):
+            check_activation.validate_routes(template)
+        with patch.dict(template["Rules"]["Environment"], Assertions=[]), self.assertRaises(ValueError):
+            check_activation.validate_routes(template)
+        del alarms[0]
+        with self.assertRaises(ValueError):
+            check_activation.validate_routes(template)
 
 
 if __name__ == "__main__":
