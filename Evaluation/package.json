@@ -1,0 +1,17 @@
+{
+  "name": "nextbubble-evaluation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test *.test.mjs promptfoo/*.test.mjs",
+    "eval:prepare": "node promptfoo/prepare.mjs",
+    "eval:smoke": "node promptfoo/run.mjs --smoke",
+    "eval:live": "node promptfoo/run.mjs --live"
+  },
+  "devDependencies": {
+    "promptfoo": "0.128.0"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26"
+  }
+}

@@ -167,14 +167,19 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
             # Sponsored practice uses a persistent installation key in the app only.
             expected.add("NSPrivacyCollectedDataTypeDeviceID")
         rows = manifest.get("NSPrivacyCollectedDataTypes", [])
-        require(len(rows) == len(expected) and {row.get("NSPrivacyCollectedDataType") for row in rows} == expected,
+        diagnostics = {"NSPrivacyCollectedDataTypeCrashData", "NSPrivacyCollectedDataTypeOtherDiagnosticData", "NSPrivacyCollectedDataTypeCoarseLocation"} if item == app else set()
+        require(len(rows) == len(expected | diagnostics) and {row.get("NSPrivacyCollectedDataType") for row in rows} == expected | diagnostics,
                 "Unexpected or missing pilot data collection declarations")
         require(not manifest.get("NSPrivacyTracking") and not manifest.get("NSPrivacyTrackingDomains")
                 and all(row.get("NSPrivacyCollectedDataTypeTracking") is False for row in rows),
                 "Tracking is outside the pilot data flow")
-        require(all(row.get("NSPrivacyCollectedDataTypeLinked") is True and
-                    row.get("NSPrivacyCollectedDataTypePurposes") == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
-                    for row in rows), "Pilot data linkage or purpose changed")
+        for row in rows:
+            kind = row.get("NSPrivacyCollectedDataType")
+            purposes = ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+            if item == app and kind in {"NSPrivacyCollectedDataTypeDeviceID", "NSPrivacyCollectedDataTypeProductInteraction"}:
+                purposes.append("NSPrivacyCollectedDataTypePurposeAnalytics")
+            require(row.get("NSPrivacyCollectedDataTypeLinked") is (kind not in diagnostics) and
+                    row.get("NSPrivacyCollectedDataTypePurposes") == purposes, "Pilot data linkage or purpose changed")
         require(any(row.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
                     and "CA92.1" in row.get("NSPrivacyAccessedAPITypeReasons",[])
                     for row in manifest.get("NSPrivacyAccessedAPITypes",[])), "Missing UserDefaults declaration")

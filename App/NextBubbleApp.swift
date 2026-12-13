@@ -2,9 +2,11 @@ import SwiftUI
 
 @main
 struct NextBubbleApp: App {
+    init() { CrashDiagnostics.update() }
     var body: some Scene {
         WindowGroup {
             HomeView()
+                .task { UsageAnalytics.shared.record(.opened) }
                 #if NEXTBUBBLE_HOSTED && NEXTBUBBLE_SALES
                 .task { await StoreAccess.listen() }
                 #endif

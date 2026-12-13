@@ -45,7 +45,7 @@ class ArchiveTests(unittest.TestCase):
                 "keychain-access-groups":[group], "com.apple.developer.applesignin":["Default"]
             }
             manifest = {} if suffix == ".capture" else plistlib.loads(
-                (Path(__file__).resolve().parents[1]/"Hosted"/("Shared" if suffix else "App")/"PrivacyInfo.xcprivacy").read_bytes())
+                (Path(__file__).resolve().parents[1]/("Hosted/Shared" if suffix else "App")/"PrivacyInfo.xcprivacy").read_bytes())
             (bundle/"Info.plist").write_bytes(plistlib.dumps(fields))
             (bundle/"PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest))
             (bundle/"Executable").write_bytes(b"fixture")

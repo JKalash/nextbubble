@@ -1,0 +1,75 @@
+# Diagnostics and AI evaluation
+
+Sentry, TelemetryDeck and Promptfoo are integrated. Missing client identifiers leave remote reporting inactive. No accounts or dashboards are created by the build. Both user-facing sharing switches default off under Settings → Privacy and data. Enabling local reply measurements does not enable remote sharing.
+
+## Configure a build
+
+Create a Sentry Apple project and a TelemetryDeck app. Set these build settings in the ignored `Config/LocalSigning.xcconfig`, or pass them to `xcodebuild`:
+
+```xcconfig
+// The empty variable preserves // inside an xcconfig URL.
+NEXTBUBBLE_SENTRY_DSN = https:/$()/PUBLIC_KEY@YOUR_ORG.ingest.de.sentry.io/PROJECT_ID
+NEXTBUBBLE_TELEMETRYDECK_APP_ID = YOUR_APP_UUID
+NEXTBUBBLE_TELEMETRYDECK_NAMESPACE = YOUR_ORGANIZATION_NAMESPACE
+// Defaults to test events. Set YES only for a production analytics build.
+NEXTBUBBLE_TELEMETRYDECK_PRODUCTION = NO
+```
+
+The namespace is optional: without one, the client uses the supported v2 endpoint; setting it selects v3. The DSN, app UUID and namespace are public client identifiers. Do not put Sentry auth tokens or OpenAI keys in an app build setting. Both personal and hosted builds inherit the integration through `project.yml`. Sentry is pinned to 9.37.0 and linked only into the companion app. The keyboard and share extension have no telemetry SDK or remote analytics transport.
+
+Sentry starts only with a configured HTTPS DSN and crash-sharing consent. It retains native crash stacks for symbolication, removes exception descriptions and arbitrary event context, and disables replay, screenshots, view hierarchy, breadcrumbs, network capture, automatic tracing, logs and metrics. Turning it off closes the SDK and clears its dedicated local cache. Previously sent reports remain in Sentry. Sentry may derive coarse location from the connection even though the app clears user fields. Configure the project region, retention and server-side IP/location scrubbing in Sentry. Upload each release's dSYMs with Sentry's tooling using an operator credential outside the app; otherwise reports may lack readable symbols.
+
+TelemetryDeck uses its documented ingestion API directly (v3 with a namespace, v2 otherwise), avoiding automatic SDK metadata and persisted retry queues. It sends fixed event names, event time, app ID, test-mode flag and a hash of a random installation-specific analytics identifier. It sends no account identifier, device fingerprint, message content or language preferences. Disabling analytics cancels pending requests and deletes that local identifier. A request already delivered cannot be recalled. Failed events are dropped, so counts are best-effort.
+
+Events are deduplicated once per app process: `NextBubble.App.opened`, `NextBubble.Setup.started`, `NextBubble.Setup.keyboard`, `.paste`, `.mode`, `.account`, and `.completed`. The completion event requires verified setup readiness. Users who enable analytics after setup can replay setup; earlier activity is never backfilled. These are companion-app events, not keyboard daily-active-user measurements.
+
+Local reply counts remain local unless the user enables usage sharing and taps **Share these three counts**. That sends one `NextBubble.Replies.snapshot` containing total requests, insertions and observed edits. Snapshots are cumulative, may be shared again, and must not be summed as incremental usage. No send activity can be inferred from insertions.
+
+The companion privacy manifest covers the maximum data flow across hosted and personal builds, including optional analytics and diagnostics. Reconcile App Store Connect and the published notice with the enabled build before distribution. The hosted export check verifies these declarations; keyboard declarations remain unchanged.
+
+## Release symbols
+
+After archiving the exact build to distribute, upload its symbols with the authenticated CLI:
+
+```sh
+SENTRY_ORG=pinklinkservices SENTRY_PROJECT=nextbubble-ios \
+  scripts/upload-sentry-symbols.sh /path/to/NextBubble.xcarchive/dSYMs
+```
+
+This limits the upload to the supplied dSYM directory and does not include source files. CI can use an operator-provided Sentry credential; the repository contains none. Do this for every release before distribution. The simulator verification confirmed delivery and scrubbing, but its event lacks symbols; it is not evidence of production symbolication.
+
+## Promptfoo
+
+Use Node `^22.22.2`, `^24.15.0`, or `>=26`:
+
+```sh
+npm ci --prefix Evaluation --ignore-scripts
+npm test --prefix Evaluation
+npm run eval:smoke --prefix Evaluation
+```
+
+The smoke run uses all 22 fictional stories and the production `Service/ai.mjs` request builder. It checks wiring and request contracts without keys, a model call or quality claims. CI runs it on pushes and pull requests. Promptfoo telemetry/update checks and sharing are disabled by the runner. Its local state, generated configs and reports live under ignored `Evaluation/promptfoo/generated/`.
+
+To measure AI quality, supply `OPENAI_API_KEY` through your shell or secret manager, then run:
+
+```sh
+NEXTBUBBLE_LIVE_EVAL=1 npm run eval:live --prefix Evaluation
+```
+
+This incurs provider charges for 22 generation calls plus model grading. Generation uses production prompts, structured outputs, `store: false` and production response validation. No real conversations or app storage are loaded. The grading rubric stays outside generation requests. Live assertions combine deterministic shape/boundary/literal-leak checks with a separate LLM rubric for speaker, meaning, constraints, uncertainty and language. Fluent human review is still required, especially for Arabizi and personal voice.
+
+Optional environment variables:
+
+- `NEXTBUBBLE_EVAL_ORIGIN`: `https://api.openai.com` (default) or `https://eu.api.openai.com`. Applies to generation and grading. Use an appropriately configured EU project when selecting the EU endpoint.
+- `NEXTBUBBLE_EVAL_MODEL`: generation model override; otherwise the production builder chooses the model for each operation.
+- `NEXTBUBBLE_EVAL_JUDGE`: grader model; defaults to `gpt-6-luna`. Confirm model access for your project.
+
+Inspect `live-results.json` locally; do not use Promptfoo's share command for private data. No live run is part of ordinary CI. The existing blind-review workflow remains available in [Evaluation/README.md](../Evaluation/README.md).
+
+## Verify before enabling reporting
+
+Run `./scripts/check.sh` and build both Xcode projects. The analytics checks intercept requests with a local URL protocol and verify no request before consent, deduplication, the allowed payload fields and withdrawal. After resolving the Sentry package, run `scripts/check-diagnostics.sh <DerivedData path>` to verify Sentry scrubbing against the pinned SDK without sending an event.
+
+For a configured signed test build, opt in, reopen the app and replay setup; confirm test events in TelemetryDeck. Verify a controlled test crash and symbolication in a development-only build, then disable sharing and inspect network traffic. On 13 December 2026 a temporary handled error from the running simulator app reached Sentry (NEXTBUBBLE-IOS-1), and TelemetryDeck accepted a marked synthetic event with HTTP 200. The temporary trigger was removed. The test event has native frames but reports missing dSYMs, so readable production stacks require the symbol-upload step below. A physical-device TestFlight crash and paid model evaluations remain separate checks.
+
+References: [Sentry Apple SDK](https://docs.sentry.io/platforms/apple/), [TelemetryDeck ingestion v3](https://docs.telemetrydeck.com/ingest/v3/), [Promptfoo JavaScript providers](https://www.promptfoo.dev/docs/providers/custom-api/), [Promptfoo rubric assertions](https://www.promptfoo.dev/docs/configuration/expected-outputs/model-graded/llm-rubric/).

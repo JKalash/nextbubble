@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NBSentryDSN</key>
+	<string>$(NEXTBUBBLE_SENTRY_DSN)</string>
+	<key>NBTelemetryDeckAppID</key>
+	<string>$(NEXTBUBBLE_TELEMETRYDECK_APP_ID)</string>
+	<key>NBTelemetryDeckNamespace</key>
+	<string>$(NEXTBUBBLE_TELEMETRYDECK_NAMESPACE)</string>
+	<key>NBTelemetryDeckProduction</key>
+	<string>$(NEXTBUBBLE_TELEMETRYDECK_PRODUCTION)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>

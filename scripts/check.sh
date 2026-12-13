@@ -11,3 +11,6 @@ done
 xcrun swiftc -j 1 -D NEXTBUBBLE_HOSTED "${shared[@]}" \
     Hosted/Shared/Access.swift Tests/HostedInputChecks.swift -o "$out/HostedInputs"
 "$out/HostedInputs"
+
+xcrun swiftc App/Diagnostics/UsageAnalytics.swift Tests/AnalyticsChecks.swift -o "$out/Analytics"
+"$out/Analytics"

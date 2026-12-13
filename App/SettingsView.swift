@@ -455,6 +455,9 @@ struct CompanionPrivacyView: View {
     }
     #endif
 
+    @AppStorage(CrashDiagnostics.consentKey) private var shareCrashes = false
+    @AppStorage(UsageAnalytics.consentKey) private var shareUsage = false
+    @State private var countsShared = false
     @State private var counts: LocalMetrics?
     @State private var hasLegacyData = false
     @State private var confirmDelete = false
@@ -493,6 +496,21 @@ struct CompanionPrivacyView: View {
                 }
             }
             #endif
+            Section {
+                Toggle("Share crash reports", isOn: $shareCrashes)
+                    .disabled(!CrashDiagnostics.configured)
+                    .onChange(of: shareCrashes) { _, _ in CrashDiagnostics.update() }
+                Toggle("Share app usage", isOn: $shareUsage)
+                    .disabled(!UsageAnalytics.shared.configured)
+                    .onChange(of: shareUsage) { _, value in UsageAnalytics.shared.setEnabled(value) }
+                if !CrashDiagnostics.configured && !UsageAnalytics.shared.configured {
+                    Text("Remote diagnostics are not configured in this build.").font(.footnote)
+                }
+            } header: {
+                Text("Help improve NextBubble")
+            } footer: {
+                Text("Optional and off by default. Sentry receives crash stacks and app/device diagnostics and may derive approximate location from the connection. TelemetryDeck receives app opens, setup steps and a random analytics identifier, separate from your account. Neither receives messages, drafts, screenshots or clipboard contents. Turning sharing off stops new reports; reports already sent remain with the provider.")
+            }
             Section("On this iPhone") {
                 detail("Screenshots", "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.")
                 detail("Learning from edits", "If you turn this on, NextBubble keeps up to 40 edited suggestions and your versions, even unsent ones. Edits expire after 90 days. Pause or delete them in Your voice.")
@@ -528,10 +546,18 @@ struct CompanionPrivacyView: View {
                     LabeledContent("Polish edits", value: String(counts.polishCorrections))
                     LabeledContent("Days with requests", value: String(counts.activeDays))
                     LabeledContent("Dismissed", value: String(counts.dismissed))
+                    if shareUsage && UsageAnalytics.shared.configured {
+                        Button(countsShared ? "Counts submitted" : "Share these three counts") {
+                            UsageAnalytics.shared.shareCounts(inserted: counts.inserted, edited: counts.edited,
+                                requests: counts.replyRequests + counts.guidanceRequests + counts.translationRequests)
+                            countsShared = true
+                        }.disabled(countsShared)
+                        Text("Sends only totals for requests, insertions and observed edits to TelemetryDeck. Delivery requires a connection. No timing or text is included.").font(.footnote)
+                    }
                     Button("Reset counts") { updateMetrics { try LocalMetrics.reset() } }
                 }
             } footer: {
-                Text("Timings cover successful suggestions only. Automatic waits start when the keyboard notices a copy, including paste permission. They exclude switching keyboards. Counts and timings stay here. No messages, names or send activity are recorded. Turning this off erases the counts.")
+                Text("Timings cover successful suggestions only. Automatic waits start when the keyboard notices a copy, including paste permission. They exclude switching keyboards. Counts and timings stay here unless you tap to share the three totals. No messages, names or send activity are recorded. Turning this off erases the counts.")
             }
             if hasLegacyData {
                 Section {

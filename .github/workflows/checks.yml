@@ -16,7 +16,10 @@ jobs:
       - run: ./scripts/check-screenshots.sh
       - run: python3 scripts/test-release.py
       - name: Build app and extensions without signing
-        run: xcodebuild -quiet -project NextBubble.xcodeproj -scheme NextBubble -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -quiet -project NextBubble.xcodeproj -scheme NextBubble -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/NextBubble" CODE_SIGNING_ALLOWED=NO build
+
+      - name: Verify crash report scrubbing with the pinned SDK
+        run: bash scripts/check-diagnostics.sh "$RUNNER_TEMP/NextBubble"
 
       - name: Inspect hosted app with synthetic settings
         run: |
@@ -85,7 +88,9 @@ jobs:
         run: |
           export PATH="$(pg_config --bindir):$PATH"
           npm ci --prefix Service --include=optional --ignore-scripts --no-fund
-          node --test Evaluation/*.test.mjs
+          node --test Evaluation/*.test.mjs Evaluation/promptfoo/*.test.mjs
+          npm ci --prefix Evaluation --ignore-scripts --no-fund
+          npm run eval:smoke --prefix Evaluation
           # Check 10,000 synthetic accounts and reconcile each accepted reply.
           BENCH=1 bash Service/check.sh
           # Exercise the actual sign-in endpoints separately from inference.

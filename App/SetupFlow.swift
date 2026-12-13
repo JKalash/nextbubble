@@ -80,7 +80,10 @@ struct SetupFlow: View {
         .buttonStyle(.plain)
         .frame(maxWidth: 570).frame(maxWidth: .infinity)
         .onboardingSurface()
-        .onAppear { refresh() }
+        .onAppear {
+            UsageAnalytics.shared.record(.setupStarted)
+            refresh()
+        }
         .onChange(of: scenePhase) { _, value in
             if value == .background && stage == .permission && otherPasteRead == false {
                 otherPasteRead = nil
@@ -111,6 +114,15 @@ struct SetupFlow: View {
             }
         }
         .task(id: stage) {
+            switch stage {
+            case .add, .switching: UsageAnalytics.shared.record(.keyboardStep)
+            case .sample, .pasteHelp, .permission: UsageAnalytics.shared.record(.pasteStep)
+            case .mode: UsageAnalytics.shared.record(.modeStep)
+            case .signIn: UsageAnalytics.shared.record(.accountStep)
+            case .done:
+                if SetupDetection.complete { UsageAnalytics.shared.record(.setupCompleted) }
+            case .share: break
+            }
             if !focused { titleFocus = true }
         }
         .task(id: copied) {

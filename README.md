@@ -85,3 +85,7 @@ Run `./scripts/check.sh` on macOS with Xcode installed. The Core, Voice, Typing 
 To exercise keyboard behavior in a UIKit text field, run \`./scripts/check-keyboard.sh <simulator-UDID>\` with XcodeGen installed. It builds an isolated test host with a private pasteboard and simulated responses. It leaves keyboard permissions alone. Verify the globe switch and paste permission separately on an iPhone.
 
 See the [code map and manual checks](CONTRIBUTING.md) and [security reporting guide](SECURITY.md). Public builds include no personal voice bank.
+
+## Optional diagnostics and AI evaluations
+
+Sentry crash reports and TelemetryDeck app analytics are separately opt-in and disabled until configured. Promptfoo runs the fictional regression suite. See [integration setup and verification](docs/integrations.md).

@@ -13,6 +13,10 @@ settings:
     TRANSLATE_BUNDLE_BASE: com.jkalash.smarttranslate
     CURRENT_PROJECT_VERSION: 2
     MARKETING_VERSION: 1.0
+packages:
+  Sentry:
+    url: https://github.com/getsentry/sentry-cocoa
+    exactVersion: 9.37.0
 targets:
   NextBubble:
     type: application
@@ -26,6 +30,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Config/Shared.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
+      - package: Sentry
       - target: NextBubbleKeyboard
         embed: true
       - target: NextBubbleCaptureShare

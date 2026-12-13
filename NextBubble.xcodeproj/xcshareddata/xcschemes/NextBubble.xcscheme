@@ -15,7 +15,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "37BBAE4B1B2CB4BFECD36A1B"
+               BlueprintIdentifier = "76B73335478EA19150F3F592"
                BuildableName = "NextBubble.app"
                BlueprintName = "NextBubble"
                ReferencedContainer = "container:NextBubble.xcodeproj">
@@ -32,7 +32,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "37BBAE4B1B2CB4BFECD36A1B"
+            BlueprintIdentifier = "76B73335478EA19150F3F592"
             BuildableName = "NextBubble.app"
             BlueprintName = "NextBubble"
             ReferencedContainer = "container:NextBubble.xcodeproj">
@@ -55,7 +55,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "37BBAE4B1B2CB4BFECD36A1B"
+            BlueprintIdentifier = "76B73335478EA19150F3F592"
             BuildableName = "NextBubble.app"
             BlueprintName = "NextBubble"
             ReferencedContainer = "container:NextBubble.xcodeproj">
@@ -74,7 +74,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "37BBAE4B1B2CB4BFECD36A1B"
+            BlueprintIdentifier = "76B73335478EA19150F3F592"
             BuildableName = "NextBubble.app"
             BlueprintName = "NextBubble"
             ReferencedContainer = "container:NextBubble.xcodeproj">
