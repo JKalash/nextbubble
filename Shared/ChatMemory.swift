@@ -60,9 +60,27 @@ struct ChatThread: Codable, Equatable {
     }
 
     static func needsQuestion(_ turns: [Turn]) -> Bool {
-        guard let answer = turns.last, answer.speaker == .them,
-              turns.count == 1 || answer.gapBefore == true else { return false }
-        return LanguageDetector.needsEarlierMessage(answer.text)
+        unansweredFragment(turns) != nil
+    }
+
+    /// An extra "ok" or reaction doesn't supply the missing question.
+    /// Never look across an exclusion or count a standalone emoji as "yes".
+    static func unansweredFragment(_ turns: [Turn]) -> ArraySlice<Turn>? {
+        var foundAnswer = false
+        for index in turns.indices.reversed() {
+            let turn = turns[index]
+            guard turn.speaker == .them else { return nil }
+            if LanguageDetector.needsEarlierMessage(turn.text) {
+                foundAnswer = true
+            } else {
+                guard turn.text.utf8.count <= 96, turn.text.contains(where: LanguageDetector.isReaction),
+                      turn.text.allSatisfy({ $0.isWhitespace || LanguageDetector.isReaction($0) }) else { return nil }
+            }
+            if turn.gapBefore == true || index == turns.startIndex {
+                return foundAnswer ? turns[index...] : nil
+            }
+        }
+        return nil
     }
 
     static func transcript(_ turns: [Turn]) -> String {

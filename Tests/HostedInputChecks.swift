@@ -22,6 +22,7 @@ import Foundation
         precondition(pending.replyContext?.turns.map(\.text) == [answer])
         print("Isolated answers wait locally after copy or screenshot exclusions")
         try checkExcludedQuestion(pending,prefs)
+        try checkBareAnswers(pending,prefs)
         checkMixedBubbles()
         try checkSplitBoundaries()
         var settings = Preferences()
@@ -107,6 +108,32 @@ import Foundation
         precondition(VoiceLearning.personalExamples(examples(["otp: fictional", "omw 7abibi"])) == [safe[0]])
         precondition(VoiceLearning.personalExamples(examples(["ma ra7 2e2dar abel l 8", "dont wait 3layye"])).count == 2)
         print("Split private examples stay out of hosted inputs and direct prompts")
+    }
+
+    @MainActor static func checkBareAnswers(_ chat: Conversation, _ prefs: Preferences) throws {
+        for answers in [["yeah 😅", "ok"], ["sí", "vale", "claro"], ["maybe", "👍🏻", "ok"], ["yeah", "😅"]] {
+            let rows = answers.map { ChatCapture.Line(speaker:.them,text:$0) }
+            let bare = ChatCapture(title:"Example", lines:rows, clearSharedScreen:true)
+            precondition(bare.needsQuestion && !bare.canSuggestAutomatically, "Multiple bare answers still need the question")
+            let full = ChatCapture(title:"Example", lines:[
+                .init(speaker:.me,text:"should I cancel my ticket?"),
+                .init(speaker:.me,text:"should I tell the host?")
+            ] + rows, clearSharedScreen:true)
+            precondition(!full.needsQuestion)
+            let excluded = try full.forShare(excluding:[full.lines[1].id], allowAutomatic:true).reviewedForKeyboard()
+            let saved = try JSONDecoder().decode(ChatThread.self, from:JSONEncoder().encode(excluded.thread))
+            for thread in [bare.thread, saved] {
+                chat.reply(to:nil, using:thread, with:prefs)
+                chat.requestGuidance()
+                chat.retryApprovedContext()
+                precondition(chat.coachError == Conversation.missingQuestion && !chat.isBusy && !chat.canRetry)
+            }
+        }
+        for detail in ["yes at six", "no", "ok but tomorrow", "📍", "yeah 🕗"] {
+            let shot = ChatCapture(title:"Example",lines:[.init(speaker:.them,text:detail), .init(speaker:.them,text:"yes")])
+            precondition(!shot.needsQuestion)
+        }
+        print("Bare answer runs cannot bypass missing context or reconnect a removed question")
     }
 
     @MainActor static func checkExcludedQuestion(_ chat: Conversation, _ prefs: Preferences) throws {

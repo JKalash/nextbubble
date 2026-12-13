@@ -1376,7 +1376,14 @@ final class KeyboardState: ObservableObject {
 
     private func showReplyMeaning(_ message: String, translateMixedSelection: Bool = false) {
         guard chat.coachError != Self.missingQuestion else {
-            replyInput = message
+            // Include only the reviewed, adjacent answer bubbles in the
+            // question prompt. Never combine unrelated clipboard copies.
+            if let fragment = ChatThread.unansweredFragment(chat.replyContext?.turns ?? []),
+               fragment.last?.text == message, fragment.dropFirst().allSatisfy({ $0.followsIncoming == true }) {
+                replyInput = fragment.map(\.text).joined(separator: "\n")
+            } else {
+                replyInput = message
+            }
             chatLanguage = nil
             incoming.reset()
             return

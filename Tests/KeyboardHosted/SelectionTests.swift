@@ -588,6 +588,34 @@ final class SelectionTests: XCTestCase {
         }
     }
 
+    @MainActor func testRepeatedAnswersNeedContextAfterAHiddenQuestion() async throws {
+        let f = try HighlightFixture()
+        let screen = ChatCapture(title:"Example", lines:[
+            .init(speaker:.me,text:"should I cancel my ticket?"),
+            .init(speaker:.me,text:"private question"),
+            .init(speaker:.them,text:"maybe"),
+            .init(speaker:.them,text:"yeah 😅")
+        ], clearSharedScreen:true)
+        let shot = try screen.forShare(excluding:[screen.lines[1].id], allowAutomatic:true)
+        defer { _ = try? ChatCaptureInbox.consume(shot); f.close() }
+        XCTAssertFalse(shot.canSuggestAutomatically)
+        try ChatCaptureInbox.publish(shot)
+        f.state.refreshCapture(force:true)
+        f.state.openCaptureReview()
+        f.state.replyToCapture(id:shot.id)
+        try await f.settle { !f.state.chat.isBusy && !f.state.incoming.isBusy }
+        XCTAssertTrue(f.requests.isEmpty)
+        XCTAssertEqual(f.state.chat.coachError, KeyboardState.missingQuestion)
+        XCTAssertEqual(f.state.replyInput, "maybe\nyeah 😅")
+        f.state.supplyQuestion("should I bring my boots?", for:"maybe\nyeah 😅")
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.requests.count,1)
+        let request = try XCTUnwrap(f.requests.first)
+        XCTAssertTrue(request.contains("bring my boots") && request.contains("maybe") && request.contains("yeah"))
+        XCTAssertFalse(request.contains("cancel my ticket") || request.contains("private question"))
+        XCTAssertTrue(try SavedChatStore.keychain.list().isEmpty)
+    }
+
     @MainActor func testExcludedQuestionDoesNotAttachYeahToAnOlderPlan() async throws {
         let f = try HighlightFixture()
         let screen = ChatCapture(title:"Example", lines:[
