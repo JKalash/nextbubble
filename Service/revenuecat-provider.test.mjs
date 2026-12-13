@@ -109,3 +109,15 @@ test('Invalid, partial, aborted and oversized responses fail closed without leak
   const outage = revenueCatProvider(config,async()=>{ throw new Error(config.apiKey) })
   await assert.rejects(outage(customer),unavailable)
 })
+
+test('pagination, product checks and provider cooldowns use the matching quota',async()=>{
+  const events=[]
+  const budget={reserve:async(domain,periodic)=>events.push([domain,periodic]),
+    pause:async(domain,seconds)=>events.push([domain,seconds])}
+  const responses=[Response.json(list([{...subscription,product_id:'prodB',entitlements:inline(year)}],'next')),
+    Response.json(list([{...subscription,id:'other',entitlements:list([plus])}])),
+    new Response(null,{status:429,headers:{'Retry-After':'70'}})]
+  const read=revenueCatProvider(config,async()=>responses.shift(),budget)
+  await assert.rejects(read(customer,undefined,true),unavailable)
+  assert.deepEqual(events,[['customer',true],['customer',true],['catalogue',true],['catalogue','70']])
+})

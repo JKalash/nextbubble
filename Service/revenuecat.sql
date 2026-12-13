@@ -25,3 +25,12 @@ CREATE TABLE IF NOT EXISTS rc_events (
   expires_at timestamptz NOT NULL DEFAULT clock_timestamp()+interval '60 seconds'
 );
 CREATE INDEX IF NOT EXISTS rc_event_expiry ON rc_events(expires_at);
+
+-- Shared across all workers using the dedicated QA key. A row holds the
+-- scheduled end of the current burst and any provider-requested pause.
+CREATE TABLE IF NOT EXISTS rc_limits (
+  domain text PRIMARY KEY CHECK(domain IN ('customer','catalogue')),
+  scheduled_until timestamptz NOT NULL DEFAULT '-infinity',
+  paused_until timestamptz NOT NULL DEFAULT '-infinity'
+);
+INSERT INTO rc_limits(domain) VALUES ('customer'), ('catalogue') ON CONFLICT DO NOTHING;

@@ -1,6 +1,6 @@
 import {createHash,timingSafeEqual} from 'node:crypto'
 import {Failure,requireInput} from './ai.mjs'
-import {revenueCatProvider} from './revenuecat-provider.mjs'
+import {providerBudget,revenueCatProvider} from './revenuecat-provider.mjs'
 
 const digest = value=>createHash('sha256').update(value).digest()
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -35,7 +35,7 @@ export function sandboxConfig(env) {
   return {projectID,appID,entitlementID,products,apiKey,webhookKey}
 }
 
-export function sandboxBilling(pool, config, lookup=revenueCatProvider(config)) {
+export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fetch,providerBudget(pool))) {
   const {projectID,appID,entitlementID,products} = config
   const authorization = digest('Bearer '+config.webhookKey)
   // Allocate a strictly ordered attempt before network I/O. A slower response
@@ -55,7 +55,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config)) 
       return
     }
     customer = owner.customer
-    const verified = await lookup(customer,signal)
+    const verified = await lookup(customer,signal,periodic)
     signal.throwIfAborted()
     if (verified === undefined) throw unavailable()
     await pool.query(`UPDATE rc_access SET subscription=$2, plan=$3, period=$4, renews=$5,
@@ -73,6 +73,9 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config)) 
         CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS y(priv)
         WHERE NOT has_table_privilege(rel,priv)) AS ready`)
       if (!row.ready) throw Error('Missing billing grants')
+      const limits=await pool.query(`SELECT domain,scheduled_until,paused_until FROM rc_limits
+        WHERE has_table_privilege('rc_limits','UPDATE')`)
+      if (limits.rowCount!==2) throw Error('Missing RevenueCat rate limits')
       await pool.query('SELECT profile,customer,subscription,plan,period,renews,expires_at,checked_at,attempted_at,attempt,applied FROM rc_access LIMIT 0')
       await pool.query('SELECT digest,lease,complete,expires_at FROM rc_events LIMIT 0')
     },

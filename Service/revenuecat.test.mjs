@@ -7,7 +7,7 @@ import pg from 'pg'
 import { api } from './http.mjs'
 import { store } from './store.mjs'
 import { serviceConfig } from './config.mjs'
-import { revenueCatProvider } from './revenuecat-provider.mjs'
+import { providerBudget,revenueCatProvider } from './revenuecat-provider.mjs'
 import { sandboxBilling,sandboxConfig } from './revenuecat.mjs'
 
 const socket=process.env.NB_TEST_SOCKET
@@ -22,6 +22,7 @@ const config=sandboxConfig(env)
 
 test('Only the dedicated sandbox service can load RevenueCat',()=>{
   assert.equal(serviceConfig(env).productID,undefined)
+  assert.throws(()=>revenueCatProvider(config),/provider budget/)
   for(const flags of [{NB_STAGE:'eu-staging'},{NB_STAGE:undefined},{NB_BILLING:'production'},
     {NB_BILLING:undefined},{APPLE_PRODUCT_ID:'direct'},{APPLE_STORE_ENVIRONMENT:'Sandbox'}]){
     assert.throws(()=>serviceConfig({...env,...flags}),/RevenueCat/)
@@ -196,7 +197,7 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
       assert.equal(url,root+'/customers/'+id+'/subscriptions?environment=sandbox&limit=100')
       return Response.json(list([trial]))
     }
-    const app=await start(sandboxBilling(pool,config,revenueCatProvider(config,fetchFake)))
+    const app=await start(sandboxBilling(pool,config,revenueCatProvider(config,fetchFake,providerBudget(pool))))
     const report=await app('billing/refresh',appToken,{})
     assert.equal(report.paid,true)
     assert.deepEqual(report.cap,plus)
@@ -210,5 +211,36 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     assert.equal(after.paid,false)
     assert.equal(after.revenueCat,undefined)
     assert.deepEqual(after.cap,free)
+  })
+  await t.test('replicas reserve provider capacity for restores and share Retry-After by domain',async()=>{
+    const reset=async()=>pool.query("UPDATE rc_limits SET scheduled_until='-infinity',paused_until='-infinity'")
+    await reset()
+    const a=providerBudget(pool), b=providerBudget(pool)
+    const begin=performance.now()
+    const batch=await Promise.allSettled(Array.from({length:96},(_,i)=>
+      (i%2 ? a : b).reserve('customer',true)))
+    const passed=batch.filter(r=>r.status==='fulfilled').length
+    assert.ok(passed>=24 && passed<=24+Math.floor((performance.now()-begin)/150))
+    await a.reserve('customer',false)
+    await b.reserve('catalogue',true)
+    let calls=0
+    const read=revenueCatProvider(config,async()=>{
+      calls++
+      return new Response('private response',{status:429,headers:{'retry-after':'90'}})
+    },a)
+    await assert.rejects(read(customer),/verification unavailable/)
+    await assert.rejects(b.reserve('customer',false))
+    await b.pause('customer','2')
+    const {rows:[row]}=await pool.query(`SELECT paused_until > now()+interval '80 seconds' AS held
+      FROM rc_limits WHERE domain='customer'`)
+    assert.equal(row.held,true)
+    await b.reserve('catalogue',false)
+    await assert.rejects(read(customer))
+    assert.equal(calls,1)
+    await reset()
+    await a.reserve('customer',false)
+    await b.pause('catalogue',null)
+    await assert.rejects(a.reserve('catalogue',false))
+    await reset()
   })
 })

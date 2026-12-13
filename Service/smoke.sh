@@ -180,7 +180,8 @@ JS
 createdb -U nbtest -h "$work" -p "$dbport" purchaseqa
 psql -X -U nbtest -h "$work" -p "$dbport" -d purchaseqa -v ON_ERROR_STOP=1 \
   -f schema.sql -f revenuecat.sql -f ../Deployment/runtime.sql \
-  -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON rc_access, rc_events TO nb_runtime' >/dev/null
+  -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON rc_access, rc_events TO nb_runtime' \
+  -c 'GRANT SELECT, UPDATE ON rc_limits TO nb_runtime' >/dev/null
 unset NB_EU_PROJECT_CONFIRMED NB_LOGIN_INGRESS MAX_DAILY_PRACTICE PRACTICE_BUILDS
 export DATABASE_URL="postgresql://nb_runtime:$(cat "$work/runtime")@127.0.0.1:$dbport/purchaseqa"
 export NB_STAGE=global NB_BILLING=revenuecat-sandbox PORT="$(port)" MASTER_KEY="$(openssl rand -base64 32)"
