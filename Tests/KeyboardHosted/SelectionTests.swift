@@ -138,6 +138,39 @@ private final class SelectionAI: URLProtocol {
 }
 
 final class SelectionTests: XCTestCase {
+    @MainActor func testEditedSuggestionLearnsWithoutApprovalsOrOrdinaryDrafts() async throws {
+        let owner = try Vault.captureContext()
+        let old = try EditMemory.load()
+        defer { _ = try? EditMemory.update(owner: owner) { $0 = old } }
+        let grant = try EditMemory.update(owner: owner) { $0 = EditMemory(); $0.setEnabled(true) }
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.state.type("ordinary draft")
+        f.host.proxy.field.text = ""
+        f.state.sync()
+        f.host.proxy.field.text = "Can we meet tomorrow?"
+        f.state.sync()
+        f.state.prepareDraft(polish: false, to: .es)
+        try await f.settle { f.state.outgoing.finished }
+        f.state.useDraftTranslation()
+        try await f.settle { f.state.hasUndo && !f.state.editing }
+        XCTAssertTrue(try EditMemory.load().pairs.isEmpty)
+        let before = f.host.proxy.field.text!
+        f.state.type(" please")
+        f.host.proxy.field.text = ""
+        f.state.sync()
+        try await f.settle { (try? EditMemory.load().pairs.count) == 1 }
+        let pair = try XCTUnwrap(EditMemory.load().pairs.first)
+        XCTAssertEqual(pair.before,before)
+        XCTAssertEqual(pair.after,before+" please")
+        XCTAssertEqual(pair.source,.translation)
+        XCTAssertEqual(pair.language,.es)
+        try EditMemory.update(owner:owner) { $0.remove(pair.id) }
+        try EditMemory.update(owner:owner,permission:grant.permission) { $0.learn(pair) }
+        XCTAssertTrue(try EditMemory.load().pairs.isEmpty)
+    }
+
+
     @MainActor func testOnlyVerifiedStyleEditsTeachFromAnInsertion() async throws {
         let owner = try Vault.captureContext()
         let old = try TypingStyle.load()

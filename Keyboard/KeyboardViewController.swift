@@ -507,6 +507,88 @@ final class KeyboardState: ObservableObject {
 
     // Reuse the draft already being tracked for editing. No keystroke log,
     // draft archive or inference that a cleared field means a sent message.
+    // Keep an exact insertion boundary, even when the caret moves. Only
+    // confirmed keyboard edits inside that span can become evidence.
+    private struct ObservedInsertion {
+        var id = UUID()
+        let permission: UUID
+        let owner: Vault.CaptureContext
+        let source: EditMemory.Source
+        let language: ChatLanguage
+        let before: String
+        let prefix: String
+        let suffix: String
+        var field: DraftExcerpt
+        var dirty = false
+        let started = Date()
+
+        var after: String {
+            String(full(field).dropFirst(prefix.count).dropLast(suffix.count))
+        }
+        func full(_ field: DraftExcerpt) -> String {
+            (field.before ?? "") + (field.selected ?? "") + (field.after ?? "")
+        }
+        mutating func advance(_ next: DraftExcerpt, key: TypingCorrection.Change?) -> Bool {
+            guard next.document == field.document, Date().timeIntervalSince(started) < 600 else { return false }
+            if let key {
+                let left = field.before ?? ""
+                guard !next.hasSelection, left.hasSuffix(key.remove),
+                      left.dropLast(key.remove.count).hasPrefix(prefix),
+                      (field.after ?? "").hasSuffix(suffix),
+                      (next.after ?? "") == (field.after ?? ""),
+                      (next.before ?? "") == String(left.dropLast(key.remove.count)) + key.insert,
+                      !key.insert.contains(where: \.isNewline) else { return false }
+                dirty = true
+            } else if full(next) != full(field) { return false }
+            field = next
+            return !after.isEmpty && after.utf8.count <= 360
+        }
+    }
+    private var editGrant: UUID?
+    private var tracked: ObservedInsertion?
+    private var settleEdit: Task<Void, Never>?
+    private var editWrite: Task<Void, Never>?
+
+    private func endTracking() {
+        settleEdit?.cancel()
+        settleEdit = nil
+        tracked = nil
+    }
+
+    private func saveTrackedEdit() {
+        guard let item = tracked, item.dirty, canObserveEdit, item.permission == editGrant else { return }
+        tracked?.dirty = false
+        let previous = editWrite
+        editWrite = Task.detached(priority: .utility) {
+            await previous?.value
+            let pair = EditMemory.Pair(id: item.id, source: item.source, language: item.language,
+                                       before: item.before, after: item.after)
+            _ = try? EditMemory.update(owner: item.owner, permission: item.permission) {
+                $0.replaceObservation(id: item.id, with: pair)
+            }
+        }
+    }
+
+    private func observeInsertionEdit(_ field: DraftExcerpt?, key: TypingCorrection.Change?) {
+        guard var item = tracked, !correctingWord else { return }
+        guard !editing, canObserveEdit, let field, item.permission == editGrant,
+              field.document == item.field.document else { endTracking(); return }
+        if item.full(field).isEmpty && key == nil {
+            saveTrackedEdit()
+            endTracking()
+            return
+        }
+        guard item.advance(field, key: key) else { endTracking(); return }
+        tracked = item
+        guard key != nil else { return }
+        settleEdit?.cancel()
+        settleEdit = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard let self, self.capture() == self.tracked?.field else { return }
+            self.saveTrackedEdit()
+        }
+    }
+
     private var styleGrant: UUID?
     private var styleOwner: Vault.CaptureContext?
     private var styleDocument: UUID?
@@ -523,20 +605,27 @@ final class KeyboardState: ObservableObject {
     }
 
     private func refreshStyleGrant() {
-        guard owner?.hasFullAccess == true, let context = try? Vault.captureContext(),
-              let grant = try? context.withCurrent({ try TypingStyle.load().permission }) else {
+        guard owner?.hasFullAccess == true, let context = try? Vault.captureContext() else {
+            editGrant = nil
+            endTracking()
             stopObservingDraft()
             styleGrant = nil
             styleOwner = nil
             return
         }
+        let grant = try? context.withCurrent { try TypingStyle.load().permission }
+        let edits = try? context.withCurrent { try EditMemory.load().permission }
+        if edits != editGrant || context != styleOwner { endTracking() }
+        editGrant = edits
         if grant != styleGrant || context != styleOwner { stopObservingDraft() }
         styleGrant = grant
         styleOwner = context
     }
 
-    private var canObserveDraft: Bool {
-        guard isVisible, styleGrant != nil, owner?.hasFullAccess == true,
+    private var canObserveDraft: Bool { styleGrant != nil && canObserveEdit }
+
+    private var canObserveEdit: Bool {
+        guard isVisible, owner?.hasFullAccess == true,
               let proxy = owner?.textDocumentProxy, proxy.isSecureTextEntry != true,
               (proxy.textContentType ?? nil) == nil,
               (proxy.keyboardType ?? .default) == .default,
@@ -614,6 +703,7 @@ final class KeyboardState: ObservableObject {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
         let field = capture()
+        observeInsertionEdit(field, key: key)
         observeDraft(field, key: key)
         let afterKeyEdit: Bool
         if let key, contextStarted != nil || undoAnchor != nil || !pendingKeys.isEmpty {
@@ -1936,6 +2026,11 @@ final class KeyboardState: ObservableObject {
             let original = current.selected ?? ""
             let erased = count > 0 ? anchor.source : ""
             let prefix = String((current.before ?? "").dropLast(erased.count))
+            let source: EditMemory.Source = isReply ? .reply : (polishing ? .polish : .translation)
+            let language = isReply ? chat.replyLanguage : (outgoing.direction?.to ?? preferences.primary)
+            let eligible = isReply ? chat.coaching?.replies.contains(where: { $0.reply == value }) == true
+                                   : outgoing.finished && outgoing.translation == value
+            let grant = editGrant
             let receipt = UndoEdit(document: current.document, expectedBefore: prefix + value, after: current.after,
                                    inserted: value, original: erased.isEmpty ? original : erased,
                                    copyVersion: preferences.suggestsRepliesAutomatically ? clipboard.changeCount : nil)
@@ -1979,6 +2074,12 @@ final class KeyboardState: ObservableObject {
                 self.close()
                 self.undoEdit = receipt
                 self.undoAnchor = confirmed
+                self.endTracking()
+                if eligible, let grant, grant == self.editGrant, let owner = self.styleOwner,
+                   receipt.expectedBefore == confirmed.before, EditMemory.safe(value) {
+                    self.tracked = ObservedInsertion(permission: grant, owner: owner, source: source,
+                        language: language, before: value, prefix: prefix, suffix: current.after ?? "", field: confirmed)
+                }
             }
         } catch { chat.error = error.localizedDescription }
     }
@@ -2222,11 +2323,14 @@ final class KeyboardState: ObservableObject {
     }
 
     func disappear() {
+        if let tracked, capture() == tracked.field { saveTrackedEdit() }
         isVisible = false
         clearSession()
     }
 
     private func clearSession() {
+        endTracking()
+        editGrant = nil
         stopObservingDraft()
         styleGrant = nil
         styleOwner = nil

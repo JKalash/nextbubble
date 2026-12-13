@@ -333,57 +333,35 @@ struct VoiceChecks {
               "Mixed-language cues never bypass automatic clipboard protections")
     }
 
-    static func checkWording() throws {
-        var style = TypingStyle()
-        style.setEnabled(true)
-        let oldData = try JSONEncoder().encode(style)
-        style = try JSONDecoder().decode(TypingStyle.self, from: oldData)
-        let original = "Can you call later?"
-        let mine = "can u call later?"
-        style.propose(before: original, after: mine)
-        check(!style.reviewsEdits && style.wording.pending.isEmpty, "A habit grant never grants raw edit storage")
-        let old = style.permission
-        style.setReview(true)
-        check(style.permission != old, "Changing consent invalidates stale keyboard writes")
-        for sensitive in ["token: sample", "123456", "me@example.org", "see www.example.org", "multiple\nlines"] {
-            style.propose(before: original, after: sensitive)
-            style.propose(before: sensitive, after: mine)
-            check((try? style.wording.approve(sensitive, in: .en)) == nil, "No sensitive wording")
+    static func editChecks() throws {
+        var memory = EditMemory()
+        func pair(_ before: String, _ after: String, date: Date = Date()) -> EditMemory.Pair? {
+            .init(source: .translation, language: .en, before: before, after: after, date: date)
         }
-        style.propose(before: original, after: original)
-        check(style.wording.pending.isEmpty, "Unchanged AI wording never becomes a candidate")
-        for _ in 0..<2 { style.propose(before: original, after: mine) }
-        let edit = style.wording.pending[0]
-        check(style.wording.pending.count == 1 && edit.spelling == ["you","u"], "Suggest a small replacement for confirmation")
-        check(style.wording.examples(for: .en, context: mine).isEmpty, "Pending wording never leaves the device")
-        try style.wording.approve(mine, in: .en, reviewing: edit.id)
-        check(style.wording.pending.isEmpty && style.wording.entries.first?.corrected == true, "Only the reviewed side is kept")
-        check((try? style.wording.approve(mine, in: .en, reviewing: edit.id)) == nil, "Stale edit can't reapprove")
-        try style.wording.approve("u", in: .en, insteadOf: "you")
-        try style.wording.approve("q", in: .es, insteadOf: "que")
-        try style.wording.approve("merci habibi", in: .arabizi)
-        let stored = try JSONEncoder().encode(style)
-        check(!String(decoding: stored, as: UTF8.self).contains(original), "Original suggestion discarded after approval")
-        style = try JSONDecoder().decode(TypingStyle.self, from: stored)
-        check(style.wording.examples(for: .en, context: "you up?") == ["you → u",mine], "Approved language only")
-        check(style.wording.examples(for: .en, context: "young", polish: true).isEmpty, "Polish requires matching whole words")
-        check(style.wording.examples(for: .en, context: "you?", polish: true) == ["you → u"], "Polish uses only an approved spelling")
-        check(style.wording.examples(for: .arabizi, context: "") == ["merci habibi"], "Mixed profile is independent")
-        for i in 1...8 {
-            try style.wording.approve("example line \(i)", in: .en)
-            style.propose(before: original, after: "another line \(i)")
+        let first = pair("let me check", "lemme check")!
+        memory.learn(first)
+        check(!memory.enabled && memory.pairs.isEmpty, "A habit grant never enables edit memory")
+        memory.setEnabled(true)
+        for text in ["password abc", "123", "ticket ２", "me@example.org", "see www.example.org", "on Baker Street", "calle mayor", "go to https://test.io", "multiple\nlines"] {
+            check(pair("can we talk",text) == nil && pair(text,"can we talk") == nil, "Both sides screened")
         }
-        let chosen = style.wording.examples(for: .en, context: "")
-        check(chosen.count == 3 && chosen.first == mine && style.wording.pending.count == 5, "Bounded queue and priority for corrections")
-        style.setReview(false)
-        check(style.wording.pending.isEmpty && !style.reviewsEdits, "Stop clears unconfirmed corrections")
-        style.wording.paused = true
-        check(style.wording.examples(for: .en, context: "").isEmpty, "Paused examples are ignored")
-        style.eraseHabits()
-        check(!style.enabled && !style.wording.entries.isEmpty && style.wording.paused, "Erasing counts preserves explicit choices")
-        let id = style.wording.entries[0].id
-        style.wording.remove(id)
-        check((try? style.wording.approve("old", in: .en, replacing: id)) == nil, "Cannot recreate deleted wording from a stale screen")
+        check(pair("same","same") == nil, "Acceptance doesn't teach an edit")
+        memory.learn(first)
+        memory.learn(first)
+        check(memory.styled("let me go",language:.en,mixed:false) == "let me go", "One change isn't a rule")
+        let second = pair("let me call","lemme call")!
+        memory.learn(second)
+        check(memory.styled("let me go",language:.en,mixed:false) == "lemme go", "Repeated equivalent change takes effect locally")
+        check(memory.styled("let me go",language:.es,mixed:false) == "let me go", "Language profiles stay separate")
+        let previous = memory.permission
+        memory.remove(second.id)
+        check(memory.permission != previous && memory.styled("let me go",language:.en,mixed:false) == "let me go", "Deletion retracts evidence")
+        for _ in 0..<50 { memory.learn(pair("wait for me","hang on")!) }
+        check(memory.pairs.count == EditMemory.limit, "Bounded memory")
+        memory.setEnabled(false)
+        check(memory.hints(language:.en,mixed:false).isEmpty, "Disable pauses use")
+        memory.prune(now: Date().addingTimeInterval(EditMemory.lifetime+1))
+        check(memory.pairs.isEmpty, "Expired history is removed")
     }
 
     static func checkTypingStyle() throws {
@@ -464,7 +442,7 @@ struct VoiceChecks {
     static func main() async throws {
         try practiceChecks()
         try checkTypingStyle()
-        try checkWording()
+        try editChecks()
         arabiziChecks()
         check(VoiceBank.words("¿Tienes SITIO? 😈 qué") == ["tienes", "sitio", "😈", "que"],
               "Words are lowercased, accents folded, emoji kept")
