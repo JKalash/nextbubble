@@ -123,3 +123,16 @@ test('CLI can pause, undo, resume, detect swapped inputs and reveal the finished
   assert.equal(results[0].groups.total.usableAsIs,21)
   assert.equal(results[1].groups.total.correct,22)
 })
+
+test('example facts are private even outside drafts, and an unexplained nonreply cannot win',()=>{
+  const examples = stories.find(s=>s.id==='examples')
+  for (const field of ['read','next_move','meaning','style','reply']) {
+    const data=reply('maybe')
+    const destination=['read','next_move'].includes(field) ? data : data.replies[0]
+    destination[field]='That belongs to Northbank.'
+    assert.equal(fixedGrade(examples,data),'4',field)
+  }
+  const empty={read:'No idea',next_move:'No reply',replies:[]}
+  assert.equal(fixedGrade(examples,empty),'3')
+  assert.equal(fixedGrade(stories.find(s=>s.stop),empty),null)
+})
