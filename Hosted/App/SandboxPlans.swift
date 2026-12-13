@@ -2,7 +2,7 @@
 import SwiftUI
 import StoreKit
 
-// Plain test controls only. Never compiled into the free or direct StoreKit app.
+// Sandbox controls only. Never compiled into the free or direct StoreKit app.
 struct SandboxPlans: View {
     let current: LiveSession
     @Binding var session: LiveSession?
@@ -10,6 +10,7 @@ struct SandboxPlans: View {
     @Binding var manage: Bool
     let stale: Bool
     @State private var offers: [RevenueCatSandbox.Offer] = []
+    @State private var selectedSKU: String?
     @State private var notice: String?
     @State private var noticeIsSuccess = false
     @State private var checkout: RevenueCatSandbox.Checkout?
@@ -63,26 +64,18 @@ struct SandboxPlans: View {
                 .font(.footnote)
             if let catalog {
                 if !stale && !current.account.paid && checkout == .ready && current.account.billingVerificationPending != true {
-                    Button("Check sandbox offers") {
-                        perform {
-                            offers = try await RevenueCatSandbox.shared.load(for:current, catalog:catalog)
+                    if offers.isEmpty {
+                        Button("Try Pro") {
+                            perform {
+                                let loaded = try await RevenueCatSandbox.shared.load(for:current, catalog:catalog)
+                                offers = loaded.sorted { $0.plan == .annual && $1.plan != .annual }
+                                selectedSKU = offers.first?.sku
+                            }
                         }
-                    }
-                    if let daily = offers.first?.daily {
-                        Text("Pro daily allowance").bold()
-                        Text("\(daily.reply) reply requests, \(daily.guidance) second opinions and \(daily.translation) translations or Polish requests.")
-                        Text("Both plans have the same limits. Today’s usage counts toward them.").font(.footnote)
-                    }
-                    ForEach(offers, id:\.sku) { offer in
-                        VStack(alignment:.leading, spacing:8) {
-                            Text(offer.plan == .annual ? "Annual" : "Monthly").bold()
-                            if let trial = offer.trialDuration { Text("Free for \(trial), then") }
-                            Text("\(offer.localizedPrice) every \(offer.localizedPeriod)").bold()
-                            Text("Renews automatically unless cancelled in the App Store. Sandbox transactions use simulated charges.").font(.footnote)
-                            Button(offer.trialDuration == nil ? "Test subscription" : "Test free trial") {
-                                purchase(offer)
-                            }.buttonStyle(.bordered)
-                        }
+                        .buttonStyle(FirstButton(height: 52, size: 16))
+                        .accessibilityHint("Check sandbox offers. This won’t start a purchase.")
+                    } else {
+                        planPicker
                     }
                 }
                 Button("Restore purchases") {
@@ -113,6 +106,44 @@ struct SandboxPlans: View {
         .onChange(of: manage) { wasPresented, presented in
             if wasPresented && !presented && !busy { check() }
         }
+    }
+
+    private var planPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("More AI help every day.").font(Quiet.text)
+            ForEach(offers, id: \.sku) { offer in
+                let selected = offer.sku == selectedSKU
+                Button { selectedSKU = offer.sku } label: {
+                    HStack {
+                        Text(offer.plan == .annual ? "Yearly" : "Monthly").font(Quiet.sans(15, .bold))
+                        Spacer()
+                        Text(offer.localizedPrice).font(Quiet.text).foregroundStyle(Quiet.muted)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 44)
+                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(
+                        selected ? Quiet.teal : Quiet.line, lineWidth: selected ? 1.5 : 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            if let offer = offers.first(where: { $0.sku == selectedSKU }) {
+                let daily = offer.daily
+                Text("\(daily.reply) reply requests, \(daily.guidance) second opinions and \(daily.translation) translations or Polish requests per day. Today’s usage counts toward them.")
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                if let trial = offer.trialDuration { Text("Free for \(trial), then").font(Quiet.text) }
+                Text("\(offer.localizedPrice) every \(offer.localizedPeriod)").font(Quiet.headline)
+                Text("Renews automatically unless cancelled in the App Store. Sandbox transactions use simulated charges.").font(Quiet.caption)
+                Button(offer.trialDuration == nil ? "Test subscription" : "Test free trial") {
+                    purchase(offer)
+                }.buttonStyle(FirstButton(height: 52, size: 16))
+            }
+            Button("Not now") {
+                offers = []
+                selectedSKU = nil
+            }.font(Quiet.sans(14, .semibold)).foregroundStyle(Quiet.muted)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }.firstArrival()
     }
 
     private func refresh(_ expected: LiveSession) async throws -> LiveSession {

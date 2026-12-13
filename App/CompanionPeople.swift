@@ -1,0 +1,132 @@
+import SwiftUI
+
+struct CompanionPeople: View {
+    @State private var owner: Vault.CaptureContext?
+    @State private var people: [SavedChat] = []
+    @State private var selected: UUID?
+    @State private var forgotten: SavedChat?
+    @State private var error: String?
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        CompanionInner(gap: 10) {
+            Text("People").companionTitle().padding(.bottom, 6)
+            ForEach(people) { person in
+                Button { selected = person.id } label: {
+                    HStack(spacing: 12) {
+                        avatar(person, size: 38)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(verbatim: person.name).font(Quiet.headline)
+                            Text(detail(person)).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
+                    .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+                }.firstArrival()
+            }
+            if people.isEmpty && error == nil { Text("Nobody yet.").font(Quiet.sans(16)).foregroundStyle(Quiet.muted) }
+            if let error { Text(error).font(Quiet.text) }
+        }
+        .navigationDestination(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
+            if let person = people.first(where: { $0.id == selected }) {
+                personPage(person)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let forgotten {
+                CompanionUndo(text: "\(forgotten.name) forgotten.") { undo(forgotten) }
+            }
+        }
+        .task(id: forgotten?.id) {
+            guard forgotten != nil else { return }
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            forgotten = nil
+        }
+        .onAppear { load() }
+        .onChange(of: phase) { _, value in
+            if value == .active { load() } else { forgotten = nil }
+        }
+    }
+
+    private func avatar(_ person: SavedChat, size: CGFloat) -> some View {
+        Text(verbatim: String(person.name.prefix(1)).uppercased())
+            .font(Quiet.sans(size == 38 ? 16 : 28, .bold)).minimumScaleFactor(0.6)
+            .frame(width: size, height: size).background(Quiet.stone, in: Circle()).accessibilityHidden(true)
+    }
+
+    private func detail(_ person: SavedChat) -> String {
+        if let language = person.thread.turns.last(where: { $0.speaker == .me && $0.language != nil })?.language {
+            return "You write in " + language.name
+        }
+        let count = person.thread.turns.count
+        return count == 1 ? "1 saved message" : "\(count) saved messages"
+    }
+
+    private func personPage(_ person: SavedChat) -> some View {
+        VStack(spacing: 0) {
+            CompanionBack(label: "People")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    avatar(person, size: 72)
+                    Text(verbatim: person.name).companionTitle()
+                    Text(detail(person)).font(Tour.meaning(20)).foregroundStyle(Quiet.teal)
+                    if let error { Text(error).font(Quiet.text) }
+                    Spacer(minLength: 20)
+                    Button { forget(person) } label: {
+                        Text(verbatim: "Forget " + person.name)
+                            .font(Quiet.headline).foregroundStyle(Quiet.danger)
+                            .frame(maxWidth: .infinity, minHeight: 54).background(Quiet.stone, in: Capsule())
+                    }.accessibilityHint("Removes this conversation and its examples from this iPhone.")
+                }
+                .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 26)
+                .containerRelativeFrame(.vertical, alignment: .top)
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .foregroundStyle(Quiet.ink).background(Quiet.paper.ignoresSafeArea()).buttonStyle(.plain)
+    }
+
+    private func load() {
+        do {
+            let context = try Vault.captureContext()
+            guard owner == nil || context == owner else { throw TranslateIssue("Your account changed.") }
+            owner = context
+            people = try context.withCurrent { try SavedChatStore.keychain.list() }
+            if !people.contains(where: { $0.id == selected }) { selected = nil }
+        } catch {
+            selected = nil
+            forgotten = nil
+            people = []
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func forget(_ person: SavedChat) {
+        guard let owner else { return }
+        do {
+            try owner.withCurrent {
+                guard try SavedChatStore.keychain.load(id: person.id) == person else {
+                    throw TranslateIssue("This chat changed. Check it again before removing it.")
+                }
+                try SavedChatStore.keychain.remove(id: person.id)
+            }
+            selected = nil
+            forgotten = person
+            self.error = nil
+        } catch { self.error = error.localizedDescription }
+        load()
+    }
+
+    private func undo(_ person: SavedChat) {
+        guard let owner else { return }
+        forgotten = nil
+        do {
+            guard try owner.withCurrent({ try SavedChatStore.keychain.save(person) }) else {
+                throw TranslateIssue("This chat already exists.")
+            }
+            self.error = nil
+        } catch { self.error = error.localizedDescription }
+        load()
+    }
+}

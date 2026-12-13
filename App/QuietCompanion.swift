@@ -87,6 +87,10 @@ struct QuietSummary {
     var knowledge = "Writing habits and saved chats"
     var actions = "Automatic help and learning"
     var lastOpened: Date?
+    var style = ""
+    var people = 0
+    var learning = false
+    var hasSamples = false
 
     @MainActor static func read(_ checks: SetupDetection) -> Self {
         var summary = Self()
@@ -98,6 +102,10 @@ struct QuietSummary {
                 let edits = try EditMemory.load()
                 let typing = try TypingStyle.load()
                 let chats = try SavedChatStore.keychain.count()
+                summary.people = chats
+                summary.learning = typing.enabled || edits.enabled
+                summary.hasSamples = typing.samples > 0 || !edits.pairs.isEmpty || edits.hasPractice || !preferences.myTexts.isEmpty
+                summary.style = CompanionStyle.labels(typing, edits).prefix(4).map(\.title).joined(separator: " · ")
                 var counts: [String] = []
                 if !edits.pairs.isEmpty {
                     counts.append(edits.pairs.count == 1 ? "1 edit kept" : "\(edits.pairs.count) edits kept")
@@ -156,116 +164,6 @@ struct QuietBrand: View {
             }.frame(width: 26, height: 26).accessibilityHidden(true)
             Text("NextBubble").font(Quiet.sans(16, .bold, relativeTo: .headline)).tracking(-0.3).accessibilityAddTraits(.isHeader)
         }.fixedSize()
-    }
-}
-
-struct QuietHome<Capture: View, Balance: View>: View {
-    let checks: SetupDetection
-    let summary: QuietSummary
-    let sessionEnded: Bool
-    @ViewBuilder let capture: Capture
-    @ViewBuilder let balance: Balance
-    @Environment(\.dynamicTypeSize) private var size
-
-    private var ready: Bool { checks.firstUnfinished == .done }
-
-    var body: some View {
-        QuietPage {
-            ViewThatFits(in: .horizontal) {
-                HStack { QuietBrand(); Spacer(); account }.fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading) { QuietBrand(); account }
-            }
-            status
-            capture
-            balance
-            VStack(spacing: 8) {
-                QuietLink(title: "What it knows", detail: summary.knowledge, route: .voice,
-                          hint: "Your writing habits, people, screenshots", fill: Quiet.peach, accent: Quiet.clay)
-                QuietLink(title: "What it does", detail: summary.actions, route: .settings,
-                          hint: "Automatic help, highlighted text, learning, sharing", fill: Quiet.mint, accent: Quiet.deep)
-                QuietLink(title: "What it needs", detail: ready ? "Keyboard and paste access" : "Setup in progress",
-                          route: .needs, hint: "Setup, permissions and connection", fill: ready ? Quiet.stone : Quiet.amber,
-                          accent: Quiet.ink)
-            }
-            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                pill("How do I…?", .help)
-                pill("Find something", .finder)
-            }
-        }
-        .toolbar(.hidden, for: .navigationBar)
-    }
-
-    @ViewBuilder private var account: some View {
-        #if NEXTBUBBLE_HOSTED
-        NavigationLink("Account & plan", value: CompanionRoute.connection)
-            .font(Quiet.label).foregroundStyle(Quiet.deep).padding(.horizontal, 14)
-            .frame(minHeight: 44).background(Quiet.mint, in: Capsule()).fixedSize()
-        #endif
-    }
-
-    private func pill(_ title: String, _ route: CompanionRoute) -> some View {
-        NavigationLink(value: route) {
-            Text(title).font(Quiet.action).multilineTextAlignment(.center)
-                .padding(.horizontal, 8).padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .overlay(Capsule().strokeBorder(Quiet.line))
-                .contentShape(Rectangle())
-        }
-    }
-
-    private var next: (String, String) {
-        switch checks.firstUnfinished {
-        case .add where !checks.added:
-            return ("Add NextBubble to your keyboards.", "Turn on Full Access in the same visit to Settings.")
-        case .add, .switching:
-            return ("Try your keyboard.", "Open NextBubble with the globe to check Full Access.")
-        case .sample, .pasteHelp, .permission:
-            return ("Check paste access.", "Try a sample and choose when to allow pasting.")
-        case .mode:
-            return ("Choose when to get help.", "You decide what goes to OpenAI and what stays on this iPhone.")
-        case .signIn:
-            #if NEXTBUBBLE_HOSTED
-            return (checks.signedIn ? "Choose whether to use live help." : "Sign in for live help.", "You can already type with the keyboard.")
-            #else
-            return ("Connect live help.", "Check the AI connection for this development build.")
-            #endif
-        default:
-            return ("Ready to try in a chat.", checks.automatic == true
-                    ? "Copy a message and switch to NextBubble."
-                    : "Copy a message, switch to NextBubble and tap Paste.")
-        }
-    }
-
-    @ViewBuilder private var status: some View {
-        if checks.pendingDeletion || sessionEnded {
-            QuietLink(title: checks.pendingDeletion ? "Account deletion unconfirmed" : "Your session ended",
-                      detail: checks.pendingDeletion ? "Live replies are off. Review your options." : "Sign in again to see your saved conversations.",
-                      route: .connection, fill: Quiet.amber)
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Circle().fill(ready ? Quiet.teal : Quiet.clay).frame(width: 10, height: 10)
-                        .padding(3).background((ready ? Quiet.teal : Quiet.clay).opacity(0.18), in: Circle())
-                    Text(ready ? "Keyboard" : "Next step").font(Quiet.label)
-                        .foregroundStyle(ready ? Quiet.deep : Quiet.clay)
-                }
-                Group {
-                    if ready, let date = summary.lastOpened, date <= Date() {
-                        Text("Last opened \(date, style: .relative) ago.")
-                    } else { Text(next.0) }
-                }.font(Quiet.sans(25, .semibold, relativeTo: .title2)).tracking(-0.55).accessibilityAddTraits(.isHeader)
-                Text(next.1).font(Quiet.text).foregroundStyle(Quiet.muted)
-                if !ready {
-                    NavigationLink("Finish setup", value: CompanionRoute.setup)
-                        .font(Quiet.action).foregroundStyle(Quiet.paper)
-                        .padding(.horizontal, 18).frame(minHeight: 44).background(Quiet.ink, in: Capsule())
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-            .background(ready ? Quiet.mint : Quiet.card, in: RoundedRectangle(cornerRadius: 24))
-        }
     }
 }
 

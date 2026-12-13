@@ -13,7 +13,7 @@ struct ASAuthorization {
     let credential: Any
 }
 struct SignInWithAppleButton: View {
-    enum Label { case `continue` }
+    enum Label { case `continue`, signIn }
     private let start: (ASAuthorizationAppleIDRequest) -> Void
     private let complete: (Result<ASAuthorization, Error>) -> Void
 

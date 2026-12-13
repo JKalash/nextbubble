@@ -66,11 +66,11 @@ struct ConversationPrivacyCover: ViewModifier {
 
 enum CompanionRoute: Hashable {
     case demo, setup, capture, conversations, voice, privacy, settings, connection
-    case help, finder, needs, lesson(Int)
+    case help, finder, needs, lesson(Int), style, people, account, teach, shareDemo
 }
 
 struct HomeView: View {
-    @AppStorage("companionSeenDemo") private var seenDemo = false
+    @AppStorage(FirstRun.key("done")) private var seenDemo = false
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("onboardingSetupActive") private var setupActive = false
     @State private var didRestore = false
@@ -88,7 +88,7 @@ struct HomeView: View {
 
     private var watchedProfile: Vault.CaptureContext? {
         guard scenePhase == .active, profile?.hasLogin == true,
-              path.last != .connection, path.last != .demo, path.last != .setup else { return nil }
+              path.last != .connection, path.last != .account, path.last != .demo, path.last != .setup else { return nil }
         return profile
     }
     #endif
@@ -113,7 +113,21 @@ struct HomeView: View {
         .onAppear {
             if !didRestore {
                 didRestore = true
-                if seenDemo && setupActive { path = [.setup] }
+                if SetupDetection.current().pendingDeletion {
+                    seenDemo = true
+                    setupActive = false
+                } else if seenDemo && setupActive { path = [.setup] }
+                #if ONBOARDING_TESTS
+                refresh()
+                // Allow isolated tests of editors that no longer appear on the landing screen.
+                switch ProcessInfo.processInfo.environment["UX_ENTRY"] {
+                case "voice": path = [.voice]
+                case "capture": path = [.capture]
+                case "conversations": path = [.conversations]
+                case "settings": path = [.settings]
+                default: break
+                }
+                #endif
             }
             refresh()
         }
@@ -137,7 +151,8 @@ struct HomeView: View {
             if !routes.contains(.setup) || (old.contains(.connection) && !routes.contains(.connection)) {
                 setupChoice = nil
             }
-            if routes.isEmpty || old.last == .connection { refresh(leavingAccount: old.last == .connection) }
+            let accountExit = old.last == .connection || old.last == .account
+            if routes.isEmpty || accountExit { refresh(leavingAccount: accountExit) }
             else { refreshShortcut() }
         }
     }
@@ -174,11 +189,11 @@ struct HomeView: View {
     }
 
     private var welcome: some View {
-        OnboardingTour(setup: finishDemo, lookAround: {
+        FirstRun(entry: .hello) {
             seenDemo = true
             setupActive = false
             refresh()
-        })
+        }
     }
 
     private var capturePage: some View {
@@ -219,17 +234,22 @@ struct HomeView: View {
     @ViewBuilder private func destination(_ route: CompanionRoute) -> some View {
         switch route {
         case .demo:
-            OnboardingTour(replay: true, exit: { path = [] }, setup: finishDemo)
+            FirstRun(entry: .hello) { path = [] }
         case .setup:
-            SetupFlow(onFinish: { path = [] }, replay: { path = [.demo] }) { choice in
-                setupChoice = choice
-            }
+            FirstRun(entry: .keyboard) { path = [] }
                 .safeAreaInset(edge: .top) { pendingShortcut }
+        case .style: CompanionStyle()
+        case .people: CompanionPeople()
+        case .account: CompanionAccount()
+        case .teach:
+            MayaChat(finish: { practiceCarry.clear(); path = [] })
+                .onDisappear { practiceCarry.clear() }
+        case .shareDemo: DiscoveryShare()
         case .capture:
             CompanionPage { capturePage }
                 .navigationTitle("Capture").navigationBarTitleDisplayMode(.inline)
         case .help:
-            QuietHelp()
+            DiscoveryDeck()
         case .needs:
             QuietNeeds()
         case .finder:
@@ -273,7 +293,7 @@ struct HomeView: View {
             sessionEnded = !leavingAccount && path.last != .connection &&
                 profile?.hasLogin == true && current?.hasLogin == false
             #endif
-            if !leavingAccount, path.contains(where: { [CompanionRoute.conversations, .voice, .settings, .privacy, .capture].contains($0) }) {
+            if !leavingAccount, (path.last == .account || path.contains(where: { [CompanionRoute.conversations, .style, .people, .teach, .voice, .settings, .privacy, .capture].contains($0) })) {
                 path = []
             }
         }

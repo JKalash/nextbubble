@@ -138,9 +138,9 @@ private struct AccountCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
+        VStack(alignment: .leading, spacing: 12) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+            .padding(20).background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
     }
 }
 
@@ -159,7 +159,8 @@ struct AccountView: View {
     @State private var sources: AutomaticSources?
     @State private var message: String?
     @State private var busy = false
-    @State private var chooseMode = false
+    @State private var approvalOwner: Vault.CaptureContext?
+    @State private var showConsent = false
     @State private var confirmDelete = false
     @State private var deleteTarget: LiveSession?
     @State private var deletionUnconfirmed = false
@@ -193,7 +194,7 @@ struct AccountView: View {
                 session = active
                 attempt = nil
                 carry.clear()
-                chooseMode = false
+                showConsent = false
                 confirmErase = false
                 confirmDelete = false
                 deleteTarget = nil
@@ -219,10 +220,7 @@ struct AccountView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Account and plan")
-                    .font(Quiet.title).tracking(-0.6)
-                    .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 12) {
                 if let current = session, current.pendingDeletion == true {
                     deletionReminder(current)
                 } else if let current = session {
@@ -237,15 +235,32 @@ struct AccountView: View {
                         .background(Quiet.stone, in: RoundedRectangle(cornerRadius: 16))
                 }
                 if let current = session { accountActions(current) }
-                policies
-                localData
+                NavigationLink("How you text", value: CompanionRoute.style)
+                    .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)
+                NavigationLink("Replay setup", value: CompanionRoute.demo)
+                    .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)
+                DisclosureGroup("Privacy and data") {
+                    policies
+                    localData
+                }.font(Quiet.action).padding(.horizontal, 18)
             }
-            .padding(.horizontal, 18).padding(.vertical, 16)
+            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 30)
             .frame(maxWidth: 570).frame(maxWidth: .infinity)
         }
         .background(Quiet.paper.ignoresSafeArea())
+        .foregroundStyle(Quiet.ink)
         .tint(Quiet.teal)
-        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await perform { try await load() } }
+        .toolbar(.hidden, for: .navigationBar)
+        .safeAreaInset(edge: .top, spacing: 0) { CompanionBack(label: setupChoice == nil ? "Home" : "Back") }
+        .sheet(isPresented: $showConsent) {
+            LiveHelpPrompt(accept: {
+                showConsent = false
+                if let owner = approvalOwner { changeHelp(true, owner: owner) }
+                approvalOwner = nil
+            }, decline: { showConsent = false; approvalOwner = nil })
+                .presentationDetents([.medium, .large])
+        }
         .task(id: watchedToken) { await watchLogin() }
         .onChange(of:session?.token, initial:true) { previous, current in
             if previous != nil && previous != current {
@@ -341,6 +356,11 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func signedIn(_ current: LiveSession) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "person").font(.system(size: 22, weight: .medium))
+                .frame(width: 56, height: 56).background(Quiet.stone, in: Circle()).accessibilityHidden(true)
+            Text("Signed in with Apple").font(Quiet.sans(20, .semibold)).accessibilityAddTraits(.isHeader)
+        }.padding(.bottom, 6)
         // During setup, let people see the proposal before any plan or meter.
         let settingUp = setupChoice != nil || offerAll
         if settingUp { sharing(current) }
@@ -378,18 +398,15 @@ struct AccountView: View {
     private var signInCard: some View {
         AccountCard {
             if LiveService.ready {
-                Text("Not signed in").font(Quiet.headline)
-                Text("You can type and look around without an account. Sign in with Apple for live help and your daily allowance.")
-                Text("Chats and wording stay on this iPhone. You choose what to share after signing in.")
-                    .font(Quiet.text).foregroundStyle(Quiet.muted)
+                Text("Not signed in").font(Quiet.sans(20, .semibold))
                 if let challenge = attempt {
-                    SignInWithAppleButton(.continue) { request in
+                    SignInWithAppleButton(.signIn) { request in
                         request.nonce = challenge.nonce
                     } onCompletion: { result in
                         run { try await signIn(result, challenge) }
                     }
                     .signInWithAppleButtonStyle(appearance == .dark ? .white : .black)
-                    .frame(height: 50)
+                    .frame(height: 52)
                     .clipShape(Capsule())
                 } else if !busy {
                     Button("Try connecting again") { run { try await load() } }
@@ -403,27 +420,23 @@ struct AccountView: View {
     }
 
     private func accountActions(_ current: LiveSession) -> some View {
-        AccountCard {
-            Text("Signed in with Apple").font(Quiet.headline)
-            Text("Your saved conversations and wording belong to this account on this iPhone.")
-                .font(Quiet.caption).foregroundStyle(Quiet.muted)
-            Divider()
-            Button("Sign out") { run { try await disconnect(current, delete:false) } }
-                .font(Quiet.headline).frame(minHeight: 44)
-            Text(current.pendingDeletion == true
-                 ? "Signing out removes this reminder. It won’t retry deletion."
-                 : "Hides your chats and wording until you sign back in here. You can still type.")
-                .font(Quiet.caption).foregroundStyle(Quiet.muted)
-            if current.pendingDeletion != true {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { run { try await disconnect(current, delete:false) } } label: {
+                Text("Sign out").frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(Rectangle())
+            }.accessibilityHint("Hides your chats and wording until you sign back in here.")
+            if current.pendingDeletion == true {
+                Text("Signing out removes this reminder. It won’t retry deletion.")
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted).padding(.bottom, 14)
+            } else {
                 Divider()
-                Button("Delete account", role:.destructive) { requestDeletion(current) }
-                    .font(Quiet.headline).frame(minHeight: 44)
+                Button { requestDeletion(current) } label: {
+                    Text("Delete account").foregroundStyle(Quiet.danger)
+                        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(Rectangle())
+                }
             }
-            if showsBilling {
-                Text("Deleting your account doesn’t cancel an Apple subscription.")
-                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
-            }
-        }.disabled(busy)
+        }
+        .buttonStyle(.plain).font(Quiet.sans(16)).foregroundStyle(Quiet.ink).padding(.horizontal, 18)
+        .background(Quiet.card, in: RoundedRectangle(cornerRadius: 24)).disabled(busy)
     }
 
     private var policies: some View {
@@ -545,18 +558,35 @@ struct AccountView: View {
     }
 
     private var liveControls: some View {
-        Group {
-            Toggle("Allow live replies", isOn: Binding(get:{ session?.consent == true }, set:{ setConsent($0) }))
-                .font(Quiet.headline)
-                .disabled(busy && session?.consent != true)
-                .alert("When should this account suggest replies?", isPresented:$chooseMode) {
-                    Button("Only when I tap") { setConsent(true, automatic:false) }
-                    Button("When I copy") { setConsent(true, automatic:true) }
-                    Button("Cancel", role:.cancel) {}
-                } message: {
-                    Text("“When I copy” lets the keyboard send new copies and paused drafts in other languages to OpenAI while it’s open. Screenshots and highlighted text have separate switches.")
+        Toggle("AI help", isOn: Binding(get: { session?.consent == true }, set: { enabled in
+            do {
+                let owner = try Vault.captureContext()
+                if enabled {
+                    approvalOwner = owner
+                    showConsent = true
+                } else {
+                    changeHelp(false, owner: owner)
                 }
-            disclosure
+            } catch { message = error.localizedDescription }
+        }))
+        .font(Quiet.sans(16)).disabled(busy && session?.consent != true)
+    }
+
+    private func changeHelp(_ enabled: Bool, owner: Vault.CaptureContext) {
+        do {
+            guard let current = session, current.pendingDeletion != true,
+                  try StoreAccess.current(current).consentID == current.consentID else {
+                throw TranslateIssue("Your account changed. Check your settings again.")
+            }
+            try LiveHelpChoice.save(enabled, for: owner)
+            session = LiveSession.current()
+            carry.advance(from: owner, to: session)
+            proposedMode = nil
+            sources = try automaticSources()
+            message = nil
+        } catch {
+            session = LiveSession.current()
+            message = error.localizedDescription
         }
     }
 
@@ -585,18 +615,6 @@ struct AccountView: View {
         }
     }
 
-    private var disclosure: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("NextBubble sends selected text and writing examples through our service to OpenAI. Screenshots are read on your iPhone. Only the extracted text can be sent.")
-            if let mode = sources?.proposedMode {
-                Text(mode ? "When I copy" : "Only when I tap").font(Quiet.action)
-            }
-            Text(sources?.description ?? "Check automatic sharing in What it does before allowing live replies.")
-            Text("Share only what you have permission to use.")
-        }
-        .font(Quiet.text).foregroundStyle(Quiet.muted)
-    }
-
     private func meter(_ title: String, _ key: KeyPath<Allowance, Int>, in account: LiveAccount) -> some View {
         let left = account.remaining[keyPath: key]
         let cap = account.cap[keyPath: key]
@@ -612,13 +630,13 @@ struct AccountView: View {
                 if !vertical { Spacer(minLength: 0) }
                 Text(detail).monospacedDigit().foregroundStyle(Quiet.muted)
                     .accessibilityHidden(true)
-            }.font(Quiet.text)
+            }.font(Quiet.sans(14)).foregroundStyle(Quiet.muted)
             GeometryReader { proxy in
                 Capsule().fill(Quiet.stone)
                     .overlay(alignment: .leading) {
                         Capsule().fill(Quiet.teal).frame(width: proxy.size.width * fill)
                     }
-            }.frame(height: 6).accessibilityHidden(true)
+            }.frame(height: 8).accessibilityHidden(true)
         }
     }
 
@@ -632,8 +650,9 @@ struct AccountView: View {
         #else
         let paidName = "NextBubble Plus"
         #endif
-        let title = showsBilling && account.paid ? paidName :
-            end == nil ? "Today’s free allowance" : "Tester allowance"
+        let trial = account.revenueCat?.period == .trial
+        let title = showsBilling && account.paid ? paidName + (trial ? " · trial" : "") :
+            end == nil ? "Free" : "Tester allowance"
         return AccountCard {
             if stale {
                 Text("Daily allowance").font(Quiet.headline)
@@ -641,14 +660,20 @@ struct AccountView: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(title).font(Quiet.headline).fixedSize()
+                        Text(title).font(Quiet.sans(24, .semibold)).tracking(-0.24).fixedSize()
                         Spacer(minLength: 4)
                         resetTime(account).fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(Quiet.headline)
+                        Text(title).font(Quiet.sans(24, .semibold)).tracking(-0.24)
                         resetTime(account)
                     }
+                }
+                if let plan = account.revenueCat, account.paid, account.billingVerificationPending != true {
+                    let date = plan.expiresAt.formatted(date: .abbreviated, time: .omitted)
+                    Text(plan.period == .grace ? "Check payment by " + date :
+                         plan.renews == true ? "Renews " + date : "Ends " + date)
+                        .font(Quiet.sans(14)).foregroundStyle(Quiet.muted)
                 }
                 if account.billingVerificationPending == true {
                     Text("Free limits apply until access is verified.").font(Quiet.text)
@@ -658,18 +683,18 @@ struct AccountView: View {
                         .font(Quiet.text)
                 }
                 meter("Language previews", \.translation, in: account)
+                    .accessibilityHint("Translations and Polish share the language preview allowance.")
                 meter("Reply requests", \.reply, in: account)
-                meter("Think it through", \.guidance, in: account)
-                VStack(alignment: .leading, spacing: 4) {
-                    if let held = account.held, held.reply > 0 || held.translation > 0 || held.guidance > 0 {
-                        Text("A pending use is returned if the service receives your cancellation before sending any text back.")
-                    }
-                    Text("Translations and Polish share the language preview allowance.")
-                    Text("Swiping through ideas you already have costs nothing.")
-                }.font(Quiet.caption).foregroundStyle(Quiet.muted)
+                meter("Second opinions", \.guidance, in: account)
+                if let held = account.held, held.reply > 0 || held.translation > 0 || held.guidance > 0 {
+                    Text("A pending use is returned if the service receives your cancellation before sending any text back.")
+                        .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                }
             }
-            Button("Refresh allowance") { run { try await load() } }
-                .font(Quiet.action).frame(minHeight: 44)
+            if stale || account.billingVerificationPending == true {
+                Button("Refresh allowance") { run { try await load() } }
+                    .font(Quiet.action).frame(minHeight: 44)
+            }
             if account.isFreePilot {
                 Divider()
                 DisclosureGroup("Tester ID") {
@@ -683,8 +708,15 @@ struct AccountView: View {
     }
 
     private func resetTime(_ account: LiveAccount) -> some View {
-        Text("Resets at \(account.reset.formatted(date: .omitted, time: .shortened))")
-            .font(Quiet.caption).foregroundStyle(Quiet.muted)
+        Button {
+            run { try await load() }
+        } label: {
+            Text("Resets at \(account.reset.formatted(date: .omitted, time: .shortened))")
+                .font(Quiet.caption).foregroundStyle(Quiet.muted).frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("allowance.refresh")
+        .accessibilityHint("Refresh allowance")
     }
 
     #if NEXTBUBBLE_SALES
@@ -826,34 +858,6 @@ struct AccountView: View {
         checkedPilot = false
         session = current
         try await load()
-    }
-
-    private func setConsent(_ enabled: Bool, automatic: Bool? = nil) {
-        guard let current = session else { return }
-        do {
-            if enabled {
-                let latest = try automaticSources()
-                guard latest == sources else {
-                    sources = latest
-                    throw TranslateIssue("Automatic sharing changed. Check the settings above and try again.")
-                }
-                if automatic == nil, latest?.copies == nil {
-                    chooseMode = true
-                    return
-                }
-            }
-            let previous = try? Vault.captureContext()
-            session = try current.settingConsent(enabled,
-                pasteboardVersion: enabled ? UIPasteboard.general.changeCount : 0,
-                automatic: automatic ?? sources?.proposedMode)
-            carry.advance(from: previous, to: session)
-            proposedMode = nil
-            sources = try? automaticSources()
-            message = nil
-        } catch {
-            session = LiveSession.current()
-            message = error.localizedDescription
-        }
     }
 
     private func disconnect(_ current: LiveSession, delete: Bool) async throws {
