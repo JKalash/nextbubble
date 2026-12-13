@@ -1,7 +1,7 @@
 // Merge minute counters across tasks before taking nearest-rank percentiles.
 import {createInterface} from 'node:readline'
 import {pathToFileURL} from 'node:url'
-import {timingBounds} from '../Service/http.mjs'
+import {timingBounds} from '../Service/config.mjs'
 
 const operations = ['reply','guidance','translation','polish','practice','sponsored']
 const sponsorship = ['sponsored_reserved','sponsored_unverified','sponsored_limited']

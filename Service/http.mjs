@@ -3,10 +3,7 @@ import { isIPv4 } from 'node:net'
 import { createServer } from 'node:http'
 import { challengeKey, practiceEnvelope } from './practice-proof.mjs'
 import { completion, Failure, forward, requireInput } from './ai.mjs'
-
-// Same upper bounds as the keyboard's optional timing display. Keep the
-// server clock separate from the user's wait, which starts at clipboard read.
-export const timingBounds = Object.freeze([500,1000,1500,2000,2500,3000,4000,5000,7500,10000,15000,30000])
+import { timingBounds } from './config.mjs'
 
 async function read(req) {
   requireInput(req.headers['content-type']?.split(';')[0] === 'application/json')

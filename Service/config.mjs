@@ -1,6 +1,10 @@
 import { X509Certificate } from 'node:crypto'
 import defaults from './free-allowance.json' with {type:'json'}
 
+// Same upper bounds as the keyboard's optional timing display. Keep the
+// server clock separate from the user's wait, which starts at clipboard read.
+export const timingBounds = Object.freeze([500,1000,1500,2000,2500,3000,4000,5000,7500,10000,15000,30000])
+
 // The reviewed EU task uses these defaults. The archive gate reads the same
 // numbers. Local tests and other deployments can override individual limits.
 export function freeAllowance(env) {
