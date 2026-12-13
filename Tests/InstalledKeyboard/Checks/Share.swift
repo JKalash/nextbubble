@@ -132,7 +132,16 @@ import XCTest
             dismissTutorial(in: companion)
             try chooseKeyboard(in: companion)
         }
-        XCTAssertTrue(switched.waitForExistence(timeout: 10))
+        // The system can leave its own keys up after the globe menu closes.
+        // Retry only from that state. Still require the real Full Access receipt.
+        if !switched.waitForExistence(timeout: 10) {
+            let retry = companion.staticTexts["Still seeing Apple’s keys? Tap the globe once to switch, or hold it and choose NextBubble again."]
+            XCTAssertTrue(retry.exists)
+            XCTAssertTrue(companion.keys.matching(NSPredicate(format: "label ==[c] 'h'")).firstMatch.exists)
+            print("Installed keyboard needed the single-tap globe retry")
+            globe.tap()
+            XCTAssertTrue(switched.waitForExistence(timeout: 10))
+        }
         tap("Continue")
         let paste = companion.buttons["Paste message and suggest replies"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5))

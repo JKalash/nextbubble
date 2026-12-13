@@ -41,7 +41,7 @@ fi
 xcodebuild -project Probe.xcodeproj -scheme Probe -jobs 2 -destination "id=$device" \
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/Probe.xcresult" \
     test-without-building > test.log 2>&1 || result=$?
-grep -E 'error:|failed|Test Case|TEST SUCCEEDED' test.log | cut -c1-220 | tail -20 || true
+grep -E 'error:|failed|Test Case|TEST SUCCEEDED|Installed keyboard needed|Verified installed keyboard' test.log | cut -c1-220 | tail -20 || true
 if [[ "${GUIDED_SETUP:-0}" == 1 ]]; then
   if ! grep -q 'Verified installed keyboard practice, paste, screenshot and resume' test.log; then
     echo 'Missing guided setup verification' >&2

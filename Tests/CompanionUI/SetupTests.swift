@@ -61,6 +61,7 @@ import XCTest
         tap("Already set up? Try the keyboard")
         app.textFields["Practice typing"].tap()
         see("Waiting for NextBubble with Full Access…")
+        see("Still seeing Apple’s keys? Tap the globe once to switch, or hold it and choose NextBubble again.")
         XCTAssertFalse(app.buttons["Continue"].exists)
         tap("Skip for now")
         see("When should I help?")

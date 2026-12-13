@@ -380,9 +380,11 @@ struct SetupFlow: View {
                 } else {
                     if focused {
                         status("Waiting for NextBubble with Full Access…", checked: false, waiting: true)
+                        note("Still seeing Apple’s keys? Tap the globe once to switch, or hold it and choose NextBubble again.")
                         link("Need help? Check Full Access") { go(.add) }
+                    } else {
+                        note("Want Apple’s emoji keyboard? Hold the globe and choose Emoji.")
                     }
-                    note("Want Apple’s emoji keyboard? Hold the globe and choose Emoji.")
                     link("Skip for now", finishKeyboardPractice)
                 }
             } else if state.pasted {
