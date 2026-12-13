@@ -46,7 +46,7 @@ jobs:
         run: |
           brew install postgresql@17
           export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
-          npm ci --prefix Service --ignore-scripts --no-fund
+          npm ci --prefix Service --include=optional --ignore-scripts --no-fund
           device=$(xcrun simctl list devices available --json | python3 -c '
           import json,sys
           devices = json.load(sys.stdin)["devices"]
@@ -84,7 +84,7 @@ jobs:
       - name: Verify the API with isolated PostgreSQL and synthetic fixtures
         run: |
           export PATH="$(pg_config --bindir):$PATH"
-          npm ci --prefix Service --ignore-scripts --no-fund
+          npm ci --prefix Service --include=optional --ignore-scripts --no-fund
           node --test Evaluation/*.test.mjs
           # Check 10,000 synthetic accounts and reconcile each accepted reply.
           BENCH=1 bash Service/check.sh
@@ -102,6 +102,7 @@ jobs:
       - name: Validate private staging without AWS credentials
         run: |
           python3 -B Deployment/test_preflight.py
+          python3 -B Deployment/test_scan_image.py
           python3 -m venv "$RUNNER_TEMP/lint"
           "$RUNNER_TEMP/lint/bin/pip" install cfn-lint==1.63.0
           "$RUNNER_TEMP/lint/bin/cfn-lint" -r eu-west-1 -t Deployment/eu-staging.yaml

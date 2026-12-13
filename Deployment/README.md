@@ -54,6 +54,7 @@ With a Docker engine that can run Linux x86-64 containers, run these from the re
 ```sh
 docker build --platform linux/amd64 --tag nextbubble-check Service
 bash Deployment/check-image.sh nextbubble-check
+python3 Deployment/scan_image.py nextbubble-check
 ```
 
 The build and image pulls require network access. The test containers share an internal network with no published ports. The check runs the packaged entry point as a non-root user on a read-only filesystem with 0.25 CPU and 512 MiB. It generates temporary credentials, applies the schema to a disposable PostgreSQL 17 database and verifies TLS with a restricted database role. It checks refusal to start with a product ID or missing EU confirmation, then checks readiness, a challenge, denial of anonymous use and clean shutdown. No Apple, cloud or AI account is used. On Apple silicon, enable x86-64 emulation before running. Allow extra startup time for emulation.
@@ -62,7 +63,9 @@ A second read-only container runs the [session test](check-session.mjs) from sta
 
 The image check uses the private pilot ingress setting. It exercises missing and appended source addresses and refuses startup without permission to queue a deletion. It delays a synthetic Apple response until the client verifies that the account is gone, the old token fails and a fresh sign-in is temporarily unavailable. The test then simulates an outage. After shutdown the isolated database must have exactly one pending job. The test advances its due time and inserts an expired, unreadable record. A new process must deliver only the valid job, remove both records and report exactly one deferral, one completion and one expiry. It verifies the aggregate budget again after recovery.
 
-The pinned Node and PostgreSQL base images need regular updates and vulnerability review. This test does not perform that review.
+The [multi-stage runtime](../Service/Dockerfile) keeps the Node build tools and optional billing dependency tree outside the free pilot. The [Node image guide](https://github.com/nodejs/docker-node/blob/main/docs/BestPractices.md#smaller-images-without-npmyarn) describes this split. Rebuild and rescan after changing any base digest or distribution package. Retain the exact tested image since the Alpine repository can change between builds.
+
+The last command needs a trusted Trivy installation (tested with 0.77.0) and a current vulnerability database. Run with the default vulnerability settings and no custom exclusions. Database updates need network access. The image is saved to a temporary directory, scanned locally and discarded. Match the reported local ID with the behavior test above. The scan verifies the layer list, basic OS inventory and all locked non-optional runtime packages. Missing inventory or any high or critical finding blocks this check. Review the warnings and remaining findings, confirm [Alpine support](https://alpinelinux.org/releases/) and review Node binary advisories separately. A clean package report cannot prove runtime security. The temporary PostgreSQL image and RDS engine require separate maintenance.
 
 ## Upgrades
 
