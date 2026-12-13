@@ -82,7 +82,7 @@ private struct Welcome: View {
                         .font(Tour.serif(40)).tracking(-0.8).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader).padding(.top, roomy ? 37 : 26)
                     Text(
-                        "Try a conversation of your own. Write what you mean, get help with the wording and see what NextBubble picks up about your style."
+                        "Three messages, your way. Try a tricky conversation, change a suggestion and see how your keyboard can learn from you."
                     )
                     .font(Tour.body(15.5)).foregroundStyle(Tour.muted).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, roomy ? 14 : 9)
@@ -91,7 +91,7 @@ private struct Welcome: View {
                         .buttonStyle(TourPill()).accessibilityIdentifier("voice.start")
                     Button("Show me how it works", action: start)
                         .font(Tour.body(15, .semibold)).frame(maxWidth: .infinity, minHeight: 50)
-                    Text("5 guided examples · No account needed")
+                    Text("Or try 5 guided examples offline")
                         .font(Tour.body(12.5)).foregroundStyle(Tour.soft).frame(maxWidth: .infinity)
                 }
                 .padding(.horizontal, geo.size.width < 375 ? 16 : 24)

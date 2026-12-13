@@ -1,6 +1,28 @@
 import SwiftUI
 
+// This walkthrough alone may cross the sign-in boundary. Never load a
+// guest archive into an account or carry over a signed-in user's practice.
+@MainActor @Observable final class PracticeCarry {
+    var sample: String?
+    var samples: [DraftStyle] = []
+    var edits: [EditMemory.Pair] = []
+    var offered = false
+    var guest = false
+    func clear() {
+        sample = nil
+        samples = []
+        edits = []
+        offered = false
+        guest = false
+    }
+}
+
 struct VoiceStudio: View {
+    @Environment(PracticeCarry.self) private var carry
+    @State private var edits: [EditMemory.Pair] = []
+    @State private var ownVersion = ""
+    @State private var writingOwn = false
+    @State private var practiceKind: Rehearsal.Help?
     var setup: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -29,7 +51,6 @@ struct VoiceStudio: View {
     @State private var issue: String?
     @State private var kept = false
     @State private var choice: String?
-    @State private var comparisonBase: String?
     @State private var allowLearning = false
     private var count: Int { lines.filter(\.mine).count }
     private var text: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -52,11 +73,11 @@ struct VoiceStudio: View {
                     Image(systemName: "xmark").frame(width: 44, height: 44)
                 }.accessibilityLabel("Close practice")
                 Spacer()
-                Text(page == .chat ? "\(count) of 5" : "NextBubble").font(Tour.body(14, .bold))
+                Text(page == .chat ? "\(count) of 3" : "NextBubble").font(Tour.body(14, .bold))
                 Spacer()
                 if page == .chat && count > 0 {
                     Button("Finish") { review() }.font(Tour.body(14, .bold)).frame(minHeight: 44)
-                        .accessibilityIdentifier("voice.finish")
+                        .accessibilityIdentifier("voice.finish").disabled(request != nil && request != .partner)
                 } else { TourMark(size: 24).frame(width: 44) }
             }.padding(.horizontal, 12).padding(.top, 8)
             if let issue {
@@ -99,7 +120,7 @@ struct VoiceStudio: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Who are you texting?").font(Tour.serif(33)).accessibilityAddTraits(.isHeader)
-                Text(live ? "Pick a starting point or make one up. They’ll text first. You take it from there." :
+                Text(live ? "They’ll text first. You steer the conversation for three messages. Try a real dilemma with fictional details." :
                      "Write your own side of a conversation. Try a starting line below or make one up.")
                     .foregroundStyle(Tour.muted)
                 TextField("Someone I met last weekend…", text: $scene)
@@ -107,6 +128,7 @@ struct VoiceStudio: View {
                     .accessibilityIdentifier("voice.scene")
                     .onChange(of: scene) { _, value in scene = String(value.unicodeScalars.prefix(160)) }
                 sceneButton("A match in Madrid", "heart", .es)
+                sceneButton("Someone I’ve just started seeing", "sparkles", base)
                 sceneButton("A friend planning a night out", "moon.stars", base)
                 sceneButton("My landlord in São Paulo", "key", .pt)
                 HStack {
@@ -161,6 +183,8 @@ struct VoiceStudio: View {
         switch (role, language) {
         case ("A match in Madrid", .es):
             opener = ("al final me he quedado sin planes 👀 tú qué haces?", "My plans fell through 👀 what are you up to?")
+        case ("Someone I’ve just started seeing", .en):
+            opener = ("you’ve been a little quiet. did I get the wrong idea about us?", nil)
         case ("A friend planning a night out", .en):
             opener = ("there’s one ticket left and it’s my payday. talk me out of it 😂", nil)
         case ("My landlord in São Paulo", .pt):
@@ -221,8 +245,25 @@ struct VoiceStudio: View {
                 Text("Only your own words count. Three messages can start to show patterns.")
                     .font(Tour.body(12)).foregroundStyle(Tour.muted).padding(.horizontal, 18)
             }
+            if live && request == nil && suggestions.isEmpty {
+                Text(coach).font(Tour.body(13, .medium)).foregroundStyle(Tour.deep)
+                    .padding(.horizontal, 18).multilineTextAlignment(.center)
+            }
             composer
         }
+    }
+
+    private var coach: String {
+        if inserted != nil {
+            return text == inserted ? "You can change any word before adding it. It goes to your practice partner." :
+                "That edit is yours. You’ll decide what to keep at the end."
+        }
+        if !text.isEmpty {
+            return language == base ? "Polish tidies typos. You can undo it." : "Write in your own language, then try “Say it in \(language.name)”."
+        }
+        if count == 0 { return language == base ? "Start with what you’d actually text." : "Tap See meaning if you need it. Then answer in your own words." }
+        if count == 1 { return "Want a different angle? Try “I’m stuck” or type your own reply." }
+        return "One last message. Say what you want to happen next."
     }
 
     private var composer: some View {
@@ -298,15 +339,21 @@ struct VoiceStudio: View {
     private func ask(_ help: Rehearsal.Help) {
         writing = false
         issue = nil
+        practiceKind = help
         request = help
     }
 
     private func submit() {
-        guard !text.isEmpty, count < 5, request == nil else { return }
+        guard !text.isEmpty, count < 3, request == nil else { return }
         let other = addingOther
         if !other {
-            if let sample = DraftStyle(original ?? text) { samples.append(sample) }
-            if let inserted, let edit = StyleEdit(inserted), let updated = edit.match(text) {
+            if EditMemory.safe(original ?? text), let sample = DraftStyle(original ?? text) { samples.append(sample) }
+            if let inserted, let pair = EditMemory.Pair(source: .practice,
+                language: practiceKind == .polish ? (LanguageDetector.confidentLanguage(in: text) ?? base) : language,
+                before: inserted, after: text) {
+                edits.append(pair)
+            }
+            if let inserted, EditMemory.safe(inserted), EditMemory.safe(text), let edit = StyleEdit(inserted), let updated = edit.match(text) {
                 corrections.append((edit.before, updated))
             }
         }
@@ -316,7 +363,7 @@ struct VoiceStudio: View {
         draft = ""
         addingOther = false
         suggestions = []
-        if count == 5 { review() }
+        if count == 3 { review() }
         else if live { request = .partner }
     }
 
@@ -325,14 +372,14 @@ struct VoiceStudio: View {
         suggestions = []
         issue = nil
         page = .review
-        request = live && samples.count >= 3 ? .compare : nil
+        request = live && count >= 3 ? .compare : nil
     }
 
     @MainActor private func respond(_ action: Rehearsal.Help) async {
         let input = action == .compare ? (lines.last(where: \.mine)?.text ?? "") : text
         do {
             guard let owner else { dismiss(); return }
-            let result = try await Rehearsal.generate(action, scene: role, language: language, base: base,
+            let result = try await Rehearsal.generate(action, scene: role, language: action == .compare ? base : language, base: base,
                                                        lines: lines, draft: input, cues: style.cues, route: route, owner: owner)
             guard !Task.isCancelled, request == action, let first = result.first else { return }
             if action == .partner {
@@ -342,7 +389,6 @@ struct VoiceStudio: View {
             } else if action == .compare && Set(result.map(\.text)).count == 1 {
                 issue = "Both versions came out the same. Keep your wording."
             } else if action == .compare {
-                comparisonBase = first.text
                 suggestions = result.shuffled()
             } else { suggestions = result }
         } catch {
@@ -366,10 +412,11 @@ struct VoiceStudio: View {
                 Text("What sounds like you?").font(Tour.serif(32)).accessibilityAddTraits(.isHeader)
                 if request != nil { TourDots() }
                 if suggestions.count == 2 {
-                    Text("Two takes on your last message. Pick one if it fits. Only matching wording changes can teach a habit.").foregroundStyle(Tour.muted)
+                    Text("A new message. You need a moment to check and will get back to them. Which is closer to how you’d say it?").foregroundStyle(Tour.muted)
                     ForEach(suggestions.indices, id: \.self) { index in
                         Button {
                             choice = suggestions[index].text
+                            writingOwn = true
                         } label: {
                             HStack {
                                 optionText(suggestions[index])
@@ -378,7 +425,17 @@ struct VoiceStudio: View {
                             }.padding(16).tourCard()
                         }.disabled(kept)
                     }
-                    Button("Neither, keep mine") { choice = nil }.disabled(kept)
+                    Button("Neither, let me write it") { choice = nil; writingOwn = true }.disabled(kept)
+                    if writingOwn {
+                        Text("How would you actually say it?").font(Tour.body(16, .bold))
+                        TextField("Write it your way", text: $ownVersion, axis: .vertical)
+                            .accessibilityIdentifier("voice.rewrite").lineLimit(1...4)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .padding(14).tourCard().disabled(kept)
+                            .onChange(of: ownVersion) { _, value in ownVersion = String(value.prefix(240)) }
+                        Text("Optional, even if you’d send it as is. Your version stays on this iPhone.")
+                            .font(Tour.body(13)).foregroundStyle(Tour.muted)
+                    }
                 } else if let last = lines.last(where: \.mine) {
                     Text(last.text).padding(16).tourCard()
                 }
@@ -391,43 +448,82 @@ struct VoiceStudio: View {
                             Label(cue.rawValue, systemImage: "checkmark")
                         }
                     }
-                    if !corrections.isEmpty {
-                        Text("You changed the way a suggestion was written. Only those changes count.")
+                    if let pair = edits.last {
+                        Text("You changed").font(Tour.body(13, .bold))
+                        Text(pair.before).strikethrough()
+                        Text(pair.after).font(Tour.body(16, .semibold))
                     }
+                    if !rewrite.isEmpty {
+                        Text("Your version").font(Tour.body(13, .bold))
+                        Text(rewrite)
+                        if !EditMemory.safe(rewrite) {
+                            Text("We’ll leave this line out of learning because it may contain private details.")
+                                .font(Tour.body(13))
+                        }
+                    }
+
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Tour.wash, in: RoundedRectangle(cornerRadius: 22)).foregroundStyle(Tour.deep)
+                Text("In any chat, copy their message for ideas or type your own draft to translate or polish it. Tap a suggestion to insert it. You decide when to send.")
+                    .font(Tour.body(15)).foregroundStyle(Tour.muted)
                 if kept {
                     Label("Habits saved to this profile", systemImage: "checkmark.circle.fill")
                 } else {
-                    Toggle("Learn from my typing", isOn: $allowLearning).font(Tour.body(15, .bold))
+                    Toggle("Learn from my edits", isOn: $allowLearning).font(Tour.body(15, .bold))
                         .accessibilityIdentifier("voice.optin")
-                    Text("Save patterns from this practice and future keyboard drafts, even unsent ones. Only counts stay on this device for this profile. Hints go with AI writing requests. Pause or erase them in Your voice.")
+                    Text("Keep practice patterns and up to 40 edits to suggestions on this iPhone for 90 days, including unsent edits. Only style hints go to AI. Pause or delete in Your voice.")
                         .font(Tour.body(13)).foregroundStyle(Tour.muted)
                     if allowLearning {
                         Button("Save habits and turn on learning", action: save)
-                            .buttonStyle(TourPill(teal: true)).accessibilityIdentifier("voice.save")
+                            .buttonStyle(TourPill(teal: true)).accessibilityIdentifier("voice.save").disabled(request != nil)
                     }
                 }
                 Button(setup == nil ? "Done" : "Set up my keyboard") {
-                    if let setup { setup() } else { dismiss() }
-                }.buttonStyle(TourPill()).disabled(allowLearning && !kept)
+                    if let setup {
+                        carry.clear()
+                        carry.offered = true
+                        if kept {
+                            carry.sample = lines.last(where: { !$0.mine && EditMemory.safe($0.text) })?.text
+                            #if NEXTBUBBLE_HOSTED
+                            if owner?.hasLogin == false {
+                                carry.guest = true
+                                carry.samples = practiceSamples
+                                carry.edits = savedPairs
+                            }
+                            #endif
+                        }
+                        setup()
+                    } else { dismiss() }
+                }.buttonStyle(TourPill()).disabled((allowLearning && !kept) || request != nil)
                 if !kept && !allowLearning {
                     Text("This chat won’t be saved to your profile. Existing settings won’t change.")
                         .font(Tour.body(12)).foregroundStyle(Tour.soft)
                 }
             }.padding(22)
-        }
+        }.scrollDismissesKeyboard(.interactively)
     }
 
+    private var rewrite: String { ownVersion.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var practiceSamples: [DraftStyle] {
+        var result = samples
+        if EditMemory.safe(rewrite), let sample = DraftStyle(rewrite) { result.append(sample) }
+        return result
+    }
+    @State private var savedPairs: [EditMemory.Pair] = []
     private func save() {
-        guard let owner, !kept else { return }
+        guard let owner, !kept, request == nil else { return }
+        var pairs = edits
+        if let source = choice,
+           let pair = EditMemory.Pair(source: .practice, language: base, before: source, after: rewrite) {
+            pairs.append(pair)
+        }
         do {
-            try TypingStyle.update(owner: owner) { value in
-                addObservations(to: &value)
-                if let choice, let plain = comparisonBase, let edit = StyleEdit(plain),
-                   let selected = edit.match(choice) { value.recordEdit(from: edit.before, to: selected) }
-                if !value.enabled { value.setEnabled(true) }
+            try EditMemory.update(owner: owner) { value in
+                value.setEnabled(true)
+                value.learnPractice(practiceSamples)
+                for pair in pairs { value.learn(pair) }
             }
+            savedPairs = pairs
             kept = true
             issue = nil
         } catch { issue = "Couldn’t save habits. Try again or continue without saving." }

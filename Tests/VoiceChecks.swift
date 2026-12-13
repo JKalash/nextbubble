@@ -353,15 +353,21 @@ struct VoiceChecks {
         memory.learn(second)
         check(memory.styled("let me go",language:.en,mixed:false) == "lemme go", "Repeated equivalent change takes effect locally")
         check(memory.styled("let me go",language:.es,mixed:false) == "let me go", "Language profiles stay separate")
+        check(memory.spellings(language:.en,mixed:false) == [.init(from:"let me",to:"lemme")], "Show exactly the spelling used")
+        var reversed = memory
+        reversed.learn(pair("lemme know","let me know")!)
+        check(reversed.spellings(language:.en,mixed:false).isEmpty, "A reverse edit stops the rule")
         let previous = memory.permission
         memory.remove(second.id)
         check(memory.permission != previous && memory.styled("let me go",language:.en,mixed:false) == "let me go", "Deletion retracts evidence")
         for _ in 0..<50 { memory.learn(pair("wait for me","hang on")!) }
         check(memory.pairs.count == EditMemory.limit, "Bounded memory")
+        memory.learnPractice([DraftStyle("okay sounds good")!])
+        check(memory.practice.samples == 1, "Save a practice observation")
         memory.setEnabled(false)
         check(memory.hints(language:.en,mixed:false).isEmpty, "Disable pauses use")
         memory.prune(now: Date().addingTimeInterval(EditMemory.lifetime+1))
-        check(memory.pairs.isEmpty, "Expired history is removed")
+        check(memory.pairs.isEmpty && memory.practice.samples == 0, "Expired history is removed")
     }
 
     static func checkTypingStyle() throws {
@@ -401,6 +407,11 @@ struct VoiceChecks {
     }
 
     static func practiceChecks() throws {
+        check(Rehearsal.reversesAbility("thanks, I can only stay briefly", "merci fik dal chwe"),
+              "Reject the observed first-to-second-person flip in practice")
+        check(!Rehearsal.reversesAbility("I can come later", "fiyye eje baaden") &&
+               Rehearsal.reversesAbility("you can call later, I cannot", "fiyye te7ke ba3den, ma fiyye"),
+              "Keep first person distinct even if a later clause switches speaker")
         var settings = Preferences()
         settings.apiKey = "fixture-only"
         settings.myTexts = "never attach my saved examples"

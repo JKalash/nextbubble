@@ -41,6 +41,7 @@ struct HomeView: View {
     @AppStorage("onboardingSetupActive") private var setupActive = false
     @State private var didRestore = false
     @State private var setupComplete = false
+    @State private var practiceCarry = PracticeCarry()
     // Scoped to the current walkthrough. A stored signed-out preference
     // alone must never opt a new account into automatic sharing.
     @State private var setupChoice: (owner: Vault.CaptureContext, automatic: Bool)?
@@ -80,6 +81,7 @@ struct HomeView: View {
             }
             .navigationDestination(for: CompanionRoute.self, destination: destination)
         }
+        .environment(practiceCarry)
         .tint(Style.accent)
         .modifier(ConversationPrivacyCover())
         .onAppear {
@@ -104,6 +106,7 @@ struct HomeView: View {
         #endif
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
         .onChange(of: path) { old, routes in
+            if old.contains(.setup) && !routes.contains(.setup) { practiceCarry.clear() }
             if old.contains(.setup) != routes.contains(.setup) { setupActive = routes.contains(.setup) }
             if !routes.contains(.setup) || (old.contains(.connection) && !routes.contains(.connection)) {
                 setupChoice = nil

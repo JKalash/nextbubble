@@ -124,8 +124,9 @@ final class AccountFixture: URLProtocol {
                 value = ["text1":"igual luego", "meaning1":"maybe later"]
             } else if action == "compare" {
                 precondition(history.count == 6 && history[1]["speaker"] == "assisted")
-                value = ["text1":"te aviso", "meaning1":"I’ll let you know",
-                         "text2":"yo te digo", "meaning2":"I’ll tell you"]
+                precondition(input["language"] as? String == input["primary"] as? String)
+                value = ["text1":"Let me check and get back to you.", "meaning1":"",
+                         "text2":"lemme check and get back to u", "meaning2":""]
             } else {
                 precondition(action == "partner" && input["draft"] as? String == "")
             }

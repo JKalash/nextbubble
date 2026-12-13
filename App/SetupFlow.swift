@@ -2,6 +2,9 @@ import SwiftUI
 
 @MainActor
 struct SetupFlow: View {
+    @Environment(PracticeCarry.self) private var carry
+    @State private var learn = false
+    @State private var choseVoice = false
     let onFinish: () -> Void
     let replay: () -> Void
     let selectedMode: (Vault.CaptureContext, Bool) -> Void
@@ -344,6 +347,10 @@ struct SetupFlow: View {
                         copied ? "Tap Paste above the keys on NextBubble. If iOS asks, choose Allow Paste." :
                         "In Notes, type popcorn and copy that word. Come back here and tap Check paste. Choose Allow Paste if asked.")
             }
+            if stage == .switching, let line = carry.sample {
+                bubble(line, mine: false)
+                note("Try a reply from your practice chat. Nothing here is sent to that person.")
+            }
             practiceField
             if stage == .switching {
                 if state.switched {
@@ -683,7 +690,48 @@ struct SetupFlow: View {
             Spacer(minLength: 0)
             link(state.shared ? "Review screenshot sharing" : "Practise screenshot sharing (optional)") { go(.share) }
             link("Replay the tour", replay)
+            voiceChoice
             action("Start chatting", verified: true, perform: onFinish)
+        }
+    }
+
+    @ViewBuilder private var voiceChoice: some View {
+        if let owner = state.owner, !state.pendingDeletion {
+            #if NEXTBUBBLE_HOSTED
+            if carry.guest && owner.hasLogin && !choseVoice {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Keep what NextBubble learned?").font(Tour.body(17, .bold))
+                    note("Copy this practice’s patterns and edits to your signed-in profile on this iPhone and continue learning. Your signed-out profile stays separate.")
+                    Button("Keep my voice") {
+                        do {
+                            try EditMemory.update(owner: owner) { value in
+                                value.setEnabled(true)
+                                value.learnPractice(carry.samples)
+                                for pair in carry.edits { value.learn(pair) }
+                            }
+                            choseVoice = true
+                            carry.clear()
+                            carry.offered = true
+                        } catch { self.error = error.localizedDescription }
+                    }.buttonStyle(TourPill(teal: true))
+                    link("Start fresh") { choseVoice = true; carry.clear(); carry.offered = true }
+                }.padding(16).tourCard()
+            } else if !carry.offered { learningChoice(owner) }
+            #else
+            if !carry.offered { learningChoice(owner) }
+            #endif
+        }
+    }
+
+    private func learningChoice(_ owner: Vault.CaptureContext) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Learn from my edits", isOn: Binding(get: { learn }, set: { value in
+                do { learn = try EditMemory.update(owner: owner) { $0.setEnabled(value) }.enabled }
+                catch { self.error = error.localizedDescription }
+            })).font(Tour.body(16, .bold))
+            note("Keep up to 40 edited suggestions and your versions on this iPhone for 90 days, even if unsent. Only style hints go to AI. Pause or delete in Your voice.")
+        }.padding(16).tourCard().task(id: owner) {
+            learn = (try? owner.withCurrent { try EditMemory.load().enabled }) ?? false
         }
     }
 

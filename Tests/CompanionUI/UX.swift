@@ -38,21 +38,27 @@ import XCTest
             field.typeText(message)
             app.buttons["voice.send"].tap()
         }
-        tap("Finish")
-        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS 'te aviso'")).firstMatch
+        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Let me check'")).firstMatch
         guard first.waitForExistence(timeout: 6) else {
             shot("MissingPracticeChoices")
             return XCTFail(app.debugDescription)
         }
         shot("OpenAIPracticeChoices")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'yo te digo'")).firstMatch.exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'lemme check'")).firstMatch.exists)
         first.tap()
         tap("Neither")
+        let rewrite = app.descendants(matching: .any)["voice.rewrite"].firstMatch
+        XCTAssertTrue(rewrite.waitForExistence(timeout: 4))
+        rewrite.tap()
+        rewrite.typeText("gimme a sec")
+        app.swipeUp()
         tap("Set up my keyboard")
         XCTAssertTrue(app.buttons["voice.start"].waitForNonExistence(timeout: 5))
     }
 
     func testPersonalPractice() {
+        app.launchEnvironment["SETUP_FIXTURE"] = "allowed"
+        app.launchEnvironment["SETUP_TRIAL"] = UUID().uuidString
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         launch(false)
         tap("Start my own chat")
@@ -68,7 +74,6 @@ import XCTest
             draft.typeText(line)
             app.buttons["voice.send"].tap()
         }
-        tap("Finish")
         XCTAssertTrue(app.staticTexts["lowercase starts"].waitForExistence(timeout: 5))
         shot("VoicePractice")
         let toggle = app.switches["voice.optin"].firstMatch
@@ -78,6 +83,26 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Habits saved to this profile"].waitForExistence(timeout: 5))
         tap("Set up my keyboard")
         XCTAssertTrue(app.buttons["voice.start"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["When should I help?"].waitForExistence(timeout: 6))
+        tap("Only when I tap")
+        tap("Continue")
+        tap("Sign in with Apple")
+        tap("Simulate sign-in")
+        let consent = app.switches["Allow live replies"].firstMatch
+        XCTAssertTrue(consent.waitForExistence(timeout: 6))
+        consent.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: consent)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Start fresh"].waitForExistence(timeout: 6))
+        tap("Keep my voice")
+        tap("Start chatting")
+        tap("Your voice")
+        let learned = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'lowercase starts'")).firstMatch
+        XCTAssertTrue(learned.waitForExistence(timeout: 5))
+        tap("Forget all automatic learning")
+        tap("Forget and stop learning")
+        XCTAssertTrue(learned.waitForNonExistence(timeout: 4))
     }
 
     func testOwnWordingIsOptionalAndExplicit() {
