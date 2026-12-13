@@ -2,6 +2,14 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Private pilot service at build 288
+
+The free pilot image from `282a7729f16b` passed the local linux/amd64 check against disposable PostgreSQL 17. Startup rejected missing permissions, missing EU confirmation, unapproved sponsorship and sales. The synthetic session verified TLS, sign-in, refunds, truncation, limits, deletion during outage and revocation after restart. The first readiness probe returned -1 and the next succeeded. The template passed cfn-lint 1.63.0, the 18 preflight cases and all 13 alarm checks.
+
+- Local image ID `sha256:0d6326cc7c6ee190d62dbdac27edbc81642d10a4bcf0c77daca012ec9506e933`. The untracked Docker save archive has SHA-256 `ca6a576544e8135c0bbcb613c5315e6b26f8a5093d501aa2d05ca85d1f4f9d94`. Neither value is a registry manifest digest.
+- Trivy 0.77.0 matched the layers and found no reported package vulnerabilities among 18 OS and 22 Node packages with the 13 December 07:11 UTC database. Its support table lacked Alpine 3.25. [Alpine’s release schedule](https://alpinelinux.org/releases/) lists 1 November 2028 for this branch. Check the standalone Node binary separately and rescan before deployment.
+- No registry upload, AWS resources, customer accounts or paid access. The personal iPhone build and this Linux artifact share a source revision. The hosted app still requires a separate signed export and live acceptance.
+
 ## Local build 288
 
 The signed personal development build `iphone-build-288` at `282a7729f16b` includes the revised practice flow. The app and both extensions passed signature verification, share a Keychain group and carry the same build and Git revision. Device coverage includes all devices covered by 287. The earliest provisioning expiry is 18 December 2026 at 19:32:33 UTC. This build has not been installed. Hosted sign-in, sponsored access and purchase QA require their separate configurations.
