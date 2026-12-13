@@ -2,6 +2,14 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Hosted setup after build 287
+
+- The previous setup still offered **Keep my voice** when a guest had saved practice and then left **Learn from edits** off under **Choose individually**. The old action explicitly enabled learning on tap. The regression test failed on that extra offer. It passed after dropping the pending copy when edit learning is declined.
+- Enabling future learning with **Allow all** leaves the exercise separate until the user chooses to copy it. The simulator checked the empty account and the enabled learning switch after **Leave practice separate**. The manual path names both actions when copying would turn on learning. An exercise with no eligible samples, corrections or preference produces no copy offer.
+- The hosted pilot now shows version and build under **What it needs**. This passed with larger text in the local fixture. The [pilot help](pilot-help.md) and [privacy draft](pilot-privacy.md) use the current names for learning, data controls and account access.
+- Eight focused UI cases passed on the iPhone 18 Pro simulator and four on the iPhone 17e simulator, with two cases repeated across devices. The tests covered erasure, sign-out, declining transfer, an explicit copy, removing copied patterns, and the empty exercise. I inspected both transfer prompts. On smaller screens the remaining buttons, including **Start chatting**, require scrolling. Six sign-in and disclosure checks, the offline Swift suites, crash scrubbing, 112 purchase adapter checks, 20 archive inspector tests, five archive automation tests and four catalogue tests passed.
+- These checks use fictional chats, local responses and simulated Apple authorization. Verify the configured archive and real sign-in in the [phone session](onboarding-device-check.md). The signed personal build below predates these changes.
+
 ## Local build 287
 
 The personal development candidate is `iphone-build-287` at `26ea6a47c8a1`. The app and both extensions passed signature, build, revision, shared Keychain and common device checks. The earliest development profile expires on 18 December 2026 at 19:32:33 UTC. Build 284 is still the last confirmed phone installation. The personal build cannot verify the hosted purchase flow.
