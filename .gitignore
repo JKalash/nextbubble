@@ -1,6 +1,14 @@
 # macOS
 .DS_Store
 
+# Ruby dependencies and Fastlane output
+/.bundle/
+/vendor/bundle/
+/fastlane/report.xml
+/fastlane/Preview.html
+/fastlane/screenshots/
+/fastlane/test_output/
+
 # Xcode per-user and build output
 xcuserdata/
 *.xcuserstate

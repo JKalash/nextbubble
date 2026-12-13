@@ -82,6 +82,8 @@ If iOS asks on every copy, go to **Settings → Apps → NextBubble → Paste fr
 
 Run `./scripts/check.sh` on macOS with Xcode installed. The Core, Voice, Typing and Metrics suites use simulated responses and need no API key or chat exports. CI also builds the app and both extensions for the simulator without signing.
 
+[Fastlane setup and commands](fastlane/README.md) cover the Swift checks, simulator build, and personal-app TestFlight archive and upload.
+
 To exercise keyboard behavior in a UIKit text field, run \`./scripts/check-keyboard.sh <simulator-UDID>\` with XcodeGen installed. It builds an isolated test host with a private pasteboard and simulated responses. It leaves keyboard permissions alone. Verify the globe switch and paste permission separately on an iPhone.
 
 See the [code map and manual checks](CONTRIBUTING.md) and [security reporting guide](SECURITY.md). Public builds include no personal voice bank.
