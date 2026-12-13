@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design system</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,400;1,9..144,500&amp;family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#0B5A49}a:hover{color:#09503F}
+@media (max-width:560px){
+  .nb-board{padding:32px 18px 48px!important;gap:32px!important;overflow-wrap:anywhere}
+  .nb-board h1{font-size:34px!important}
+  .nb-board h2{font-size:24px!important}
+}
+</style>
+</helmet>
+<div style="background:#F7F3EC;color:#1C1B20;font-family:'Instrument Sans',system-ui,sans-serif">
+<div class="nb-board" style="max-width:1120px;margin:0 auto;padding:64px 32px 80px;display:flex;flex-direction:column;gap:44px">
+
+  <header style="display:flex;flex-direction:column;gap:12px">
+    <div style="font-size:14px;font-weight:700;color:#0B5A49">Design system</div>
+    <h1 style="margin:0;font-size:48px;line-height:1.06;letter-spacing:-.028em;font-weight:600;max-width:900px">Quiet until it has something to say.</h1>
+    <p style="margin:0;font-size:19px;line-height:1.5;color:#55515C;max-width:820px">One system for the tour, the app and the keyboard, so an action learned in one is recognised in the others. Warmth comes from paper, one serif voice and plain sentences. Nothing decorates.</p>
+  </header>
+
+  <section style="display:flex;flex-direction:column;gap:14px">
+    <h2 style="margin:0;font-size:30px;font-weight:600;letter-spacing:-.02em">Three colours with jobs</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px">
+      <div style="background:#FFFFFF;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:8px"><span style="width:56px;height:56px;border-radius:16px;background:#9A4A22"></span><span style="width:56px;height:56px;border-radius:16px;background:#F6E3D6"></span><span style="width:56px;height:56px;border-radius:16px;background:#E8A47E;border:1px solid #ECE5D9"></span></div>
+        <b style="font-size:17px">Clay is meaning.</b>
+        <span style="font-size:14.5px;line-height:1.5;color:#55515C">What something means in your language, and what the product has understood about you. Always Fraunces italic. Never on a button. #9A4A22 on #F6E3D6, dark #E8A47E.</span>
+        <span style="font-family:Fraunces,Georgia,serif;font-style:italic;color:#9A4A22;font-size:20px;line-height:1.3">I’d love to see you, but I don’t know yet if I can on Friday.</span>
+      </div>
+      <div style="background:#FFFFFF;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:8px"><span style="width:56px;height:56px;border-radius:16px;background:#0D6B58"></span><span style="width:56px;height:56px;border-radius:16px;background:#DDEFE8"></span><span style="width:56px;height:56px;border-radius:16px;background:#5FC3A8"></span></div>
+        <b style="font-size:17px">Teal is yours to use.</b>
+        <span style="font-size:14.5px;line-height:1.5;color:#55515C">Your side of a chat, an idea you can insert, a switch that is on, a check that passed. #0D6B58 on #DDEFE8, dark #5FC3A8.</span>
+        <span style="align-self:flex-start;border:1.5px solid #0D6B58;background:#DDEFE8;border-radius:12px;padding:8px 12px;font-size:15.5px">tranqui, dime cuando sepas</span>
+      </div>
+      <div style="background:#FFFFFF;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:8px"><span style="width:56px;height:56px;border-radius:16px;background:#C08A1A"></span><span style="width:56px;height:56px;border-radius:16px;background:#FBEBC8"></span><span style="width:56px;height:56px;border-radius:16px;background:#5E4000"></span></div>
+        <b style="font-size:17px">Amber needs you.</b>
+        <span style="font-size:14.5px;line-height:1.5;color:#55515C">Ask for the detail you need. Light the row that needs attention. No red for states. Red is only for deleting. #5E4000 on #FBEBC8.</span>
+        <span style="align-self:flex-start;font-size:12px;font-weight:600;border-radius:8px;padding:3px 8px;color:#5E4000;background:#FBEBC8">Check who said this line.</span>
+      </div>
+    </div>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:14px">
+    <h2 style="margin:0;font-size:30px;font-weight:600;letter-spacing:-.02em">Ground, light and dark</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px">
+      <div style="background:#F7F3EC;border:1px solid #ECE5D9;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><span style="width:44px;height:44px;border-radius:12px;background:#F7F3EC;border:1px solid #CFC8BC"></span><span style="width:44px;height:44px;border-radius:12px;background:#FFFFFF;border:1px solid #CFC8BC"></span><span style="width:44px;height:44px;border-radius:12px;background:#EAE4D9"></span><span style="width:44px;height:44px;border-radius:12px;background:#CFC8BC"></span><span style="width:44px;height:44px;border-radius:12px;background:#55515C"></span><span style="width:44px;height:44px;border-radius:12px;background:#1C1B20"></span></div>
+        <span style="font-size:14.5px;line-height:1.5">Paper #F7F3EC · Card #FFFFFF · Sand #EAE4D9 · Off #CFC8BC · Muted text #55515C · Ink #1C1B20</span>
+      </div>
+      <div style="background:#151417;color:#F2EEE7;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><span style="width:44px;height:44px;border-radius:12px;background:#151417;border:1px solid #56525C"></span><span style="width:44px;height:44px;border-radius:12px;background:#222026"></span><span style="width:44px;height:44px;border-radius:12px;background:#2B2830"></span><span style="width:44px;height:44px;border-radius:12px;background:#56525C"></span><span style="width:44px;height:44px;border-radius:12px;background:#B8B2BD"></span><span style="width:44px;height:44px;border-radius:12px;background:#F2EEE7"></span></div>
+        <span style="font-size:14.5px;line-height:1.5">Paper #151417 · Card #222026 · Sand #2B2830 · Off #56525C · Muted text #B8B2BD · Ink #F2EEE7. The phone board has a Dark tweak.</span>
+      </div>
+    </div>
+    <p style="margin:0;font-size:15px;line-height:1.5;color:#55515C;max-width:820px">Aim for at least 4.5:1 contrast for body text in both themes. Pair each dot with words. On, off and unsure differ in lightness and wording.</p>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:14px">
+    <h2 style="margin:0;font-size:30px;font-weight:600;letter-spacing:-.02em">Type</h2>
+    <div style="background:#FFFFFF;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#55515C">Instrument Sans 600 · 27–34 · the one sentence a page is for</span><span style="font-size:32px;line-height:1.12;letter-spacing:-.022em;font-weight:600">It can type, but it can’t help.</span></div>
+      <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#55515C">Instrument Sans 600 · 16 · row titles</span><span style="font-size:16px;font-weight:600">Help with highlighted text</span></div>
+      <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#55515C">Instrument Sans 400 · 13.5–15 · what it does, in a sentence</span><span style="font-size:15px;line-height:1.45;color:#55515C">When this is on, we send highlighted text to OpenAI for translation.</span></div>
+      <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#55515C">Fraunces italic 400 · 14.5–20 · meaning only</span><span style="font-family:Fraunces,Georgia,serif;font-style:italic;color:#9A4A22;font-size:20px">Maybe Saturday?</span></div>
+      <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#55515C">Instrument Sans 700 · 12 caps · where data goes, and how long it stays</span><span style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7A3A18">Automatic · sent to OpenAI through our service</span></div>
+    </div>
+    <p style="margin:0;font-size:15px;line-height:1.5;color:#55515C;max-width:820px">The real app should use system text styles so Larger Text works. Let rows wrap and grow with the text. In the keyboard the meaning stays the largest thing.</p>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:14px">
+    <h2 style="margin:0;font-size:30px;font-weight:600;letter-spacing:-.02em">Pieces that repeat</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px">
+      <div style="background:#FFFFFF;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <b style="font-size:15px">Status sentence</b>
+        <div style="border-radius:20px;padding:16px;background:#DDEFE8;display:flex;flex-direction:column;gap:6px"><span style="font-size:22px;line-height:1.16;font-weight:600;letter-spacing:-.02em">Keyboard last opened 2 hours ago.</span></div>
+        <span style="font-size:14px;line-height:1.45;color:#55515C">One sentence. Give the next step if setup is unfinished. Otherwise show a useful fact. An opening tells us nothing about how helpful a reply was.</span>
+      </div>
+      <div style="background:#FFFFFF;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <b style="font-size:15px">Switch row</b>
+        <div style="border:1px solid #ECE5D9;border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px"><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">Learn from my edits</span><span style="font-size:13px;line-height:1.35;color:#55515C">Keeps up to 40 edits on this iPhone for up to 90 days, even unsent ones.</span></span><span style="flex:none;width:46px;height:28px;border-radius:14px;padding:2px;box-sizing:border-box;display:flex;background:#0D6B58;justify-content:flex-end"><span style="width:24px;height:24px;border-radius:12px;background:#FFFFFF"></span></span></div>
+        <span style="font-size:14px;line-height:1.45;color:#55515C">The whole row is the button. The second line says what happens in plain words. Turning it off confirms in a sentence what stopped.</span>
+      </div>
+      <div style="background:#FFFFFF;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <b style="font-size:15px">Check row</b>
+        <div style="border:1px solid #ECE5D9;border-radius:16px;padding:12px 14px;display:flex;gap:12px"><span style="width:12px;height:12px;border-radius:6px;background:#CFC8BC;flex:none;margin-top:4px"></span><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">Paste when you copy</span><span style="font-size:13px;line-height:1.35;color:#55515C">Worked when you tried it. iOS doesn’t let us check the setting itself.</span></span></div>
+        <span style="font-size:14px;line-height:1.45;color:#55515C">Teal means confirmed. Amber asks for action. Grey means iOS won’t tell us. A hollow dot means unfinished. Only the next step gets a dark button.</span>
+      </div>
+      <div style="background:#FFFFFF;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <b style="font-size:15px">Something it learned</b>
+        <div style="border:1px solid #ECE5D9;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span style="font-family:Fraunces,Georgia,serif;font-style:italic;color:#9A4A22;font-size:17px">“let me” → “lemme”</span><span style="font-size:13.5px;line-height:1.4">You made this change in 2 different drafts.</span><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1;min-width:120px;font-size:12.5px;color:#55515C">English · on this iPhone · up to 90 days per edit</span><span style="display:flex;align-items:center;min-height:44px;background:#EAE4D9;border-radius:22px;padding:0 12px;font-size:13px;font-weight:600">Forget</span></div></div>
+        <span style="font-size:14px;line-height:1.45;color:#55515C">Habit in clay, evidence in ink, scope and expiry in grey. Before deleting, say how many edits support it. An edit can teach several habits.</span>
+      </div>
+      <div style="background:#FFFFFF;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <b style="font-size:15px">Keyboard strip</b>
+        <div style="background:#E2DCD1;border-radius:16px;padding:8px;display:flex;flex-direction:column;gap:6px"><span style="align-self:flex-start;font-size:11.5px;font-weight:600;background:#FFFFFF;border-radius:10px;padding:4px 9px">Last copy only</span><div style="background:#FFFFFF;border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;gap:3px"><span style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#55515C">Means</span><span style="font-family:Fraunces,Georgia,serif;font-style:italic;color:#9A4A22;font-size:15px">Dinner on Thursday?</span></div></div>
+        <span style="font-size:14px;line-height:1.45;color:#55515C">Name the source above the meaning. Browsing changes the idea. Only choosing one inserts it. The message stays editable.</span>
+      </div>
+      <div style="background:#FFFFFF;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px">
+        <b style="font-size:15px">Prototype strip</b>
+        <div style="border-top:1.5px dashed #8F8676;padding-top:8px;display:flex;gap:5px;flex-wrap:wrap"><span style="height:30px;border-radius:15px;border:1px solid #8F8676;padding:0 10px;font-size:11.5px;display:flex;align-items:center">+1 week</span><span style="height:30px;border-radius:15px;border:1px solid #8F8676;padding:0 10px;font-size:11.5px;display:flex;align-items:center">No access</span><span style="height:30px;border-radius:15px;border:1px solid #8F8676;padding:0 10px;font-size:11.5px;display:flex;align-items:center">New phone</span></div>
+        <span style="font-size:14px;line-height:1.45;color:#55515C">The dashed strip belongs to the prototype. Use it to change the day, switch apps or try a broken setting.</span>
+      </div>
+    </div>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:14px">
+    <h2 style="margin:0;font-size:30px;font-weight:600;letter-spacing:-.02em">Rules</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px 32px;font-size:15px;line-height:1.5">
+      <div><b>One address.</b> A control appears in one place. Other pages may point to it in a sentence. They never repeat it.</div>
+      <div><b>Say where it goes.</b> Name the destination before asking permission. Include an offline way to practise.</div>
+      <div><b>Say how long.</b> Shared captures expire after 10 minutes. Edits last up to 90 days. People stay until you forget them.</div>
+      <div><b>Private by default.</b> Saved message text is hidden until asked for. Names and counts are enough to find things.</div>
+      <div><b>Honest about limits.</b> Show the meaning in the reader’s language. Leave the judgement to them.</div>
+      <div><b>Never sent for you.</b> Insert into the message box. Let people edit, undo and choose when to send.</div>
+      <div><b>Motion explains.</b> One 0.3s rise when something arrives. A lit row fades. All of it stops under Reduce Motion.</div>
+      <div><b>One hand.</b> Give every action at least 44 × 44 points. Primary actions sit in the lower half. Sheets rise from the bottom.</div>
+    </div>
+  </section>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":2400}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

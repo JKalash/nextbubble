@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan and allowance study</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,400;1,9..144,500&amp;family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#EAE4D9}body:has(.nb-dark){background:#151417}
+a{color:#0D6B58}a:hover{color:#09503F}
+button{cursor:pointer}
+.nb{--paper:#F7F3EC;--card:#FFFFFF;--ink:#1C1B20;--mut:#55515C;--line:#ECE5D9;--sand:#EAE4D9;--off:#CFC8BC;--act:#0D6B58;--onact:#FFFFFF;--actw:#DDEFE8;--actd:#0B5A49;--mean:#9A4A22;--meanw:#F6E3D6;--meand:#7A3A18;--warnw:#FBEBC8;--warnd:#5E4000;--bub:#EFEAE2;--kb:#E2DCD1;--key:#FFFFFF;--keyline:#ABA396;--chat:#FFFFFF;--chat2:#FAFAFA;--danger:#A3302A;--ring:rgba(13,107,88,.32)}
+.nb-dark{--paper:#151417;--card:#222026;--ink:#F2EEE7;--mut:#B8B2BD;--line:#302D35;--sand:#2B2830;--off:#56525C;--act:#5FC3A8;--onact:#0B2A22;--actw:#17352D;--actd:#8FD9C3;--mean:#E8A47E;--meanw:#3A261B;--meand:#F0B796;--warnw:#3D3115;--warnd:#F3D58A;--bub:#2E2B33;--kb:#2A282D;--key:#4B4850;--keyline:#18171A;--chat:#000000;--chat2:#0C0C0E;--danger:#F08A80;--ring:rgba(95,195,168,.4)}
+button,a{font-family:inherit;cursor:pointer;color:var(--ink);min-height:44px}
+button:focus-visible,a:focus-visible{outline:3px solid var(--act);outline-offset:-3px}
+.nb{margin:0 auto}.nb button{flex-shrink:0}
+.nb a{text-decoration:none}
+.planlink{border:0;background:transparent;color:var(--actd);font-size:14px;font-weight:600;padding:0 10px}
+.planbox{display:flex;flex-direction:column;gap:12px;background:var(--card);border-radius:20px;padding:16px}
+.action{border:0;border-radius:26px;background:var(--ink);color:var(--paper);min-height:50px;padding:10px 16px;font-weight:600;font-size:16px}
+.actions{display:flex;flex-direction:column;background:var(--card);border-radius:20px;overflow:hidden}
+.actions button{border:0;background:transparent;padding:13px 16px;display:flex;flex-direction:column;gap:3px;text-align:left;font-size:16px;font-weight:600}
+.actions button+button{border-top:1px solid var(--line)}
+.actions small{font-size:13.5px;line-height:1.4;color:var(--mut);font-weight:400}
+@keyframes nbIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.nbin{animation:nbIn .3s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion:reduce){.nbin{animation:none}}
+</style>
+</helmet>
+<div class="{{ rootClass }}" style="width:min(390px,100vw);height:min(904px,100dvh);display:flex;flex-direction:column;font-family:'Instrument Sans',system-ui,sans-serif;color:var(--ink);background:var(--sand)">
+<div style="width:100%;height:844px;min-height:0;background:var(--paper);position:relative;overflow:hidden;display:flex;flex-direction:column">
+<div id="planPage" style="flex:1;min-height:0;overflow-y:auto;padding:44px 18px 24px;display:flex;flex-direction:column;gap:14px">
+  <div style="display:flex;align-items:center;min-height:44px"><a href="{{ backLink }}" onClick="{{ back }}" style="padding:0 10px;height:44px;margin-left:-14px;color:var(--mut);display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span style="font-size:15px;font-weight:600">Account and plan</span></a><span style="margin-left:auto;font-size:12px;color:var(--mut);font-weight:600">Preview · no charges</span></div>
+
+  <!-- INVITE: the one dismissible invitation on Home -->
+  <sc-if value="{{ isInvite }}" hint-placeholder-val="{{ false }}">
+    <div class="nbin" style="display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:13px;color:var(--mut)">Home · after a busy day</div>
+      <div style="background:var(--card);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 1px 0 var(--line)">
+        <span style="font-size:13px;font-weight:600;color:var(--actd)">You used 9 of today’s 10 sets of replies</span>
+        <span style="font-size:20px;font-weight:600;line-height:1.25">Need more room for replies?</span>
+        <span style="font-size:14.5px;line-height:1.45;color:var(--mut)">NextBubble Pro raises your daily limits. Or wait until 18:20 for your free sets to reset.</span>
+        <div style="display:flex;gap:8px"><button onClick="{{ goOffer }}" style="height:44px;border:0;border-radius:22px;background:var(--ink);color:var(--paper);padding:0 18px;font-size:15px;font-weight:600">See Pro</button><button onClick="{{ goFree }}" style="height:44px;border:0;border-radius:22px;background:var(--sand);padding:0 16px;font-size:15px">Not now</button></div>
+      </div>
+      <div style="font-size:13.5px;line-height:1.5;color:var(--mut)">You can find Pro again under Account and plan.</div>
+    </div>
+  </sc-if>
+
+  <!-- PLAN STATES -->
+  <sc-if value="{{ isPlan }}" hint-placeholder-val="{{ true }}">
+    <div class="nbin" style="display:flex;flex-direction:column;gap:14px">
+      <h1 style="margin:0;font-size:30px;letter-spacing:-.02em;font-weight:600">Plan</h1>
+      <sc-if value="{{ hasNote }}" hint-placeholder-val="{{ false }}"><div role="status" class="nbin" style="background:var(--ink);color:var(--paper);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.4">{{ note }}</div></sc-if>
+      <div style="{{ now.box }}">
+        <span style="font-size:13px;font-weight:600;color:{{ now.kc }}">{{ now.kicker }}</span>
+        <span style="font-size:21px;font-weight:600;line-height:1.25">{{ now.title }}</span>
+        <span style="font-size:14.5px;line-height:1.45;color:var(--mut)">{{ now.body }}</span>
+      </div>
+      <div style="background:var(--card);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 0 var(--line)">
+        <div style="display:grid;grid-template-columns:1.65fr .7fr .7fr;gap:6px;font-size:13.5px;align-items:center">
+          <span style="color:var(--mut);font-size:12px">Each day</span><span style="font-weight:700;{{ freeHead }}">Free</span><span style="font-weight:700;{{ proHead }}">Pro</span>
+          <span>Language previews</span><span>{{ freeA }}</span><span>300</span>
+          <span>Sets of replies</span><span>{{ freeB }}</span><span>100</span>
+          <span>Second opinions</span><span>{{ freeC }}</span><span>10</span>
+          <span>Typing, Undo, learning</span><span>Always</span><span>Always</span>
+        </div>
+      </div>
+      <sc-if value="{{ showOffer }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <sc-for list="{{ products }}" as="p" hint-placeholder-count="2">
+            <button onClick="{{ p.pick }}" aria-pressed="{{ p.selected }}" style="{{ p.style }}">
+              <span style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:16px;font-weight:600"><span style="flex:1">{{ p.name }}</span><span>{{ p.price }}</span></span>
+              <span style="font-size:13.5px;line-height:1.4;color:var(--mut)">{{ p.line }}</span>
+            </button>
+          </sc-for>
+          <div style="font-size:13.5px;line-height:1.4;color:var(--mut)" aria-live="polite">{{ terms }}</div>
+          <button onClick="{{ preview }}" class="action">{{ actionLabel }}</button>
+          <button class="planlink" onClick="{{ goFree }}">Stay on Free</button>
+        </div>
+      </sc-if>
+      <div class="actions">
+        <sc-for list="{{ rows }}" as="r" hint-placeholder-count="3"><button onClick="{{ r.act }}"><span style="color:{{ r.color }}">{{ r.title }}</span><small>{{ r.sub }}</small></button></sc-for>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- Simulated Apple management, terms and deletion -->
+  <sc-if value="{{ isPanel }}" hint-placeholder-val="{{ false }}">
+    <div class="nbin" style="display:flex;flex-direction:column;gap:14px">
+      <h1 style="margin:0;font-size:28px;letter-spacing:-.02em;font-weight:600;line-height:1.15">{{ panelTitle }}</h1>
+      <div class="planbox" style="font-size:15px;line-height:1.45"><b>{{ panelSummary }}</b>{{ panelBody }}</div>
+      <div class="actions"><sc-for list="{{ panelRows }}" as="r" hint-placeholder-count="2"><button onClick="{{ r.act }}"><span style="color:{{ r.color }}">{{ r.title }}</span><small>{{ r.sub }}</small></button></sc-for></div>
+      <button class="action" onClick="{{ closePanel }}">{{ closeLabel }}</button>
+    </div>
+  </sc-if>
+</div>
+</div>
+<div aria-label="Prototype states" style="height:60px;box-sizing:border-box;flex:none;border-top:1.5px dashed var(--off);display:flex;align-items:center;gap:6px;padding:0 8px;overflow-x:auto">
+  <span style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);flex:none">Study</span>
+  <sc-for list="{{ states }}" as="t" hint-placeholder-count="7"><button onClick="{{ t.pick }}" style="{{ t.style }}">{{ t.label }}</button></sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":904}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    const q = new URLSearchParams(location.search);
+    const start = q.get('state');
+    this.state = { st: ['free','offer','offer2','restore','tester','sub','cancelled','invite','trial'].includes(start) ? start : ['manage','delete'].includes(start) ? 'sub' : 'pilot',
+      panel: ['manage','delete'].includes(start) ? start : '', product:'year', dark:q.get('dark') === '1', note:'' };
+  }
+  renderVals() {
+    const s = this.state, st = s.st;
+    const dark = s.dark || !!(this.props && this.props.dark);
+    const change = o => {
+      this.setState({panel:'', note:'', ...o});
+      const area = document.getElementById('planPage');
+      if(area) area.scrollTop = 0;
+    };
+    const go = (st, note='') => () => change({st, note});
+    const open = panel => () => change({panel});
+    const trial = st === 'trial', active = st === 'sub' || trial, paid = active || st === 'cancelled';
+    const showOffer = st === 'offer' || st === 'offer2';
+    const yearly = s.product === 'year', eligible = st === 'offer';
+    const renewal = trial ? '€39.99 on 27 Dec, then yearly.' : '€4.99 on 13 Jan, then monthly.';
+    const NOW = {
+      pilot: ['Free pilot', 'Your daily limits', 'The pilot is free. Prices and limits are examples. Nothing here opens a real checkout.', 'ok'],
+      free: ['Free', 'You’re staying on Free.', 'Your limits reset each day at 18:20.', 'ok'],
+      tester: ['Tester access', 'Higher limits until 12 Jan.', 'A gift from NextBubble. You return to Free automatically, with no charge.', 'ok'],
+      offer: ['Free', 'More room on busy days.', 'NextBubble Pro raises your daily limits. You keep every feature on Free.', 'n'],
+      offer2: ['Free', 'More room on busy days.', 'You’ve already used your trial. Both Pro plans start at the full price.', 'n'],
+      sub: ['NextBubble Pro · monthly', 'Renews 13 Jan for €4.99.', 'Billed by Apple. You can cancel and keep access until your paid month ends.', 'ok'],
+      trial: ['NextBubble Pro · yearly', 'Your trial ends 27 Dec.', 'Renews for €39.99 a year unless you cancel at least a day before the trial ends.', 'ok'],
+      cancelled: ['NextBubble Pro · cancelled', 'Pro until 13 Jan, then Free.', 'No further payments are due. Your saved chats and learning stay on this iPhone.', 'n'],
+      restore: ['New iPhone', 'Have Pro already?', 'Use the Apple Account you subscribed with. Restoring a purchase won’t restore chats or writing habits.', 'n']
+    }[st] || ['', '', '', 'n'];
+    const tone = NOW[3] === 'ok' ? ['var(--actw)','var(--actd)'] : ['var(--card)','var(--mut)'];
+    const products = [
+      { id:'year', name:'Yearly', price:'€39.99 / year', line:eligible ? '14 days free, then €39.99 on 27 Dec.' : '€39.99 today, then every 13 Dec.' },
+      { id:'month', name:'Monthly', price:'€4.99 / month', line:'€4.99 today, then on the 13th of each month.' }
+    ].map(p => {
+      const selected = s.product === p.id;
+      return {...p, selected, name:(selected ? '✓ ' : '') + p.name, pick:() => this.setState({product:p.id}),
+        style:'text-align:left;border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;background:var(--card);border:2px solid ' + (selected ? 'var(--act)' : 'transparent')};
+    });
+    const terms = (eligible && yearly ? 'Cancel at least a day before 27 Dec to avoid the first charge. ' : '') + 'Renews automatically until you cancel in the App Store.';
+    const restore = ['Restore purchases','Check this Apple Account without paying again.',open('restore')];
+    const manage = ['Manage subscription','Review billing or cancel with Apple.',open('manage')];
+    const offer = ['Preview NextBubble Pro','Compare monthly and yearly plans. Prices and trials are examples.',go('offer')];
+    const toDelete = ['Delete account','See what happens before you decide.',open('delete'),true];
+    const rows = entries => entries.map(([title,sub,act,danger]) => ({title,sub,act,color:danger ? 'var(--danger)' : 'var(--ink)'}));
+    const manageChoices = paid ? [manage,restore,toDelete] : [restore, manage];
+    const choices = showOffer ? [...manageChoices, ['Privacy and terms','Preview billing and data use.',open('terms')]] :
+      paid || st === 'restore' || st === 'tester' ? manageChoices : [offer,...manageChoices];
+    const panels = {
+      preview: ['Review the example', yearly ? eligible ? '14 days free, then €39.99 a year from 27 Dec.' : '€39.99 today, then every year.' : '€4.99 today, then every month.', terms + ' In the app, Apple would ask for confirmation. This preview can’t start a subscription.', [['Privacy and terms','What Apple handles and what stays on your phone.',open('terms')]]],
+      terms: ['Privacy and terms', 'Illustrative terms only.', 'Apple handles payment and renewals. NextBubble checks your subscription to set your allowance. Your learned edits stay on this iPhone. A live offer would link to the full privacy policy and terms of use.',[]],
+      restore: ['Restore purchases', 'In the app, Apple checks your existing purchases.', 'NextBubble then verifies access for this account. This example makes no request to Apple.', [
+        ['Preview a match','Show a monthly subscription on this phone.',go('sub','Restored in this example. No payment was taken.')],
+        ['Preview no match','Keep your current plan.',go(st,'No matching purchase found. Check the Apple Account used to subscribe.')]]],
+      manage: ['Manage subscription', active ? 'NextBubble Pro · ' + renewal : st === 'cancelled' ? 'Cancelled. Access ends 13 Jan.' : 'Check subscriptions with Apple.',
+        'On your iPhone, open Settings, tap your name, then Subscriptions and NextBubble. This example leaves your Apple Account untouched.',
+        active ? [['Preview cancellation',trial ? 'End this example trial immediately.' : 'Keep Pro until 13 Jan.',go(trial ? 'free' : 'cancelled')]] : [['Restore purchases','Check for an existing plan.',open('restore')]]],
+      delete: ['Delete your account?', active ? 'Apple will keep billing you ' + renewal : 'Deleting your account won’t cancel Apple billing.',
+        'You can cancel with Apple before or after deletion. Deletion clears this profile’s chats and wording on this iPhone and requests removal of your account from our service.', [manage,['Preview account deletion','Simulate losing the connection during deletion.',open('pending'),true]]],
+      pending: ['Deletion unconfirmed','This example phone was cleared.', 'The service hasn’t confirmed deletion. Live help stays off until you reconnect and try again.', [['Try deleting again','Simulate reconnecting to the service.',open('deleted'),true]]],
+      deleted: ['Account deleted','Example complete.',active ? 'The Apple subscription still needs to be cancelled separately.' : 'No real account was changed.',active ? [manage] : []]
+    };
+    const panel = panels[s.panel] || ['','','',[]];
+    const stDefs = [['pilot','Pilot'],['free','Free'],['offer','Trial offer'],['offer2','No trial'],['invite','Invitation'],['trial','Trial'],['sub','Subscribed'],['cancelled','Cancelled'],['restore','New phone'],['tester','Tester grant'],['delete','Delete']];
+    return {
+      rootClass:dark ? 'nb nb-dark' : 'nb',
+      backLink:'Main.dc.html?screen=account'+(dark ? '&dark=1' : ''),
+      back:e => {
+        if(s.panel){e.preventDefault();change({});return}
+        if(document.referrer && new URL(document.referrer).origin === location.origin && new URL(document.referrer).pathname.endsWith('/Main.dc.html') && history.length > 1){e.preventDefault();history.back()}
+      },
+      isInvite:st === 'invite' && !s.panel, isPlan:st !== 'invite' && !s.panel, isPanel:!!s.panel,
+      goOffer:go('offer'),goFree:go('free'),
+      now:{kicker:NOW[0],title:NOW[1],body:NOW[2],kc:tone[1],box:'border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:6px;background:'+tone[0]},
+      freeA:'40',freeB:'10',freeC:'2',
+      freeHead:'color:var(--mut)',proHead:'color:var(--actd)',
+      showOffer,products,terms,preview:open('preview'),actionLabel:'Preview '+(yearly ? 'yearly' : 'monthly')+' terms',
+      rows:rows(choices),hasNote:!!s.note,note:s.note,
+      panelTitle:panel[0],panelSummary:panel[1],panelBody:panel[2],panelRows:rows(panel[3]),closeLabel:s.panel === 'delete' ? 'Keep my account' : 'Back to plan',closePanel:open(''),
+      states:stDefs.map(([k,l])=>({label:l,pick:k === 'delete' ? () => change({st:'sub',panel:'delete'}) : () => change({st:k,product:'year'}),style:'flex:none;border-radius:22px;padding:0 12px;font-size:12px;'+((s.panel === 'delete' ? 'delete' : st) === k ? 'border:1px solid var(--ink);background:var(--ink);color:var(--paper)' : 'border:1px solid var(--off);background:transparent;color:var(--mut)')}))
+    };
+  }
+}
+</script>
+</body>
+</html>

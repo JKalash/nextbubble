@@ -1,0 +1,1198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NextBubble · one phone, first launch to day seven</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,400;1,9..144,500&amp;family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+body .nb{height:min(932px,100dvh)!important;min-height:738px}
+.nb .phone{min-height:0;flex:1}
+.nb .phone .chatlog{overflow-anchor:auto}
+.phone .ideas{touch-action:pan-y;user-select:none}
+@media(max-height:810px){
+  .phone .kb .hintLong{display:none}
+  .phone .kb .tray{padding-block:5px!important}
+  .phone .kb .strip{min-height:22px}
+  .phone .kb .chatRead{padding-block:5px!important}
+  .phone .kb .nbmean{font-size:14.5px!important}
+  .phone .kb .nbkey{height:35px!important;min-height:35px!important}
+  .phone .kb .sampleprompt{font-size:13px!important}
+  .phone .kb .keys{gap:4px!important}
+  .phone .thread button:disabled .copyhint{display:none!important}
+  .phone .thread>*{font-size:14px!important;padding-block:6px!important}
+}
+@media(max-width:345px){
+  .phone .chatnav{grid-template-columns:52px 1fr 52px!important}
+  .phone .kb .tiny{font-size:10px}
+  .phone .kb .nbkey{font-size:16px}
+}
+
+.nb .phone .chatlog>*:last-child{scroll-margin-bottom:6px}
+.nb .phone .chatnav{flex:none}
+.nb .phone .nbup{max-height:100%!important}
+.nb .phone .nbup button{flex-shrink:0}
+.nb .phone .nbup>div{flex-shrink:0}
+.nb .phone .nbin{min-width:0}
+.nb .rail{flex:none;overflow:auto;scrollbar-width:none}
+.nb .rail>div{width:100%;margin:auto;justify-content:space-between}
+.nb .rail button{padding:0 6px!important}
+@media(max-width:380px){.nb .rail>div{gap:3px!important}.nb .rail button{padding:0 4px!important;font-size:10px!important;min-width:28px!important}.nb .rail{padding-inline:3px!important}}
+@media(max-height:810px){.phone .kb{max-height:75%!important;padding-block:4px;gap:4px}.phone .kb .nbkey{height:36px!important;min-height:36px!important}}
+.phone .chatlog{flex-direction:column-reverse!important}.phone .chatlog>:first-child{margin-top:0!important}
+.phone .chatlog .thread{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+.phone .chatlog .thread>*{flex:none}
+.phone .chatlog button{pointer-events:auto}
+.phone .kb .tiny{font-weight:700}
+.phone .chatnav{font-family:'Instrument Sans',system-ui,sans-serif}
+.nb .rail>div:last-child>span:first-child{display:none}
+.nb .rail>div:last-child button{padding-inline:5px!important}
+@media(max-width:356px){.nb .rail>div:last-child button{padding-inline:3px!important}}
+
+.nb .rail button{min-width:36px}
+.nb .phone .entry textarea{font-family:inherit}
+@media (max-height:875px){
+  .phone .chatnav{padding-top:8px!important}
+  .phone .chatlog{padding-top:5px!important}
+  .phone .kb .nbkey{height:40px;min-height:40px}
+}
+@media(max-width:355px){.phone .chatnav{grid-template-columns:52px 1fr 52px!important}.phone .kb .nbkey{height:40px;min-height:40px}.phone .kb .strip button{padding:0 5px!important}.nb .rail{padding-left:3px!important}}
+@media(min-height:933px){body{display:grid;place-items:center;min-height:100dvh}.nb .phone{border-radius:26px}}
+a{color:#0D6B58}a:hover{color:#09503F}
+button{cursor:pointer}
+.nb{--paper:#F7F3EC;--card:#FFFFFF;--ink:#1C1B20;--mut:#55515C;--line:#ECE5D9;--sand:#EAE4D9;--off:#CFC8BC;--act:#0D6B58;--onact:#FFFFFF;--actw:#DDEFE8;--actd:#0B5A49;--mean:#9A4A22;--meanw:#F6E3D6;--meand:#7A3A18;--warnw:#FBEBC8;--warnd:#5E4000;--bub:#EFEAE2;--kb:#E2DCD1;--key:#FFFFFF;--keyline:#ABA396;--chat:#FFFFFF;--chat2:#FAFAFA;--danger:#A3302A;--ring:rgba(13,107,88,.32)}
+.nb-dark{--paper:#151417;--card:#222026;--ink:#F2EEE7;--mut:#B8B2BD;--line:#302D35;--sand:#2B2830;--off:#56525C;--act:#5FC3A8;--onact:#0B2A22;--actw:#17352D;--actd:#8FD9C3;--mean:#E8A47E;--meanw:#3A261B;--meand:#F0B796;--warnw:#3D3115;--warnd:#F3D58A;--bub:#2E2B33;--kb:#2A282D;--key:#4B4850;--keyline:#18171A;--chat:#000000;--chat2:#0C0C0E;--danger:#F08A80;--ring:rgba(95,195,168,.4)}
+@keyframes nbIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes nbUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes nbBreathe{0%,100%{box-shadow:0 0 0 0 var(--ring)}60%{box-shadow:0 0 0 7px transparent}}
+.nbin{animation:nbIn .32s cubic-bezier(.2,.8,.2,1) both}
+.nbup{animation:nbUp .36s cubic-bezier(.2,.8,.2,1) both}
+.nbdot{animation:nbBreathe 2.6s ease-out infinite}
+.nbkey{width:32px;height:40px;border-radius:6px;background:var(--key);box-shadow:0 1px 0 var(--keyline);display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--ink)}
+.nbmean{font-family:Fraunces,Georgia,serif;font-style:italic;color:var(--mean)}
+@media (prefers-reduced-motion:reduce){.nbin,.nbup,.nbdot{animation:none}}
+html,body{background:#ddd6ca}
+.nb{margin:auto;max-width:100vw}
+.nb .phone{width:100%!important}
+.phone button,.phone a{min-height:44px;min-width:44px;box-sizing:border-box}
+.phone button{font-family:inherit;cursor:pointer}
+.phone button:disabled{cursor:default}
+.phone :focus-visible{outline:2px solid var(--act);outline-offset:2px}
+.phone .pill{background:var(--sand);color:var(--ink);border:0;border-radius:22px;padding:0 15px;font-size:14px;font-weight:600}
+.phone .primary{background:var(--ink);color:var(--paper)}
+.phone .use{background:var(--act);color:var(--onact)}
+.phone .quiet{background:transparent;color:var(--actd)}
+.phone .plain{background:transparent;border:0;color:var(--mut);padding:0 8px;font-size:14px;font-weight:600}
+.phone .quietrow{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.phone .note{font-size:13.5px;line-height:1.4;color:var(--mut)}
+.phone .entry{display:flex;gap:7px;align-items:center}
+.phone textarea{flex:1;min-width:0;resize:none;box-sizing:border-box;min-height:44px;field-sizing:content;max-height:76px;text-align:left;border-radius:21px;border:1px solid var(--line);background:var(--card);padding:11px 13px;font:inherit;font-size:16px;line-height:20px;color:var(--ink)}
+.phone textarea::placeholder{color:var(--mut)}
+.phone .nbkey{border:0;padding:0;min-width:0;min-height:44px;flex:1;max-width:38px;position:relative}
+.phone .nbkey:active{background:var(--off)}
+.phone .nbkey:active:before{content:attr(data-key);position:absolute;bottom:47px;min-width:52px;padding:8px 0;background:var(--key);border-radius:13px;font-size:31px;box-shadow:0 3px 14px #0002;z-index:2}
+.phone .nbkey:first-child:before{left:0}.phone .nbkey:last-child:before{right:0}
+.phone .chatlog{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:10px 12px;overflow-wrap:anywhere}
+.phone .chatlog>*{flex:none}.chatlog>:first-child{margin-top:auto}
+.phone .kb{background:var(--kb);padding:6px 6px 8px;display:flex;flex-direction:column;gap:5px;font-family:'Instrument Sans',system-ui,sans-serif;overflow:auto;max-height:68%;flex:none}
+.phone .kb>*{flex-shrink:0}
+.phone .tray{background:var(--card);border-radius:12px;padding:9px 12px;display:flex;flex-direction:column;gap:4px}
+.phone .tiny{font-size:11px;font-weight:700;letter-spacing:.045em;text-transform:uppercase;color:var(--mut)}
+.phone .choice{padding:0 12px;border-radius:12px;text-align:left;background:var(--actw);color:var(--actd);border:0;font:inherit;font-weight:600;font-size:14px}
+.phone .sheet-head{font-size:23px;font-weight:600;line-height:1.16;letter-spacing:-.02em}
+.phone .inputtext{white-space:pre-wrap;overflow-wrap:anywhere}
+.phone .ideas{background:var(--actw);border:1.5px solid var(--act);padding:8px 11px 5px}
+.phone .ideas .pill{font-size:13.5px;min-width:68px;padding:0 11px}
+.phone .ideas .plain{color:var(--actd)}
+.phone .copy{margin-left:auto;border:0;border-radius:22px;background:var(--actw);color:var(--actd);font-size:13px;font-weight:600;padding:0 14px}
+.phone .chatnav{display:grid;grid-template-columns:62px 1fr 62px;align-items:center;padding:35px 7px 8px;border-bottom:1px solid var(--line);text-align:center}
+.phone .chatnav button{font-size:15px;white-space:nowrap;padding:0 3px}
+.phone .strip{display:flex;gap:4px;align-items:center;min-height:28px;padding:0 3px}
+.phone .strip button{height:auto!important;line-height:1.2}
+.phone .strip span{min-width:0}
+.phone .strip span:first-child{max-width:46%}
+.phone .minilink{font-size:14px;display:flex;align-items:center;text-decoration:none;color:var(--actd);font-weight:600}
+.phone .minilink:hover{text-decoration:underline}
+.phone .inlinebtn{padding:0 10px;display:inline-flex;align-items:center;justify-content:center;min-height:44px}
+.phone .quietrow>.pill{flex-shrink:0}
+@media (max-width:389px){.phone .kb{font-size:14px}.phone .pill{padding:0 10px}.phone .chatnav{padding-top:12px}.phone .ideas .pill{min-width:56px;padding:0 8px}}
+@media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
+
+</style>
+</helmet>
+<div class="{{ rootClass }}" style="width:390px;height:932px;display:flex;flex-direction:column;font-family:'Instrument Sans',system-ui,sans-serif;background:#DDD6CA">
+<div class="phone" style="width:390px;height:844px;background:var(--paper);color:var(--ink);position:relative;overflow:hidden;display:flex;flex-direction:column">
+
+<!-- ================= THE APP ================= -->
+<sc-if value="{{ isApp }}" hint-placeholder-val="{{ true }}">
+<div style="flex:1;min-height:0;display:flex;flex-direction:column;position:relative">
+<div class="appbody" style="flex:1;min-height:0;overflow-y:auto;padding:50px 18px 30px;display:flex;flex-direction:column;gap:14px">
+
+  <sc-if value="{{ showBack }}" hint-placeholder-val="{{ false }}">
+    <button onClick="{{ goBack }}" style="align-self:flex-start;height:44px;margin:-6px 0 -8px -8px;border:0;background:transparent;color:var(--mut);padding:0 8px;font-family:inherit;font-size:15px;font-weight:600;display:flex;align-items:center;gap:4px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>{{ backLabel }}</button>
+  </sc-if>
+
+<!-- WELCOME -->
+<sc-if value="{{ pg.welcome }}" hint-placeholder-val="{{ true }}">
+<div class="nbin" style="display:flex;flex-direction:column;gap:16px;flex:1">
+  <div style="display:flex;align-items:center;justify-content:space-between;min-height:44px">
+    <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px"><svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#1C1B20"></rect><rect x="6" y="8" width="11" height="7" rx="3.5" fill="#F7F3EC"></rect><rect x="11" y="13.5" width="11" height="7" rx="3.5" fill="#5FC3A8"></rect></svg>NextBubble</div>
+    <button onClick="{{ goSetup }}" style="border:0;background:transparent;font-family:inherit;font-size:15px;font-weight:600;color:var(--mut);min-height:44px;padding:0">Set up now</button>
+  </div>
+  <h1 style="margin:6px 0 0;font-size:34px;line-height:1.08;letter-spacing:-.025em;font-weight:600">Know what they mean. <span class="nbmean" style="font-weight:400">Say what you mean.</span></h1>
+  <p style="margin:0;font-size:16px;line-height:1.45;color:var(--mut)">Try the keyboard in a conversation. Which one feels familiar?</p>
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <sc-for list="{{ situations }}" as="s" hint-placeholder-count="3">
+      <button onClick="{{ s.pick }}" style="text-align:left;border:0;font-family:inherit;color:var(--ink);background:var(--card);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+        <span style="font-size:13px;font-weight:700;color:var(--actd)">{{ s.hook }}</span>
+        <span style="align-self:flex-start;background:var(--bub);border-radius:16px 16px 16px 4px;padding:8px 12px;font-size:15px;line-height:1.35">{{ s.copy }}</span>
+      </button>
+    </sc-for>
+  </div>
+  <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px">
+    <button onClick="{{ goHome }}" style="align-self:flex-start;border:0;background:transparent;font-family:inherit;font-size:15px;font-weight:600;color:var(--actd);min-height:44px;padding:0">Just look around first</button>
+    <div style="font-size:13px;line-height:1.45;color:var(--mut)">Fictional chats. No sign-in or permissions. Nothing you type here leaves this preview.</div>
+  </div>
+</div>
+</sc-if>
+
+<!-- HOME -->
+<sc-if value="{{ pg.home }}" hint-placeholder-val="{{ false }}">
+<div class="nbin" style="display:flex;flex-direction:column;gap:14px">
+  <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;min-height:36px"><svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#1C1B20"></rect><rect x="6" y="8" width="11" height="7" rx="3.5" fill="#F7F3EC"></rect><rect x="11" y="13.5" width="11" height="7" rx="3.5" fill="#5FC3A8"></rect></svg>NextBubble<button class="copy" onClick="{{ goAccount }}">Account &amp; plan</button></div>
+  <div style="{{ status.box }}">
+    <div style="display:flex;align-items:center;gap:8px"><span class="nbdot" style="{{ status.dot }}"></span><span style="font-size:13px;font-weight:700;color:{{ status.kc }}">{{ status.kicker }}</span></div>
+    <div style="font-size:27px;line-height:1.14;letter-spacing:-.022em;font-weight:600">{{ status.title }}</div>
+    <div style="font-size:15px;line-height:1.45;color:var(--mut)">{{ status.body }}</div>
+    <sc-if value="{{ status.hasA }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+        <button onClick="{{ status.aAct }}" style="height:46px;border:0;border-radius:23px;background:var(--ink);color:var(--paper);padding:0 20px;font-family:inherit;font-size:15px;font-weight:600">{{ status.aLabel }}</button>
+        <sc-if value="{{ status.hasB }}" hint-placeholder-val="{{ false }}"><button onClick="{{ status.bAct }}" style="height:46px;border:1.5px solid var(--off);border-radius:23px;background:transparent;color:var(--ink);padding:0 16px;font-family:inherit;font-size:15px;font-weight:600">{{ status.bLabel }}</button></sc-if>
+      </div>
+    </sc-if>
+  </div>
+  <sc-if value="{{ hasDigest }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:0 4px">{{ digestTitle }}</div>
+      <div style="background:var(--card);border-radius:20px;overflow:hidden">
+        <sc-for list="{{ digest }}" as="d" hint-placeholder-count="2">
+          <button onClick="{{ d.go }}" style="width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font-family:inherit;text-align:left;display:flex;align-items:center;gap:10px;padding:13px 16px;min-height:56px">
+            <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;line-height:1.3;font-weight:600">{{ d.text }}</span><span style="font-size:13px;color:var(--mut)">{{ d.meta }}</span></span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="color:var(--mut);flex:none"><path d="M9 5l7 7-7 7"></path></svg>
+          </button>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:2px">
+    <sc-for list="{{ doors }}" as="d" hint-placeholder-count="3">
+      <button onClick="{{ d.go }}" style="{{ d.style }}">
+        <span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:19px;font-weight:600;letter-spacing:-.01em">{{ d.title }}</span><span style="{{ d.subStyle }}">{{ d.sub }}</span><span style="font-size:12.5px;color:var(--mut)">{{ d.hint }}</span></span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex:none"><path d="M9 5l7 7-7 7"></path></svg>
+      </button>
+    </sc-for>
+  </div>
+  <div style="display:flex;gap:8px">
+    <button onClick="{{ goMoves }}" style="flex:1;height:48px;border:1.5px solid var(--off);border-radius:24px;background:transparent;color:var(--ink);font-family:inherit;font-size:15px;font-weight:600">How do I…?</button>
+    <button onClick="{{ toggleFinder }}" style="flex:1;height:48px;border:1.5px solid var(--off);border-radius:24px;background:transparent;color:var(--ink);font-family:inherit;font-size:15px;font-weight:600">Find something</button>
+  </div>
+</div>
+</sc-if>
+
+<!-- WHAT IT KNOWS -->
+<sc-if value="{{ pg.knows }}" hint-placeholder-val="{{ false }}">
+<div class="nbin" style="display:flex;flex-direction:column;gap:14px">
+  <div style="background:var(--meanw);border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:6px">
+    <h1 style="margin:0;font-size:30px;letter-spacing:-.022em;font-weight:600">What it knows</h1>
+    <div style="font-size:15px;line-height:1.45;color:var(--mut)">Saved on this iPhone. Short style hints can go with requests for help. A saved chat is only used when you choose it.</div>
+  </div>
+
+  <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:4px 4px 0">Right now · gone in minutes</div>
+  <sc-if value="{{ capRow }}" hint-placeholder-val="{{ false }}">
+    <div style="background:{{ capBg }};border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+      <span style="font-size:15.5px;line-height:1.35;font-weight:600">{{ capText }}</span>
+      <span style="font-size:13px;color:var(--mut)">{{ capMeta }}</span>
+      <div style="display:flex;gap:8px">
+        <sc-if value="{{ capWaiting }}" hint-placeholder-val="{{ true }}"><button onClick="{{ capCheck }}" style="height:40px;border:0;border-radius:20px;background:var(--ink);color:var(--paper);padding:0 16px;font-family:inherit;font-size:14px;font-weight:600">Check who said what</button></sc-if>
+        <button onClick="{{ capDiscard }}" style="height:40px;border:0;border-radius:20px;background:var(--sand);color:var(--ink);padding:0 16px;font-family:inherit;font-size:14px;font-weight:600">Discard now</button>
+      </div>
+    </div>
+  </sc-if>
+  <div style="font-size:14px;line-height:1.45;color:var(--mut);padding:0 4px">A shared screenshot is read on this iPhone and cleared after 10 minutes. A copied message is used once and not kept.</div>
+
+  <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:8px 4px 0">How you write · in every chat</div>
+  <sc-if value="{{ noLearned }}" hint-placeholder-val="{{ false }}"><div style="background:var(--card);border-radius:20px;padding:16px;font-size:15px;line-height:1.45;color:var(--mut)">{{ noLearnedText }}</div></sc-if>
+  <sc-for list="{{ learned }}" as="l" hint-placeholder-count="3">
+    <div style="background:var(--card);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:6px">
+      <span class="nbmean" style="font-size:18px;line-height:1.3">{{ l.what }}</span>
+      <span style="font-size:14px;line-height:1.4">{{ l.evidence }}</span>
+      <div style="display:flex;align-items:center;gap:8px"><span style="flex:1;font-size:12.5px;color:var(--mut)">{{ l.scope }}</span><button onClick="{{ l.forget }}" style="height:36px;border:0;border-radius:18px;background:var(--sand);color:var(--ink);padding:0 14px;font-family:inherit;font-size:13px;font-weight:600">Forget</button></div>
+    </div>
+  </sc-for>
+  <sc-if value="{{ hasUndo }}" hint-placeholder-val="{{ false }}"><div class="nbin" style="background:var(--ink);color:var(--paper);border-radius:16px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:10px;font-size:14px"><span style="flex:1">Removed from this preview.</span><button onClick="{{ undoForget }}" style="border:0;background:transparent;color:var(--paper);font-family:inherit;font-weight:700;font-size:14px;height:40px;padding:0 10px;text-decoration:underline">Undo</button></div></sc-if>
+  <div style="background:var(--card);border-radius:20px;overflow:hidden">
+    <div style="padding:13px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">Typing habits</span><span style="font-size:13.5px;line-height:1.4;color:var(--mut)">{{ typingLine }}</span></div>
+    <div style="padding:13px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">Examples you added yourself</span><span style="font-size:13.5px;line-height:1.4;color:var(--mut)">None added.</span></div>
+    <button onClick="{{ goLearnSwitch }}" style="width:100%;border:0;background:transparent;color:var(--ink);font-family:inherit;text-align:left;padding:13px 16px;min-height:48px;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">{{ learnLine }}</span><span style="font-size:13.5px;color:var(--actd);font-weight:600">The switch is in What it does</span></button>
+  </div>
+
+  <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:8px 4px 0">People · until you forget them</div>
+  <sc-if value="{{ noPeople }}" hint-placeholder-val="{{ false }}"><div style="background:var(--card);border-radius:20px;padding:16px;font-size:15px;line-height:1.45;color:var(--mut)">No one. A conversation is kept only when you choose Save while checking a screenshot. Its earlier messages are used only after you pick it in the keyboard.</div></sc-if>
+  <sc-if value="{{ hasPeople }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div style="background:var(--card);border-radius:20px;overflow:hidden">
+        <sc-for list="{{ peopleRows }}" as="p" hint-placeholder-count="4">
+          <button onClick="{{ p.go }}" style="width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font-family:inherit;text-align:left;display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:58px">
+            <span style="width:36px;height:36px;border-radius:18px;background:var(--meanw);color:var(--meand);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none">{{ p.initial }}</span>
+            <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:600">{{ p.name }}</span><span style="font-size:13px;color:var(--mut)">{{ p.sub }}</span></span>
+          </button>
+        </sc-for>
+      </div>
+      <div style="font-size:13.5px;line-height:1.45;color:var(--mut);padding:0 4px">Chats with the same name stay separate. Message text stays hidden until you ask.</div>
+    </div>
+  </sc-if>
+  <sc-if value="{{ canWipe }}" hint-placeholder-val="{{ false }}"><button onClick="{{ askWipe }}" style="height:50px;border:0;border-radius:20px;background:var(--card);color:var(--danger);font-family:inherit;font-size:15px;font-weight:600;margin-top:6px">Forget everything it knows</button></sc-if>
+</div>
+</sc-if>
+
+<!-- ONE PERSON -->
+<sc-if value="{{ pg.person }}" hint-placeholder-val="{{ false }}">
+<div class="nbin" style="display:flex;flex-direction:column;gap:14px">
+  <h1 style="margin:0;font-size:30px;letter-spacing:-.022em;font-weight:600">{{ person.name }}</h1>
+  <div style="font-size:14px;color:var(--mut)">{{ person.sub }} · on this iPhone only</div>
+  <div style="background:var(--card);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span style="flex:1;font-size:15px;font-weight:600">Saved messages</span><button onClick="{{ toggleLines }}" style="height:36px;border:0;border-radius:18px;background:var(--sand);color:var(--ink);padding:0 14px;font-family:inherit;font-size:13px;font-weight:600">{{ linesLabel }}</button></div>
+    <sc-if value="{{ hideLines }}" hint-placeholder-val="{{ true }}"><span style="font-size:13.5px;line-height:1.4;color:var(--mut)">Hidden, in case someone is next to you.</span></sc-if>
+    <sc-if value="{{ showLines }}" hint-placeholder-val="{{ false }}">
+      <div class="nbin" style="display:flex;flex-direction:column;gap:6px">
+        <span style="align-self:flex-start;background:var(--bub);border-radius:14px 14px 14px 4px;padding:6px 10px;font-size:14px">{{ person.incoming }}</span>
+        <span style="align-self:flex-end;background:var(--act);color:var(--onact);border-radius:14px 14px 4px 14px;padding:6px 10px;font-size:14px">{{ person.outgoing }}</span>
+      </div>
+    </sc-if>
+  </div>
+  <div style="background:var(--card);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:6px">
+    <span style="font-size:15px;font-weight:600">How you text {{ person.name }}</span>
+    <span style="font-size:13.5px;line-height:1.4;color:var(--mut)">Only used when you’ve picked this chat.</span>
+    <span class="nbmean" style="font-size:16px">{{ person.style }}</span>
+    <sc-if value="{{ person.remembered }}" hint-placeholder-val="{{ false }}"><span class="nbmean" style="font-size:16px">“{{ savedWording }}” · saved today</span></sc-if>
+  </div>
+  <div style="background:var(--card);border-radius:20px;overflow:hidden">
+
+  </div>
+  <button onClick="{{ askForget }}" style="height:50px;border:0;border-radius:20px;background:var(--card);color:var(--danger);font-family:inherit;font-size:15px;font-weight:600">Forget {{ person.name }}’s conversation</button>
+</div>
+</sc-if>
+
+<!-- WHAT IT DOES -->
+<sc-if value="{{ pg.does }}" hint-placeholder-val="{{ false }}">
+<div class="nbin" style="display:flex;flex-direction:column;gap:12px;padding-bottom:60px">
+  <div style="background:var(--actw);border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:6px">
+    <h1 style="margin:0;font-size:30px;letter-spacing:-.022em;font-weight:600">What it does</h1>
+    <div style="font-size:15px;line-height:1.45;color:var(--mut)">Every switch lives here and nowhere else. Turning one off stops it from now on. It can’t recall what was already sent.</div>
+  </div>
+  <sc-if value="{{ guestNote }}" hint-placeholder-val="{{ false }}"><div style="background:var(--sand);border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.45">You’re not signed in, so nothing is sent and nothing is learned. These stay off until you choose.</div></sc-if>
+  <div style="font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--actd);padding:6px 4px 0">When you ask</div>
+  <button onClick="{{ toggleLive }}" style="border:0;font-family:inherit;color:var(--ink);text-align:left;background:{{ liveBg }};border-radius:20px;padding:14px 16px;display:flex;align-items:center;gap:12px;transition:background .4s">
+    <span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="font-size:16px;font-weight:600">Live help</span><span style="font-size:13px;line-height:1.4;color:var(--mut)">Meanings, reply ideas and second opinions. Sends the messages you give it, your instruction and short style hints through our service to OpenAI.</span></span>
+    <span style="{{ liveSw.sw }}"><span style="{{ liveSw.knob }}"></span></span>
+  </button>
+  <sc-for list="{{ doesGroups }}" as="g" hint-placeholder-count="3">
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:{{ g.color }};padding:6px 4px 0">{{ g.title }}</span>
+      <div style="background:var(--card);border-radius:20px;overflow:hidden">
+        <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="3">
+          <button onClick="{{ r.toggle }}" style="width:100%;border:0;border-bottom:1px solid var(--line);font-family:inherit;color:var(--ink);background:{{ r.bg }};text-align:left;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 16px;min-height:52px;transition:background .4s">
+            <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">{{ r.title }}</span><span style="font-size:13px;line-height:1.35;color:var(--mut)">{{ r.what }}</span></span>
+            <span style="{{ r.sw }}"><span style="{{ r.knob }}"></span></span>
+          </button>
+        </sc-for>
+      </div>
+    </div>
+  </sc-for>
+  <button onClick="{{ goNeeds }}" style="border:0;background:transparent;font-family:inherit;text-align:left;font-size:13.5px;line-height:1.45;color:var(--mut);padding:4px;min-height:44px">Keyboard access and paste are decided in iOS Settings. <span style="color:var(--actd);font-weight:600">See What it needs</span></button>
+</div>
+</sc-if>
+
+<!-- WHAT IT NEEDS -->
+<sc-if value="{{ pg.needs }}" hint-placeholder-val="{{ false }}">
+<div class="nbin" style="display:flex;flex-direction:column;gap:12px">
+  <div style="background:var(--sand);border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:6px">
+    <sc-if value="{{ guided }}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;font-weight:700;color:var(--actd)">{{ guidedLabel }}</span></sc-if>
+    <h1 style="margin:0;font-size:30px;letter-spacing:-.022em;font-weight:600">What it needs</h1>
+    <div style="font-size:15px;line-height:1.45;color:var(--mut)">{{ checksIntro }}</div>
+  </div>
+
+  <div style="background:var(--card);border-radius:20px;overflow:hidden">
+    <sc-for list="{{ needRows }}" as="r" hint-placeholder-count="6">
+      <div style="display:flex;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);background:{{ r.bg }};transition:background .4s">
+        <span style="{{ r.dot }}"></span>
+        <span style="flex:1;display:flex;flex-direction:column;gap:4px"><span style="font-size:16px;font-weight:600">{{ r.title }}</span><span style="font-size:13.5px;line-height:1.4;color:var(--mut)">{{ r.sub }}</span>
+          <sc-if value="{{ r.hasA }}" hint-placeholder-val="{{ false }}"><button onClick="{{ r.aAct }}" style="{{ r.aStyle }}">{{ r.aLabel }}</button></sc-if>
+        </span>
+      </div>
+    </sc-for>
+  </div>
+  <button onClick="{{ goAccount }}" style="border:0;font-family:inherit;color:var(--ink);text-align:left;background:var(--card);border-radius:20px;padding:14px 16px;display:flex;align-items:center;gap:10px;min-height:56px"><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:600">Account and plan</span><span style="font-size:13px;color:var(--mut)">{{ accountHint }}</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+  <div style="font-size:13.5px;line-height:1.45;color:var(--mut);padding:0 4px">Optional · Pin NextBubble in the share sheet to find it faster. No Photos access needed.</div>
+</div>
+</sc-if>
+
+<!-- ACCOUNT -->
+<sc-if value="{{ pg.account }}" hint-placeholder-val="{{ false }}">
+<div class="nbin" style="display:flex;flex-direction:column;gap:14px">
+  <h1 style="margin:0;font-size:30px;letter-spacing:-.022em;font-weight:600">Account and plan</h1>
+  <sc-if value="{{ showMeters }}" hint-placeholder-val="{{ true }}">
+    <div style="background:{{ allowBg }};border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;transition:background .4s">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:wrap"><span style="font-size:16px;font-weight:600">Today’s free allowance</span><span style="font-size:13px;color:var(--mut)">Resets 18:20</span></div>
+      <sc-for list="{{ meters }}" as="m" hint-placeholder-count="3">
+        <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;font-size:13.5px"><span>{{ m.label }}</span><span style="color:var(--mut)">{{ m.left }}</span></div><div style="height:6px;border-radius:3px;background:var(--sand);overflow:hidden"><div style="height:6px;border-radius:3px;background:{{ m.color }};width:{{ m.pct }}"></div></div></div>
+      </sc-for>
+      <div style="font-size:13px;color:var(--mut)">Swiping through ideas you already have costs nothing.</div>
+    </div>
+  </sc-if>
+  <sc-if value="{{ signedIn }}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <a href="{{ planURL }}" onClick="{{ visitingPlan }}" style="text-decoration:none;color:var(--ink);background:var(--card);border-radius:20px;padding:14px 16px;display:flex;align-items:center;gap:10px;min-height:56px"><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:600">Free plan · see NextBubble Pro</span><span style="font-size:13px;color:var(--mut)">Preview plans. No real purchases.</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a>
+      <div class="quietrow"><a class="minilink" href="{{ restoreURL }}" onClick="{{ visitingPlan }}">Restore purchases</a><a class="minilink" href="{{ manageURL }}" onClick="{{ visitingPlan }}">Manage subscription</a></div>
+      <div style="background:var(--card);border-radius:20px;overflow:hidden">
+        <div style="padding:13px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">Signed in with Apple</span><span style="font-size:13.5px;line-height:1.4;color:var(--mut)">What it knows belongs to this account on this iPhone.</span></div>
+        <button onClick="{{ signOut }}" style="width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font-family:inherit;text-align:left;padding:13px 16px;min-height:48px;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">Sign out</span><span style="font-size:13.5px;color:var(--mut)">Hides saved chats until you’re back. The keyboard keeps typing.</span></button>
+        <a class="minilink" style="padding:6px 16px;color:var(--danger)" href="{{ deleteURL }}" onClick="{{ visitingPlan }}">Delete account</a>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{ signedOut }}" hint-placeholder-val="{{ false }}">
+    <div style="background:var(--card);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px">
+      <span style="font-size:16px;font-weight:600">Not signed in</span>
+      <span style="font-size:14px;line-height:1.45;color:var(--mut)">You don’t need an account to type or to look around. Sign in when you want live help.</span>
+      <button onClick="{{ openSignin }}" style="height:50px;border:0;border-radius:25px;background:#000000;color:#FFFFFF;font-family:inherit;font-size:16px;font-weight:600">Sign in with Apple</button>
+    </div>
+  </sc-if>
+  <div style="font-size:13px;line-height:1.5;color:var(--mut);padding:0 4px">Design preview · No account or payment changes</div>
+</div>
+</sc-if>
+
+<!-- HOW DO I -->
+<sc-if value="{{ pg.moves }}" hint-placeholder-val="{{ false }}">
+<div class="nbin" style="display:flex;flex-direction:column;gap:14px">
+  <h1 style="margin:0;font-size:30px;letter-spacing:-.022em;font-weight:600">How do I…?</h1>
+  <div style="font-size:15px;line-height:1.45;color:var(--mut)">Each one is a 30-second try with a fictional chat. They work offline and nothing is sent.</div>
+  <div style="background:var(--card);border-radius:20px;overflow:hidden">
+    <sc-for list="{{ moves }}" as="m" hint-placeholder-count="5">
+      <button onClick="{{ m.go }}" style="width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font-family:inherit;text-align:left;padding:13px 16px;min-height:58px;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:600">{{ m.t }}</span><span class="nbmean" style="font-size:14.5px">{{ m.s }}</span></button>
+    </sc-for>
+  </div>
+  <div style="background:var(--card);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:600">Practice in the app</span><span style="font-size:13.5px;line-height:1.4;color:var(--mut)">Live practice would send what you type to OpenAI through NextBubble after you agree. Here, all three chats work offline.</span></div>
+  <button onClick="{{ goWelcome }}" style="height:48px;border:1.5px solid var(--off);border-radius:24px;background:transparent;color:var(--ink);font-family:inherit;font-size:15px;font-weight:600">Start again from the first screen</button>
+</div>
+</sc-if>
+
+</div>
+<sc-if value="{{ choosing }}" hint-placeholder-val="{{ false }}">
+  <div style="position:absolute;left:0;right:0;bottom:0;padding:12px 18px 22px;background:var(--paper);border-top:1px solid var(--line)"><button onClick="{{ doneChoosing }}" style="width:100%;height:52px;border:0;border-radius:26px;background:var(--act);color:var(--onact);font-family:inherit;font-size:16px;font-weight:600">Done choosing</button></div>
+</sc-if>
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+  <button onClick="{{ closeToast }}" class="nbup" style="{{ toastStyle }}">{{ toast }}</button>
+</sc-if>
+</div>
+</sc-if>
+
+<!-- ================= A CHAT, WITH THE KEYBOARD ================= -->
+<sc-if value="{{ isChat }}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;min-height:0;display:flex;flex-direction:column;background:var(--chat);font-family:-apple-system,'Instrument Sans',system-ui,sans-serif">
+  <div class="chatnav">
+    <button class="plain" onClick="{{ chat.leave }}">{{ chat.back }}</button>
+    <div><div style="font-size:16px;font-weight:600">{{ chat.who }}</div>
+    <div style="font-size:12px;color:var(--mut);margin-top:3px">{{ chat.sub }}</div></div>
+    <sc-if value="{{ chat.isDemo }}"><button class="plain" onClick="{{ goSetup }}">Setup</button></sc-if>
+
+  </div>
+  <sc-if value="{{ chat.isTry }}" hint-placeholder-val="{{ false }}"><div style="background:var(--actw);color:var(--ink);padding:10px 16px;font-family:'Instrument Sans',system-ui,sans-serif;font-size:14.5px;line-height:1.4;font-weight:600">{{ chat.tryTitle }}</div></sc-if>
+  <div style="display:flex;flex-direction:column;flex:1;min-height:0;background:var(--chat2)">
+    <div class="chatlog"><div class="thread">
+      <sc-for list="{{ chat.lines }}" as="l"><div class="nbin" style="{{ l.style }}">{{ l.text }}</div></sc-for>
+      <button onClick="{{ chat.copyAct }}" disabled="{{ chat.noCopy }}" style="{{ chat.copyStyle }}">{{ chat.copy }}<sc-if value="{{ chat.hasHint }}"><span class="copyhint" style="display:block;font-size:12px;font-weight:700;color:var(--actd);margin-top:3px">{{ chat.copyHint }}</span></sc-if></button>
+      <sc-if value="{{ chat.showPrivate }}"><div class="nbin" style="{{ chat.theirStyle }}">ps the door code is still 4471</div></sc-if>
+      <sc-if value="{{ chat.another }}"><div class="nbin inputtext" style="{{ chat.myStyle }}">{{ chat.sent }}</div><div class="nbin" style="{{ chat.theirStyle }}">{{ chat.follow }}</div></sc-if>
+    </div></div>
+    <div style="padding:4px 12px 10px">
+      <sc-if value="{{ chat.editable }}"><div class="entry">
+        <textarea rows="1" maxlength="160" placeholder="{{ chat.placeholder }}" aria-label="Your message" value="{{ chat.value }}" onChange="{{ chat.type }}"></textarea>
+        <button aria-label="Send in practice" onClick="{{ chat.send }}" disabled="{{ chat.empty }}" style="{{ chat.sendStyle }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6M6 11l6-6 6 6"></path></svg></button>
+      </div></sc-if>
+      <sc-if value="{{ chat.locked }}"><button class="pill" onClick="{{ chat.fieldAct }}" style="{{ chat.fieldStyle }}">{{ chat.fieldText }}</button></sc-if>
+    </div>
+  </div>
+
+  <sc-if value="{{ chat.kbUp }}" hint-placeholder-val="{{ true }}">
+  <div class="kb">
+    <div class="strip">
+
+      <span style="font-size:11.5px;font-weight:600;color:var(--ink);background:var(--card);border-radius:10px;padding:4px 9px">{{ chat.ctxChip }}</span>
+      <sc-if value="{{ chat.offer }}" hint-placeholder-val="{{ false }}"><button onClick="{{ chat.useLucia }}" style="height:28px;border:0;border-radius:14px;background:var(--ink);color:var(--paper);padding:0 10px;font-family:inherit;font-size:11.5px;font-weight:600">Use Lucía’s saved chat?</button></sc-if>
+      <span style="flex:1"></span>
+      <sc-if value="{{ chat.bulb }}" hint-placeholder-val="{{ false }}"><button onClick="{{ chat.openThink }}" style="height:28px;border:0;border-radius:14px;background:var(--card);color:var(--ink);padding:0 10px;font-family:inherit;font-size:12px;font-weight:600;display:flex;align-items:center;gap:4px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"></path></svg>Think it through</button></sc-if>
+    </div>
+
+    <sc-if value="{{ chat.hasMsg }}" hint-placeholder-val="{{ true }}">
+      <div class="nbin" style="background:var(--card);border-radius:12px;padding:9px 9px 9px 12px;font-size:13.5px;line-height:1.35;color:var(--ink);display:flex;align-items:center;gap:8px;min-height:44px;box-sizing:border-box"><span style="flex:1">{{ chat.msgText }}</span><sc-if value="{{ chat.msgHasBtn }}" hint-placeholder-val="{{ false }}"><button onClick="{{ chat.msgAct }}" style="flex:none;height:36px;border:0;border-radius:18px;background:var(--ink);color:var(--paper);padding:0 14px;font-family:inherit;font-size:13px;font-weight:600">{{ chat.msgBtn }}</button></sc-if></div>
+    </sc-if>
+
+    <sc-if value="{{ chat.pastePrompt }}" hint-placeholder-val="{{ false }}">
+      <div class="nbin" style="background:#FFFFFF;color:#000000;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;font-family:-apple-system,system-ui,sans-serif">
+        <div style="font-size:14px;text-align:center;line-height:1.35"><b>“NextBubble” would like to paste from “Notes”</b><span style="display:block;font-size:12px;color:#5C5C61">iOS’s own question · simulated</span></div>
+        <div style="display:flex;gap:8px"><button onClick="{{ chat.deny }}" style="flex:1;height:44px;border:0;border-radius:10px;background:#EFEFF4;color:#000000;font-size:15px">Don’t Allow Paste</button><button onClick="{{ chat.allow }}" style="flex:1;height:44px;border:0;border-radius:10px;background:#EFEFF4;font-size:15px;font-weight:600;color:#0A5FD0">Allow Paste</button></div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ chat.ask }}" hint-placeholder-val="{{ false }}">
+      <div class="nbin" style="background:var(--card);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px">
+        <span style="font-size:14px;line-height:1.4"><b>“yeah” to what?</b> Alone it could mean anything. A screenshot shows what came before.</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button onClick="{{ chat.shareShot }}" style="height:40px;border:0;border-radius:20px;background:var(--act);color:var(--onact);padding:0 14px;font-family:inherit;font-size:13.5px;font-weight:600">Share a screenshot</button><button onClick="{{ chat.replyAnyway }}" style="height:40px;border:0;border-radius:20px;background:var(--sand);color:var(--ink);padding:0 14px;font-family:inherit;font-size:13.5px;font-weight:600">Reply anyway</button></div>
+        <span style="font-size:12px;line-height:1.35;color:var(--mut)">Take a screenshot → tap its preview → Share → NextBubble. No Photos access.</span>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ chat.read }}" hint-placeholder-val="{{ false }}">
+      <div class="nbin chatRead" style="background:var(--card);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;gap:3px">
+        <span style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)">{{ chat.readLabel }}</span>
+        <span class="nbmean" style="font-size:16px;line-height:1.33">{{ chat.readText }}</span>
+        <sc-if value="{{ chat.hasHedge }}" hint-placeholder-val="{{ true }}"><span style="align-self:flex-start;font-size:11.5px;font-weight:600;color:var(--meand);background:var(--meanw);border-radius:8px;padding:2px 8px">{{ chat.hedge }}</span></sc-if>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ chat.decisions }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;gap:5px;padding:0 1px"><sc-for list="{{ chat.decs }}" as="d" hint-placeholder-count="3"><button onClick="{{ d.pick }}" style="{{ d.style }}">{{ d.label }}</button></sc-for></div>
+    </sc-if>
+
+    <sc-if value="{{ chat.ownPrompt }}">
+      <div class="tray nbin">
+        <div class="quietrow"><span style="font-size:14px;font-weight:600">What would you say?</span><button class="plain" onClick="{{ chat.showIdeas }}">See ideas ›</button></div>
+        <div class="note hintLong">Write in English or try a sample draft.</div>
+        <sc-for list="{{ chat.samples }}" as="sample"><button class="choice" onClick="{{ sample.write }}">{{ sample.label }}</button></sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{ chat.freeDraft }}"><div class="tray nbin">
+      <span class="note">This preview only translates sample lines. Keep your wording or try one of these.</span>
+      <sc-for list="{{ chat.samples }}" as="sample"><button class="choice" onClick="{{ sample.write }}">{{ sample.label }}</button></sc-for>
+      <button class="plain" onClick="{{ chat.keepEnglish }}">Keep mine</button>
+    </div></sc-if>
+    <sc-if value="{{ chat.more }}"><div class="tray nbin">
+      <span class="tiny">Your turn · offline</span>
+      <span class="nbmean">{{ chat.followMeaning }}</span>
+      <span class="note">Write your own next message. This practice stays here.</span>
+      <button class="pill primary" onClick="{{ chat.finish }}">Finish practice</button>
+    </div></sc-if>
+    <sc-if value="{{ chat.idea }}" hint-placeholder-val="{{ false }}">
+      <div class="nbin tray ideas" aria-live="polite" onPointerDown="{{ chat.startSwipe }}" onPointerUp="{{ chat.endSwipe }}" onPointerCancel="{{ chat.cancelSwipe }}">
+        <div class="quietrow tiny" style="color:var(--actd)"><span>{{ chat.ideaLabel }}</span><span>{{ chat.count }}</span></div>
+        <span style="font-size:15.5px;line-height:1.3">{{ chat.ideaText }}</span>
+        <sc-if value="{{ chat.hasIdeaMeaning }}"><span class="nbmean" style="font-size:14px">{{ chat.ideaMeaning }}</span></sc-if>
+        <div class="quietrow">
+          <sc-if value="{{ chat.multiple }}"><button class="plain" onClick="{{ chat.previous }}">‹ Prev</button></sc-if>
+          <sc-if value="{{ chat.multiple }}"><button class="plain" onClick="{{ chat.next }}">Next ›</button></sc-if>
+          <button class="pill use" onClick="{{ chat.insert }}">Insert</button>
+        </div>
+      </div>
+
+    </sc-if>
+
+    <sc-if value="{{ chat.sends }}" hint-placeholder-val="{{ false }}">
+      <div class="nbin" style="background:var(--card);border-radius:12px;padding:9px 12px;display:flex;flex-direction:column;gap:5px">
+        <span style="font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)">Spanish preview</span>
+        <span style="font-size:16px;line-height:1.3">{{ chat.sv.text }}</span>
+        <span class="nbmean" style="font-size:14.5px">{{ chat.sv.meaning }}</span>
+        <span class="note">{{ chat.sv.keep }}</span>
+        <div style="display:flex;gap:6px;margin-top:2px;flex-wrap:wrap">
+
+          <button onClick="{{ chat.useSpanish }}" style="{{ chat.sv.useStyle }}">Use Spanish</button>
+          <button onClick="{{ chat.keepEnglish }}" style="height:36px;border:0;border-radius:18px;background:var(--sand);color:var(--ink);padding:0 12px;font-family:inherit;font-size:13px;font-weight:600">Keep mine</button>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ chat.hasAfter }}" hint-placeholder-val="{{ false }}">
+      <div class="nbin" style="display:flex;gap:6px;align-items:center;padding:0 3px;min-height:40px">
+        <span style="flex:1;font-size:12.5px;line-height:1.35;color:var(--ink)">{{ chat.afterText }}</span>
+        <sc-if value="{{ chat.afterRemember }}" hint-placeholder-val="{{ false }}"><button onClick="{{ chat.remember }}" style="flex:none;height:36px;border:0;border-radius:18px;background:var(--ink);color:var(--paper);padding:0 12px;font-family:inherit;font-size:12.5px;font-weight:600">Remember for Lucía</button></sc-if>
+        <sc-if value="{{ chat.afterUnremember }}" hint-placeholder-val="{{ false }}"><button onClick="{{ chat.unremember }}" style="flex:none;height:36px;border:0;border-radius:18px;background:var(--card);color:var(--ink);padding:0 12px;font-family:inherit;font-size:12.5px;font-weight:600">Undo</button></sc-if>
+        <sc-if value="{{ chat.afterUndo }}" hint-placeholder-val="{{ false }}"><button onClick="{{ chat.undo }}" style="flex:none;height:36px;border:0;border-radius:18px;background:var(--card);color:var(--ink);padding:0 12px;font-family:inherit;font-size:12.5px;font-weight:600">Undo</button></sc-if>
+      </div>
+    </sc-if>
+
+    <div class="keys" style="display:flex;flex-direction:column;gap:6px;padding-top:2px">
+      <sc-for list="{{ keyRows }}" as="r"><div style="display:flex;justify-content:center;gap:5px"><sc-for list="{{ r.keys }}" as="k"><button class="nbkey" data-key="{{ k.label }}" onClick="{{ k.press }}">{{ k.label }}</button></sc-for></div></sc-for>
+      <div style="display:flex;gap:5px;padding:0 3px">
+        <button class="nbkey" style="min-width:55px;max-width:55px;background:var(--off);font-size:15px" onClick="{{ chat.numbers }}">{{ chat.kType }}</button>
+        <button class="nbkey" style="max-width:none;font-size:14px" onClick="{{ chat.space }}">space</button>
+        <button class="nbkey" style="min-width:44px;background:var(--off)" onClick="{{ chat.question }}">?</button>
+        <button aria-label="Delete character" class="nbkey" style="min-width:48px;background:var(--off)" onClick="{{ chat.erase }}">⌫</button>
+      </div>
+
+    </div>
+  </div>
+  </sc-if>
+</div>
+</sc-if>
+
+<!-- ================= iOS SETTINGS (simulated) ================= -->
+<sc-if value="{{ isIos }}" hint-placeholder-val="{{ false }}">
+<div class="nbin" style="flex:1;background:#F2F2F7;color:#000000;font-family:-apple-system,system-ui,sans-serif;display:flex;flex-direction:column;padding:54px 16px 24px;gap:12px">
+  <div style="font-size:12px;color:#5C5C61;text-align:center">iOS Settings · simulated</div>
+  <div style="font-size:30px;font-weight:700;padding:0 4px">NextBubble</div>
+  <div style="font-size:13px;color:#5C5C61;padding:0 16px;text-transform:uppercase">Keyboards</div>
+  <div style="background:#FFFFFF;border-radius:12px;overflow:hidden">
+    <button onClick="{{ toggleKb }}" style="width:100%;border:0;background:#FFFFFF;color:#000000;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;font-size:17px;min-height:44px;font-family:inherit">NextBubble<span style="{{ kbSw }}"><span style="width:27px;height:27px;border-radius:14px;background:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,.3)"></span></span></button>
+    <div style="height:1px;background:#E5E5EA;margin-left:16px"></div>
+    <button onClick="{{ toggleFa }}" style="{{ faRowStyle }}">Allow Full Access<span style="{{ faSw }}"><span style="width:27px;height:27px;border-radius:14px;background:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,.3)"></span></span></button>
+  </div>
+  <div style="font-size:13px;color:#5C5C61;padding:0 16px;line-height:1.4">Turn on NextBubble and Allow Full Access here. iOS will show a warning. We’ll check when the keyboard opens.</div>
+  <button onClick="{{ iosBack }}" style="margin-top:auto;height:50px;border:0;border-radius:12px;background:#FFFFFF;color:#0A5FD0;font-size:17px;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 5l-8 7 8 7z"></path></svg>Back to NextBubble</button>
+</div>
+</sc-if>
+
+<!-- ================= SHEETS ================= -->
+<sc-if value="{{ hasSheet }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;background:rgba(20,18,24,.42);display:flex;flex-direction:column;justify-content:flex-end;z-index:5;font-family:'Instrument Sans',system-ui,sans-serif">
+<div class="nbup" style="background:var(--paper);color:var(--ink);border-radius:26px 26px 0 0;padding:22px 20px 30px;display:flex;flex-direction:column;gap:12px;max-height:796px;overflow-y:auto;box-sizing:border-box">
+
+  <sc-if value="{{ sh.demoDone }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="sheet-head">{{ chat.finishTitle }}</div>
+      <div class="inputtext" style="{{ chat.myStyle }}">{{ chat.last }}</div>
+      <div class="note">{{ chat.summary }}</div>
+      <sc-if value="{{ chat.offerNext }}"><button class="pill use" onClick="{{ chat.anotherTurn }}">Try one more turn</button></sc-if>
+
+      <sc-if value="{{ demoNew }}" hint-placeholder-val="{{ true }}"><button onClick="{{ afterDemo }}" style="height:54px;border:0;border-radius:27px;background:var(--ink);color:var(--paper);font-family:inherit;font-size:17px;font-weight:600">Put it in my keyboard</button></sc-if>
+      <sc-if value="{{ demoOld }}" hint-placeholder-val="{{ false }}"><button onClick="{{ goHome }}" style="height:54px;border:0;border-radius:27px;background:var(--ink);color:var(--paper);font-family:inherit;font-size:17px;font-weight:600">Back to NextBubble</button></sc-if>
+      <button onClick="{{ goWelcome }}" style="height:44px;border:0;background:transparent;color:var(--mut);font-family:inherit;font-size:15px;font-weight:600">Try another situation</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ sh.forget }}">
+    <div class="sheet-head">Forget this change?</div>
+    <div class="nbmean" style="font-size:20px">{{ forgetWhat }}</div>
+    <div class="note">{{ forgetDetail }}</div>
+    <button class="pill primary" onClick="{{ closeSheet }}">Keep edits</button>
+    <button class="pill" style="color:var(--danger)" onClick="{{ forgetNow }}">Delete supporting edits</button>
+  </sc-if>
+  <sc-if value="{{ sh.explain }}"><div class="sheet-head">{{ chat.explainTitle }}</div>
+    <div class="note">{{ chat.explain }}</div><button class="pill primary" onClick="{{ closeSheet }}">Got it</button>
+  </sc-if>
+  <sc-if value="{{ sh.wipe }}"><div class="sheet-head">Forget everything on this iPhone?</div><div class="note">This clears the saved chats, edits, typing habits and screenshot in this preview.</div><button class="pill primary" onClick="{{ closeSheet }}">Keep everything</button><button class="pill" style="color:var(--danger)" onClick="{{ wipeAll }}">Forget everything</button></sc-if>
+  <sc-if value="{{ sh.person }}"><div class="sheet-head">Forget {{ person.name }}?</div><div class="note">{{ person.sub }}. This removes only this chat and its wording.</div><button class="pill primary" onClick="{{ closeSheet }}">Keep this chat</button><button class="pill" style="color:var(--danger)" onClick="{{ forgetPerson }}">Forget this chat</button></sc-if>
+  <sc-if value="{{ sh.share }}"><div class="sheet-head">Share what came before.</div>
+    <div class="note">In the chat, take a screenshot, tap the preview and choose Share. No Photos access needed.</div>
+    <div style="background:var(--card);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:7px">
+      <span class="tiny">Sam · screenshot preview</span>
+      <sc-for list="{{ chat.lines }}" as="l"><div style="{{ l.style }}">{{ l.text }}</div></sc-for>
+      <div style="{{ chat.theirStyle }}">yeah 😅</div>
+      <div style="{{ chat.theirStyle }}">ps the door code is still 4471</div>
+    </div>
+    <button class="pill primary" onClick="{{ chat.review }}">Share with NextBubble</button>
+    <button class="plain" onClick="{{ closeSheet }}">Cancel</button>
+  </sc-if>
+
+  <sc-if value="{{ sh.tryDone }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:22px;font-weight:600;letter-spacing:-.015em">You tried the keyboard.</div>
+      <div style="font-size:15px;line-height:1.45;color:var(--mut)">You decide when to send. Share a screenshot when one message isn’t enough.</div>
+      <button onClick="{{ goHome }}" style="height:54px;border:0;border-radius:27px;background:var(--ink);color:var(--paper);font-family:inherit;font-size:17px;font-weight:600">Done</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ sh.signin }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <sc-if value="{{ signinOnline }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:22px;font-weight:600;letter-spacing:-.015em">Connect for live help</div>
+          <div style="font-size:15px;line-height:1.45;color:var(--mut)">Signing in keeps your free daily allowance. It shares nothing by itself. You choose that next.</div>
+          <div style="background:var(--card);border-radius:16px;padding:14px 16px;font-size:14px;line-height:1.5">Practice stays on this iPhone. Free each day in this example · 40 language previews, 10 sets of replies, 2 second opinions.</div>
+          <button onClick="{{ doSignin }}" style="height:54px;border:0;border-radius:27px;background:#000000;color:#FFFFFF;font-family:inherit;font-size:17px;font-weight:600">Sign in with Apple · simulated</button>
+          <button onClick="{{ closeSheet }}" style="height:44px;border:0;background:transparent;color:var(--mut);font-family:inherit;font-size:15px;font-weight:600">Not now. Keep it as a plain keyboard</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ signinOffline }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:22px;font-weight:600;letter-spacing:-.015em">You’re offline</div>
+          <div style="font-size:15px;line-height:1.45;color:var(--mut)">Signing in needs a connection. Your keyboard types meanwhile, and this step waits for you under What it needs.</div>
+          <button onClick="{{ closeSheet }}" style="height:54px;border:0;border-radius:27px;background:var(--ink);color:var(--paper);font-family:inherit;font-size:17px;font-weight:600">OK</button>
+        </div>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ sh.consent }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:22px;font-weight:600;letter-spacing:-.015em">What may it do?</div>
+      <div style="font-size:14.5px;line-height:1.45;color:var(--mut)">Your messages haven’t been shared. You can change these choices later in <b>What it does</b>.</div>
+      <div style="background:var(--card);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px">
+        <span style="font-size:15px;font-weight:600">Help without asking</span>
+        <span style="font-size:13.5px;line-height:1.4;color:var(--mut)">When you copy a message, pause on a draft in another language, highlight text, or share a clear screenshot.</span>
+        <span style="font-size:12px;font-weight:700;color:var(--meand)">Sent to OpenAI through our service</span>
+      </div>
+      <div style="background:var(--card);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px">
+        <span style="font-size:15px;font-weight:600">Learn from how you write</span>
+        <span style="font-size:13.5px;line-height:1.4;color:var(--mut)">Up to 40 of your edits for 90 days, even unsent ones, and counts of typing habits.</span>
+        <span style="font-size:12px;font-weight:700;color:var(--actd)">Edits stay on this iPhone. Short style hints can go with requests.</span>
+      </div>
+      <button onClick="{{ consent.allowAll }}" style="height:54px;border:0;border-radius:27px;background:var(--act);color:var(--onact);font-family:inherit;font-size:17px;font-weight:600">Allow all of this</button>
+      <div style="display:flex;gap:8px">
+        <button onClick="{{ consent.choose }}" style="flex:1;height:48px;border:1.5px solid var(--off);border-radius:24px;background:transparent;color:var(--ink);font-family:inherit;font-size:14.5px;font-weight:600">Choose one by one</button>
+        <button onClick="{{ consent.onlyAsk }}" style="flex:1;height:48px;border:1.5px solid var(--off);border-radius:24px;background:transparent;color:var(--ink);font-family:inherit;font-size:14.5px;font-weight:600">Only when I ask</button>
+      </div>
+      <button onClick="{{ consent.off }}" style="height:44px;border:0;background:transparent;color:var(--mut);font-family:inherit;font-size:14.5px;font-weight:600">Keep live help off</button>
+      <button onClick="{{ consent.toggleDiag }}" style="border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);font-family:inherit;text-align:left;display:flex;align-items:center;gap:12px;padding:12px 0 0;min-height:52px">
+        <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:600">Also send crash reports and app usage</span><span style="font-size:12.5px;line-height:1.35;color:var(--mut)">Optional. No message text. To Sentry and TelemetryDeck.</span></span>
+        <span style="{{ consent.diagSw.sw }}"><span style="{{ consent.diagSw.knob }}"></span></span>
+      </button>
+      <div style="font-size:12px;line-height:1.4;color:var(--mut)">Whenever you ask for help, the messages you give it, your instruction and short style hints are sent. Keyboard access and paste are iOS decisions.</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ sh.review }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:22px;font-weight:600;letter-spacing:-.015em">Check who said what</span><span style="font-size:12.5px;color:var(--mut)">Clears in 10 min</span></div>
+      <div style="font-size:14.5px;line-height:1.4;color:var(--mut)">Read on this iPhone. You asked about Jake. Check the speaker and leave out the door code.</div>
+      <div style="background:var(--card);border-radius:16px;overflow:hidden">
+        <sc-for list="{{ shotLines }}" as="l" hint-placeholder-count="4">
+          <div style="display:flex;align-items:center;border-bottom:1px solid var(--line)">
+            <button onClick="{{ l.swap }}" disabled="{{ l.fixedLine }}" style="flex:1;border:0;background:transparent;font-family:inherit;text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-height:52px">
+              <span style="{{ l.tagStyle }}">{{ l.tag }}</span>
+              <span style="{{ l.textStyle }}">{{ l.text }}</span>
+            </button>
+            <sc-if value="{{ l.isPriv }}" hint-placeholder-val="{{ false }}"><button onClick="{{ l.toggleOut }}" style="flex:none;height:36px;margin-right:10px;border:0;border-radius:18px;background:var(--sand);color:var(--ink);font-family:inherit;font-size:12.5px;font-weight:600;padding:0 12px">{{ l.outLabel }}</button></sc-if>
+          </div>
+        </sc-for>
+      </div>
+      <sc-if value="{{ unsureLeft }}" hint-placeholder-val="{{ true }}"><div style="background:var(--warnw);color:var(--warnd);border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.4">One line is <b>unsure</b>. Set it before replies can use this screenshot.</div></sc-if>
+      <button onClick="{{ reviewNext }}" disabled="{{ reviewLocked }}" style="{{ reviewBtn }}">{{ reviewLabel }}</button>
+      <div style="display:flex;gap:8px">
+        <button onClick="{{ closeSheet }}" style="flex:1;height:44px;border:0;border-radius:22px;background:var(--sand);color:var(--ink);font-family:inherit;font-size:14.5px;font-weight:600">Later</button>
+        <button onClick="{{ reviewDiscard }}" style="flex:1;height:44px;border:0;border-radius:22px;background:var(--sand);color:var(--danger);font-family:inherit;font-size:14.5px;font-weight:600">Discard</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ sh.match }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:22px;font-weight:600;letter-spacing:-.015em">Which Sam is this?</div>
+      <div style="font-size:14.5px;line-height:1.4;color:var(--mut)">{{ matchPrompt }}</div>
+      <sc-for list="{{ sams }}" as="m" hint-placeholder-count="2">
+        <button onClick="{{ m.pick }}" style="text-align:left;border:0;font-family:inherit;color:var(--ink);background:var(--card);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-height:44px">
+          <span style="font-size:16px;font-weight:600">{{ m.name }} <span style="font-weight:500;color:var(--mut);font-size:13px">· {{ m.when }}</span></span>
+
+          <span style="font-size:12.5px;font-weight:700;color:var(--actd)">{{ m.overlap }}</span>
+        </button>
+      </sc-for>
+      <button onClick="{{ useOnce }}" style="height:50px;border:0;border-radius:25px;background:var(--ink);color:var(--paper);font-family:inherit;font-size:15px;font-weight:600">Use just this screenshot</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ sh.finder }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:22px;font-weight:600;letter-spacing:-.015em">What are you trying to do?</span><button onClick="{{ closeSheet }}" style="height:40px;border:0;border-radius:20px;background:var(--card);color:var(--ink);padding:0 16px;font-family:inherit;font-size:14px;font-weight:600">Close</button></div>
+      <div style="background:var(--card);border-radius:20px;overflow:hidden">
+        <sc-for list="{{ finder }}" as="f" hint-placeholder-count="6"><button onClick="{{ f.go }}" style="width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font-family:inherit;text-align:left;padding:12px 16px;min-height:54px;display:flex;flex-direction:column;gap:2px"><span style="font-size:15.5px;font-weight:600">{{ f.t }}</span><span style="font-size:12.5px;color:var(--mut)">{{ f.where }}</span></button></sc-for>
+      </div>
+      <div style="font-size:13px;line-height:1.45;color:var(--mut)">Each of these lives in exactly one place. This only takes you there.</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ sh.think }}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:22px;font-weight:600;letter-spacing:-.015em">Think it through</span><button onClick="{{ closeSheet }}" style="height:40px;border:0;border-radius:20px;background:var(--card);color:var(--ink);padding:0 16px;font-family:inherit;font-size:14px;font-weight:600">Back</button></div>
+      <div style="background:var(--card);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;font-size:14.5px;line-height:1.45">
+        <div><div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--actd)">What they said</div>A favour for this Saturday. No reason, no deadline, a 🙏.</div>
+        <div><div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--warnd)">What you can’t know from this</div>Whether anyone else can cover, or how much it matters to them.</div>
+        <div><div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)">A next step</div>{{ advice }}</div>
+      </div>
+      <div style="font-size:14.5px;font-weight:600">Who is Dani to you? <span style="font-weight:400;color:var(--mut)">It never guesses. This applies to this chat only.</span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ rels }}" as="r" hint-placeholder-count="4"><button onClick="{{ r.pick }}" style="{{ r.style }}">{{ r.label }}</button></sc-for></div>
+      <div style="font-size:12.5px;color:var(--mut)">{{ thinkCost }}</div>
+    </div>
+  </sc-if>
+
+</div>
+</div>
+</sc-if>
+
+</div>
+
+<!-- prototype controls, not product UI -->
+<div class="rail" style="height:88px;box-sizing:border-box;border-top:1.5px dashed #8F8676;padding:8px 8px 0;display:flex;flex-direction:column;gap:6px">
+  <div style="display:flex;gap:5px;align-items:center"><sc-for list="{{ protoGo }}" as="t" hint-placeholder-count="7"><button onClick="{{ t.act }}" style="{{ t.style }}">{{ t.label }}</button></sc-for></div>
+  <div style="display:flex;gap:5px;align-items:center"><span style="font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5C5548">Test</span><sc-for list="{{ protoBreak }}" as="t" hint-placeholder-count="5"><button onClick="{{ t.act }}" style="{{ t.style }}">{{ t.label }}</button></sc-for></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":932}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = this.fresh();
+    const query = new URLSearchParams(location.search);
+    if(query.get('screen')==='account') Object.assign(this.state,{page:'account',kb:true,fa:true,tried:true,live:true,signedIn:true,consentAsked:true,wasDone:true});
+    // Browser Back can reload a local artboard. Keep only the demo switches
+    // and fictional IDs for this history entry, never the contents of a chat.
+    if(history.state?.quietAccount){
+      Object.assign(this.state,history.state.quietAccount,{page:'account'});
+      history.replaceState(null,'');
+    }
+    this.altDark=query.get('dark')==='1'; }
+  fresh() {
+    return {
+      surface: 'app', page: 'welcome', fromChat: false,
+      day: 0, kb: false, fa: false, tried: false, signedIn: false, consentAsked: false, live: false, wasDone: false,
+      ch: { copy: false, drafts: false, highlight: false, screens: false, edits: false, typing: false, crash: false, usage: false },
+      diag: false, online: true, limit: false, newPhone: false, seed: false, people: false,
+      scene: 'd0', phase: 0, sit: 0, drift: true, own: false, kept: 'es', edited: false, everEdited: false, remembered: false, ctxLucia: false,
+      asked: false, askedDraft: false, denied: false, anyway: false, decision: 2, rel: 'none', picked: '',
+      cap: null, sheet: null, choosing: false, back: null,
+      draft:'', original:'', index:0, seenIdeas:false, numbers:false, sent:'', another:false, personId:'lu', missing:[], savedWording:'', capDemo:false, pickedId:'', checked:false, manual:false, activePractice:false, hiddenDraft:'', last:'', askedCopy:false, backPage:'home',
+      forgot: [], lastForgot: null, forgetId:'', wiped: false, luciaGone: false, showLines: false, finder: false,
+      flash: '', toast: '', iosKb: false, iosFa: false
+    };
+  }
+  sw(on, dim) {
+    return {
+      sw: 'flex:none;width:46px;height:28px;border-radius:14px;padding:2px;box-sizing:border-box;display:flex;transition:background .2s;opacity:' + (dim ? '.35' : '1') + ';background:' + (on ? 'var(--act)' : 'var(--off)') + ';justify-content:' + (on ? 'flex-end' : 'flex-start'),
+      knob: 'width:24px;height:24px;border-radius:12px;background:#FFFFFF;box-shadow:0 1px 2px rgba(0,0,0,.25)'
+    };
+  }
+  problem() {
+    const s = this.state;
+    if (!s.kb) return { key: 'nokb', strip: 'NextBubble isn’t in your keyboard yet. This is where it would be.', btn: 'Set up', to: 'needs' };
+    if (!s.fa) return { key: 'nofa', strip: 'Typing only. Help needs Full Access.', btn: 'Why?', to: 'needs' };
+    if (!s.signedIn) return { key: 'nosign', strip: 'Sign in to get help. Typing works.', btn: 'Open NextBubble', to: 'needs' };
+    if (!s.live) return { key: 'nolive', strip: 'Live help is off. Typing only.', btn: 'Change', to: 'does' };
+    if (!s.online) return { key: 'offline', strip: 'No connection. Typing still works.', btn: '', to: '' };
+    if (s.limit) return { key: 'limit', strip: 'Today’s replies are used up. Back at 18:20. Your draft is safe.', btn: 'Details', to: 'needs' };
+    return null;
+  }
+  renderVals() {
+    const s = this.state, set = (o) => {
+      this.setState(o);
+      if ((o.page && o.page !== s.page) || o.surface || o.sheet) requestAnimationFrame(()=>{
+        const area=document.querySelector(o.sheet?'.phone .nbup':'.phone .appbody');
+        if(area)area.scrollTop=0;
+      });
+    };
+    const P = this.problem();
+    const dark = s.theme === undefined ? this.altDark || !!(this.props && this.props.dark) : s.theme;
+    const nav = (page, extra) => () => set(Object.assign({ surface: 'app', page, showLines:false, toast: '', flash: '', sheet: null, finder: false }, extra || {}));
+    const openChat = (scene, extra) => () => set(Object.assign({ surface: 'chat', scene, phase: 0, draft:'', original:'', index:0, numbers:false, seenIdeas:false, sent:'', another:false, last:'', pickedId:'', activePractice:false, hiddenDraft:'', drift: false, own: false, edited: false, asked: false, askedDraft: false, denied: false, anyway: false, decision: -1, rel: 'none', picked: '', ctxLucia: false, sheet: null, toast: '', fromChat: false }, extra || {}));
+    const allOff = { copy: false, drafts: false, highlight: false, screens: false, edits: false, typing: false, crash: false, usage: false };
+    const openIos = () => set({ surface: 'ios', iosKb: s.kb, iosFa: s.fa, sheet: null });
+    const openSheet = (k) => () => set({ sheet: k });
+    const setupDone = s.kb && s.fa && s.signedIn && s.consentAsked;
+    const bubble = (me) => 'max-width:78%;padding:8px 12px;font-size:15px;line-height:1.35;' + (me ? 'align-self:flex-end;background:var(--act);color:var(--onact);border-radius:16px 16px 4px 16px' : 'align-self:flex-start;background:var(--bub);color:var(--ink);border-radius:16px 16px 16px 4px');
+    const chip = (on) => 'flex:none;height:32px;border-radius:16px;padding:0 6px;font-size:11px;font-family:inherit;white-space:nowrap;' + (on ? 'border:1px solid #1C1B20;background:#1C1B20;color:#F7F3EC' : 'border:1px solid #A79E8F;background:transparent;color:#3B3842');
+
+    /* ---------- consent ---------- */
+    const finishConsent = (patch) => () => {
+      const o = Object.assign({ consentAsked: true, sheet: null, wasDone: s.kb && s.fa }, patch);
+      if (s.surface === 'chat' && s.scene === 'try') o.phase = 4;
+      set(o);
+    };
+    const allOn = { copy: true, drafts: true, highlight: true, screens: true, edits: true, typing: true, crash: s.diag, usage: s.diag };
+    const consent = {
+      allowAll: finishConsent({ live: true, ch: allOn }),
+      onlyAsk: finishConsent({ live: true, ch: Object.assign({}, allOff, { crash: s.diag, usage: s.diag }) }),
+      off: finishConsent({ live: false, ch: Object.assign({}, allOff, { crash: s.diag, usage: s.diag }) }),
+      choose: () => set({ consentAsked: true, live: true, ch: Object.assign({}, allOff, { crash: s.diag, usage: s.diag }), sheet: null, wasDone: s.kb && s.fa, choosing: true, back: { surface: s.surface, page: s.page }, surface: 'app', page: 'does', phase: (s.surface === 'chat' && s.scene === 'try') ? 4 : s.phase }),
+      toggleDiag: () => set({ diag: !s.diag }),
+      diagSw: this.sw(s.diag)
+    };
+    const doSignin = () => s.online ? set({ signedIn: true, sheet: s.consentAsked ? null : 'consent' }) : null;
+
+    /* ---------- what it knows ---------- */
+    const SEED = [
+      { id:'l',what:'“let me” → “lemme”',evidence:'You shortened it in two different drafts.',scope:'English · up to 90 days per edit',used:true },
+      { id:'p',what:'Fewer emoji',evidence:'You dropped the last emoji from two different replies.',scope:'English · up to 90 days per edit',used:true },
+      { id:'m',what:'One change in Spanish',evidence:'One example so far. The wording stays private.',scope:'Spanish · no shortcut yet',used:false }
+
+    ];
+    const ONE = [{id:'j1',what:'One edited reply',evidence:'One example so far. A shortcut takes a matching change in a different draft.',scope:'This iPhone · up to 90 days',used:false}];
+    const rawLearned = !s.signedIn || s.wiped ? [] : (s.seed ? SEED : []).concat(s.everEdited ? ONE : []);
+
+    const learned = rawLearned.filter((l) => s.forgot.indexOf(l.id) < 0).map((l)=>Object.assign({},l,{forget:()=>set({sheet:'forget',forgetId:l.id})}));
+    const habits = learned.filter((l) => l.used).length;
+    const profiles = [
+      {id:'lu',name:'Lucía',initial:'LU',sub:'Spanish · weekend plans',incoming:'Me encantaría verte, pero todavía no sé…',outgoing:'tranqui, dime cuando sepas',style:'“tranqui” instead of “no te preocupes”',remembered:s.remembered},
+      {id:'hike',name:'Sam',initial:'SA',sub:'Hiking · 6 lines',incoming:'sunday’s better',outgoing:'hike sunday then',style:'No wording saved.'},
+      {id:'work',name:'Sam',initial:'SA',sub:'Work · 4 lines',incoming:'deck by friday?',outgoing:'i’ll check',style:'No wording saved.'},
+      {id:'dani',name:'Dani',initial:'DA',sub:'English · colleague',incoming:'hey! quick one',outgoing:'hey, what’s up?',style:'No wording saved.'}
+    ];
+    const peopleRows=(!s.signedIn || !s.people || s.wiped ? [] : profiles).filter(p=>!s.missing.includes(p.id)).map(p=>Object.assign({},p,{go:nav('person',{personId:p.id})}));
+    const person=peopleRows.find(p=>p.id===s.personId) || peopleRows[0] || {};
+    const hasPeople=!!peopleRows.length, capWaiting=!!s.cap && !s.cap.used && !s.capDemo;
+    const canUseLucia=peopleRows.some(p=>p.id==='lu');
+
+    /* ---------- what it does ---------- */
+    const tog = (k, label) => () => {
+      if (!s.signedIn && k !== 'crash' && k !== 'usage') return set({ toast: 'Sign in first. Until then nothing is sent and nothing is learned.' });
+      const on = !s.ch[k];
+      let t = label + (on ? ' is on.' : ' is off. Stopped from now on.');
+      if (k === 'highlight' && !on) t = 'Automatic help for highlighted text is off.';
+      if (k === 'edits' && !on) t = 'Learning paused. Nothing new is kept and what it has isn’t used. It’s still listed in What it knows.';
+      set({ ch: Object.assign({}, s.ch, { [k]: on }), toast: t, flash: k });
+    };
+    const liveDim = !s.signedIn || !s.live;
+    const row = (k, title, what, dim) => Object.assign({ title, what, toggle: tog(k, title), bg: s.flash === k ? 'var(--warnw)' : 'var(--card)' }, this.sw(s.ch[k] && !dim, dim));
+    const doesGroups = [
+      { title: 'Without asking · sent to OpenAI through our service', color: 'var(--meand)', rows: [row('copy', 'Help when I copy', 'A new copy goes for its meaning and reply ideas while the keyboard is open.', liveDim), row('drafts', 'Check a draft in another language', 'When you pause, your draft is previewed so you see what it sends as.', liveDim), row('highlight', 'Help with highlighted text', 'Text you highlight in the message box is sent for translation.', liveDim), row('screens', 'Use clear screenshots without review', 'Skips “check who said what” when every speaker is certain.', liveDim)] },
+      { title: 'Learns · stays on this iPhone', color: 'var(--actd)', rows: [row('edits', 'Learn from my edits', 'Keeps up to 40 of your changes for 90 days, even unsent ones.', !s.signedIn), row('typing', 'Learn from my typing', 'Counts habits like lowercase starts. No words are kept.', !s.signedIn)] },
+      { title: 'Optional · sent to other services', color: 'var(--mut)', rows: [row('crash', 'Crash reports', 'To Sentry. Never message text.', false), row('usage', 'App usage', 'To TelemetryDeck. App opens and setup steps only.', false)] }
+    ];
+    const liveSw = this.sw(s.live && s.signedIn, !s.signedIn);
+    const toggleLive = () => s.signedIn ? set({ live: !s.live, flash: 'live', toast: s.live ? 'Live help is off. Turn it on here when you’re ready.' : 'Live help is on.' }) : set({ toast: 'Sign in first. Until then nothing is sent.' });
+    const autoOn = ['copy', 'drafts', 'highlight', 'screens'].filter((k) => s.ch[k]).length;
+
+    /* ---------- what it needs ---------- */
+    const dot = (st) => 'width:12px;height:12px;border-radius:6px;flex:none;box-sizing:border-box;margin-top:4px;' + (st === 'ok' ? 'background:var(--act)' : st === 'warn' ? 'background:#C08A1A' : st === 'unk' ? 'background:var(--off)' : 'border:2px solid var(--off)');
+    const N = [
+      { k: 'kb', title: 'In your keyboards', st: s.kb ? 'ok' : 'todo', sub: s.kb ? 'NextBubble is one of your keyboards.' : 'In Settings: NextBubble › Keyboards › turn on NextBubble.', a: s.kb ? null : ['Open Settings', openIos] },
+      { k: 'fa', title: 'Full Access', st: s.fa ? (s.checked || s.tried ? 'ok' : 'todo') : (s.kb ? 'warn' : 'todo'), sub: s.fa ? (s.checked || s.tried ? 'Confirmed when the keyboard opened.' : 'We’ll confirm when you open the keyboard below.') : 'Off, so it can type but can’t read a copy or reach the AI. iOS shows a general warning when you turn it on. NextBubble never sees what you type in other keyboards.', a: (s.fa || !s.kb) ? null : ['Open Settings', openIos] },
+      { k: 'paste', title: 'Paste when you copy', st: s.tried ? 'unk' : 'todo', sub: s.tried ? s.manual?'You pasted by hand. To allow it automatically, use Settings › NextBubble › Paste from Other Apps › Allow.':'Worked when you tried it. iOS doesn’t let us check the setting itself. If it asks every time: Settings › NextBubble › Paste from Other Apps › Allow.' : 'Copy the sample from Notes, then paste with NextBubble. iOS may ask permission.', a: (!s.tried && s.fa) ? ['Try it once', openChat('try')] : null },
+      { k: 'sign', title: 'Signed in', st: s.signedIn ? 'ok' : (s.kb ? 'warn' : 'todo'), sub: s.signedIn ? 'With Apple. This keeps your daily allowance and your plan.' : (s.newPhone ? 'Sign in on this iPhone. Your plan follows your Apple Account.' : 'Sign in with Apple for live help. Signing in shares nothing by itself.'), a: s.signedIn ? null : ['Sign in', openSheet('signin')] },
+      { k: 'live', title: 'Live help', st: (s.signedIn && s.live) ? 'ok' : (s.signedIn ? 'warn' : 'todo'), sub: (s.signedIn && s.live) ? 'On. Exactly what it may do is in What it does.' : (s.signedIn && s.consentAsked ? 'Off by your choice. It’s a plain keyboard for now.' : 'After signing in you choose what it may do.'), a: (s.signedIn && !s.consentAsked) ? ['Choose', openSheet('consent')] : ((s.signedIn && !s.live) ? ['Change', nav('does')] : null) },
+      { k: 'net', title: 'Connection', st: s.online ? 'ok' : 'warn', sub: s.online ? 'Reached NextBubble just now.' : 'No connection. The keyboard still types. Help returns by itself.', a: null }
+    ];
+    let primaryUsed = false;
+    const needRows = N.map((r) => {
+      const hasA = !!r.a && (!primaryUsed || s.wasDone); const prim = hasA && !primaryUsed; if (prim) primaryUsed = true;
+      return { title: r.title, sub: r.sub, dot: dot(r.st), hasA, aLabel: hasA ? r.a[0] : '', aAct: hasA ? r.a[1] : () => {}, aStyle: 'align-self:flex-start;height:40px;border:0;border-radius:20px;padding:0 16px;font-size:14px;font-weight:600;font-family:inherit;' + (prim ? 'background:var(--ink);color:var(--paper)' : 'background:var(--sand);color:var(--ink)'), bg: s.flash === r.k ? 'var(--warnw)' : 'var(--card)' };
+    });
+    const leftCount = [s.kb, s.fa && (s.checked || s.tried), s.tried, s.signedIn, s.consentAsked].filter((x) => !x).length;
+    const meters = [['Language previews', '28 of 40 left', 70], ['Sets of replies', s.limit ? 'Used up · back at 18:20' : '6 of 10 left', s.limit ? 0 : 60], ['Second opinions', '1 of 2 left', 50]].map(([label, left, p]) => ({ label, left, pct: p + '%', color: p === 0 ? '#C08A1A' : 'var(--act)' }));
+
+    /* ---------- home ---------- */
+    let st;
+    if (!s.kb) st = { tone: 'n', kicker: 'Finish setup', title: 'Add NextBubble to your keyboards.', body: 'Look around freely. Nothing is collected or sent until you choose.', a: ['Set up the keyboard', nav('needs')], b: ['See it in a situation', nav('welcome')] };
+    else if (!s.wasDone && s.fa && !s.tried) st={tone:'n',kicker:'Finish setup',title:'Try your keyboard.',body:'Open it once to check Full Access, then try pasting a sample.',a:['Try it here',openChat('try')]};
+    else if (!s.wasDone && !s.newPhone && P && (P.key === 'nofa' || P.key === 'nosign')) st = { tone: 'w', kicker: 'Setup paused · ' + leftCount + ' left', title: P.key === 'nofa' ? 'Next step: Full Access.' : (leftCount <= 2 ? 'Almost there. Sign in to connect.' : 'Next step: sign in.'), body: 'It already types like a normal keyboard. Nothing you did is lost.', a: [!s.fa?'Open Settings':'Sign in', !s.fa?openIos:openSheet('signin')] };
+    else if (P && P.key === 'nofa') st = { tone: 'w', kicker: 'Needs one thing', title: 'It can type, but it can’t help.', body: s.newPhone ? 'This is a new iPhone, and Full Access is off here. It’s the switch that lets it read a copy and reach the AI.' : 'Full Access got turned off. It’s the switch that lets it read a copy and reach the AI.', a: ['Open Settings', openIos], b: ['Show all checks', nav('needs')] };
+    else if (P && P.key === 'nosign') st = { tone: 'w', kicker: 'Needs one thing', title: 'Sign in to get help.', body: s.newPhone ? 'Your plan follows your Apple Account. What it learned stayed on your old iPhone. It was never copied to us.' : 'The keyboard types. Meanings and ideas need you signed in.', a: ['Sign in', openSheet('signin')], b: ['Show all checks', nav('needs')] };
+    else if (P && P.key === 'nolive') st = { tone: 'g', kicker: 'Your choice', title: 'Live help is off.', body: 'Right now it’s a plain keyboard. Change that whenever you like.', a: ['Choose what it does', nav('does', { flash: 'live' })] };
+    else if (P && P.key === 'offline') st = { tone: 'g', kicker: 'Offline', title: 'The keyboard still types.', body: 'Meanings and ideas come back with the connection. Nothing is lost.' };
+    else if (P && P.key === 'limit') st = { tone: 'w', kicker: 'Until 18:20', title: 'Today’s replies are used up.', body: 'Typing, your draft and Undo all still work. Language previews and second opinions have their own counts.', a: ['See allowance', nav('account',{backPage:'home'})] };
+    else st = { tone:'ok', kicker:'Keyboard', title:s.day>=7?'Last opened 2 hours ago.':'Ready to try in a chat.',body:s.newPhone?'Your plan follows your account. Your writing habits stayed on the old phone.':s.day>=7?'6 of 10 reply sets left today.':s.ch.copy?'Copy a message and switch to NextBubble.':'Copy a message, switch to NextBubble and tap Paste.' };
+    const tones = { ok: ['var(--actw)', 'var(--act)', 'var(--actd)'], w: ['var(--warnw)', '#C08A1A', 'var(--warnd)'], g: ['var(--sand)', 'var(--mut)', 'var(--mut)'], n: ['var(--card)', 'var(--mean)', 'var(--meand)'] }[st.tone];
+    const status = { kicker: st.kicker, title: st.title, body: st.body, box: 'border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:8px;background:' + tones[0], dot: 'width:10px;height:10px;border-radius:5px;flex:none;background:' + tones[1], kc: tones[2], hasA: !!st.a, aLabel: st.a ? st.a[0] : '', aAct: st.a ? st.a[1] : () => {}, hasB: !!st.b, bLabel: st.b ? st.b[0] : '', bAct: st.b ? st.b[1] : () => {} };
+    const digest = [];
+    if (capWaiting) digest.push({ text: 'It’s holding a screenshot of a chat with Sam. One speaker is unsure.', meta: 'Clears itself in 8 minutes', go: openSheet('review') });
+    if (habits > 0 && s.ch.edits) digest.push({ text: 'It picked up ' + habits + (habits === 1 ? ' habit' : ' habits') + ' from your edits.', meta: 'See the evidence, forget any of it', go: nav('knows') });
+    else if (learned.length === 1 && !habits) digest.push({ text: 'It kept one edit of yours as evidence. Not a habit yet.', meta: 'See it, or forget it', go: nav('knows') });
+    if (s.remembered && hasPeople && !s.luciaGone) digest.push({ text: 'You saved a wording for Lucía.', meta: 'Only used in her chat', go: nav('person',{personId:'lu'}) });
+    const doors = [
+      { key: 'knows', title: 'What it knows', sub: ((habits || learned.length || hasPeople || capWaiting) ? [habits ? habits + (habits===1?' writing habit':' writing habits') : (learned.length ? learned.length + ' edit kept' : ''), hasPeople ? peopleRows.length + (peopleRows.length===1 ? ' person' : ' people') : '', capWaiting ? '1 screenshot held' : ''].filter(Boolean).join(' · ') : (s.newPhone ? 'Nothing on this iPhone yet' : 'Nothing yet')), hint: 'Your writing habits, people, screenshots', tint: 'var(--meanw)', ink: 'var(--meand)' },
+      { key: 'does', title: 'What it does', sub: !s.signedIn ? 'Nothing is sent. You’re not signed in.' : (!s.live ? 'Live help is off' : (autoOn === 0 ? 'Only when you ask' : autoOn + ' automatic ' + (autoOn===1?'action':'actions')) + ' · learning ' + (s.ch.edits ? 'on' : 'off')), hint: 'Automatic help, highlighted text, learning, sharing', tint: 'var(--actw)', ink: 'var(--actd)' },
+      { key: 'needs', title: 'What it needs', sub: P ? (P.key === 'limit' ? 'Replies used up until 18:20' : P.key === 'offline' ? 'No connection right now' : (leftCount > 0 && !s.wasDone ? leftCount + ' setup steps left' : 'One thing needs you')) : 'Keyboard and paste access', hint: 'Setup, permissions and connection', tint: P ? 'var(--warnw)' : 'var(--sand)', ink: P ? 'var(--warnd)' : 'var(--ink)' }
+    ].map((d) => ({ title: d.title, sub: d.sub, hint: d.hint, go: nav(d.key), style: 'text-align:left;border:0;font-family:inherit;border-radius:22px;padding:16px 18px;display:flex;align-items:center;gap:12px;min-height:76px;color:var(--ink);background:' + d.tint, subStyle: 'font-size:14px;font-weight:600;color:' + d.ink }));
+    const finder = [
+      ['See or forget what it learned about me', 'What it knows', nav('knows')],
+      ['Stop it processing highlighted text', 'What it does', nav('does', { flash: 'highlight' })],
+      ['Fix or throw away a screenshot', 'What it knows · Right now', capWaiting ? openSheet('review') : nav('knows', { flash: 'cap' })],
+      ['Forget one person', 'What it knows · People', nav('knows')],
+      ['Why did my keyboard stop helping?', 'What it needs', nav('needs')],
+      ['My plan, allowance or account', 'Account and plan', nav('account',{backPage:'home'})]
+    ].map(([t, where, go]) => ({ t, where, go }));
+
+    /* ---------- chat ---------- */
+    const SIT = [
+      { hook: 'They write in another language', who: 'Lucía', lines: [[true, 'are you free this weekend? 🙂']], copy: 'Me encantaría verte, pero todavía no sé si puedo el viernes.', readLabel: 'Means', read: 'I’d love to see you, but I don’t know yet if I can on Friday.', hedge: 'Friday is still open', ideaLabel: 'Keep it open', idea: 'tranqui, dime cuando sepas 🙂', ideaMeaning: 'No worries, tell me when you know 🙂' },
+      { hook: 'One message isn’t enough', who: 'Sam', lines: [[true, 'hike sunday then'], [true, 'should I invite jake?']], copy: 'yeah 😅', readLabel: 'Answers your question', read: 'Sam seems to agree.', hedge: '', ideaLabel: 'Go ahead', idea: 'ok i’ll ask jake', ideaMeaning: '' },
+      { hook: 'I need to say no, kindly', who: 'Dani', lines: [[false, 'hey! quick one']], copy: 'any chance you could cover my saturday shift? 🙏', readLabel: 'What they’re asking', read: 'A favour, this Saturday. No deadline given.', hedge: '', ideaLabel: 'Say no kindly', idea: 'sorry, i can’t this saturday', ideaMeaning: '' }
+    ];
+    const TRY = s.sit === 2
+      ? { who: 'Practice', lines: [], copy: 'are you coming thursday? need numbers by tonight 🙏', readLabel: 'What they’re asking', read: 'A yes or no for Thursday, by tonight.', hedge: '', ideaLabel: 'Say yes', idea: 'yes, count me in! what time?', ideaMeaning: '' }
+      : { who: 'Practice', lines: [], copy: '¿cenamos el jueves? 🍝 tengo ganas de verte', readLabel: 'Means', read: 'Dinner on Thursday? 🍝 I’m looking forward to seeing you', hedge: '', ideaLabel: 'Make plans', idea: 'sí! a qué hora te va bien?', ideaMeaning: 'Yes! What time works for you?' };
+    const RELS={none:['Not saying'],friend:['Friend'],colleague:['Colleague'],manager:['Manager']};
+    const DECS=['Say yes','Keep it open','Say no kindly'];
+    const sc=s.scene,ph=s.phase;
+    const isDemo=['d0','d1','d2'].includes(sc),isTry=sc==='try',isL=sc==='lucia'||sc==='d0',isD=sc==='dani'||sc==='d2',isS=sc==='sam'||sc==='d1';
+    const real=!isDemo&&!isTry;
+    const C=Object.assign({},isTry?TRY:SIT[isL?0:isS?1:2]);
+    const samples=[
+      ['maybe saturday instead?','quizá el sábado mejor?','Maybe Saturday instead?'],
+      ['no rush, let me know','sin prisa, avísame','No rush, let me know.'],
+      ['what about sunday?', 'y el domingo?', 'What about Sunday?'],
+      ['maybe saturday?', 'quizá el sábado?', 'Maybe Saturday?'],
+      ['i can wait', 'puedo esperar', 'I can wait.'],
+      ['no worries', 'no pasa nada', 'No worries.']
+    ];
+    const sample=samples.find(x=>x[0]===s.draft.trim().toLowerCase());
+    const shift=[
+      ['yeah i can cover saturday','i can take it, what time?', 'yep, put me down for saturday'],
+      ['what time’s the shift?', 'i’m not sure yet, when do you need to know?', 'maybe, please don’t count on me just yet'],
+      ['sorry, i can’t this saturday','i can’t cover it, hope you find someone','thanks for asking but i’ll have to pass']
+    ];
+    if(s.rel==='friend') shift[2]=['ahh sorry i can’t saturday','can’t this time, hope you get it covered 🤞','sorry love, gonna have to pass'];
+    if(s.rel==='manager'||s.rel==='colleague') shift[2]=['Sorry, I can’t cover Saturday.', 'I can’t take that shift. I hope you find cover.', 'Thanks for checking with me. I’ll have to pass.'];
+    const ideas=isL?[
+      ['Leave it open','tranqui, dime cuando sepas','No worries, tell me when you know.'],
+      ['Suggest another day','y si lo dejamos para el sábado?', 'How about Saturday instead?'],
+      ['Show interest','a mí también me apetece verte 🙂','I’d love to see you too 🙂']
+    ]:isD?shift[Math.max(0,s.decision)].map(x=>[DECS[Math.max(0,s.decision)],x]):isS?(s.anyway?[
+      ['Clarify','yeah to which part?'],['Check','wait what do you mean?'],['Keep it light','haha is that a yes?']
+    ]:[['Go ahead','ok i’ll ask jake'],['Check first','you sure you’re good with him coming?'],['Leave it open','we can keep it just us if you prefer']]):[[C.ideaLabel,C.idea,C.ideaMeaning]];
+    const selected=ideas[s.index] || ideas[0];
+    if(isS) {C.readLabel=s.anyway?'Last copy only':'Your question about Jake'; C.read=s.anyway?'It sounds like a yes, but to what?':'Sam seems to be saying yes to inviting Jake. The emoji could mean a few things.';C.hedge='';}
+    if(isD) C.read=s.decision<0?'Dani needs cover on Saturday. What do you want to do?':'A request for cover this Saturday.';
+    if(isL) C.hedge='Friday isn’t confirmed';
+    const wrap = (index)=>set({index:(index+ideas.length)%ideas.length});
+    const write = (value)=> {
+      const draft=Array.from(value).slice(0,160).join('');
+      const patch={draft};
+      if(isL&&!s.another&&ph<3&&ph>=1)Object.assign(patch,{phase:draft?2:1,askedDraft:false});
+      if(ph===3&&isL&&!s.another) Object.assign(patch,{edited:true});
+      set(patch);
+    };
+    const wasEdited=!!(s.original && !s.another && s.draft.trim() && s.draft.trim()!==s.original);
+    const doneTurn=()=>set({last:s.draft.trim(),sheet:'demoDone',everEdited:s.everEdited||!!(real&&s.ch.edits&&s.live&&s.signedIn&&wasEdited)});
+    const submit=()=>{
+      if(!s.draft.trim() || (isTry&&ph<5))return;
+      if(isTry)return set({sheet:'tryDone',wasDone:true});
+      doneTurn();
+    };
+    const follow=isL?['me apetece verte 🙂','I’d love to see you 🙂']:isS?['btw what time are we starting?','Sam wants to know what time the hike starts.']:['thanks for getting back to me 🙏','Dani’s thanking you for answering.'];
+    const explain={nokb:'Open NextBubble yourself and choose What it needs to add the keyboard.',nofa:'Open NextBubble, then What it needs. Turn on Allow Full Access in Settings. Switch back to your chat when you’re ready.',nosign:'Open NextBubble and sign in under Account and plan. Switch back to your chat when you’re ready.',nolive:'Open NextBubble and turn on Live help in What it does.',limit:'Your replies reset at 18:20. Language previews have a separate allowance. See Account and plan in NextBubble.'};
+
+    const copied = ph >= (isTry ? 2 : 1);
+    const kbUp = !isTry || ph >= 1;
+    const limited = real && !!P && P.key === 'limit';
+    const blocked = real && !!P && !limited;
+    const tryBlocked = isTry && !s.fa;
+    // what the strip shows
+    let msg = null, ask = false, read = false, idea = false, sends = false, after = null, pastePrompt = false, decisions = false, bulb = false, offer = false;
+    const needPaste = !isDemo && !s.ch.copy && !s.asked;
+    const showPreview = !s.another && isL && ph===2 && (isDemo || s.ch.drafts || s.askedDraft);
+    if(isTry){
+
+      if (tryBlocked && ph >= 1) msg = { text: 'Typing only. Help needs Full Access.', btn: 'Fix', act: openIos };
+      else if (ph === 1) msg = { text: 'Copy a message, or share a screenshot.' };
+      else if (ph === 2 && !s.denied) pastePrompt = true;
+      else if (ph === 2) msg = { text: 'Nothing was read. Tap Paste whenever you want help with a copy.', btn: 'Paste', act: () => set({ phase:3,asked:true,manual:true,denied:false,tried:true }) };
+      else if (ph === 3) msg = s.signedIn && s.consentAsked ? { text: 'Got their message.', btn: 'Get help', act: () => set({ phase: 4 }) } : { text: 'Got their message. Connect once to get help with it.', btn: 'Connect', act: openSheet(s.signedIn ? 'consent' : 'signin') };
+      else if (ph === 4 && !s.live) msg = { text: 'Live help is off, so this is a plain keyboard. You can change that any time.', btn: 'Done', act: nav('home') };
+      else if (ph === 4 && needPaste) msg = { text: 'You chose “only when I ask”. Tap Paste to ask about this copy.', btn: 'Paste', act: () => set({ asked: true }) };
+      else if (ph === 4) { read = true; idea = true; }
+      else if (ph >= 5) { read = true; after = { text: 'In the box. You send it yourself.' }; }
+    } else if (blocked) {
+      msg = {text:P.strip,btn:P.to?'Why?':'',act:openSheet('explain')};
+    } else if(s.another) {
+      // The follow-up stays in the mock chat.
+    } else if(!ph) msg={text:isDemo?'Tap their message to copy it.':'Copy a message, or share a screenshot.'};
+    else if(ph===1 && needPaste) msg={text:'Copied. Ask about this message?',btn:'Paste',act:()=>set({asked:true})};
+    else if(isL){
+      if(ph===1){read=true;idea=s.seenIdeas;offer=!isDemo&&canUseLucia&&!s.ctxLucia;}
+      else if(ph===2 && !showPreview)msg={text:'See how your draft would read in Spanish.',btn:'Preview',act:()=>set({askedDraft:true})};
+      else if(ph===2)sends=!!sample;
+      else if(ph===3)after={text:s.remembered?'Saved just for Lucía.':s.edited?'Your edit is in the box.':'Edit the text or tap ↑ to send in practice.',undo:true,remember:!isDemo&&s.ctxLucia&&!s.remembered&&s.edited,unremember:s.ctxLucia&&s.remembered};
+    } else if(isS){
+      if(ph===1&&capWaiting&&!isDemo)msg={text:'Screenshot ready. Check who said what.',btn:'Check',act:openSheet('review')};
+      else if(ph===1)ask=true;
+      else if(ph===4){read=true;idea=true;}
+      else if(ph>=5)after={text:'Edit the text or tap ↑ to send in practice.',undo:true};
+    } else if(isD){
+      if(ph===1){read=true;decisions=true;idea=s.decision>=0;bulb=true;}
+      else after={text:'Edit the text or tap ↑ to send in practice.',undo:true};
+    }
+    if(limited && (idea||decisions)){
+      idea=false;decisions=false;msg={text:'Meanings still work. '+P.strip,btn:'Details',act:openSheet('explain')};
+    }
+    const fieldText='Tap to switch to NextBubble';
+    const fieldAct=()=>set({phase:1,checked:s.fa});
+    const insert=()=>set({phase:isTry?5:isL?3:isS?5:2,own:false,edited:false,hiddenDraft:s.draft,original:selected[1],draft:selected[1]});
+    const sendsV={text:sample?sample[1]:'',meaning:sample?sample[2]:'',keep:'Only the Spanish goes into your message.',useStyle:'height:44px;border:0;border-radius:22px;padding:0 16px;font-size:14px;font-weight:600;background:var(--act);color:var(--onact)'};
+    const ctxChip = isTry?'Practice':blocked?'Typing only':s.another?'Your draft':isL&&s.ctxLucia?'Lucía · saved chat':isS&&ph>=4&&!s.anyway?(s.picked?s.picked+' · saved chat':'Screenshot · 3 lines'):isD&&s.rel!=='none'?'Dani · '+RELS[s.rel][0].toLowerCase():copied?'Last copy only':'Nothing shared';
+    const typeKey=(k)=>()=>{
+      const el=document.querySelector('textarea[aria-label="Your message"]');
+      if(!el)return;
+      const a=el.selectionStart,b=el.selectionEnd;
+      const start=k===null&&a===b ? Array.from(s.draft.slice(0,a)).slice(0,-1).join('').length : a;
+      const next=s.draft.slice(0,start)+(k||'')+s.draft.slice(b);
+      write(next);
+      requestAnimationFrame(()=>{const pos=Math.min(next.length,start+(k||'').length);el.setSelectionRange(pos,pos)});
+    };
+    const locked=isTry&&ph===0;
+    const canSend=!!s.draft.trim() && (!isTry||ph>=5);
+    const finishTitle=s.another?'That’s your conversation.':wasEdited?'You made it your own.':isL?'Your words, your call.':isS&&ph>=4&&!s.anyway?'Now the reply fits.':'You chose what to say.';
+    const savedSams=isDemo && !s.cap ? profiles.slice(1,3):s.capDemo?profiles.slice(1,3):peopleRows.filter(p=>p.name==='Sam');
+
+    const copyAct = () => {
+      if(blocked)return;
+      if (ph !== 0 && !(isTry && ph === 1)) return;
+      if (isTry) { if (ph === 1 && s.fa) set({ phase: 2, denied: false }); return; }
+      set({ phase: isL&&s.draft?2:1 });
+    };
+    const copyReady = isTry ? (ph === 1 && s.fa) : ph === 0 && !blocked && !s.another;
+    const lines = [
+      { text: 'hike sunday then', who: 'me' },
+      { text: 'should I invite jake?', who: (s.cap && s.cap.fixed) ? 'me' : 'unsure' },
+      { text: 'yeah 😅', who: 'them' },
+      { text: 'ps the door code is still 4471', who: 'them', priv: true }
+    ];
+    const capFixed = !!(s.cap && s.cap.fixed), capOut = !!(s.cap && s.cap.out);
+    const shotLines = lines.map((l, i) => {
+      const out = l.priv && capOut;
+      return {
+        text: l.text, fixedLine:i!==1, tag: out ? 'Left out' : (l.who === 'unsure' ? 'Unsure · tap to set' : l.who === 'me' ? 'You' : 'Sam'),
+        tagStyle: 'align-self:flex-start;font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;' + (out ? 'background:var(--sand);color:var(--mut)' : l.who === 'unsure' ? 'background:var(--warnw);color:var(--warnd)' : l.who === 'me' ? 'background:var(--act);color:var(--onact)' : 'background:var(--sand);color:var(--ink)'),
+        textStyle: 'font-size:15px;' + (out ? 'color:var(--mut);text-decoration:line-through' : 'color:var(--ink)'),
+        swap: () => i === 1 ? set({ cap: Object.assign({}, s.cap, { fixed: !capFixed }) }) : null,
+        isPriv: !!l.priv, outLabel: capOut ? 'Include' : 'Leave out', toggleOut: () => set({ cap: Object.assign({}, s.cap, { out: !capOut }) })
+      };
+    });
+    const useCap=(picked='')=>()=>set({cap:s.capDemo?null:Object.assign({},s.cap,{used:true}),sheet:null,surface:'chat',scene:s.capDemo?'d1':'sam',phase:4,draft:s.surface==='chat'?s.draft:'',another:false,sent:'',original:'',last:'',anyway:false,picked,index:0,fromChat:false,asked:true});
+
+    /* ---------- prototype controls ---------- */
+    const done = { kb: true, fa: true, tried: true, signedIn: true, consentAsked: true, live: true, wasDone: true, newPhone: false, ch: { copy: true, drafts: true, highlight: true, screens: false, edits: true, typing: true, crash: false, usage: false } };
+    const protoGo = [
+      ['Restart', false, () => set(Object.assign(this.fresh(), {theme:dark}))],
+      ['Set up ✓', false, () => set(Object.assign({}, done, { surface: 'app', page: 'home', sheet: null, toast: '', fromChat: false, choosing: false }))],
+      ['+1 week', s.day >= 7, () => set({ day: 7, seed: s.seed || (setupDone && s.ch.edits), people: s.people || setupDone, surface: 'app', page: 'home', sheet: null, toast: '', fromChat: false, lastForgot:null,cap:null,activePractice:false })],
+      ['App', s.surface === 'app', () => set({ activePractice:s.surface==='chat'&&real, surface: 'app', page: 'home', sheet: null, toast:'', fromChat: false })],
+      ['Lucía', s.surface === 'chat' && isL, s.activePractice&&sc==='lucia'?()=>set({surface:'chat',sheet:null,activePractice:false}):openChat('lucia')],
+      ['Sam', s.surface === 'chat' && isS, s.activePractice&&sc==='sam'?()=>set({surface:'chat',sheet:null,activePractice:false}):openChat('sam')],
+      ['Dani', s.surface === 'chat' && isD, s.activePractice&&sc==='dani'?()=>set({surface:'chat',sheet:null,activePractice:false}):openChat('dani')]
+    ].map(([label, on, act]) => ({ label, act, style: chip(on) }));
+    const protoBreak = [
+      [dark?'Light':'Dark',dark,()=>set({theme:!dark})],
+      ['No access', s.kb && !s.fa, () => set({ fa: !s.fa, kb: true })],
+      ['Offline', !s.online, () => set({ online: !s.online })],
+      ['Limit', s.limit, () => set({ limit: !s.limit })],
+      ['New phone', s.newPhone, () => set({ newPhone: true, checked:false, missing:[], savedWording:"", draft:"", sent:"", last:"", activePractice:false, seed: false, people: false, everEdited: false, remembered: false, forgot: [], lastForgot: null, luciaGone: false, wiped: false, limit: false, kb: true, fa: false, signedIn: false, consentAsked: false, live: false, ch: allOff, tried: false, wasDone: true, day: 7, cap: null, surface: 'app', page: 'home', sheet: null, fromChat: false })],
+      ['Signed out', s.kb && !s.signedIn, () => set({ signedIn: !s.signedIn,cap:null,ctxLucia:false,surface:"app",page:"home",sheet:null,showLines:false })]
+    ].map(([label, on, act]) => ({ label, act, style: chip(on) }));
+
+    const page = s.page;
+    const sub = page !== 'home' && page !== 'welcome';
+    const backTo = page === 'person' ? 'knows' : page === 'account' ? s.backPage : 'home';
+    const sheet = s.sheet;
+    return {
+      rootClass: dark ? 'nb nb-dark' : 'nb',
+      isApp: s.surface === 'app', isChat: s.surface === 'chat', isIos: s.surface === 'ios',
+      pg: { welcome: page === 'welcome', home: page === 'home', knows: page === 'knows', does: page === 'does', needs: page === 'needs', person: page === 'person', account: page === 'account', moves: page === 'moves' },
+      accountHint:s.signedIn?'Daily allowance · manage or restore':'Sign in · restore purchases',
+      visitingPlan:()=>{
+        const snapshot={theme:dark};
+        for(const key of ['day','kb','fa','checked','tried','signedIn','consentAsked','live','wasDone','ch','manual','online','limit','seed','people','missing','forgot','wiped','luciaGone']) snapshot[key]=s[key];
+        history.replaceState({quietAccount:snapshot},'');
+      },
+      planURL:'Plan.dc.html?state=offer'+(dark?'&dark=1':''),manageURL:'Plan.dc.html?state=manage'+(dark?'&dark=1':''),
+      restoreURL:'Plan.dc.html?state=restore'+(dark?'&dark=1':''),deleteURL:'Plan.dc.html?state=delete'+(dark?'&dark=1':''),
+      checksIntro:!s.kb?'Add NextBubble and turn on Allow Full Access in the same visit to Settings.':!s.tried?'Open the keyboard and paste one sample. You can stop here and finish later.':'Check a permission or pick up where you left off.',
+      showBack: sub, goBack: nav(backTo), backLabel: backTo === 'home' ? 'NextBubble' : backTo === 'knows' ? 'What it knows' : 'What it needs',
+      // welcome
+      situations: SIT.map((x, i) => ({ hook: x.hook, copy: x.copy, pick: openChat('d' + i, { sit: i }) })),
+      goSetup: nav('needs'), goHome: nav('home'), goMoves: nav('moves'), goKnows: nav('knows'), goDoes: nav('does'), goNeeds: nav('needs'), goAccount: nav('account',{backPage:page}), goWelcome: nav('welcome'),
+      // home
+      status, hasDigest: digest.length > 0, digest, digestTitle: s.day >= 7 ? 'Since your last visit' : 'Today', doors,
+      toggleFinder: () => set({ sheet: 'finder' }), finder,
+      // knows
+      capRow: !!s.cap && !s.capDemo, capText: capWaiting ? 'A screenshot of a chat titled “Sam”. 4 lines, one speaker unsure.' : 'Sam’s screenshot, in use by the keyboard.', capMeta: capWaiting ? 'Clears itself in 8 minutes' : 'Clears itself in 6 minutes', capCheck: openSheet('review'), capWaiting, capDiscard: () => set({ cap: null, activePractice:false, toast: 'Screenshot discarded. The keyboard no longer has it.' }), capBg: s.flash === 'cap' ? 'var(--warnw)' : 'var(--card)',
+      learned, noLearned: learned.length === 0, noLearnedText: (s.newPhone && !s.everEdited) ? 'Nothing on this iPhone. What it learned stayed on your old phone and was never copied to us.' : (s.ch.edits ? 'Nothing yet. When you change a suggestion the same way twice, it appears here with the evidence.' : 'No edits to show.'),
+      learnLine: s.signedIn && s.ch.edits ? 'Learning from your edits is on.' : 'Learning from your edits is off.', goLearnSwitch: nav('does', { flash: 'edits' }),
+      hasUndo: !!s.lastForgot && s.forgot.indexOf(s.lastForgot) >= 0, undoForget: () => set({ forgot: s.forgot.filter((x) => x !== s.lastForgot), lastForgot: null }),
+      typingLine: !s.signedIn || !s.ch.typing || s.wiped ? 'Off. Nothing is counted.' : (s.seed ? 'Lowercase starts in most messages · short replies' : 'On. Too early to say anything.'),
+      peopleRows, noPeople: peopleRows.length === 0, hasPeople,
+      person, savedWording:s.savedWording,askWipe:openSheet('wipe'),askForget:openSheet('person'),
+      forgetPerson:()=>set(Object.assign({missing:s.missing.concat(person.id),sheet:null,page:'knows',showLines:false,activePractice:false,toast:person.name+' · '+person.sub+' forgotten.'},person.id==='lu'?{luciaGone:true,ctxLucia:false,remembered:false,savedWording:''}:{})),
+      wipeAll:()=>set({wiped:true,sheet:null,cap:null,seed:false,people:false,remembered:false,savedWording:'',draft:'',sent:'',last:'',activePractice:false,lastForgot:null,everEdited:false,toast:'Cleared the saved data in this preview.'}),canWipe:!s.wiped&&(learned.length>0||hasPeople||capWaiting),
+
+      showLines: s.showLines, hideLines: !s.showLines, toggleLines: () => set({ showLines: !s.showLines }), linesLabel: s.showLines ? 'Hide' : 'Show', remembered: s.remembered,
+      // does
+      doesGroups, liveSw, toggleLive, liveBg: s.flash === 'live' ? 'var(--warnw)' : 'var(--card)', guestNote: !s.signedIn,
+      choosing: s.choosing, doneChoosing: () => set(Object.assign({ choosing: false, toast: '', flash: '' }, s.back || { surface: 'app', page: 'home' })),
+      // needs
+      needRows, guided: !s.wasDone && leftCount > 0, guidedLabel: 'Setup · ' + leftCount + ' of 5 left', fixed: s.fromChat && !P, showMeters: s.signedIn, meters, allowBg: s.flash === 'allow' ? 'var(--warnw)' : 'var(--card)',
+      // account
+      signedIn: s.signedIn, signedOut: !s.signedIn, openSignin: openSheet('signin'), signOut: () => set({ signedIn:false,cap:null,ctxLucia:false,sent:'',last:'',draft:'',activePractice:false,toast: 'Signed out. Saved chats are hidden until you sign back in.' }),
+      // moves
+      moves: [['Understand a message in another language', 'what it means, hedges marked', openChat('d0', { sit: 0 })], ['Get ideas for a reply', 'choose an intention and browse', openChat('d2', { sit: 2 })], ['When one message isn’t enough', 'share a screenshot, check who said what', openChat('d1', { sit: 1 })], ['Write my own and check it', 'see what it sends as', openChat('d0', { sit: 0 })], ['Think it through first', 'what you can and can’t know', openChat('d2', { sit: 2 })]].map(([t, sub2, go]) => ({ t, s: sub2, go })),
+      // toast
+      hasToast: !!s.toast && s.surface === 'app', toast: s.toast, toastStyle: 'position:absolute;left:14px;right:14px;border:0;text-align:left;font-family:inherit;background:var(--ink);color:var(--paper);border-radius:16px;padding:13px 16px;font-size:14px;line-height:1.4;box-shadow:0 10px 30px rgba(0,0,0,.25);bottom:' + (s.choosing ? '98px' : '16px'), closeToast: () => set({ toast: '', flash: '' }),
+      // chat
+      chat: { who: C.who, sub: isDemo ? 'Offline practice · fictional chat' : isTry ? 'Setup practice · simulated' : 'Chat preview · simulated', lines: C.lines.map(([me, t]) => ({ text: t, style: bubble(me) })), copy: C.copy, noCopy:!copyReady, copyHint: copied && !s.another ? 'Copied' : (copyReady ? 'Tap to copy' : ''), hasHint: !s.another && (copied || copyReady), copyStyle: bubble(false) + ';text-align:left;border:0;font-family:inherit;min-height:44px;' + (copyReady ? 'box-shadow:0 0 0 3px var(--ring)' : ''), copyAct,
+        fieldText,fieldStyle:'width:100%;text-align:left;background:var(--card);border:1px solid var(--off);color:var(--mut);min-height:44px',fieldAct,
+        locked,editable:!locked, placeholder:isL&&ph===1?'Write in English':s.another?'Your next message':'Message',value:s.draft,type:e=>write(e.target.value),
+        send:submit, empty:!canSend,sendStyle:'width:44px;height:44px;border-radius:22px;border:0;display:grid;place-items:center;background:'+(canSend?'var(--act);color:var(--onact)':'var(--off);color:var(--mut)'),
+        isDemo,isTry,tryTitle:!ph?'Tap the field. On iPhone, hold the globe and choose NextBubble.':ph===1?'Try copying the sample from Notes.':ph===2?'You can still paste by hand if you decline.':ph===3?'Next, choose whether to use live help.':ph===4?'Try inserting the sample reply.':'Tap ↑ to finish the exercise.',
+        back:isDemo?'‹ Back':'‹ Exit',leave:isDemo?nav('welcome'):isTry?nav('needs'):nav('home'),
+        showPrivate:isS&&!s.another, myStyle:bubble(true),theirStyle:bubble(false),
+        last:s.last, sent:s.sent,another:s.another,more:s.another&&!blocked,follow:follow[0],followMeaning:follow[1],
+        finish:()=>set({last:s.draft.trim()||s.sent,sheet:'demoDone'}),finishTitle,offerNext:!s.another,
+        summary:s.another?'That was practice. Nothing went to another person.':wasEdited?(isDemo?'You changed the wording. With learning on, the keyboard can pick up repeated edits. This exercise stays here.':s.ch.edits?'With learning on, repeated edits can teach a shortcut.':'Learning is off. Your change stays in this chat.'):isL?'You checked the words before sending. Only this fictional chat saw them.':isD?'You chose the answer. NextBubble helped you word it.':'You decided what to share. Nothing went to another person.',
+        anotherTurn:()=>set({sent:s.last,another:true,draft:'',sheet:null,index:0,numbers:false}),
+        ownPrompt:isL&&ph===1&&!idea&&read&&!limited,freeDraft:showPreview&&!sample&&!blocked,
+        samples:samples.slice(0,2).map(x=>({label:x[0],write:()=>write(x[0])})),showIdeas:()=>set({seenIdeas:true}),
+        explainTitle:P?P.strip:'Help',explain:P?explain[P.key]:'',
+        numbers:()=>set({numbers:!s.numbers}), kType:s.numbers?'ABC':'123',space:typeKey(' '),erase:typeKey(null),question:typeKey('?'),
+        review:()=>set({cap:{fixed:false,out:false,used:false},capDemo:isDemo,sheet:'review'}),
+
+        kbUp, ctxChip, bulb, offer,
+        hasMsg: !!msg, msgText: msg ? msg.text : '', msgHasBtn: !!(msg && msg.btn), msgBtn: msg && msg.btn ? msg.btn : '', msgAct: msg && msg.act ? msg.act : () => {},
+        ask, read, readLabel: C.readLabel, readText: C.read, hasHedge: !!C.hedge, hedge: C.hedge,
+        idea,ideaLabel:selected[0],ideaText:selected[1],hasIdeaMeaning:!!selected[2],ideaMeaning:selected[2],insert,
+        startSwipe:e=>{
+          this.swipe=null;
+          if(ideas.length<2 || e.target.closest('button'))return;
+          this.swipe={x:e.clientX,y:e.clientY,id:e.pointerId};
+          e.currentTarget.setPointerCapture(e.pointerId);
+        },
+        endSwipe:e=>{
+          const a=this.swipe; this.swipe=null;
+          if(!a || e.pointerId!==a.id)return;
+          const dx=e.clientX-a.x;
+          if(Math.abs(dx)>40 && Math.abs(dx)>Math.abs(e.clientY-a.y)*1.5)wrap(s.index+(dx<0?1:-1));
+        },cancelSwipe:()=>{this.swipe=null},
+        count:ideas.length>1?(s.index+1)+' of '+ideas.length:'',previous:()=>wrap(s.index-1),next:()=>wrap(s.index+1),multiple:ideas.length>1,
+        decisions,decs:DECS.map((l,i)=>({label:l,pick:()=>set({decision:i,index:0}),style:'flex:1;min-width:0;min-height:44px;border:0;border-radius:22px;padding:0 4px;font-size:13px;font-weight:600;'+(s.decision===i?'background:var(--ink);color:var(--paper)':'background:var(--card);color:var(--ink)')})),
+        sends,sv:sendsV,useSpanish:()=>set({phase:3,own:true,kept:'es',draft:sendsV.text,original:sendsV.text,hiddenDraft:s.draft}),keepEnglish:()=>set({phase:3,own:true,kept:'en',hiddenDraft:s.draft}),
+        hasAfter:!!after,afterText:after?after.text:'',afterUndo:!!(after&&after.undo),undo:()=>set({phase:isS?4:isL&&s.hiddenDraft?2:1,draft:s.hiddenDraft,original:'',own:false,edited:false}),
+
+        afterRemember: !!(after && after.remember), remember: () => set({ remembered: true,savedWording:s.draft }), afterUnremember: !!(after && after.unremember), unremember: () => set({ remembered: false,savedWording:'' }),
+        pastePrompt, deny: () => set({ denied: true }), allow: () => set({ phase:3,asked:true,manual:false,denied:false,tried:true }),
+        useLucia: () => set({ ctxLucia: true }), openThink: openSheet('think'),
+        shareShot:openSheet('share'),replyAnyway:()=>set({phase:4,anyway:true})
+      },
+      keyRows:(s.numbers?['1234567890','-/:;()&@','.,?!\u0027"']:['qwertyuiop','asdfghjkl','zxcvbnm']).map(r=>({keys:r.split('').map(k=>({label:k,press:typeKey(k)}))})),
+      // ios
+      toggleKb: () => set({ iosKb: !s.iosKb, iosFa: s.iosKb ? false : s.iosFa }), toggleFa: () => s.iosKb ? set({ iosFa: !s.iosFa }) : null,
+      kbSw: 'flex:none;width:51px;height:31px;border-radius:16px;padding:2px;box-sizing:border-box;display:flex;background:' + (s.iosKb ? '#34C759' : '#E9E9EA') + ';justify-content:' + (s.iosKb ? 'flex-end' : 'flex-start'),
+      faSw: 'flex:none;width:51px;height:31px;border-radius:16px;padding:2px;box-sizing:border-box;display:flex;background:' + (s.iosFa ? '#34C759' : '#E9E9EA') + ';justify-content:' + (s.iosFa ? 'flex-end' : 'flex-start'),
+      faRowStyle: 'width:100%;border:0;background:#FFFFFF;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;font-size:17px;min-height:44px;font-family:inherit;color:' + (s.iosKb ? '#000000' : '#A0A0A5'),
+      iosBack: () => set({ checked:s.checked&&s.iosFa, tried:s.tried&&s.iosFa, kb: s.iosKb, fa: s.iosFa, surface: 'app', page: 'needs', toast: !s.iosKb ? 'NextBubble isn’t in your keyboards yet. Nothing is wrong. You can do it later.' : (!s.iosFa ? 'Keyboard added. Full Access is still off, so it can type but not help.' : ''), flash: !s.iosKb ? 'kb' : (!s.iosFa ? 'fa' : '') }),
+      // sheets
+      hasSheet: !!sheet, closeSheet: () => set({ sheet: null }),
+      sh: { forget:sheet==='forget',share:sheet==='share',explain:sheet==='explain',person:sheet==='person',wipe:sheet==='wipe', demoDone: sheet === 'demoDone', tryDone: sheet === 'tryDone', signin: sheet === 'signin', consent: sheet === 'consent', review: sheet === 'review', match: sheet === 'match', think: sheet === 'think', finder: sheet === 'finder' },
+      demoNew: !s.kb, demoOld: s.kb, afterDemo: nav('needs'),
+      signinOffline: !s.online, signinOnline: s.online, doSignin, signinNewPhone: s.newPhone,
+      consent,
+      forgetWhat:(rawLearned.find(l=>l.id===s.forgetId)||{}).what,
+      forgetDetail:s.forgetId==='l'?'Remove the two edits that taught this shortcut? Other habits based on the same edits may change.':s.forgetId==='p'?'This removes the two supporting edits. Other habits based on them may change.':'This removes the saved edit.',
+      forgetNow:()=>set({forgot:s.forgot.concat([s.forgetId]),lastForgot:s.forgetId,sheet:null,toast:''}),
+      reviewLocked:!capFixed||!capOut,reviewLabel:!capFixed?'Set the speaker first':!capOut?'Leave out the door code':'Use 3 lines in keyboard',shotLines, unsureLeft: !capFixed, reviewBtn: 'height:50px;border:0;border-radius:25px;font-size:16px;font-weight:600;font-family:inherit;' + (capFixed && capOut ? 'background:var(--act);color:var(--onact)' : 'background:var(--sand);color:var(--mut)'),
+      reviewNext: () => !capFixed || !capOut ? null : (savedSams.length ? set({ sheet: 'match' }) : useCap('')()), reviewDiscard: () => set({ cap: null, sheet: null, phase: (s.surface === 'chat' && isS) ? 1 : s.phase }),
+      sams:savedSams.map(p=>({name:p.name,when:p.sub,overlap:p.id==='hike'?'2 matching lines':'No matching lines',pick:useCap(p.id==='hike'?'Sam (hiking)':'Sam (work)')})),
+      matchPrompt:s.capDemo?'Imagine two saved chats with the same name. Only use earlier messages if you’re sure.':'Earlier messages stay private unless you pick a chat.',
+      advice:s.decision===0?'If you’re available, confirm the day and ask for the hours.':s.decision===1?'Ask for the shift times before you commit.':s.decision<0?'Decide whether you can cover it. If you’re unsure, ask for the hours first.':'A short, kind no is enough. You don’t owe a reason or another shift.',
+      thinkCost:'Simulated · no allowance used.',
+      useOnce: useCap(''),
+      rels: Object.keys(RELS).map((k) => ({ label: RELS[k][0], pick: () => set({ rel: k, index:0 }), style: 'height:38px;border:0;border-radius:19px;padding:0 14px;font-size:13.5px;font-weight:600;font-family:inherit;' + (s.rel === k ? 'background:var(--ink);color:var(--paper)' : 'background:var(--card);color:var(--ink)') })),
+      protoGo, protoBreak
+    };
+  }
+}
+</script>
+</body>
+</html>

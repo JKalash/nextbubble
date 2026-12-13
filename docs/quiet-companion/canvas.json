@@ -1,0 +1,131 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 932,
+      "title": "Try it · first launch to day seven",
+      "is_interactive": true
+    },
+    {
+      "file": "Plan.dc.html",
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 904,
+      "title": "Plan and allowance study",
+      "is_interactive": true
+    },
+    {
+      "file": "Handoff.dc.html",
+      "x": 940,
+      "y": 0,
+      "w": 1280,
+      "h": 3980,
+      "title": "Why · kept, changed, cut · handoff",
+      "expand": "fill"
+    },
+    {
+      "file": "System.dc.html",
+      "x": 2300,
+      "y": 0,
+      "w": 1280,
+      "h": 2400,
+      "title": "Design system",
+      "expand": "fill"
+    },
+    {
+      "file": "Before.dc.html",
+      "x": 3660,
+      "y": 0,
+      "w": 1280,
+      "h": 1760,
+      "title": "Before · the current app, for comparison",
+      "expand": "fill"
+    },
+    {
+      "file": "Onboarding.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 904,
+      "title": "Earlier · first launch",
+      "page": "earlier",
+      "is_interactive": true
+    },
+    {
+      "file": "Keyboard.dc.html",
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 904,
+      "title": "Earlier · keyboard",
+      "page": "earlier",
+      "is_interactive": true
+    },
+    {
+      "file": "Home.dc.html",
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 904,
+      "title": "Earlier · companion with tabs",
+      "page": "earlier",
+      "is_interactive": true
+    }
+  ],
+  "annotations": [
+    {
+      "id": "act1",
+      "x": 0,
+      "y": -320,
+      "w": 240,
+      "maxW": 4940,
+      "text": "One phone, three questions: what it knows, what it does, what it needs",
+      "kind": "title1"
+    },
+    {
+      "id": "howto",
+      "x": -360,
+      "y": 0,
+      "w": 300,
+      "text": "Start with a situation. In Lucía’s chat, write in English or try a sample. For Sam, add only the context you need. For Dani, choose a direction, browse, then insert. The dashed strip simulates app switching, time, dark mode and failure states. Tap Set up ✓, then +1 week for a returning user. All messages and purchases are simulated.",
+      "fill": "orange"
+    },
+    {
+      "id": "act2",
+      "x": 0,
+      "y": -320,
+      "w": 240,
+      "maxW": 1330,
+      "text": "Earlier draft, superseded: three separate phones, kept for comparison",
+      "kind": "title1",
+      "page": "earlier"
+    },
+    {
+      "id": "why2",
+      "x": 1410,
+      "y": 0,
+      "w": 300,
+      "text": "These were the first pass. Each phone keeps its own state, and the companion has both a tab bar and a jobs list. The Prototype page replaces them with one phone. Delete this page whenever you like.",
+      "fill": "gray",
+      "page": "earlier"
+    }
+  ],
+  "launch": {
+    "view": "canvas",
+    "page": "now"
+  },
+  "pages": [
+    {
+      "id": "now",
+      "name": "Prototype"
+    },
+    {
+      "id": "earlier",
+      "name": "Earlier draft"
+    }
+  ]
+}
