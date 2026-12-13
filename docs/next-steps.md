@@ -24,7 +24,7 @@ Keep Lebanese Arabizi as a separate stress test for code-switching, script and s
 
 ## Development candidate
 
-[Build 287](release-readiness.md#local-build-287), source `26ea6a47c8a1`, is signed and tagged locally as `iphone-build-287`. It adds one-tap retry for temporary failures when translating or polishing a draft. The app and both extensions carry that revision. The last confirmed install was **284** at `4d84e6540425`. Builds 285 and 286 were superseded before installation. Use one configured hosted candidate for the comprehensive [phone session](onboarding-device-check.md) when available. The personal build can exercise the redesigned experience separately. Public deployment, pricing, trial offers and production translation changes are on hold.
+[Build 288](release-readiness.md#local-build-288), source `282a7729f16b`, is signed and tagged locally as `iphone-build-288`. It adds single-idea practice previews, independent rewrites and draft protection. The app and both extensions carry that revision. The last confirmed install was **284** at `4d84e6540425`. Builds 285 through 287 were superseded before installation. Use one configured hosted candidate for the comprehensive [phone session](onboarding-device-check.md) when available. The personal build can exercise the redesigned experience separately. Public deployment, pricing, trial offers and production translation changes are on hold.
 
 | Phase | Implemented across the relevant targets | Remaining decision or verification |
 | --- | --- | --- |

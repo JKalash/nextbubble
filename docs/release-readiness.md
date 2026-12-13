@@ -2,6 +2,10 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Local build 288
+
+The signed personal development build `iphone-build-288` at `282a7729f16b` includes the revised practice flow. The app and both extensions passed signature verification, share a Keychain group and carry the same build and Git revision. Device coverage includes all devices covered by 287. The earliest provisioning expiry is 18 December 2026 at 19:32:33 UTC. This build has not been installed. Hosted sign-in, sponsored access and purchase QA require their separate configurations.
+
 ## Practice after build 287
 
 On an iPhone 17e simulator, the fictional practice flow passed browsing, insert, Undo, larger text, protecting drafts and a simulated sponsored exchange. Separate runs verified offline fallback and retaining only the selected correction when switching choices. The gallery covers 188 named captures. The service passed 187 tests with disposable PostgreSQL. The offline Swift checks passed, including French and mixed-language practice regression cases. Production translation is unchanged. Check the real keyboard handoff and live sponsored exchange in the planned phone pass.
