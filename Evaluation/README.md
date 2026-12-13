@@ -68,3 +68,23 @@ Omit the last argument to print counts and case IDs only. The optional new file 
 - **Contract failures** use the current deterministic rules. A failed request counts as missing. A forbidden reply remains visible to a blind reviewer.
 - **Review flags** highlight potential changes in time, four consecutive words shared with a style sample, unresolved alternatives and phrases about the chat interface. Inspect these in context. A familiar greeting can be a good match. A copied commitment may be a serious mistake. These signals never change the grade.
 - **Ready to send** comes from fluent blind review. Distinguish a draft worth sending unchanged from an accurate draft that still needs editing. Never interpret local insertion counts as confirmed sends.
+
+## Fluent review of saved translation contrasts
+
+Use a complete, unmodified [meaning recording](profile-study.md#speaker-and-commitment-checks) with the matching version of the fictional cases. Check its recorded SHA-256 first. These commands create two standalone HTML files from the same run, offline and without a key. The output files must be new.
+
+```sh
+node Evaluation/meaning-review.mjs page es "$work/meaning.jsonl" "$work/spanish.html"
+node Evaluation/meaning-review.mjs page mixed "$work/meaning.jsonl" "$work/arabizi.html"
+```
+
+A reader fluent in Spanish and English reviews Spanish in both directions. A reader fluent in English and Lebanese Arabizi reviews only the mixed outputs. Give each reader only the page for their languages. Keep the recording and model reports separate. Use a separate browser profile or device for each reviewer. The page saves ratings in that browser where available. File storage varies by browser. Download ratings to preserve a copy. Nothing is submitted automatically.
+
+Each message is fictional. Check the original against each raw response, including the direction of travel, who makes a promise and whether permission depends on a condition. Choose **Same meaning, I’d edit** if the issue is only style or script. Mark uncertain interpretations **Unsure**. Use **Skip** for anything outside your fluency. Each file shuffles messages and versions. Exact repeats after trimming whitespace share a vote only for the same source. The raw provider response can include punctuation that the phone removes.
+
+```sh
+node Evaluation/meaning-review.mjs score es "$work/meaning.jsonl" "$work/spanish-votes.json"
+node Evaluation/meaning-review.mjs score mixed "$work/meaning.jsonl" "$work/arabizi-votes.json"
+```
+
+The report expands repeat votes back to their original routes and separates the three target languages. Compare changed meanings with the reader’s automatic verdict. A model can identify the intended contrast while missing another change. Inspect any disagreement with fluent readers. Script failures remain visible even if a human would send the message. Keep missing, skipped and uncertain judgments separate. No score here establishes personal preference or clears the independent blind release gate.
