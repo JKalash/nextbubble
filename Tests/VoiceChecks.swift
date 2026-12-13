@@ -823,6 +823,17 @@ struct VoiceChecks {
         let data = String(decoding: try JSONEncoder().encode(style), as: UTF8.self)
         check(!data.contains("marigold") && !data.contains("wait") && !data.contains("free"),
               "The typing profile contains counters, never draft words")
+        var forgotten = style
+        forgotten.forgetPattern(.lowercase)
+        check(forgotten.enabled && forgotten.permission != style.permission, "Forgetting invalidates old typing grants")
+        check(forgotten.activeCues == [.brief,.shorthand,.emphatic], "Forget one pattern without erasing others")
+        var practice = EditMemory()
+        practice.setEnabled(true)
+        practice.learnPractice(["okay marigold pls", "can u wait??", "hey u free??"].compactMap(DraftStyle.practice))
+        let editGrant = practice.permission
+        practice.forgetPattern(.lowercase)
+        check(practice.permission != editGrant && practice.practice.cues == forgotten.cues,
+              "Forgotten practice cues match forgotten typing cues")
         let grant = style.permission
         style.setEnabled(false)
         check(style.activeCues.isEmpty, "Pausing hides all style hints")

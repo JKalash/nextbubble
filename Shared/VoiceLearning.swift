@@ -281,6 +281,21 @@ struct TypingStyle: Codable, Equatable, Sendable {
     private var lower = Rate(), brief = Rate(), period = Rate(), shorthand = Rate()
     private var emphatic = Rate(), emoji = Rate(), arabizi = Rate()
 
+    /// Reset only the selected evidence, including any opposing votes. Rotate
+    /// the grant so an in-flight keyboard sample cannot undo the deletion.
+    mutating func forgetPattern(_ cue: WritingCue) {
+        switch cue {
+        case .lowercase, .sentenceCase: lower = Rate()
+        case .periods, .noPeriod: period = Rate()
+        case .brief: brief = Rate()
+        case .shorthand: shorthand = Rate()
+        case .emphatic: emphatic = Rate()
+        case .emoji, .noEmoji: emoji = Rate()
+        case .arabizi: arabizi = Rate()
+        }
+        if enabled { setEnabled(true) }
+    }
+
     mutating func record(_ sample: DraftStyle) {
         lower.add(sample.lowercase)
         brief.add(sample.brief)
@@ -419,6 +434,22 @@ struct EditMemory: Codable, Equatable, Sendable {
         guard let start = practiceStarted else { return true }
         return !(0..<Self.lifetime).contains(now.timeIntervalSince(start))
     }
+    mutating func forgetPattern(_ cue: WritingCue) {
+        practice.forgetPattern(cue)
+        let bucket: WritingCue
+        switch cue {
+        case .sentenceCase: bucket = .lowercase
+        case .noPeriod: bucket = .periods
+        case .noEmoji: bucket = .emoji
+        default: bucket = cue
+        }
+        for language in ChatLanguage.allCases {
+            preferences?[language]?[bucket] = nil
+            if preferences?[language]?.isEmpty == true { preferences?[language] = nil }
+        }
+        if enabled { setEnabled(true) }
+    }
+
     mutating func removePractice() {
         pairs.removeAll { $0.source == .practice }
         clearPracticePatterns()
