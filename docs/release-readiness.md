@@ -2,6 +2,14 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Local build 287
+
+The personal development candidate is `iphone-build-287` at `26ea6a47c8a1`. The app and both extensions passed signature, build, revision, shared Keychain and common device checks. The earliest development profile expires on 18 December 2026 at 19:32:33 UTC. Build 284 is still the last confirmed phone installation. The personal build cannot verify the hosted purchase flow.
+
+- **Draft recovery.** Retry preserves the failed action, direction and original text. A separate tap replaces the draft or selection. Changed fields, documents, settings, consent and new screenshots retire the old retry. Daily caps have no retry. The error for an interrupted Polish preview now tells the writer that their original text is unchanged. No translation generation instructions changed.
+- **Simulator evidence.** Five new UI journeys passed on iPhone 17e and 18 Pro simulators using fictional messages. The 17e run also exercised separate failure and retry controls for incoming meaning and replies. The final 18 Pro run included ordinary selections, review, Undo and typing beside a copy. Inspecting the first screenshots caught the Polish error that initially described a translation. The revised wording and daily-cap controls were checked visually. The [phone check](onboarding-device-check.md#corrections-and-conversation-boundaries) is still outstanding.
+- **Regression coverage.** The final personal and hosted keyboard suites passed 156 and 66 checks respectively. The offline checks covered core behavior, voice, 1,241 typing checks, 61 local diagnostics checks, hosted input and analytics consent. These are local results with simulated responses.
+
 ## Purchase QA after build 286
 
 - The [paired workload](revenuecat-sandbox.md#paired-translation-and-reply-recovery) reproduced 499 incomplete copies on the previous service. With `3881c6a` the service completed all 10,000 synthetic copies and settled 20,000 new requests. A check for an uncovered reply no longer delays a free translation. Two tools requiring Pro can share verification across workers. Existing proof deadlines and allowances are unchanged. Reapply the QA schema before upgrading the service.

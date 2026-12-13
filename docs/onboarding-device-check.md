@@ -4,7 +4,7 @@ Start with the short pass below. Run the longer checks during the same session i
 
 ## Short acceptance pass
 
-Use a single candidate throughout. The last installed personal build was **284** at `4d84e6540425`. Use **286** at `c60a91bff33f` for personal testing. Skip the superseded build 285. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **How do I…? → Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
+Use a single candidate throughout. The last installed personal build was **284** at `4d84e6540425`. Use **287** at `26ea6a47c8a1` for personal testing. Skip builds 285 and 286. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **How do I…? → Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
 
 For a single pre-release phone session covering Apple sign-in and sponsorship, wait for the separately configured private TestFlight export. The personal build can verify the keyboard and practice experience. It cannot verify the hosted pilot. For each issue record the step, expected result and what actually happened. Omit real chats and account details.
 
@@ -73,6 +73,8 @@ Only use these with the corresponding signed candidates. Keep the personal insta
 - [ ] While signed in, choose a few details for a group draft. Interrupt connectivity and retry. Confirm the same details stay selected, the private reason remains excluded and no draft is copied until you choose one.
 
 ## Corrections and conversation boundaries
+
+- [ ] With a fictional draft, temporarily interrupt connectivity while previewing Polish or Translate. Confirm that the original stays in the field. Reconnect and tap **Retry** once. Check that the same action and language return, that replacement requires a separate tap and that Undo restores the original. If the error happens again, edit the draft and check that the old retry disappears. A daily limit should have no retry button.
 
 - [ ] With Full Access granted and NextBubble previously active in another app, start a new practice chat. Check that the scene, offline draft and final rewrite use the system keyboard. Selecting an unsent rewrite must not offer keyboard translation or create a live request. In keyboard setup, verify the globe allows NextBubble. Reopen practice after setup and check the same fields again.
 
