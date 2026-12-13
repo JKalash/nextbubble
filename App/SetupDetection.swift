@@ -7,10 +7,8 @@ enum SetupStage: Int {
         switch self {
         case .add: 1
         case .switching: 2
-        case .sample, .pasteHelp: 3
-        case .permission: 4
-        case .share: 5
-        case .mode, .signIn, .done: 6
+        case .sample, .pasteHelp, .permission: 3
+        case .share, .mode, .signIn, .done: 4
         }
     }
 }
@@ -23,6 +21,7 @@ struct SetupDetection: Equatable {
     var access = false
     var switched = false
     var pasted = false
+    var crossAppPaste = false
     var allowed = false
     var shared = false
     var automatic: Bool?
@@ -36,9 +35,7 @@ struct SetupDetection: Equatable {
     var firstUnfinished: SetupStage {
         if !added || !access { return .add }
         if !switched { return .switching }
-        if !pasted { return .sample }
-        if !allowed { return .permission }
-        if !shared { return .share }
+        if !allowed { return pasted || crossAppPaste ? .permission : .sample }
         if automatic == nil { return .mode }
         if !live { return .signIn }
         return .done
@@ -50,6 +47,7 @@ struct SetupDetection: Equatable {
     private static let switchedKey = prefix + "switched"
     private static let installKey = prefix + "started"
     private static let listedKey = prefix + "listed"
+    private static let crossAppKey = prefix + "externalPaste"
     private static let copiedKey = prefix + "copied"
 
     static func current(fieldOpened: Date? = nil) -> Self {
@@ -72,6 +70,7 @@ struct SetupDetection: Equatable {
             result.access = reached >= 2
             result.switched = reached >= 3
             result.pasted = reached >= 4
+            result.crossAppPaste = reached >= 5 || store.bool(forKey: fixtureKey + ".crossApp")
             result.allowed = reached >= 5
             result.shared = reached >= 6 || store.bool(forKey: fixtureKey + ".share")
             if reached >= 7 {
@@ -109,6 +108,7 @@ struct SetupDetection: Equatable {
                 store.removeObject(forKey: switchedKey)
                 store.removeObject(forKey: allowedKey)
                 store.removeObject(forKey: copiedKey)
+                store.removeObject(forKey: crossAppKey)
                 return result
             }
         }
@@ -123,34 +123,47 @@ struct SetupDetection: Equatable {
         if let copied = store.object(forKey: copiedKey) as? Date, copied >= started {
             result.pasted = [check.manualPasteAt, check.automaticPasteAt].compactMap { $0 }.contains { $0 >= copied }
         }
-        result.allowed = result.pasted && store.bool(forKey: allowedKey)
+        result.crossAppPaste = (store.object(forKey: crossAppKey) as? Date ?? .distantPast) >= started
+        // Honor an earlier installation's completed exercise only if its
+        // tagged receipt still belongs to this installation.
+        result.allowed = (result.crossAppPaste || result.pasted) && store.bool(forKey: allowedKey)
         result.shared = (check.practiceShareAt ?? .distantPast) >= started
         return result
     }
 
-    // Only on a deliberate tap, after the keyboard has read the tagged sample.
-    // The test word stays in memory. A successful read never proves ongoing permission.
+    // Check an external copy on a deliberate tap. The optional tagged
+    // keyboard exercise can never substitute for this check.
     static func checkOtherAppPaste() -> Bool {
-        guard current().pasted else { return false }
+        guard current().switched else { return false }
         #if ONBOARDING_TESTS
         if fixture != nil {
-            return ProcessInfo.processInfo.environment["SETUP_FIXTURE"] == "interactive"
+            return ProcessInfo.processInfo.environment["SETUP_FIXTURE"] != "paste" && recordPracticeWord("popcorn")
         }
         #endif
         let board = UIPasteboard.general
         guard let word = board.string,
               !board.contains(pasteboardTypes: [KeyboardPracticeSample.marker]) else { return false }
-        return isPracticeWord(word)
+        return recordPracticeWord(word)
     }
 
-    static func isPracticeWord(_ word: String) -> Bool {
-        word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "popcorn"
+    static func recordPracticeWord(_ word: String) -> Bool {
+        guard word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "popcorn",
+              current().switched else { return false }
+        #if ONBOARDING_TESTS
+        if fixture != nil {
+            store.set(true, forKey: fixtureKey + ".crossApp")
+            return true
+        }
+        #endif
+        store.set(Date(), forKey: crossAppKey)
+        return true
     }
 
     static func confirmAllow() {
-        // Settings cannot prove that the sample reached this keyboard.
-        // Never carry an early confirmation into a later practice attempt.
-        guard current().pasted else { return }
+        // A successful paste and a Settings visit are separate evidence.
+        // Only a user confirmation establishes the latter.
+        let state = current()
+        guard state.switched && state.crossAppPaste else { return }
         #if ONBOARDING_TESTS
         if advanceFixture(to: 5) { return }
         #endif

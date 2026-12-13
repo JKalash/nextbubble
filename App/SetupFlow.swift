@@ -48,8 +48,13 @@ struct SetupFlow: View {
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .foregroundStyle(Tour.soft).accessibilityLabel("Back").padding(.leading, -12)
-                TourProgress(count: 6, step: stage.number, fraction: stage == .signIn ? 0 : 1)
-                Text("\(stage.number) of 6").font(Tour.body(12.5, .bold)).foregroundStyle(Tour.soft)
+                if stage == .share {
+                    Text("Optional practice").font(Tour.body(13, .bold)).foregroundStyle(Tour.soft)
+                    Spacer()
+                } else {
+                    TourProgress(count: 4, step: stage.number, fraction: stage == .mode ? 0.5 : 1)
+                    Text("\(stage.number) of 4").font(Tour.body(12.5, .bold)).foregroundStyle(Tour.soft)
+                }
             }
             .padding(.horizontal, 22)
             GeometryReader { available in
@@ -145,7 +150,7 @@ struct SetupFlow: View {
             withAnimation(.easeInOut(duration: 0.2)) { state = next }
         }
         if stage == .pasteHelp && next.pasted { go(.sample) }
-        if stage == .permission && !next.pasted { go(next.firstUnfinished) }
+        if stage == .permission && !next.switched { go(next.firstUnfinished) }
         if stage == .signIn && next.live && next.automatic != nil { go(.done) }
     }
 
@@ -191,20 +196,14 @@ struct SetupFlow: View {
         case .switching: show(.add)
         case .sample: show(.switching)
         case .pasteHelp, .permission: show(.sample)
-        case .share: show(state.pasted ? .permission : .sample)
-        case .mode: show(.share)
-        case .signIn: show(state.pendingDeletion ? .share : .mode)
+        case .share: show(.mode)
+        case .mode: show(state.crossAppPaste || state.pasted ? .permission : .sample)
+        case .signIn: show(state.pendingDeletion ? .permission : .mode)
         case .done: show(.mode)
         }
     }
 
     private func finishKeyboardPractice() {
-        if visited.contains(.done) { go(.done) }
-        else if state.shared { finishShare() }
-        else { go(.share) }
-    }
-
-    private func finishShare() {
         // Fixing an individual checklist item should not ask someone to
         // change a mode they chose earlier or reconnect an active account.
         if visited.contains(.done) || (state.live && state.automatic != nil) { go(.done) }
@@ -340,10 +339,10 @@ struct SetupFlow: View {
                         focused ? "Hold the globe at the bottom left, then choose NextBubble." :
                         "Tap the field. Hold the globe on your keyboard and choose NextBubble.")
             } else {
-                heading("Try it here", "Paste a practice message",
+                heading("Copies from other apps", "Paste a practice message",
                         state.pasted ? "The keyboard read the sample offline." :
                         copied ? "Tap Paste above the keys on NextBubble. If iOS asks, choose Allow Paste." :
-                        "Copy this message. Then tap Paste on NextBubble. This replaces your clipboard.")
+                        "In Notes, type popcorn and copy that word. Come back here and tap Check paste. Choose Allow Paste if asked.")
             }
             practiceField
             if stage == .switching {
@@ -363,8 +362,16 @@ struct SetupFlow: View {
                 action("Try a copy from another app") { go(.permission) }
             } else {
                 if !copied {
+                    action("Check paste") {
+                        go(.permission)
+                        checkPaste()
+                    }
+                    note("This checks once for “popcorn” and doesn’t store or send the text.")
+                    Text("Optional · Try the keyboard’s Paste button first")
+                        .font(Tour.body(13, .semibold)).foregroundStyle(Tour.muted)
                     bubble(KeyboardPracticeSample.cinema.message, mine: false)
-                    action("Copy message", perform: copyPractice)
+                    link("Copy message", copyPractice)
+                    note("This replaces your clipboard with the sample above.")
                 } else {
                     if !focused {
                         action("Show keyboard") { focused = true }
@@ -415,15 +422,20 @@ struct SetupFlow: View {
         copyPractice()
     }
 
+    private func checkPaste() {
+        otherPasteRead = SetupDetection.checkOtherAppPaste()
+        refresh()
+    }
+
     private var permission: some View {
         Group {
             heading("Copies from other apps", "Allow paste from other apps",
-                    "The practice message came from NextBubble. iOS may only ask when you copy from another app.")
+                    "Choose whether iOS should ask every time you copy a message.")
             if state.allowed {
                 status("You confirmed Allow in Settings.", checked: true)
                 action("Continue", verified: true, perform: finishKeyboardPractice)
             } else {
-                if otherPasteRead != true && !requestedSettings {
+                if !state.crossAppPaste {
                     VStack(alignment: .leading, spacing: 14) {
                         instruction("1", "Switch to Notes. In a new note, type popcorn and copy that word.")
                         instruction("2", "Return here and tap Check paste. If iOS asks, choose Allow Paste.")
@@ -432,20 +444,24 @@ struct SetupFlow: View {
                     if otherPasteRead == false {
                         status("Couldn’t read “popcorn”. Copy just that word, or tap Paste below to try once.", checked: false)
                         PasteButton(payloadType: String.self) { items in
-                            guard stage == .permission, state.pasted, !requestedSettings else { return }
-                            otherPasteRead = items.count == 1 && SetupDetection.isPracticeWord(items[0])
+                            guard stage == .permission else { return }
+                            otherPasteRead = items.count == 1 && SetupDetection.recordPracticeWord(items[0])
+                            refresh()
                         }
                         .controlSize(.large)
                         .accessibilityIdentifier("setup.pasteOnce")
                         .frame(maxWidth: .infinity)
                     } else {
-                        action("Check paste") { otherPasteRead = SetupDetection.checkOtherAppPaste() }
+                        action("Check paste", perform: checkPaste)
                     }
-                    link("Open Settings", settings)
+                    if requestedSettings {
+                        link("I can’t find Paste from Other Apps") {
+                            requestedSettings = false
+                            otherPasteRead = nil
+                        }
+                    } else { link("Open Settings", settings) }
                 } else {
-                    if otherPasteRead == true {
-                        status("Read “popcorn”. This confirms one paste only.", checked: true)
-                    }
+                    status("Read “popcorn”. This confirms one paste only.", checked: true)
                     VStack(alignment: .leading, spacing: 14) {
                         instruction("1", "In NextBubble’s settings, tap Paste from Other Apps.")
                         instruction("2", "Choose Allow to stop repeated prompts. Then come back and confirm your choice.")
@@ -459,7 +475,7 @@ struct SetupFlow: View {
                         link("Open Settings again", settings)
                         link("I can’t find Paste from Other Apps") {
                             requestedSettings = false
-                            otherPasteRead = nil
+                            error = "Copy popcorn from Notes again. If iOS never asks, you can skip for now."
                         }
                     } else {
                         action("Open Settings", perform: settings)
@@ -480,6 +496,15 @@ struct SetupFlow: View {
                 bottomTrailingRadius: mine ? 5 : 16, topTrailingRadius: 16))
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
             .accessibilityLabel((mine ? "You: " : "Them: ") + content)
+    }
+
+    private func beginShare() {
+        go(.share)
+        #if ONBOARDING_TESTS
+        _ = SetupDetection.advanceFixture(to: 6)
+        #endif
+        shooting = true
+        refresh()
     }
 
     private var share: some View {
@@ -512,19 +537,12 @@ struct SetupFlow: View {
             }
             Spacer(minLength: 0)
             if state.shared {
-                action("Continue", verified: true, perform: finishShare)
-                note("Last step: how much help you want.")
+                action("Continue", verified: true, perform: back)
             } else {
                 if !shooting {
-                    action("Take a practice screenshot") {
-                        #if ONBOARDING_TESTS
-                        _ = SetupDetection.advanceFixture(to: 6)
-                        #endif
-                        shooting = true
-                        refresh()
-                    }
+                    action("Take a practice screenshot", perform: beginShare)
                 }
-                link("Skip for now", finishShare)
+                link("Back to setup", back)
             }
         }
     }
@@ -547,6 +565,9 @@ struct SetupFlow: View {
                     .font(Tour.body(13)).lineSpacing(2).foregroundStyle(Tour.muted)
             }
             Spacer(minLength: 0)
+            if !state.shared {
+                link("Take a practice screenshot", beginShare)
+            }
             action("Continue") {
                 do {
                     guard let owner = state.owner else { throw TranslateIssue("Unlock this iPhone to save your choice.") }
@@ -655,12 +676,12 @@ struct SetupFlow: View {
                 row("Keyboard added", state.added, .add)
                 row("Full Access checked", state.access, .add)
                 row("Switching practised", state.switched, .switching)
-                row("Paste allowed", state.allowed, state.pasted ? .permission : .sample)
-                row("Share sheet practised", state.shared, .share)
+                row("Paste allowed", state.allowed, .permission)
                 row(state.pendingDeletion ? "Review account deletion" :
                     state.live ? "Live replies on" : "Offline practice (connect later)", state.live, .signIn)
             }.padding(.horizontal, 16).padding(.vertical, 6).tourCard()
             Spacer(minLength: 0)
+            link(state.shared ? "Review screenshot sharing" : "Practise screenshot sharing (optional)") { go(.share) }
             link("Replay the tour", replay)
             action("Start chatting", verified: true, perform: onFinish)
         }
