@@ -1,7 +1,7 @@
 import {createHash,randomUUID,timingSafeEqual} from 'node:crypto'
 import {setTimeout as delay} from 'node:timers/promises'
 import {Failure,requireInput} from './ai.mjs'
-import {providerBudget,revenueCatProvider} from './revenuecat-provider.mjs'
+import {erasurePacing,providerBudget,revenueCatProvider} from './revenuecat-provider.mjs'
 
 const digest = value=>createHash('sha256').update(value).digest()
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -126,10 +126,11 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       const {rows}=await pool.query(`WITH due AS (
         SELECT job FROM rc_erasures WHERE state<>'review' AND retry_at<=statement_timestamp()
           AND created_at>statement_timestamp()-interval '7 days'
-        ORDER BY retry_at LIMIT 4 FOR UPDATE SKIP LOCKED
+        ORDER BY retry_at LIMIT $1 FOR UPDATE SKIP LOCKED
       ) UPDATE rc_erasures e SET attempt=attempt+1,
         retry_at=clock_timestamp()+least(60,1 << least(attempt,6))*interval '1 minute'
-        FROM due WHERE e.job=due.job RETURNING e.job,sealed,attempt,state`)
+        FROM due WHERE e.job=due.job RETURNING e.job,sealed,attempt,state`,
+        [erasurePacing(config.customerCeiling).batch])
       const result={confirmed:0,waiting:0,review:0,deferred:0}
       await Promise.all(rows.map(async row=>{
         const claim=[row.job,row.attempt]

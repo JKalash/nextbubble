@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { providerBudget,revenueCatProvider } from './revenuecat-provider.mjs'
+import { erasurePacing,providerBudget,revenueCatProvider } from './revenuecat-provider.mjs'
 
 const customer = '7579885b-c06a-48b0-96d2-ceb083bfca41'
 const previous = '9718b538-d70b-4183-ac9f-64ab052a92be'
@@ -193,4 +193,12 @@ test('Cold customers share only product metadata and retain independent cancella
   await assert.rejects(retry.read(customer),unavailable)
   assert.equal((await retry.read(customer)).plan,'monthly')
   assert.equal(retry.calls.length,4)
+})
+
+test('erasure batches fit the shared required burst even at lower operator ceilings',()=>{
+  assert.deepEqual(erasurePacing(),{batch:4,gap:0})
+  assert.deepEqual(erasurePacing(24000),{batch:4,gap:0})
+  assert.deepEqual(erasurePacing(240),{batch:2,gap:0})
+  assert.deepEqual(erasurePacing(100),{batch:1,gap:0})
+  assert.deepEqual(erasurePacing(80),{batch:1,gap:900})
 })

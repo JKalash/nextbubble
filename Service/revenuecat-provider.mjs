@@ -58,6 +58,21 @@ function period(status) {
   return null
 }
 
+function customerWindow(rate,priority) {
+  const spacing=Math.ceil(72000/rate)
+  const window=priority==='interactive' ? 9000 : priority==='background' ? 1800 : 3600
+  const ceiling=priority==='interactive' ? 256 : priority==='background' ? 64 : 128
+  return {spacing,burst:Math.max(1,Math.min(ceiling,Math.floor(window/spacing)))}
+}
+
+// One erasure can need five successive checks including the final request.
+// Keep the batch within one required burst. If even one job cannot fit,
+// pace that job locally. The shared ledger still authorizes each call.
+export function erasurePacing(ceiling=480) {
+  const {spacing,burst}=customerWindow(Math.min(ceiling,480),'required')
+  return {batch:Math.max(1,Math.min(4,Math.floor(burst/5))),gap:burst<5 ? spacing : 0}
+}
+
 // Each provider request, including every page, consumes one slot. Replicas
 // share a database and a dedicated key. A rolling minute can spend at most
 // the burst plus the refill. Leave spare capacity for store events and restores.
@@ -98,10 +113,9 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
         }
       }
       const rate=Math.min(customerCeiling,now()<until ? confirmed : 480)
-      spacing=Math.ceil(72000/rate)
-      const window=interactive ? 9000 : background ? 1800 : 3600
-      const ceiling=interactive ? 256 : background ? 64 : 128
-      burst=Math.max(1,Math.min(ceiling,Math.floor(window/spacing)))
+      const customer=customerWindow(rate,priority)
+      spacing=customer.spacing
+      burst=customer.burst
     }
     const {rowCount}=await pool.query(`UPDATE rc_limits SET
       scheduled_until=greatest(statement_timestamp(),scheduled_until)+$2*interval '1 millisecond'

@@ -24,7 +24,8 @@ export async function runBatch(env,args,request) {
   const pool=new pg.Pool({connectionString:url.href,ssl,max:4,connectionTimeoutMillis:3000,statement_timeout:5000})
   pool.on('error',()=>console.error('QA cleanup database connection interrupted'))
   try {
-    const erase=erasureProvider({projectID:config.projectID,apiKey},request,providerBudget(pool))
+    const erase=erasureProvider({projectID:config.projectID,apiKey,customerCeiling:config.customerCeiling},
+      request,providerBudget(pool,config.customerCeiling))
     const db=store(pool,master,{salesEnabled:false,revenueCat:sandboxBilling(pool,config)})
     const bound=await pool.query('SELECT 1 FROM service_binding WHERE singleton')
     if (bound.rowCount!==1) throw Error('Expected existing service binding')

@@ -1,3 +1,6 @@
+import {setTimeout as delay} from 'node:timers/promises'
+import {erasurePacing} from './revenuecat-provider.mjs'
+
 // For the isolated QA erasure worker only. Customer deletion is project-wide.
 // The caller supplies its separate write credential, transport and shared budget.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -13,16 +16,18 @@ function completeList(body) {
   return body.next_page===null
 }
 
-export function erasureProvider({projectID,apiKey},request,budget) {
+export function erasureProvider({projectID,apiKey,customerCeiling},request,budget) {
   if (typeof projectID!=='string' || !/^proj[A-Za-z0-9]{4,80}$/.test(projectID) ||
       typeof apiKey!=='string' || !/^sk_[A-Za-z0-9_-]{20,250}$/.test(apiKey) ||
       typeof request!=='function' || typeof budget?.reserve!=='function' || typeof budget.pause!=='function') {
     throw Error('Invalid RevenueCat erasure configuration')
   }
+  const {gap}=erasurePacing(customerCeiling)
   const root='https://api.revenuecat.com/v2/projects/'+projectID+'/customers'
 
   async function call(path,signal,method='GET',allowMissing=false) {
     signal.throwIfAborted()
+    if (gap && !allowMissing) await delay(gap,undefined,{signal})
     await budget.reserve('customer','required')
     signal.throwIfAborted()
     const response=await request(root+path,{method,signal,redirect:'error',

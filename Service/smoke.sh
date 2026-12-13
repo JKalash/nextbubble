@@ -273,14 +273,23 @@ try {
     }
     return Response.json({object:'list',items:[],next_page:null})
   }
-  const execute=async()=>{
+  const execute=async(settings=env)=>{
     await pool.query('UPDATE rc_erasures SET retry_at=now()')
-    return runBatch(env,args,fetchStub)
+    return runBatch(settings,args,fetchStub)
   }
-  const first=await execute()
+  // With a 20 RPM ceiling the required burst is one and the default
+  // would allow 24. A crowded ledger must defer before any vendor call.
+  await pool.query("UPDATE rc_limits SET scheduled_until=now()+interval '3.2 seconds' WHERE domain='customer'")
+  const refused=await execute({...env,REVENUECAT_CUSTOMER_RPM:'20'})
+  assert.equal(refused.deferred,1)
+  assert.equal(reads+deletes,0)
+  await pool.query("UPDATE rc_limits SET scheduled_until='-infinity' WHERE domain='customer'")
+  // At 80 RPM a five-call job needs pacing to fit the four-slot burst.
+  const limited={...env,REVENUECAT_CUSTOMER_RPM:'80'}
+  const first=await execute(limited)
   assert.equal(first.waiting,1)
   assert.equal(first.remaining,1)
-  const second=await execute()
+  const second=await execute(limited)
   assert.equal(second.confirmed,1)
   assert.equal(second.remaining,0)
   assert.equal(deletes,1)
