@@ -18,6 +18,7 @@ const chapters = {
     Setup2: "Understand Full Access",
     Setup3: "Practise switching with the globe",
     Setup4: "Copy a message and try Paste",
+    SetupPasteHelp: "Try again after a blocked paste",
     Setup4Allow: "Choose Allow in Settings",
     Setup5: "Add NextBubble to Favorites",
     PracticeShare: "Share the practice chat",
