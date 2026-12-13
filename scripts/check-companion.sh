@@ -94,9 +94,14 @@ if [[ "${SETUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/Setu
 if [[ "${GROUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/AccountTests/testGroupDraftFromPrivateExchange; fi
 if [[ "${PRACTICE_ONLY:-}" == 1 ]]; then
   set -- -only-testing:CompanionUITests/UX/testPersonalPractice \
+    -only-testing:CompanionUITests/UX/testDecliningEditLearningDoesNotReofferGuestPractice \
+    -only-testing:CompanionUITests/UX/testAllowAllStillNeedsPermissionToCopyPractice \
+    -only-testing:CompanionUITests/UX/testEraseBeforeSignInDiscardsPracticeAndRefreshesSignIn \
+    -only-testing:CompanionUITests/UX/testSignOutDropsPendingGuestPractice \
     -only-testing:CompanionUITests/UX/testSponsoredPractice \
     -only-testing:CompanionUITests/UX/testIdenticalPracticeWordingAllowsAnEditWithoutVoting \
     -only-testing:CompanionUITests/UX/testPreferenceIsOptionalAndForgettable \
+    -only-testing:CompanionUITests/UX/testFilteredExerciseDoesNotOfferEmptyTransfer \
     -only-testing:CompanionUITests/UX/testFilteredPracticeOnlyEnablesEditLearning \
     -only-testing:CompanionUITests/UX/testFinishPracticeProtectsUnsentDraft \
     -only-testing:CompanionUITests/UX/testPracticeLimitPreservesDraftAndFinishesOffline \

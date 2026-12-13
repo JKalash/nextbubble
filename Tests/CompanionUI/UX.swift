@@ -168,11 +168,7 @@ import XCTest
         XCTAssertEqual(app.buttons["voice.save"].label, "Turn on edit learning")
     }
 
-    func testFilteredPracticeOnlyEnablesEditLearning() {
-        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
-        launch(true)
-        tap("What it knows")
-        tap("Practice a conversation")
+    private func saveFilteredPractice() {
         tap("A match in Madrid")
         tap("Practice my wording offline")
         let field = app.descendants(matching: .any)["voice.message"].firstMatch
@@ -186,6 +182,14 @@ import XCTest
         optIn.switches.firstMatch.tap()
         tap("Turn on edit learning")
         XCTAssertTrue(app.staticTexts["Learning is on for future edits. No practice data saved."].waitForExistence(timeout: 5))
+    }
+
+    func testFilteredPracticeOnlyEnablesEditLearning() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(true)
+        tap("What it knows")
+        tap("Practice a conversation")
+        saveFilteredPractice()
         XCTAssertFalse(app.staticTexts["Habits saved to this profile"].exists)
         app.buttons["voice.done"].tap()
         tap("Learning controls")
@@ -234,7 +238,7 @@ import XCTest
         XCTAssertTrue(app.buttons["voice.start"].waitForNonExistence(timeout: 5))
     }
 
-    private func openGuestHandoff(hostPrefix: String = "freshsetup-") {
+    private func openGuestHandoff(hostPrefix: String = "freshsetup-", recommended: Bool = false) {
         app.launchEnvironment["SETUP_FIXTURE"] = "allowed"
         app.launchEnvironment["SETUP_TRIAL"] = UUID().uuidString
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = hostPrefix + UUID().uuidString.lowercased() + ".invalid"
@@ -264,9 +268,64 @@ import XCTest
         tap("Set up my keyboard")
         XCTAssertTrue(app.buttons["voice.start"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["When should I help?"].waitForExistence(timeout: 6))
+        if !recommended { tap("Only when I tap") }
+        tap("Continue")
+        tap("Sign in with Apple")
+    }
+
+    private func approveGuestSetup(all: Bool) {
+        openGuestHandoff(recommended: true)
+        tap("Simulate sign-in")
+        if all { tap("Allow all") }
+        else {
+            tap("Choose individually")
+            tap("Use my choices")
+        }
+        XCTAssertTrue(app.switches["Allow live replies"].firstMatch.waitForExistence(timeout: 6))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Start chatting"].waitForExistence(timeout: 6))
+    }
+
+    private func checkGuestStayedSeparate(learning: String) {
+        tap("Start chatting")
+        tap("What it knows")
+        XCTAssertTrue(app.staticTexts["No writing patterns yet. Practise here or turn on learning in What it does."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Forget practice patterns"].exists)
+        tap("Learning controls")
+        let edits = app.switches["voice.edits"].firstMatch
+        XCTAssertTrue(edits.waitForExistence(timeout: 5))
+        XCTAssertEqual(edits.value as? String, learning)
+    }
+
+    func testFilteredExerciseDoesNotOfferEmptyTransfer() {
+        app.launchEnvironment["SETUP_FIXTURE"] = "allowed"
+        app.launchEnvironment["SETUP_TRIAL"] = UUID().uuidString
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(false)
+        tap("Start my own chat")
+        saveFilteredPractice()
+        tap("Set up my keyboard")
         tap("Only when I tap")
         tap("Continue")
         tap("Sign in with Apple")
+        confirmNoGuestHandoffAfterSignIn()
+    }
+
+    func testDecliningEditLearningDoesNotReofferGuestPractice() {
+        approveGuestSetup(all: false)
+        XCTAssertFalse(app.buttons["setup.practice.copy"].exists)
+        XCTAssertFalse(app.buttons["Keep my voice"].exists)
+        XCTAssertFalse(app.buttons["Leave practice separate"].exists)
+        checkGuestStayedSeparate(learning: "0")
+    }
+
+    func testAllowAllStillNeedsPermissionToCopyPractice() {
+        approveGuestSetup(all: true)
+        XCTAssertTrue(app.buttons["setup.practice.copy"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["setup.practice.copy"].label, "Keep my voice")
+        shot("PracticeAfterAllowAll")
+        tap("Leave practice separate")
+        checkGuestStayedSeparate(learning: "1")
     }
 
     func testEraseBeforeSignInDiscardsPracticeAndRefreshesSignIn() {
@@ -294,7 +353,8 @@ import XCTest
         tap("Not now, keep practising offline")
         XCTAssertTrue(app.buttons["Start chatting"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Keep my voice"].exists)
-        XCTAssertFalse(app.buttons["Start fresh"].exists)
+        XCTAssertFalse(app.buttons["setup.practice.copy"].exists)
+        XCTAssertFalse(app.buttons["Leave practice separate"].exists)
     }
 
     func testPersonalPractice() {
@@ -306,8 +366,12 @@ import XCTest
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: consent)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["Start fresh"].waitForExistence(timeout: 6))
-        tap("Keep my voice")
+        let copy = app.buttons["setup.practice.copy"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 6))
+        XCTAssertEqual(copy.label, "Turn on learning and copy")
+        shot("PracticeManualConsent")
+        copy.tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
         tap("Start chatting")
         tap("What it knows")
         let learned = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'lowercase starts'")).firstMatch

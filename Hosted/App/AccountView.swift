@@ -572,8 +572,8 @@ struct AccountView: View {
             try permissions.apply(to: owner)
             session = try current.settingConsent(true, pasteboardVersion: UIPasteboard.general.changeCount)
             permissions.finishDiagnostics()
-            carry.advance(from: owner)
-            carry.offered = true
+            carry.advance(from: owner, to: session)
+            carry.applied(permissions)
             offerAll = false
             proposedMode = nil
             sources = try automaticSources()
@@ -820,7 +820,7 @@ struct AccountView: View {
         storeMessage = nil
         awaitingDelivery = false
         #endif
-        carry.advance(from: guest)
+        carry.advance(from: guest, to: current)
         proposedMode = challenge.proposedMode(from: setupChoice.map { ($0.owner,$0.mode.automatic) })
         offerAll = proposedMode == true && setupChoice?.mode == .full
         checkedPilot = false
@@ -846,7 +846,7 @@ struct AccountView: View {
             session = try current.settingConsent(enabled,
                 pasteboardVersion: enabled ? UIPasteboard.general.changeCount : 0,
                 automatic: automatic ?? sources?.proposedMode)
-            carry.advance(from: previous)
+            carry.advance(from: previous, to: session)
             proposedMode = nil
             sources = try? automaticSources()
             message = nil

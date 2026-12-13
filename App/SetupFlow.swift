@@ -4,7 +4,6 @@ import SwiftUI
 struct SetupFlow: View {
     @Environment(PracticeCarry.self) private var carry
     @State private var learn = false
-    @State private var choseVoice = false
     let onFinish: () -> Void
     let replay: () -> Void
     let selectedMode: (SetupChoice) -> Void
@@ -646,7 +645,7 @@ struct SetupFlow: View {
                     guard let permissions else { return }
                     try permissions.apply(to: owner)
                     permissions.finishDiagnostics()
-                    carry.offered = true
+                    carry.applied(permissions)
                 }
             } else {
                 _ = try owner.updateSuggestions {
@@ -757,10 +756,10 @@ struct SetupFlow: View {
                 row(state.pendingDeletion ? "Review account deletion" :
                     state.live ? "Live replies on" : "Offline practice (connect later)", state.live, .signIn)
             }.padding(.horizontal, 16).padding(.vertical, 6).tourCard()
+            voiceChoice
             Spacer(minLength: 0)
             link(state.shared ? "Review screenshot sharing" : "Practise screenshot sharing (optional)") { go(.share) }
             link("Replay the tour", replay)
-            voiceChoice
             action("Start chatting", verified: true, perform: onFinish)
         }
     }
@@ -768,23 +767,8 @@ struct SetupFlow: View {
     @ViewBuilder private var voiceChoice: some View {
         if let owner = state.owner, !state.pendingDeletion {
             #if NEXTBUBBLE_HOSTED
-            if carry.guest && carry.owner == owner && owner.hasLogin && !choseVoice {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Keep learning after sign-in?").font(Tour.body(17, .bold))
-                    note("Turn on edit learning for your signed-in profile and copy any patterns, preferences and edits saved from this practice. Your signed-out profile stays separate.")
-                    Button("Keep my voice") {
-                        do {
-                            try EditMemory.update(owner: owner) { value in
-                                value.setEnabled(true)
-                                value.learnPractice(carry.samples, edits: carry.edits, feedback: carry.feedback)
-                            }
-                            choseVoice = true
-                            carry.clear()
-                            carry.offered = true
-                        } catch { self.error = error.localizedDescription }
-                    }.buttonStyle(TourPill(teal: true))
-                    link("Start fresh") { choseVoice = true; carry.clear(); carry.offered = true }
-                }.padding(16).tourCard()
+            if carry.guest && carry.owner == owner && owner.hasLogin {
+                PracticeTransfer(owner: owner) { error = $0 }
             } else if !carry.offered { learningChoice(owner) }
             #else
             if !carry.offered { learningChoice(owner) }
@@ -825,3 +809,65 @@ struct SetupFlow: View {
         }
     }
 }
+
+#if NEXTBUBBLE_HOSTED
+@MainActor
+private struct PracticeTransfer: View {
+    @Environment(PracticeCarry.self) private var carry
+    let owner: Vault.CaptureContext
+    let report: (String?) -> Void
+    @State private var loaded = false
+    @State private var permission: UUID?
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("Bring this practice with you?").font(Tour.body(17, .bold))
+            if loaded {
+                Text("Copy just this chat’s patterns, choices and edits to your signed-in profile on this iPhone. Your signed-out profile stays separate.")
+                if permission == nil {
+                    Text("This also turns on learning from future edits. Up to 40 edits stay here for up to 90 days, even if unsent. Style hints can go to OpenAI.")
+                }
+                Button(permission == nil ? "Turn on learning and copy" : "Keep my voice", action: copy)
+                    .buttonStyle(TourPill(teal: true)).accessibilityIdentifier("setup.practice.copy")
+            } else {
+                Button("Check learning settings", action: load)
+            }
+            Button("Leave practice separate") {
+                carry.leaveSeparate()
+                report(nil)
+            }.font(Tour.body(14, .semibold)).frame(minHeight: 44)
+        }
+        .font(Tour.body(14)).multilineTextAlignment(.center)
+        .padding(16).tourCard().task(id: owner) { load() }
+    }
+
+    private func load() {
+        do {
+            permission = try owner.withCurrent { try EditMemory.load().permission }
+            loaded = true
+            report(nil)
+        } catch { report(error.localizedDescription) }
+    }
+
+    private func copy() {
+        guard loaded, carry.guest, carry.owner == owner else { return }
+        do {
+            // A stale button cannot restart paused learning or restore forgotten data.
+            var copied = false
+            try EditMemory.update(owner: owner, permission: permission) { value in
+                copied = value.permission == permission
+                guard copied else { return }
+                if !value.enabled { value.setEnabled(true) }
+                value.learnPractice(carry.samples, edits: carry.edits, feedback: carry.feedback)
+            }
+            guard copied else {
+                carry.leaveSeparate()
+                report("Learning settings changed. Your practice stayed separate.")
+                return
+            }
+            carry.leaveSeparate()
+            report(nil)
+        } catch { report(error.localizedDescription) }
+    }
+}
+#endif

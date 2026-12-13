@@ -14,9 +14,12 @@ import SwiftUI
     // Only the account screen can advance the exercise across a successful
     // sign-in or consent change. Other profile changes invalidate it.
     #if NEXTBUBBLE_HOSTED
-    func advance(from previous: Vault.CaptureContext?) {
+    func advance(from previous: Vault.CaptureContext?, to expected: LiveSession?) {
         guard owner != nil else { return }
-        guard owner == previous, let current = try? Vault.captureContext(), current.hasLogin else {
+        guard owner == previous, let expected,
+              let current = try? Vault.captureContext(), current.hasLogin,
+              let active = try? current.withCurrent({ try StoreAccess.current(expected) }),
+              active.consentID == expected.consentID, active.pendingDeletion != true else {
             clear()
             return
         }
@@ -24,6 +27,18 @@ import SwiftUI
         sample = nil
     }
     #endif
+
+    // A declined edit option also declines importing edits. Allow all only
+    // enables future learning. Copying an exercise still needs its own tap.
+    func applied(_ permissions: SetupPermissions) {
+        if !permissions.edits { leaveSeparate() }
+        else { offered = true }
+    }
+
+    func leaveSeparate() {
+        clear()
+        offered = true
+    }
 
     func clear() {
         owner = nil
@@ -567,13 +582,12 @@ struct VoiceStudio: View {
                 }
                 Button(setup == nil ? "Done" : "Set up my keyboard") {
                     if let setup {
-                        carry.clear()
-                        carry.offered = true
+                        carry.leaveSeparate()
                         if kept, let owner, owner == (try? Vault.captureContext()) {
                             carry.owner = owner
                             carry.sample = lines.last(where: { !$0.mine && EditMemory.safe($0.text) })?.text
                             #if NEXTBUBBLE_HOSTED
-                            if !owner.hasLogin {
+                            if !owner.hasLogin && hasPracticeData {
                                 carry.guest = true
                                 carry.samples = samples
                                 carry.edits = edits
