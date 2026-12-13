@@ -843,6 +843,37 @@ final class HostedAccountTests: XCTestCase {
         }
     }
 
+    func testOnlyFreshDailyBoundariesProduceALocalResetTime() throws {
+        let url = URL(string:"https://synthetic.invalid/v1/assist")!
+        let response = HTTPURLResponse(url:url,statusCode:429,httpVersion:nil,headerFields:nil)!
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
+        func issue(_ reset: Any, code: String = "daily_limit") throws -> TranslateIssue {
+            let body = try JSONSerialization.data(withJSONObject:["error":code,"reset":reset])
+            do { try LiveService.check(response,body) }
+            catch let failure as TranslateIssue { return failure }
+            XCTFail("The service denied this request")
+            return TranslateIssue("unexpected success")
+        }
+        let date = Date().addingTimeInterval(3600)
+        let raw = formatter.string(from: date)
+        let time = date.formatted(date: .omitted, time: .shortened)
+        let spent = try issue(raw)
+        XCTAssertEqual(spent.compactMessage, "Daily limit · Resets at \(time)")
+        XCTAssertTrue(spent.message.contains("Resets at \(time)"))
+        XCTAssertFalse(spent.retryable)
+        let pending = try issue(raw, code: "allowance_pending")
+        XCTAssertTrue(pending.retryable)
+        XCTAssertNil(pending.compactMessage)
+        for invalid in [NSNull(), 1234, "later", formatter.string(from: Date().addingTimeInterval(-60)),
+                        formatter.string(from: Date().addingTimeInterval(90000))] as [Any] {
+            let fallback = try issue(invalid)
+            XCTAssertTrue(fallback.message.contains("Open NextBubble"))
+            XCTAssertNil(fallback.compactMessage)
+            XCTAssertFalse(fallback.retryable)
+        }
+    }
+
     func testDailyLimitUsesConsumerWording() throws {
         let response = HTTPURLResponse(url:URL(string:"https://synthetic.invalid")!,statusCode:429,
                                       httpVersion:nil,headerFields:nil)!

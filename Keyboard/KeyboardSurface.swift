@@ -455,7 +455,7 @@ private struct InlineReplyStrip: View {
                 Text(state.guidanceRequested ? "Thinking it through…" : "Thinking of replies…").font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             } else if let problem = chat.error ?? chat.coachError, chat.coaching == nil {
-                Text(problem).font(.caption).lineLimit(2).foregroundStyle(.secondary)
+                Text(problem).font(.caption).lineLimit(2).foregroundStyle(Style.ink)
                 Spacer(minLength: 0)
                 if problem == KeyboardState.missingQuestion {
                     Button("Add context", action: state.openReply).font(.caption).controlSize(.small)
@@ -511,7 +511,7 @@ private struct ReplyContextStrip: View {
 
     private func gloss(for original: String) -> String? {
         if incoming.source == original {
-            if incoming.error != nil { return "Translation unavailable" }
+            if incoming.error != nil { return incoming.compactTranslationError ?? "Translation unavailable" }
             if !incoming.translation.isEmpty { return incoming.translation }
             if incoming.translating { return "Translating…" }
             return nil
@@ -586,7 +586,7 @@ private struct ReplyContextStrip: View {
                         if incoming.translating && incoming.translation.isEmpty {
                             Text("Translating…").font(.caption2).foregroundStyle(.secondary)
                         } else if let error = incoming.error {
-                            Text(error).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            Text(incoming.compactTranslationError ?? error).font(.caption2).foregroundStyle(Style.ink).lineLimit(1)
                         }
                         Text(meaning).font(.footnote.weight(.medium)).lineLimit(2)
                     }

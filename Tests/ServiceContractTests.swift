@@ -472,7 +472,12 @@ final class ServiceContractTests: XCTestCase {
         do {
             _ = try await client.coaching(for:thread,language:.es,latest:message)
             XCTFail("No allowance remains")
-        } catch { XCTAssertTrue(error.localizedDescription.contains("Daily limit")) }
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Daily limit"))
+            let time = login.account.reset.formatted(date: .omitted, time: .shortened)
+            XCTAssertTrue(error.localizedDescription.contains("Resets at \(time)"))
+            XCTAssertEqual((error as? TranslateIssue)?.retryable, false)
+        }
         let status: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
         XCTAssertEqual(status.remaining.reply,0)
         XCTAssertEqual(status.remaining.guidance,0)

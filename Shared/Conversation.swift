@@ -13,7 +13,10 @@ final class Conversation: ObservableObject {
     @Published private(set) var practice: KeyboardPracticeSample?
     @Published private(set) var thinking = false
     @Published private(set) var replyLanguage = ChatLanguage.en
-    @Published var error: String?
+    @Published var error: String? {
+        didSet { compactTranslationError = nil }
+    }
+    private(set) var compactTranslationError: String?
     @Published var coachError: String?
 
     private let makeClient: (Preferences) -> AIClient
@@ -136,6 +139,7 @@ final class Conversation: ObservableObject {
                 translation = ""
                 translating = false
                 self.error = error.localizedDescription
+                compactTranslationError = (error as? TranslateIssue)?.compactMessage
                 // Only previews can be retried. Never replay a completion action.
                 if completion == nil, origin == .writing || (origin == .incoming && !polish),
                    (error as? TranslateIssue)?.retryable != false {

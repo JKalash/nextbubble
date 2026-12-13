@@ -481,15 +481,24 @@ import XCTest
     func testExhaustedTranslations() {
         launch("partialLimit")
         XCTAssertTrue(button(containing:"A qué hora?").waitForExistence(timeout: 5))
+        let compact = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Translation limit · Resets at'")).firstMatch
+        XCTAssertTrue(compact.waitForExistence(timeout: 4))
+        shot("IncomingTranslationCap")
         tap("See replies and guidance")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Daily limit'")).firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Daily limit for language previews. Resets at'")).firstMatch.waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Retry translation"].exists)
+        tap("Back to keyboard")
+        button(containing:"A qué hora?").tap()
+        XCTAssertEqual(app.staticTexts["composer"].label, "A qué hora?")
+        tap("Undo last insertion")
+        XCTAssertEqual(app.staticTexts["composer"].label, "Message")
     }
 
     func testExhaustedReplies() {
         launch("partialReplyLimit")
         XCTAssertTrue(button(containing:"Are you free tomorrow?").waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Daily limit'")).firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Daily limit for reply requests. Resets at'")).firstMatch.waitForExistence(timeout: 3))
+        shot("IncomingReplyCap")
         XCTAssertFalse(app.buttons["Retry replies"].exists)
         XCTAssertFalse(app.buttons["Try again"].exists)
     }
@@ -805,6 +814,7 @@ import XCTest
         tap("Translate draft")
         let notice = app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Daily limit'")).firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout:4))
+        XCTAssertTrue(notice.label.contains("language previews. Resets at"))
         XCTAssertFalse(app.buttons["Retry translation"].exists)
         XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
         shot("DraftDailyCap")

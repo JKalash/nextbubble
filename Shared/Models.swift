@@ -301,7 +301,9 @@ struct Coaching: Codable, Equatable {
 struct TranslateIssue: LocalizedError {
     let message: String
     let retryable: Bool
-    init(_ message: String, retryable: Bool = true) {
+    let compactMessage: String?
+    init(_ message: String, retryable: Bool = true, compactMessage: String? = nil) {
+        self.compactMessage = compactMessage
         self.message = message
         self.retryable = retryable
     }

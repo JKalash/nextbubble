@@ -72,10 +72,13 @@ private final class Fixture: URLProtocol {
         }
         guard kind == target, attempt == 1 else { return false }
         let status = pending || scenario.hasSuffix("Limit") ? 429 : ["partialStream","retryPreviewPolish"].contains(scenario) ? 200 : 503
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
+        let reset = formatter.string(from: Date().addingTimeInterval(3600))
         let payload = status == 200 ? "data: {\"choices\":[{\"delta\":{\"content\":\"unfinished words\"}}]}\n\n"
             : pending ? #"{"error":"allowance_pending"}"#
             : preview && status == 503 ? #"{"error":"allowance_unverified"}"#
-            : status == 429 ? #"{"error":"daily_limit"}"# : #"{"error":"capacity"}"#
+            : status == 429 ? #"{"error":"daily_limit","reset":"\#(reset)"}"# : #"{"error":"capacity"}"#
         client?.urlProtocol(self,didReceive:HTTPURLResponse(url:request.url!,statusCode:status,httpVersion:nil,headerFields:nil)!,cacheStoragePolicy:.notAllowed)
         client?.urlProtocol(self,didLoad:Data(payload.utf8))
         client?.urlProtocolDidFinishLoading(self)

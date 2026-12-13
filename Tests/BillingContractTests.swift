@@ -154,6 +154,11 @@ import StoreKitTest
         do {
             try await useTranslation()
             XCTFail("Downgraded account exceeded free usage")
-        } catch { XCTAssertTrue(error.localizedDescription.contains("Daily limit")) }
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Daily limit"))
+            let time = free.account.reset.formatted(date: .omitted, time: .shortened)
+            XCTAssertTrue(error.localizedDescription.contains("Resets at \(time)"))
+            XCTAssertEqual((error as? TranslateIssue)?.retryable, false)
+        }
     }
 }

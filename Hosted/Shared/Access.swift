@@ -121,7 +121,8 @@ enum LiveService {
     static func check(_ response: URLResponse, _ body: Data, request: URLRequest? = nil) throws {
         guard let http = response as? HTTPURLResponse else { throw TranslateIssue("Check your connection.") }
         if (200..<300).contains(http.statusCode) { return }
-        let error = try? JSONDecoder().decode([String:String].self, from: body)["error"]
+        let problem = (try? JSONSerialization.jsonObject(with: body)) as? [String:Any]
+        let error = problem?["error"] as? String
         let kind = request.flatMap { URLProtocol.property(forKey: allowanceKey, in: $0) as? String }
             .flatMap(AllowanceKind.init(rawValue:))
         switch (http.statusCode, error) {
@@ -142,6 +143,15 @@ enum LiveService {
             throw TranslateIssue("\(pending). Try again shortly.")
         case (_, "daily_limit"):
             let scope = kind.map { " for " + $0.label } ?? ""
+            // The account snapshot may be from a previous day. Use only a
+            // fresh deadline from the service that refused this operation.
+            if http.statusCode == 429, let raw = problem?["reset"] as? String,
+               let date = serviceDate(raw), (0...86400).contains(date.timeIntervalSinceNow) {
+                let time = date.formatted(date: .omitted, time: .shortened)
+                let compact = kind == .translation ? "Translation limit" : "Daily limit"
+                throw TranslateIssue("Daily limit\(scope). Resets at \(time).", retryable: false,
+                                     compactMessage: "\(compact) · Resets at \(time)")
+            }
             throw TranslateIssue("Daily limit reached\(scope). Open NextBubble to see when it resets.", retryable: false)
         case (_, "verify_purchase"):
             throw TranslateIssue("Couldn’t confirm this purchase for this account. Check your Apple Account and restore purchases.")
@@ -162,6 +172,12 @@ enum LiveService {
         }
     }
 
+    private static func serviceDate(_ raw: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
+        return formatter.date(from: raw)
+    }
+
     static func call<T: Decodable>(_ path: String, method: String = "POST", data: [String:Any]? = nil,
                                    token: String? = nil) async throws -> T {
         let request = try request(path, method: method, data: data, token: token)
@@ -170,9 +186,7 @@ enum LiveService {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { input in
             let raw = try input.singleValueContainer().decode(String.self)
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
-            guard let date = formatter.date(from: raw) else { throw TranslateIssue("Couldn’t read the account date.") }
+            guard let date = serviceDate(raw) else { throw TranslateIssue("Couldn’t read the account date.") }
             return date
         }
         return try decoder.decode(T.self,from: body)
