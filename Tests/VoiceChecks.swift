@@ -333,7 +333,36 @@ struct VoiceChecks {
               "Mixed-language cues never bypass automatic clipboard protections")
     }
 
+    static func checkTypingStyle() throws {
+        var style = TypingStyle()
+        check(!style.enabled && style.activeCues.isEmpty, "Typed style is opt-in")
+        for text in ["okay marigold pls", "can u wait??"] {
+            style.record(DraftStyle(text)!)
+        }
+        check(style.cues.isEmpty, "Two short drafts do not establish a habit")
+        style.record(DraftStyle("hey u free??")!)
+        check(style.activeCues.isEmpty, "Practice can preview tendencies while sharing stays off")
+        style.setEnabled(true)
+        check(style.activeCues == [.lowercase,.brief,.shorthand,.emphatic], "Three drafts can establish casing, length and abbreviation preferences")
+        let data = String(decoding: try JSONEncoder().encode(style), as: UTF8.self)
+        check(!data.contains("marigold") && !data.contains("wait") && !data.contains("free"),
+              "The typing profile contains counters, never draft words")
+        let grant = style.permission
+        style.setEnabled(false)
+        check(style.activeCues.isEmpty, "Pausing hides all style hints")
+        style.setEnabled(true)
+        check(grant != style.permission, "Resuming creates a new grant")
+        for text in ["", "code: 9999", "see https://example.com", "me@example.org", "passcode 123456", "call +34612345678"] {
+            check(DraftStyle(text) == nil,"Skip sensitive or empty drafts")
+        }
+        check(DraftStyle("ma3 mum")?.arabizi == true, "Recognized Arabizi is eligible")
+        for _ in 0..<72 { style.record(DraftStyle("I tend to write a longer sentence these days.")!) }
+        check(style.cues.contains(.sentenceCase) && style.cues.contains(.periods) && !style.cues.contains(.brief),
+              "New habits outweigh older samples")
+    }
+
     static func main() async throws {
+        try checkTypingStyle()
         arabiziChecks()
         check(VoiceBank.words("¿Tienes SITIO? 😈 qué") == ["tienes", "sitio", "😈", "que"],
               "Words are lowercased, accents folded, emoji kept")

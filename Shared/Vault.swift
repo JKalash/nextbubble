@@ -228,7 +228,7 @@ extension Vault {
     @TaskLocal private static var pinned: CaptureContext?
     private static let personalServices = [
         defaultService, "Smart Translate Saved Chats", "Smart Translate Captures",
-        "Smart Translate Voice", "NextBubble Local Diagnostics"
+        "Smart Translate Voice", "NextBubble Local Diagnostics", "NextBubble Typing Style"
     ]
 
     private static func digest(_ text: String) -> Data {

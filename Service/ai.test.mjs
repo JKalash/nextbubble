@@ -322,3 +322,16 @@ test('The delivered text budget counts UTF-8 across translation frames, includin
     assert.doesNotMatch(res.body,/finish_reason|\[DONE\]/)
   }
 })
+
+test('style hints are a bounded vocabulary on replies, guidance, draft translations and Polish',()=>{
+  const draft = {kind:'translation',primary:'en',language:'es',text:'free tomorrow?'}
+  const styleHints = ['lowercase starts','short phrasing']
+  for (const request of [input, {...input,kind:'guidance'}, draft, {...draft,polish:true}]) {
+    const prompt = completion({...request,styleHints}).messages[0].content
+    assert.match(prompt,/lowercase starts, short phrasing/)
+    if (request.polish) assert.match(prompt,/missing accents/)
+    for (const invalid of ['short phrasing', ['my private draft'], [null], ['short phrasing','short phrasing']]) {
+      assert.throws(()=>completion({...request,styleHints:invalid}),/invalid_input/)
+    }
+  }
+})

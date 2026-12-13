@@ -89,6 +89,7 @@ final class Conversation: ObservableObject {
         let chosen = override ?? prefs.direction(for: text, origin: origin, theirs: theirs)
         direction = chosen
         var client = makeClient(prefs)
+        client.writingDraft = origin == .writing
         client.voiceChat = chatName
         runTranslation(client, text: text, direction: chosen, polish: polish, completion: completion)
     }
@@ -219,6 +220,7 @@ final class Conversation: ObservableObject {
             return
         }
         var client = makeClient(neutral)
+        client.useTypingStyle = false
         client.voice = nil
         client.voiceChat = nil
         #if NEXTBUBBLE_HOSTED

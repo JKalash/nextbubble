@@ -48,7 +48,8 @@ extension AIClient {
 
     /// Voice section for the reply prompt: my real examples when the bank is there, else my pasted texts.
     func voiceSection(_ history: [Turn]) -> [String] {
-        let learnedLines = VoiceLearning.promptSection(learned)
+        let cues = WritingCue.instruction(typingCues)
+        let learnedLines = VoiceLearning.promptSection(learned) + (cues.isEmpty ? [] : [cues])
         guard let voice else { return (voiceExamples.map { [$0] } ?? []) + learnedLines }   // learning works without a bank
         let context = history.suffix(4).map { ($0.speaker == .them ? "Them: " : "Me: ") + $0.text }
         var lines = ["", voice.voicePrompt(app: voiceApp, relation: voiceRelation, people: voicePeople, context: context)]

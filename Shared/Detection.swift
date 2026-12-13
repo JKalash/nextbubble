@@ -98,6 +98,13 @@ enum LanguageDetector {
         arabiziWords.contains(token.lowercased()[...])
     }
 
+    /// A single familiar digit spelling is a weak style signal only. Never
+    /// use this to switch languages or relax automatic clipboard screening.
+    static func usesArabiziSpelling(_ text: String) -> Bool {
+        containsArabizi(text) || text.lowercased().split { !$0.isLetter && !$0.isNumber }
+            .contains { arabiziWords.contains($0) && $0.contains(where: \.isNumber) }
+    }
+
     /// A cue to preserve mixed speech, never permission to upload clipboard contents.
     static func containsArabizi(_ text: String) -> Bool {
         var first: Substring?

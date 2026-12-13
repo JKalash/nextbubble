@@ -112,3 +112,130 @@ enum VoiceLearning {
             + clean.map { "- " + $0.split(whereSeparator: \.isNewline).joined(separator: " ") }
     }
 }
+
+/// The only vocabulary that passive typing can contribute to a model request.
+/// No observed words, contacts, message IDs, timestamps or counts go on the wire.
+enum WritingCue: String, Codable, CaseIterable, Sendable {
+    case lowercase = "lowercase starts"
+    case sentenceCase = "sentence case"
+    case brief = "short phrasing"
+    case noPeriod = "omit final periods"
+    case periods = "use final periods"
+    case shorthand = "casual abbreviations"
+    case emphatic = "expressive punctuation"
+    case noEmoji = "rarely use emoji"
+    case emoji = "emoji when appropriate"
+    case arabizi = "keep Arabizi spellings when present"
+
+    static func instruction(_ cues: [Self]) -> String {
+        guard !cues.isEmpty else { return "" }
+        return "My usual texting style: " + cues.map(\.rawValue).joined(separator: ", ")
+            + ". Prefer my actual wording and this chat over these tendencies. Preserve meaning, names and the requested language."
+    }
+}
+
+/// One transient vote, reduced on the device. Never serialize the draft or its individual vote.
+struct DraftStyle: Sendable {
+    let lowercase: Bool?
+    let brief, shorthand, emphatic, emoji, arabizi: Bool
+    let period: Bool?
+
+    init?(_ raw: String) {
+        let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (3...600).contains(line.unicodeScalars.count), !line.contains("@"),
+              !line.contains(where: \.isNewline), line.filter(\.isLetter).count >= 2,
+              ClipboardFilter.allows(line) || ClipboardFilter.canReviewArabiziSelection(line)
+        else { return nil }
+        let words = line.lowercased().split { !$0.isLetter && !$0.isNumber }
+        lowercase = line.first(where: { $0.isLowercase || $0.isUppercase })?.isLowercase
+        brief = words.count <= 6
+        let abbreviations: Set<Substring> = ["u","ur","pls","plz","rn","wbu","wyd","idk","btw","omw","tbh","q","xq","tmb","tb","pq","vc","mdr","stp"]
+        shorthand = words.contains { abbreviations.contains($0) }
+        emphatic = ["??", "!!", "?!", "!?"].contains(where: line.contains)
+        emoji = VoiceBank.hasEmoji(line)
+        arabizi = LanguageDetector.usesArabiziSpelling(line)
+        if line.hasSuffix(".") { period = true }
+        else if line.last?.isLetter == true || line.last?.isNumber == true { period = false }
+        else { period = nil }
+    }
+}
+
+struct TypingStyle: Codable, Equatable, Sendable {
+    // Invalidates pending work when paused, reset or re-enabled.
+    private(set) var permission: UUID?
+    private(set) var samples = 0
+    var enabled: Bool { permission != nil }
+
+    private struct Rate: Codable, Equatable, Sendable {
+        var seen = 0
+        var yes = 0
+        mutating func add(_ value: Bool?) {
+            guard let value else { return }
+            if seen >= 32 { seen /= 2; yes /= 2 }
+            seen += 1
+            if value { yes += 1 }
+        }
+        var high: Bool { seen >= 3 && yes * 3 >= seen * 2 }
+        var low: Bool { seen >= 3 && yes * 3 <= seen }
+        var repeated: Bool { seen >= 3 && yes >= 2 && yes * 4 >= seen }
+    }
+    private var lower = Rate(), brief = Rate(), period = Rate(), shorthand = Rate()
+    private var emphatic = Rate(), emoji = Rate(), arabizi = Rate()
+
+    mutating func record(_ sample: DraftStyle) {
+        lower.add(sample.lowercase)
+        brief.add(sample.brief)
+        period.add(sample.period)
+        shorthand.add(sample.shorthand)
+        emphatic.add(sample.emphatic)
+        emoji.add(sample.emoji)
+        arabizi.add(sample.arabizi)
+        samples = min(999_999, samples + 1)
+    }
+
+    var cues: [WritingCue] {
+        var result: [WritingCue] = []
+        if lower.high { result.append(.lowercase) }
+        if lower.low { result.append(.sentenceCase) }
+        if brief.high { result.append(.brief) }
+        if period.high { result.append(.periods) }
+        if period.low { result.append(.noPeriod) }
+        if shorthand.repeated { result.append(.shorthand) }
+        if emphatic.repeated { result.append(.emphatic) }
+        if emoji.repeated { result.append(.emoji) }
+        if emoji.seen >= 5 && emoji.yes * 10 < emoji.seen { result.append(.noEmoji) }
+        if arabizi.repeated { result.append(.arabizi) }
+        return result
+    }
+
+    mutating func setEnabled(_ enabled: Bool) { permission = enabled ? UUID() : nil }
+    var activeCues: [WritingCue] { enabled ? cues : [] }
+
+    private static let service = "NextBubble Typing Style"
+    private static let key = "counters-v1"
+
+    static func load() throws -> Self {
+        try Vault.load(Self.self, account: key, service: service) ?? Self()
+    }
+
+    /// Keyboard writers can only update an existing grant. A stale write
+    /// cannot recreate a deleted profile or overwrite a newer choice.
+    @discardableResult
+    static func update(owner: Vault.CaptureContext, permission: UUID? = nil,
+                       _ change: (inout Self) -> Void) throws -> Self {
+        try owner.withCurrent {
+            for _ in 0..<4 {
+                let current = try Vault.loadRevisioned(Self.self, account: key, service: service)
+                var value = current?.value ?? Self()
+                if let permission, value.permission != permission { return value }
+                change(&value)
+                if let current {
+                    if try Vault.replaceRevisioned(value, account: key, service: service, revision: current.revision) {
+                        return value
+                    }
+                } else if try Vault.insertRevisioned(value, account: key, service: service) { return value }
+            }
+            throw TranslateIssue("Your typing preferences changed. Try again.")
+        }
+    }
+}

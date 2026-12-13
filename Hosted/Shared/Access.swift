@@ -168,8 +168,14 @@ extension AIClient {
         return try LiveService.assist(data, using: approvedSession)
     }
 
+    func addStyle(to input: inout Object) {
+        let cues = typingCues
+        if !cues.isEmpty { input["styleHints"] = cues.map(\.rawValue) }
+    }
+
     func hostedInput(kind: String, language: ChatLanguage, includeVoice: Bool = true) -> Object {
         var input: Object = ["kind":kind,"primary":settings.primary.rawValue,"language":language.rawValue]
+        if kind != "translation" { addStyle(to: &input) }
         if includeVoice {
             input["examples"] = (try? VoiceLearning.generalExamples(settings.myTexts)) ?? []
             input["personal"] = VoiceLearning.personalExamples(learned)
