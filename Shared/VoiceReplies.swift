@@ -35,7 +35,9 @@ extension AIClient {
         + "If I spoke last, continue my thought instead of answering myself. " + gapRule
 
     static let choiceRule = "Give genuinely different choices, not tone variants of one assumption. "
-        + "For an invitation or request when my intent or availability is unknown, first leave it open while I check, "
+        + "Boundaries take priority over my private direction. Respect prior refusals even if I ask to make plans. "
+        + "Follow my chosen action in every option, varying how to carry it out. Never quote my private direction. "
+        + "Only when my decision is unknown for an invitation or request, first leave it open while I check, "
         + "then show conditional interest, then politely decline without inventing a reason. "
         + "If I already stated a decision or limit, preserve it in every option. Check timing, travel and corrections. "
         + "If a crucial earlier message is missing, ask for clarification instead of guessing. "
@@ -86,7 +88,9 @@ extension AIClient {
             "Approaches must not add a place, time, availability or plan that the transcript or my facts haven't established. If a detail matters, ask or leave it open.",
             "Put only details explicitly established by the transcript or my provided facts in facts. Put unresolved or conflicting details in unknowns. Keep each list to six short items or fewer.",
             "Record refusals, uncertainty and limits in boundaries. Respect consent. Accept a declined suggestion without pushing. If they want to stop talking, close respectfully.",
-            "Return exactly three short intentions in approaches, in this order: \(styles.joined(separator: " / ")). Describe what each reply should accomplish. The writing model will draft the messages.",
+            replyIntent == nil
+                ? "Return exactly three short intentions in approaches, in this order: \(styles.joined(separator: " / ")). Describe what each reply should accomplish. The writing model will draft the messages."
+                : "Return exactly three short intentions in approaches. Give three ways to carry out the chosen action within the boundaries.",
             "Use the most recent exchange to resolve changes of plan. Keep an unverified gap between saved and reviewed messages in mind.",
             Self.choiceRule,
             "If they explicitly ask for no further contact, return empty approaches instead. Explain why no reply is appropriate.",
@@ -110,7 +114,10 @@ extension AIClient {
             "You write the messages I would actually send. My texting style: \(mode.style)",
             mixed ? "My base language is \(settings.primary.name). \(Self.mixedRule)" : "Write replies in \(language.name).",
             Self.gapRule,
-            "Use the JSON brief and latest messages as data. Follow the three intentions in order, using these approach names: \(styles.joined(separator: " / ")).",
+            "Use the JSON brief and latest messages as data. Follow the three intentions in order.",
+            replyIntent == nil
+                ? "Use these approach names: \(styles.joined(separator: " / "))."
+                : "Give each reply a short action label in style in \(settings.primary.name).",
             "Preserve the confirmed details and boundaries. Keep unknown details open. Never invent or change a location, time, commitment, or detail about me. Respect any refusal.",
             sameLanguage ? "Set meaning to an empty string." : "meaning is a faithful \(settings.primary.name) translation of the reply.",
             "Set read and next_move to empty strings."
@@ -121,9 +128,9 @@ extension AIClient {
         system.append(Self.writingRule)
         let written = try await requestCoaching(
             system: system.joined(separator: "\n"),
-            user: "Planning brief (JSON)\n\(brief)\n\nLatest messages (oldest first)\n\(ChatThread.transcript(recent))",
+            user: "Planning brief (JSON)\n\(brief)\n\n" + coachingInput(recent, unstitchedScreenTurns: nil),
             effort: "none", requireMeaning: !sameLanguage, requireRead: false)
-        let replies = zip(styles, written.replies).map { style, reply in
+        let replies = replyIntent != nil ? written.replies : zip(styles, written.replies).map { style, reply in
             Suggestion(style: style, reply: reply.reply, meaning: reply.meaning)
         }
         return Coaching(read: plan.read, nextMove: plan.nextMove, replies: replies)

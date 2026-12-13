@@ -270,6 +270,35 @@ struct VoiceChecks {
               ["si despues de las 11 donde?", "mañana mejor?", "tomar algo?"],
               "The answer keeps the plan's read and the voice pass's replies, one message each")
 
+        // A chosen decision must reach the writer even if the brief omits it.
+        var directed = api
+        let close = "End this exchange kindly. Do not ask a follow-up."
+        directed.replyIntent = close
+        var invitation = ChatThread()
+        invitation.add(.them, "I can't do tonight, how about Saturday?", language:.en)
+        var closingPlan = planPayload
+        closingPlan["approaches"] = ["Acknowledge", "Thank", "Decline"]
+        let closing = payload("a different day", ["got it", "thanks for asking", "gonna pass"])
+        for planFirst in [false, true] {
+            VoiceStub.requests = []
+            VoiceStub.replies = planFirst ? [closingPlan, closing] : [closing]
+            let result = try await directed.coaching(for:invitation, language:.en, thinkFirst:planFirst)
+            check(VoiceStub.requests.count == (planFirst ? 2 : 1) && VoiceStub.requests.allSatisfy {
+                user($0).contains(close) && !system($0).contains(close) &&
+                system($0).contains("Boundaries take priority") &&
+                !system($0).contains("intent or availability is unknown")
+            }, "A private decision survives all passes and never outranks a refusal (planning \(planFirst))")
+            check(result.replies.map(\.style) == ["S0","S1","S2"],
+                  "Directed replies retain their action labels (planning \(planFirst))")
+        }
+        var stop = closingPlan
+        stop["approaches"] = [String]()
+        VoiceStub.requests = []
+        VoiceStub.replies = [stop]
+        let stopped = try await directed.coaching(for:invitation, language:.en, thinkFirst:true)
+        check(stopped.replies.isEmpty && VoiceStub.requests.count == 1,
+              "A decision cannot override a planner's no-contact result")
+
         // A redacted exchange must not become two adjacent statements, even
         // when the writer only gets a short excerpt from the planner.
         let filtered = ChatCapture(title:"Example", lines:[

@@ -171,8 +171,10 @@ Offer different decisions or ways to act. Changing only capitalization, punctuat
 ${input.mixed ? 'Follow my established language mix and Latin spelling. If unknown, prefer ' + base + '. Give a nonempty plain-language meaning for every option in ' + base + ', even if it is already in that language.' :
   'For each reply give a faithful meaning in ' + base + ', empty only if already in that language.'}
 Each nonempty meaning must be a sendable translation of the reply in my voice. Preserve the speaker and intent. Never describe what I should say.
-When my intent is unknown for an invitation, leave it open to check, offer conditional interest, then politely decline.
-Honor my intent field and every established boundary in all options. Keep corrected times and locations, check conflicts.
+Boundaries take priority over my intent field. Respect prior refusals even if I ask to make plans.
+Follow my chosen action in every option, varying how to carry it out. Never quote my private intent.
+Only when my decision is unknown for an invitation or request, leave it open to check, offer conditional interest, then politely decline.
+Keep corrected times and locations, check conflicts.
 Never invent plans, commitments or availability. Ask when a crucial detail is missing. For a new audience omit private background.
 Match regional slang. For Lebanese Arabizi, digits inside words may be sounds. Preserve times, negation, script and my established language mix.
 Explain the incoming meaning in read.`

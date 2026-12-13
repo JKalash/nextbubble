@@ -15,6 +15,19 @@ test('operation fixes the route, output cost and handling of untrusted examples'
   assert.equal(completion({...input,kind:'guidance'}).model,'gpt-6.1-terra')
   assert.equal(completion({kind:'translation',primary:'en',language:'es',text}).stream,true)
 })
+test('a private direction can choose an action but never undo a refusal',()=>{
+  const intent = 'End the exchange kindly without a question.'
+  const history = [{speaker:'them',text:'hoy no, el sábado?'}]
+  for (const kind of ['reply','guidance']) {
+    const {messages} = completion({...input,kind,history,intent})
+    assert.equal(JSON.parse(messages[1].content).intent,intent)
+    assert.equal(messages[0].content.includes(intent),false)
+    assert.match(messages[0].content,/Boundaries take priority/)
+    assert.match(messages[0].content,/empty replies array/)
+    assert.match(messages[0].content,/only when my decision is unknown/i)
+    assert.match(messages[0].content,/never quote/i)
+  }
+})
 test('translations and replies use conversational language without changing the source',()=>{
   const draft = {kind:'translation',primary:'en',language:'pt',text:'are you coming back?'}
   for (const request of [input, {...input,kind:'guidance',screenTurns:1}, draft]) {
