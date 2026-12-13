@@ -4,11 +4,21 @@
 
 ## Purchase QA · Test Store configuration and independent daily limits
 
-The owner ran the read-only catalogue checker and supplied the entitlement details for NextBubble Pro. Monthly, yearly and lifetime belong to RevenueCat Test Store. Only two subscriptions appear in the checker. The current offering and Apple product mappings still need verification. No Apple sandbox transaction, subscription read permission, real quota or renewal has been verified. See [the dashboard checklist](revenuecat-sandbox.md#test-store-and-apple-products).
+The owner ran the read-only catalogue checker and supplied the entitlement details for NextBubble Pro. Monthly, yearly and lifetime belong to RevenueCat Test Store. Only two subscriptions appear in the checker. The owner showed the Test Store packages under `default` and reported creating the RevenueCat Apple app and two Apple subscriptions in one group. Confirm the current offering selection, Apple bundle, product IDs, credentials and mappings. No Apple sandbox transaction, subscription read permission, real quota or renewal has been verified. See [the dashboard checklist](revenuecat-sandbox.md#test-store-and-apple-products).
 
 - Through `24ccb37` the purchase QA simulator Release built successfully. The package check confirmed billing isolation and 111 offline adapter checks passed, including a rejected Test Store key. Four catalogue checks and 13 pilot archive checks passed.
 - At `4ed63d1` the free hosted Release simulator fixture passed. The iPhone 18 Pro simulator passed 64 hosted tests including real Keychain isolation and per-tool error handling. Eight synthetic account journeys passed, covering expiring tester access, three independent allowances, pending recovery and unverified access. Visual inspection used the fictional pending account. This was before expanding the UI test’s no-sales assertion to include the new Pro name.
-- The backend passed 174 tests without skips on disposable PostgreSQL. Separate TLS startup and simulated erasure passed. A changed product mapping, changed allowance or known purchase stops checkout before requesting payment. Restore remains available. The private pilot image needs a fresh build and scan after the HTTP response change in `71ddfdc`. Do not promote earlier image evidence to this revision.
+- The backend passed 174 tests without skips on disposable PostgreSQL. Separate TLS startup and simulated erasure passed. A changed product mapping, changed allowance or known purchase stops checkout before requesting payment. Restore remains available. The later image rehearsal below covers the HTTP response change in `71ddfdc`.
+
+## Existing app upgrade and build separation
+
+The owner selected the [existing record](testflight.md#hosted-upgrade-rehearsal). At `d09fef4`, all 64 hosted simulator checks passed. The new synthetic Keychain case covered earlier personal credentials, voice examples, automatic inputs, new account consent, hosted authorization and scoped erasure. Four account UI cases passed, including explicit erasure after cancellation and relaunch, pilot grant and expiry, exhausted translations with replies remaining and unverified access. The old records were seeded by tests. A signed in-place TestFlight update remains untested.
+
+At `14ae3e9`, local unsigned Release simulator builds of the free hosted and purchase companions passed their own checks. Each failed the opposite inspector for the intended reason. The pinned RevenueCat SDK was confined to the purchase companion. At `f636f4d` the purchase build added account-linked purchase disclosures. The simulator isolation checks passed again and 18 archive tests passed, including detection of missing linkage and misplaced purchase history. The signed export, Apple configuration and purchase lifecycle still need verification.
+
+## Private pilot image rehearsal
+
+The disposable linux/amd64 image from `7cda32b` had ID `sha256:95e1515800d89fd04d1c198c3690490c08c226aeaffb95aae7dd6706e3124be4`. Local checks covered TLS to PostgreSQL, private HTTP, synthetic signed login, billing off, refunds, truncation, limits and deletion recovery through restart. Trivy 0.77.0 reported no package findings across 18 OS and 22 Node packages. It lacked an end-of-life entry for Alpine 3.25.0. Check [Alpine support](https://alpinelinux.org/releases/) separately. The image was discarded. Recheck the exact deployment artifact before promotion.
 
 ## Purchase QA · checkout recovery and quota rehearsal
 
