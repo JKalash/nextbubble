@@ -6,12 +6,14 @@ import SwiftUI
     var sample: String?
     var samples: [DraftStyle] = []
     var edits: [EditMemory.Pair] = []
+    var feedback: PracticeFeedback?
     var offered = false
     var guest = false
     func clear() {
         sample = nil
         samples = []
         edits = []
+        feedback = nil
         offered = false
         guest = false
     }
@@ -50,7 +52,7 @@ struct VoiceStudio: View {
     @State private var request: Rehearsal.Help?
     @State private var issue: String?
     @State private var kept = false
-    @State private var choice: String?
+    @State private var choice: Int?
     @State private var allowLearning = false
     private var count: Int { lines.filter(\.mine).count }
     private var text: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -415,15 +417,15 @@ struct VoiceStudio: View {
                     Text("A new message. You need a moment to check and will get back to them. Which is closer to how you’d say it?").foregroundStyle(Tour.muted)
                     ForEach(suggestions.indices, id: \.self) { index in
                         Button {
-                            choice = suggestions[index].text
+                            choice = index
                             writingOwn = true
                         } label: {
                             HStack {
                                 optionText(suggestions[index])
                                 Spacer()
-                                Image(systemName: choice == suggestions[index].text ? "checkmark.circle.fill" : "circle")
+                                Image(systemName: choice == index ? "checkmark.circle.fill" : "circle")
                             }.padding(16).tourCard()
-                        }.disabled(kept)
+                        }.disabled(kept).accessibilityAddTraits(choice == index ? .isSelected : [])
                     }
                     Button("Neither, let me write it") { choice = nil; writingOwn = true }.disabled(kept)
                     if writingOwn {
@@ -433,8 +435,13 @@ struct VoiceStudio: View {
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .padding(14).tourCard().disabled(kept)
                             .onChange(of: ownVersion) { _, value in ownVersion = String(value.prefix(240)) }
-                        Text("Optional, even if you’d send it as is. Your version stays on this iPhone.")
+                        Text("Optional. Your version counts more and stays on this iPhone.")
                             .font(Tour.body(13)).foregroundStyle(Tour.muted)
+                        if feedback.hasPreference {
+                            Text("Your pick can confirm patterns in your own writing. We won’t save either option.")
+                                .accessibilityIdentifier("voice.preference")
+                                .font(Tour.body(13)).foregroundStyle(Tour.muted)
+                        }
                     }
                 } else if let last = lines.last(where: \.mine) {
                     Text(last.text).padding(16).tourCard()
@@ -471,7 +478,7 @@ struct VoiceStudio: View {
                 } else {
                     Toggle("Learn from my edits", isOn: $allowLearning).font(Tour.body(15, .bold))
                         .accessibilityIdentifier("voice.optin")
-                    Text("Keep practice patterns and up to 40 edits to suggestions on this iPhone for 90 days, including unsent edits. Only style hints go to AI. Pause or delete in Your voice.")
+                    Text("Keep practice patterns, choice counts and up to 40 edits to suggestions on this iPhone for 90 days, including unsent edits. Only style hints go to AI. Pause or delete in Your voice.")
                         .font(Tour.body(13)).foregroundStyle(Tour.muted)
                     if allowLearning {
                         Button("Save habits and turn on learning", action: save)
@@ -487,14 +494,16 @@ struct VoiceStudio: View {
                             #if NEXTBUBBLE_HOSTED
                             if owner?.hasLogin == false {
                                 carry.guest = true
-                                carry.samples = practiceSamples
-                                carry.edits = savedPairs
+                                carry.samples = samples
+                                carry.edits = edits
+                                carry.feedback = savedFeedback
                             }
                             #endif
                         }
                         setup()
                     } else { dismiss() }
                 }.buttonStyle(TourPill()).disabled((allowLearning && !kept) || request != nil)
+                    .accessibilityIdentifier("voice.done")
                 if !kept && !allowLearning {
                     Text("This chat won’t be saved to your profile. Existing settings won’t change.")
                         .font(Tour.body(12)).foregroundStyle(Tour.soft)
@@ -504,26 +513,20 @@ struct VoiceStudio: View {
     }
 
     private var rewrite: String { ownVersion.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var practiceSamples: [DraftStyle] {
-        var result = samples
-        if EditMemory.safe(rewrite), let sample = DraftStyle(rewrite) { result.append(sample) }
-        return result
+    private var feedback: PracticeFeedback {
+        PracticeFeedback(versions: suggestions.map(\.text), selected: choice, rewrite: rewrite, language: base)
     }
-    @State private var savedPairs: [EditMemory.Pair] = []
+    @State private var savedFeedback: PracticeFeedback?
     private func save() {
-        guard let owner, !kept, request == nil else { return }
-        var pairs = edits
-        if let source = choice,
-           let pair = EditMemory.Pair(source: .practice, language: base, before: source, after: rewrite) {
-            pairs.append(pair)
-        }
+        guard allowLearning, let owner, !kept, request == nil else { return }
+        let decision = feedback
         do {
             try EditMemory.update(owner: owner) { value in
                 value.setEnabled(true)
-                value.learnPractice(practiceSamples)
-                for pair in pairs { value.learn(pair) }
+                value.learnPractice(samples, feedback: decision)
+                for pair in edits { value.learn(pair) }
             }
-            savedPairs = pairs
+            savedFeedback = decision
             kept = true
             issue = nil
         } catch { issue = "Couldn’t save habits. Try again or continue without saving." }

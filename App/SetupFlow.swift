@@ -701,12 +701,12 @@ struct SetupFlow: View {
             if carry.guest && owner.hasLogin && !choseVoice {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Keep what NextBubble learned?").font(Tour.body(17, .bold))
-                    note("Copy this practice’s patterns and edits to your signed-in profile on this iPhone and continue learning. Your signed-out profile stays separate.")
+                    note("Copy this practice’s patterns, choices and edits to your signed-in profile on this iPhone and continue learning. Your signed-out profile stays separate.")
                     Button("Keep my voice") {
                         do {
                             try EditMemory.update(owner: owner) { value in
                                 value.setEnabled(true)
-                                value.learnPractice(carry.samples)
+                                value.learnPractice(carry.samples, feedback: carry.feedback)
                                 for pair in carry.edits { value.learn(pair) }
                             }
                             choseVoice = true

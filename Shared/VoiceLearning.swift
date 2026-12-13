@@ -193,6 +193,49 @@ struct StyleEdit: Sendable {
     }
 }
 
+/// Only for the two versions of the same thought in the practice comparison.
+/// A pick is neither an authored message nor evidence that anything was sent.
+/// Reduce it to differences before the guest handoff or any persistent write.
+struct PracticeFeedback: Sendable {
+    let language: ChatLanguage
+    private(set) var sample: DraftStyle?
+    private(set) var correction: EditMemory.Pair?
+    fileprivate(set) var contrasts: [WritingCue: Int] = [:]
+    var hasPreference: Bool { !contrasts.isEmpty }
+
+    init(versions: [String], selected: Int?, rewrite: String, language: ChatLanguage) {
+        self.language = language
+        guard versions.count == 2, versions[0] != versions[1] else { return }
+        let own = rewrite.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !own.isEmpty {
+            // Neither can be followed by original wording. Never credit a
+            // copy of either option, or also count a rewrite as a pick.
+            guard EditMemory.safe(own), !versions.contains(own) else { return }
+            if let selected, versions.indices.contains(selected) {
+                correction = EditMemory.Pair(source: .practice, language: language,
+                                             before: versions[selected], after: own)
+            } else {
+                sample = DraftStyle(own)
+            }
+            return
+        }
+        guard let selected, versions.indices.contains(selected),
+              versions.allSatisfy(EditMemory.safe),
+              let picked = DraftStyle(versions[selected]), let other = DraftStyle(versions[1 - selected]),
+              !picked.arabizi, !other.arabizi else { return }
+        func compare(_ cue: WritingCue, _ a: Bool?, _ b: Bool?) {
+            guard let a, let b, a != b else { return }
+            contrasts[cue] = a ? 1 : -1
+        }
+        compare(.lowercase, picked.lowercase, other.lowercase)
+        compare(.periods, picked.period, other.period)
+        compare(.brief, picked.brief, other.brief)
+        compare(.shorthand, picked.shorthand, other.shorthand)
+        compare(.emphatic, picked.emphatic, other.emphatic)
+        compare(.emoji, picked.emoji, other.emoji)
+    }
+}
+
 struct TypingStyle: Codable, Equatable, Sendable {
     // Invalidates pending work when paused, reset or re-enabled.
     private(set) var permission: UUID?
@@ -250,6 +293,31 @@ struct TypingStyle: Codable, Equatable, Sendable {
         if emoji.repeated { result.append(.emoji) }
         if emoji.seen >= 5 && emoji.yes * 10 < emoji.seen { result.append(.noEmoji) }
         if arabizi.repeated { result.append(.arabizi) }
+        return result
+    }
+
+    /// A preference can confirm two consistent observations a little sooner.
+    /// Even repeated picks cannot establish a habit alone, displace corrections
+    /// or override evidence from the separate keyboard typing grant.
+    fileprivate func reinforced(by votes: [WritingCue: Int], typing: [WritingCue]) -> [WritingCue] {
+        var result = cues
+        guard samples >= 2 else { return result }
+        func confirm(_ rate: Rate, _ positive: WritingCue, opposite: WritingCue? = nil) {
+            guard rate.seen >= 2, let vote = votes[positive], vote != 0,
+                  !typing.contains(positive), !result.contains(positive) else { return }
+            if let opposite, typing.contains(opposite) || result.contains(opposite) { return }
+            if vote > 0 && rate.yes == rate.seen {
+                result.append(positive)
+            } else if vote < 0 && rate.yes == 0, let opposite, opposite != .noEmoji || rate.seen >= 4 {
+                result.append(opposite)
+            }
+        }
+        confirm(lower, .lowercase, opposite: .sentenceCase)
+        confirm(period, .periods, opposite: .noPeriod)
+        confirm(brief, .brief)
+        confirm(shorthand, .shorthand)
+        confirm(emphatic, .emphatic)
+        confirm(emoji, .emoji, opposite: .noEmoji)
         return result
     }
 
@@ -316,14 +384,19 @@ struct EditMemory: Codable, Equatable, Sendable {
     private(set) var permission: UUID?
     private(set) var pairs: [Pair] = []
     private(set) var practice = TypingStyle()
+    // Optional for profiles written before comparisons contributed evidence.
+    private var preferences: [ChatLanguage: [WritingCue: Int]]?
+    var hasPracticePreference: Bool { preferences?.isEmpty == false }
+    var hasPractice: Bool { practice.samples > 0 || hasPracticePreference }
     private var practiceStarted: Date?
     private func expiredPractice(at now: Date) -> Bool {
-        guard practice.samples > 0 else { return false }
+        guard hasPractice else { return false }
         guard let start = practiceStarted else { return true }
         return !(0..<Self.lifetime).contains(now.timeIntervalSince(start))
     }
     mutating func removePractice() {
         practice = TypingStyle()
+        preferences = nil
         practiceStarted = nil
         if enabled { permission = UUID() }
     }
@@ -367,17 +440,28 @@ struct EditMemory: Codable, Equatable, Sendable {
         pairs.insert(pair, at: 0)
         pairs = Array(pairs.prefix(Self.limit))
     }
-    mutating func learnPractice(_ samples: [DraftStyle]) {
+    mutating func learnPractice(_ samples: [DraftStyle], feedback: PracticeFeedback? = nil, now: Date = Date()) {
         guard enabled else { return }
-        guard !samples.isEmpty else { return }
-        // Later practice cannot extend the retention window of earlier samples.
-        if practiceStarted == nil { practiceStarted = Date() }
+        prune(now: now)
+        if let pair = feedback?.correction { learn(pair, now: now) }
         for sample in samples { practice.record(sample) }
+        if let sample = feedback?.sample { practice.record(sample) }
+        if let feedback, feedback.hasPreference {
+            var votes = preferences?[feedback.language] ?? [:]
+            for (cue, delta) in feedback.contrasts {
+                let score = votes[cue, default: 0] + delta
+                votes[cue] = score == 0 ? nil : min(3, max(-3, score))
+            }
+            if preferences == nil { preferences = [:] }
+            preferences?[feedback.language] = votes.isEmpty ? nil : votes
+        }
+        // Later practice cannot extend the retention window of earlier samples.
+        if !hasPractice { practiceStarted = nil }
+        else if practiceStarted == nil { practiceStarted = now }
     }
 
-    // Only closed, existing cue names can leave the phone. Weight actual
-    // style changes, never the subject matter of an edit or a model pick.
-    func hints(language: ChatLanguage, mixed: Bool) -> [WritingCue] {
+    // Only closed, existing cue names can leave the phone.
+    func hints(language: ChatLanguage, mixed: Bool, typing: [WritingCue] = []) -> [WritingCue] {
         guard enabled else { return [] }
         var summary = practice
         for pair in pairs.reversed() where pair.mixed == mixed && (mixed || pair.language == language) {
@@ -385,7 +469,8 @@ struct EditMemory: Codable, Equatable, Sendable {
                 summary.recordEdit(from: before, to: after)
             }
         }
-        return summary.cues
+        guard !mixed, let votes = preferences?[language] else { return summary.cues }
+        return summary.reinforced(by: votes, typing: typing)
     }
 
     struct Spelling: Equatable {

@@ -221,9 +221,13 @@ struct VoiceSettingsView: View {
     }
 
     @ViewBuilder private var learnedVoice: some View {
-        if memory.practice.samples > 0 {
+        if memory.hasPractice {
             Text("Practice · " + (memory.practice.cues.isEmpty ? "Still learning" :
                 memory.practice.cues.map(\.rawValue).joined(separator: " · "))).font(.footnote)
+            if memory.hasPracticePreference {
+                Text("Practice choices help confirm patterns in your own writing. Picks alone never save a message.")
+                    .font(.footnote).accessibilityIdentifier("voice.preference.saved")
+            }
             Button("Forget practice patterns", role: .destructive) { changeMemory { $0.removePractice() } }
         }
         let groups = Dictionary(grouping: memory.pairs, by: \.group)
@@ -247,7 +251,7 @@ struct VoiceSettingsView: View {
                 }
             }
         }
-        if !memory.pairs.isEmpty || memory.practice.samples > 0 || habits.samples > 0 {
+        if !memory.pairs.isEmpty || memory.hasPractice || habits.samples > 0 {
             Button("Forget all automatic learning", role: .destructive) { forgetEdits = true }
                 .confirmationDialog("Forget edits, practice patterns and typing habits?", isPresented: $forgetEdits) {
                     Button("Forget and stop learning", role: .destructive) {

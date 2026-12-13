@@ -63,9 +63,10 @@ struct AIClient {
     }
 
     func writingHints(_ language: ChatLanguage, mixed: Bool) -> [WritingCue] {
-        let edits = editMemory?.hints(language: language, mixed: mixed) ?? []
+        let typing = typingCues
+        let edits = editMemory?.hints(language: language, mixed: mixed, typing: typing) ?? []
         let conflicts: [Set<WritingCue>] = [[.sentenceCase,.lowercase],[.periods,.noPeriod],[.emoji,.noEmoji]]
-        return edits + typingCues.filter { cue in
+        return edits + typing.filter { cue in
             !edits.contains(cue) && !conflicts.contains { $0.contains(cue) && !$0.isDisjoint(with: edits) }
         }
     }

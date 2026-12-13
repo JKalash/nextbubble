@@ -376,6 +376,79 @@ struct VoiceChecks {
         check(memory.pairs.isEmpty && memory.practice.samples == 0, "Expired history is removed")
     }
 
+    static func practicePreferenceChecks() throws {
+        let options = ["Let me check the marigolds.", "lemme check the marigolds"]
+        func decide(_ index: Int?, _ rewrite: String = "", _ versions: [String] = []) -> PracticeFeedback {
+            PracticeFeedback(versions: versions.isEmpty ? options : versions, selected: index, rewrite: rewrite, language: .en)
+        }
+        let pick = decide(1)
+        check(pick.hasPreference && pick.correction == nil && pick.sample == nil,
+              "A blind pick produces a preference, never a draft or edit")
+        check(!decide(nil).hasPreference && !decide(2).hasPreference && !decide(0, "", ["only one"]).hasPreference,
+              "Skipped, Neither and invalid comparisons are silent")
+        check(!decide(0, "", ["let me check", "lemme check"]).hasPreference,
+              "Shared traits and alternative wording are not preferences")
+        check(!decide(0, "", ["let me check", "Wait for code"]).hasPreference &&
+              !decide(1, "", ["wait 123", "Wait please"]).hasPreference,
+              "Filter both alternatives before counting a preference")
+        let rewritten = decide(0, "lemme check the marigolds later")
+        check(!rewritten.hasPreference && rewritten.correction?.before == options[0] &&
+              rewritten.correction?.after == "lemme check the marigolds later" && rewritten.sample == nil,
+              "A genuine correction takes priority and is counted once")
+        let neither = decide(nil, "one sec please")
+        check(!neither.hasPreference && neither.sample != nil && neither.correction == nil,
+              "Neither plus fresh wording keeps just an authored pattern")
+        for text in [options[0], options[1], "person@example.com"] {
+            let item = decide(0, text)
+            check(item.correction == nil && item.sample == nil && !item.hasPreference && decide(nil, text).sample == nil,
+                  "Copying either variant or entering a private value yields no evidence")
+        }
+        var memory = EditMemory()
+        memory.learnPractice([], feedback: pick)
+        check(!memory.hasPractice, "No opt-in, no pick retained")
+        memory.setEnabled(true)
+        let legacy = try JSONEncoder().encode(memory)
+        let oldMemory = try JSONDecoder().decode(EditMemory.self, from: legacy)
+        check(!oldMemory.hasPractice, "Old edit memory without a preference field still loads")
+        let now = Date()
+        memory.learnPractice([], feedback: pick, now: now)
+        let stored = try JSONEncoder().encode(memory)
+        memory = try JSONDecoder().decode(EditMemory.self, from: stored)
+        check(memory.hasPracticePreference && memory.hasPractice && memory.pairs.isEmpty &&
+              memory.practice.samples == 0 && !String(decoding: stored, as: UTF8.self).contains("marigolds"),
+              "Preference survives reload with neither text nor authored sample count")
+        var opposite = memory
+        opposite.learnPractice([], feedback: decide(0))
+        check(!opposite.hasPractice, "Opposing picks cancel instead of accumulating a history")
+        var expired = memory
+        expired.prune(now: now.addingTimeInterval(EditMemory.lifetime))
+        check(!expired.hasPractice && !expired.hasPracticePreference, "Picks expire even when there were no drafts")
+        for _ in 0..<50 { memory.learnPractice([], feedback: pick) }
+        check(memory.hints(language: .en, mixed: false).isEmpty &&
+              memory.styled("let me check", language: .en, mixed: false) == "let me check",
+              "Picks alone never teach cues or replacement spellings")
+        let drafts = [DraftStyle("hold on")!, DraftStyle("wait please")!]
+        memory.learnPractice(drafts)
+        check(memory.hints(language: .en, mixed: false) == [.lowercase, .noPeriod],
+              "Two authored observations can be confirmed only for contrasting traits")
+        check(memory.hints(language: .en, mixed: true).isEmpty && memory.hints(language: .es, mixed: false).isEmpty,
+              "A preference stays in the language of the comparison")
+        check(memory.hints(language: .en, mixed: false, typing: [.sentenceCase, .periods]).isEmpty,
+              "Typing habits outrank a choice")
+        var corrected = memory
+        corrected.learnPractice([], feedback: decide(1, "Let me wait."))
+        let result = corrected.hints(language: .en, mixed: false)
+        check(!result.contains(.lowercase) && !result.contains(.noPeriod),
+              "A correction overrides repeated picks")
+        memory.setEnabled(false)
+        check(memory.hints(language: .en, mixed: false).isEmpty, "Paused choices stay inactive")
+        memory.setEnabled(true)
+        let grant = memory.permission
+        memory.removePractice()
+        check(!memory.hasPractice && memory.permission != grant &&
+              memory.hints(language: .en, mixed: false).isEmpty, "Forgetting practice clears votes and invalidates queued writes")
+    }
+
     static func checkTypingStyle() throws {
         var style = TypingStyle()
         check(!style.enabled && style.activeCues.isEmpty, "Typed style is opt-in")
@@ -460,6 +533,7 @@ struct VoiceChecks {
         try practiceChecks()
         try checkTypingStyle()
         try editChecks()
+        try practicePreferenceChecks()
         arabiziChecks()
         check(VoiceBank.words("¿Tienes SITIO? 😈 qué") == ["tienes", "sitio", "😈", "que"],
               "Words are lowercased, accents folded, emoji kept")
