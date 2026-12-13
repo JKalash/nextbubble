@@ -2,6 +2,16 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Pilot image and load checks after build 284
+
+The [GitHub service job at 81649db](https://github.com/JKalash/nextbubble/actions/runs/49102726446/job/151044305275) passed the deletion and recovery scenario, then failed while importing the timing bounds to check the final service summary. Commit `f06006b` reads them from `config.mjs`. The complete [local image check](../Deployment/README.md#local-image-check) passed with this one-line fix on Linux amd64, Node 24.24.0 and PostgreSQL 17. Local image ID `709e8081e5d4`. The VM was removed. A new GitHub run containing the fix is still required.
+
+Both local service runs passed 148 tests with zero skips against disposable PostgreSQL 17 databases. With synthetic providers, the 10,000-account load run measured 1,843 requests per second at 32 in flight and 32 ms p95. At 25 requests per second with 2.2 seconds of simulated inference, all 500 finished and p95 was 2,206 ms. For 300 bilingual copies at 30 per second and 64 slots per worker, one worker returned both results for 136 copies. Two balanced workers returned both for 300, compared with 242 under skewed routing. Least-loaded and draining runs each delivered 300. Check routing and capacity on the actual deployment before making any user-scale claim. No new Apple, billing or live model requests were involved in these checks.
+
+The separate login run passed 147 tests with zero skips. All 10,000 synthetic accounts kept their sessions through a simulated Apple outage and recovered with no usage charges. Login throughput reached 1,436 per second with p95 of 18 ms on this Mac with 12 in flight. Startup and both recovery drills passed. A missing archive blocked promotion. Complete replay recovered 9,998 accounts after the test deletions and no previous sessions. The staging template already selects least-outstanding routing. Confirm it under deployment load.
+
+All 58 offline evaluation tests and 22 simulated prompt cases passed. The [focused translation reviews](../Evaluation/README.md#fluent-review-of-saved-translation-contrasts) cover both Luna variants. A browser check at 320 and 375 pixels exercised completing a review, revising a vote, loading a partial file and refusing incompatible or conflicting ratings. No actual reviewer votes have been collected in these checks.
+
 ## Local build 284
 
 Personal build `iphone-build-284` at `4d84e6540425` is signed and saved locally. The app, keyboard and share extension have matching revisions, compatible Keychain access and the same device coverage as before. The first provisioning profile expires on 18 December 2026 at 19:32:33 UTC. No installation or upload. The unsigned hosted simulator Release package from that commit passed the fixture structure, revision, allowance and Sentry scrubbing checks with a fictional host.
