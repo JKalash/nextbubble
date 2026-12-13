@@ -1,4 +1,6 @@
-# Brief: rebuild onboarding as an interactive walkthrough + guided setup
+# Original design brief for the five offline lessons
+
+**December 13 update.** Keep the offline tour as the guided path. The current [working plan](next-steps.md) and [device checklist](onboarding-device-check.md) supersede the original entry, permission order and six-step setup below. The separate three-turn practice path can use OpenAI after explicit disclosure and a tap. Anonymous practice is restricted to a configured private pilot. Screenshot setup is optional.
 
 **Goal.** A new user should (1) *get* NextBubble and want it, then (2) leave with a keyboard that is fully set up. Today the app has three static demo stories (`ConversationDemoView`), a checklist (`QuickSetupView`) and a practice screen (`KeyboardPracticeView`). Replace all three with one flow: **Act 1, five hands-on lessons (~4 min)**, then **Act 2, six guided setup steps (~3 min)**, each verified live.
 

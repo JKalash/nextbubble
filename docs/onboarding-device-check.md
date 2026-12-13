@@ -2,6 +2,15 @@
 
 Run this before merging. Record the build number, commit, iPhone model, iOS version and any step that needed outside instructions. Use an install without previous app preferences. Removing an existing copy can delete local data, and iOS can retain Keychain entries. Use a separate test device or identifier if the current data matters.
 
+## Short acceptance pass
+
+Use the same installed build throughout. This pass needs no translation grading. The longer regression list below is for release sign-off.
+
+1. Open **Replay the tour → Start my own chat**. Pick a fictional scene, choose a language and start OpenAI practice. If offline, use **Practice my wording offline**. Try a turn in your own words, change a suggestion, then write one more message. Check the meaning before inserting foreign wording. At the end pick the closer version or **Neither** and write your own line. A pick means “closer”, even if you would edit it.
+2. Opt into edit learning. Open setup. On a signed-in test build check that **Keep my voice** is an explicit choice. On the personal build the profile stays on the phone. Return to **Your voice** to check your own change. Repeat with learning off to check that no new lines appear.
+3. In a real chat field insert a suggestion, change a word and pause. Reopen **Your voice** to inspect and delete the pair. Try an edit containing a number. It should be skipped. Disable learning and confirm nothing new is kept. Leave messages unsent if you prefer.
+4. Save two fictional chats with similar names. Copy a vague response like “yeah 😅” into a fresh field. Expect a request for context. Try a screenshot with overlap. No history or grammatical preference may apply before you choose a chat. Try **Make plans** and **Wrap it up** separately. The suggested actions should differ. A refusal must stay a refusal.
+
 ## Walkthrough
 
 - [ ] Start in Airplane Mode. Lucía’s invitation plays through to the sent bubble. Only Welcome offers **Skip to setup**.

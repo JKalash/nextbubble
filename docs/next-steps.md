@@ -2,7 +2,25 @@
 
 The first win is getting your words across in another language. The second is finding a response when the decision itself is hard. Both must preserve the speaker, constraints and your voice. The keyboard stays a full keyboard, the user inserts one message at a time and sends it themselves.
 
-## Current build
+## Development build under test
+
+Personal development build **272**, source `864bfd7781b2`. The app and both extensions carry that revision. This is a local development build. Public deployment, pricing, trial offers and production translation changes are on hold.
+
+| Phase | In this build | Remaining decision or verification |
+| --- | --- | --- |
+| 0. Reliability | Archive recovery waits for the replay outcome. OpenAI powers live practice. Offline practice is scripted or authored by the user. Practice rejects the observed English to Arabizi ability reversal. | The narrow veto does not prove grammatical correctness or cover the production translation path. |
+| 1. Learning | Opt-in automatic edits in the device Keychain. Maximum 40 pairs with 90-day expiry. The device filters both sides, derives language-specific hints and applies a small set of spellings after two distinct corrections. Inspect or delete them in Your voice. | Number filters exclude digit-based Arabizi too. Ordinary typing has separate optional counters. No broad word collection, remote edit archive or private example seed in this build. |
+| 2. Voice test | [Retest report](../Evaluation/voice-trial.md#edit-pair-retest). The candidate cannot hit the minimum win count. | Hold. Before a replacement ships require at least 18 wins in 30 blind choices, at least 29 faithful meanings, fewer than 6 neither votes, no critical errors and under 500 ms added delay. Include a consenting real writer in the next evaluation. |
+| 3. Practice | Three turns, live hints, suggestions on demand, optional rewrite and two randomized versions of a new thought in the writer’s language. The five guided lessons and skip remain available. | Check emotional usefulness on a phone. Equal wording stays equal. A choice alone never teaches an exact correction. |
+| 4. Setup | Four stages, with keyboard verification, one external paste, separate confirmation of Allow and optional sharing. During the same setup session the signed-in user can keep just the guest exercise. | Check iOS prompts, starting fresh and denial on a physical phone. Relaunch restores setup progress but discards the in-memory handoff. No automatic account migration. |
+| 5. Context | Saved history requires a tap. Explicit grammatical address belongs to the chosen chat, never inferred from a name. | Try two similar names and mixed-language threads. Wrong attachment blocks release. Confirmed facts must stay scoped. |
+| 6. Decisions | Show interest, Keep it open, Make plans, Wrap it up and custom direction use the approved context. | Verify different actions in real conversations and respect boundaries. |
+| 7. Measurement | Optional local counts cover insertions, first observed edit size, source, timing and active days. No message bodies in diagnostics. | A missing edit is inconclusive. Measure cost per useful result in the pilot. |
+| 8. Pilot | Service and simulator fixtures use separate test databases. Private pilot spending controls are available. | App Attest, real provider and Apple configuration, deployed load and store checks are still required before public launch. No anonymous public subsidy. |
+
+Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pass). A failed personalization experiment should never require a user to grade translations in a language they do not speak.
+
+## Product decisions
 
 1. **Check meaning before style.** Keep generation on OpenAI, with local filtering and deterministic formatting. The first personal exercise recorded four of five English suggestions good enough to send and zero of five mixed-language ones. A preference or unchanged insertion cannot prove exact voice or a send. In the fresh synthetic retest 14 of 30 comparisons were identical. At most 16 could win against a predeclared 18. Keep automatic edit pairs out of model requests. Investigate speaker and mixed-script errors separately. Require fluent review for a language claim.
 2. **Learn without a queue.** One explicit choice. Capture only verified edits of NextBubble suggestions. Store a bounded set on the phone for up to 90 days. Filter both sides, scope to the profile, support pause, deletion and erase. Keep ordinary typing aggregate-only and independently optional. Treat corrections as stronger than authored drafts, and picks only as preference evidence. Keep per-chat examples and explicit general examples separate.
@@ -14,7 +32,7 @@ The first win is getting your words across in another language. The second is fi
 
 ## Release and business
 
-- Fix or reproduce intermittent backup rehearsal failures. Run Swift, service, keyboard and accessibility checks. Keep sales disabled. Verify signed build, revision, date and real device flows against [the phone checklist](onboarding-device-check.md).
+- Keep the delayed replay case in recovery checks. Repeat Swift, service and keyboard tests before shipping. Keep sales disabled. Check accessibility and real device flows against [the phone checklist](onboarding-device-check.md).
 - Private EU pilot only. Hosted OpenAI key, capped intro cost, daily limits, installation abuse protection, Apple identity, consent, deletion, database, backups, restore, monitoring and load. A replaceable installation ID is insufficient for a public subsidy. No public promotion, deployment or charging on local evidence.
 - Test English and Spanish first. Include informal bilingual dating, everyday logistics, relationship uncertainty and mixed-language family chats without app-specific presets. Add Portuguese and multilingual Arabizi claims only with evidence. Test whether more data, another model or training improves a held-out task before investing.
 - Validate free allowance, paid conversion, store disclosures, renewal and offline recovery after pilot costs are measured. Keep pricing open. See [release gates](release-readiness.md) for what still requires real infrastructure and a physical device.
