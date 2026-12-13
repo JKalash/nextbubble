@@ -480,6 +480,7 @@ struct CompanionPrivacyView: View {
             Section {
                 DisclosureGroup("What NextBubble keeps") {
                     detail("Sign-in attempts", "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.")
+                    detail("Free practice", "Apple verifies the app. Our service keeps a public key, app build and counter for 30 days after the last accepted request. Coded usage counts last 30 days per installation and two days per network. These records are separate from your account and never go to OpenAI.")
                     detail("Daily allowance", "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.")
                     detail("Your account", "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.")
                 }

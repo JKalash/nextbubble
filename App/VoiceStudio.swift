@@ -395,7 +395,13 @@ struct VoiceStudio: View {
             } else { suggestions = result }
         } catch {
             guard !Task.isCancelled, request == action else { return }
-            if action == .partner {
+            if let reason = error as? Rehearsal.SponsorshipError {
+                // Starting free practice never consents to spending account replies.
+                route = .offline
+                if lines.isEmpty { fallbackOpening() }
+                let message = reason == .limit ? "The free practice limit was reached." : "Free practice is unavailable."
+                issue = message + (action == .compare ? " Here’s what you wrote." : " Keep going offline. You write both sides.")
+            } else if action == .partner {
                 route = .offline
                 if lines.isEmpty { fallbackOpening() }
                 issue = "OpenAI couldn’t reply. You’re now offline. Write either side or close to retry."

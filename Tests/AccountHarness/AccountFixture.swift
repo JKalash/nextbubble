@@ -179,6 +179,10 @@ final class AccountFixture: URLProtocol {
             let history = input["history"] as! [[String:String]]
             let action = input["practice"] as! String
             var value = ["text1":"sigues por aquí?", "meaning1":"still around?"]
+            if ProcessInfo.processInfo.environment["PRACTICE_LIMIT"] == "1", action == "translate" {
+                send(["error":"practice_limit"], status: 429)
+                return
+            }
             if action == "translate" {
                 precondition(input["draft"] as? String == "maybe later")
                 value = ["text1":"igual luego", "meaning1":"maybe later"]

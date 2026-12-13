@@ -70,6 +70,31 @@ import XCTest
         XCTAssertFalse(app.buttons["Forget all automatic learning"].exists)
     }
 
+    func testPracticeLimitPreservesDraftAndFinishesOffline() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        app.launchEnvironment["PRACTICE_LIMIT"] = "1"
+        launch(false)
+        tap("Start my own chat")
+        tap("A match in Madrid")
+        tap("Start with OpenAI")
+        tap("See meaning")
+        let field = app.descendants(matching: .any)["voice.message"].firstMatch
+        field.tap()
+        field.typeText("maybe later")
+        tap("Say it in Spanish")
+        XCTAssertTrue(app.staticTexts["The free practice limit was reached. Keep going offline. You write both sides."].waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "maybe later")
+        XCTAssertFalse(app.buttons["Polish"].exists)
+        app.buttons["voice.send"].tap()
+        for line in ["wait for me pls", "where r u"] {
+            field.tap()
+            field.typeText(line)
+            app.buttons["voice.send"].tap()
+        }
+        XCTAssertTrue(app.switches["voice.optin"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testSponsoredPractice() {
         openPracticeComparison(fromSettings: false)
         tap("Neither")

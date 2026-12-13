@@ -18,6 +18,9 @@ enum Rehearsal {
         case partner, translate, polish, ideas, compare
         var count: Int { self == .ideas ? 3 : self == .compare ? 2 : 1 }
     }
+    enum SponsorshipError: Error {
+        case limit, unavailable
+    }
     enum Route {
         case offline, direct, sponsored, account
 
@@ -41,7 +44,7 @@ enum Rehearsal {
             switch self {
             case .offline: return "You can write both sides without AI. Practice stays on this screen."
             case .direct: return "Practice uses API credit from your OpenAI connection."
-            case .sponsored: return "NextBubble covers this practice. Apple verifies the app. NextBubble counts free attempts using a key unique to this installation."
+            case .sponsored: return "NextBubble covers up to 12 requests in 30 days, subject to daily limits. Apple verifies this installation. You can finish offline."
             case .account: return "Each practice request uses one reply from your allowance."
             }
         }

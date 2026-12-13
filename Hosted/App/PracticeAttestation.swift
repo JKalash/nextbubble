@@ -31,7 +31,7 @@ actor PracticeAttestation {
         let registered: Bool
     }
     private let service = "NextBubble Practice App Attest"
-    private let unavailable = TranslateIssue("Couldn’t verify this practice session. Try again later.")
+    private let unavailable = Rehearsal.SponsorshipError.unavailable
     private var busy = false
 
     private func createKey(replacing: Bool) async throws -> Key {
@@ -107,9 +107,9 @@ actor PracticeAttestation {
         let (data, response) = try await AIClient.defaultSession.data(for: request)
         try Task.checkCancellation()
         switch (response as? HTTPURLResponse)?.statusCode {
-        case 403, 409: throw unavailable
+        case 403, 404, 409: throw unavailable
         case 429 where (try? JSONDecoder().decode([String:String].self, from: data)["error"]) == "practice_limit":
-            throw TranslateIssue("You’ve used the free practice allowance. Continue offline.", retryable: false)
+            throw Rehearsal.SponsorshipError.limit
         default: try LiveService.check(response, data, request: request)
         }
         return data
