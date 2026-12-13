@@ -2,11 +2,21 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
-## Changes after build 279
+## Local build 280
+
+Personal development build `iphone-build-280` at `e051ff213f9e` is signed and saved locally. The app, keyboard and share extension match the requested build and revision, share the Keychain group and retain previous device coverage. Earliest development profile expiry is 18 December 2026 at 19:32:33 UTC. No installation or upload. A separate unsigned hosted simulator Release package from the same revision passed bundle checks with a fictional host. Sentry payload scrubbing passed.
+
+- **Deletion while planning.** Fifteen new negative checks failed before the fix and passed afterward. The direct reply path rechecks the approved chat, manual examples and biography before sending a plan, writer request or follow-up. If an applicable source changed or became inaccessible it requires a fresh selection. This cannot recall data already sent. Automatic correction pairs stay on the phone.
+- **Regression checks.** Core, 227 voice, 1,241 typing and 61 diagnostic checks plus analytics consent and hosted input checks passed. A disposable iOS 27.2 simulator passed 151 personal and 60 hosted keyboard tests. The local PostgreSQL suite passed 147 tests with no skips. These are isolated tests with simulated traffic.
+- **Onboarding.** The combined practice and local shortcut source at `4cef47c` ran with simulated system state, simulated OpenAI and Apple responses, pinned Sentry and blank diagnostics credentials. Seven of eight journeys passed initially. A 44-point target measured 43.99999999999997 points. The assertion now tolerates floating point noise. All three journeys using that check passed on a focused rerun. The UI tests cover the hosted fixture and cannot certify real device permissions.
+- **Translation hold.** The [practice comparison](../Evaluation/profile-study.md#three-message-practice-comparison) used two sets of hints from the Swift learner, 48 synthetic drafts and 48 separate model checks. All four versions of one draft lost uncertainty and the checker missed every instance. 41 offline evaluation tests and 22 fixture smoke cases passed. This is separate from the human blind gate. The production translator is unchanged.
+- **Still required.** A configured private EU pilot, real Apple and provider verification, deployed load and recovery evidence, fluent review and [one consolidated iPhone session](onboarding-device-check.md). Keep sales disabled.
+
+### Earlier checks included in build 280
 
 - [Personal wording study](../Evaluation/profile-study.md). 162 live generations and 162 independent checker calls used fictional data only. The three stress routes drew eight, five and one review flags on 30 contrasts. The same checker gave conflicting grades for identical development answers twice. No production translation change or preference win is claimed. Forty offline evaluation tests passed.
 - `f742380` adds fixed phrase shortcuts to opt-in reply and Polish learning. Five new checks failed before the change. All 212 voice, 1,241 typing and 61 diagnostic checks plus core, analytics and hosted inputs passed after it. The native formatter was also exercised with fictional edits.
-- `07922ef` clarifies practice, editing and typing consent. Three focused simulator journeys passed, including filtered practice, guest handoff and optional preference removal, on the pre-shortcut source plus these copy changes. The test fixture omitted Sentry. These changes are not installed or present in build 279. Repeat the combined build before the one phone session.
+- `07922ef` clarifies practice, editing and typing consent. Three focused simulator journeys passed, including filtered practice, guest handoff and optional preference removal, on the pre-shortcut source plus these copy changes. The test fixture omitted Sentry. These changes first appear in local build 280.
 
 ## Local build 279
 
