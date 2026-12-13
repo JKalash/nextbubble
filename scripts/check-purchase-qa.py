@@ -26,7 +26,7 @@ def inspect(app):
         if bundle == app:
             require(settings == fixture, "Expected only synthetic QA settings")
             require(all(marker in binary for marker in (b"RevenueCatSandbox", b"api.revenuecat.com",
-                    b"Check sandbox offers")), "Missing sandbox adapter or SDK")
+                    b"Check sandbox offers", b"Pro daily allowance")), "Missing sandbox adapter or SDK")
             require(b"Use the NextBubble account you purchased with" not in binary,
                     "Unexpected direct StoreKit adapter")
         else:
@@ -34,7 +34,7 @@ def inspect(app):
             require(not any("revenuecat" in path.name.lower() for path in bundle.rglob("*")),
                     "RevenueCat resources in an extension")
             require(not any(marker in binary for marker in (b"RevenueCat", b"api.revenuecat.com",
-                    b"StoreKit.framework/StoreKit", b"Check sandbox offers", b"appl_synthetic")),
+                    b"StoreKit.framework/StoreKit", b"Check sandbox offers", b"Pro daily allowance", b"appl_synthetic")),
                     "Billing code in an extension")
 
 

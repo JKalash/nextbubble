@@ -1,4 +1,4 @@
-# NextBubble Plus · commercial proposal
+# NextBubble Pro · commercial proposal
 
 **Decision for testing, 13 December 2026.** Keep sales closed. No store prices, entitlements, live login credentials or distribution settings changed. Build 284 is the personal app. The hosted pilot, paid sandbox and paid release are distinct.
 
@@ -15,10 +15,10 @@
 | Plan | Proposed Spain price | Access |
 | --- | --- | --- |
 | Free | €0 | Daily 20 language previews, 5 sets of ideas and 1 second opinion. Keep voice learning optional and available. |
-| Plus monthly | €4.99 per month | Paid immediately. Higher daily limits. |
-| Plus annual | €39.99 per year | Eligible accounts get two weeks free. Otherwise display the current full offer. Higher daily limits. |
+| Pro monthly | €4.99 per month | Paid immediately. Higher daily limits. |
+| Pro annual | €39.99 per year | Eligible accounts get two weeks free. Otherwise display the current full offer. Higher daily limits. |
 
-Keep both products at the same entitlement level in one group. No Family Sharing for the initial experiment. Use the current Plus defaults of 300 previews, 100 reply sets and 10 deeper reads as an initial ceiling. Measure usage before finalizing. One bilingual copy may use both a preview and a set of replies. Swiping the returned options costs nothing extra. Track the first constraint people hit and accidental consumption from auto-preview. The free **pilot** keeps its existing 40, 10 and 2. Never display “unlimited.”
+Keep both products at the same entitlement level in one group. No Family Sharing for the initial experiment. Use the current Pro defaults of 300 previews, 100 reply sets and 10 deeper reads as an initial ceiling. Measure usage before finalizing. One bilingual copy may use both a preview and a set of replies. Swiping the returned options costs nothing extra. Track the first constraint people hit and accidental consumption from auto-preview. The free **pilot** keeps its existing 40, 10 and 2. Never display “unlimited.”
 
 The annual price saves 33.2% against 12 monthly payments. At €34.99 it saves 41.6% and needs 14.3% more annual buyers to match gross receipts. [iTranslate Keyboard in Spain](https://apps.apple.com/es/app/itranslate-teclado/id1496786122) lists €4.99 monthly and €39.99 annually among multiple products. Listed products do not establish willingness to pay.
 

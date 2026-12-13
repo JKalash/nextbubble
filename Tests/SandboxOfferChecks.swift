@@ -253,6 +253,9 @@ struct SandboxOfferChecks {
         }
         expect(!Purchases.isConfigured && LiveService.requests == 0)
         Receipt.fixture = .verified(Receipt())
+        let testStore = Adapter.Catalog(publicKey:"test_fixture", monthlySKU:"monthly", annualSKU:"yearly")
+        await reject(.unavailable) { try await app.load(for:first, catalog:testStore) }
+        expect(!Purchases.isConfigured && LiveService.requests == 0)
         LiveService.override = UUID()
         await reject(.accountChanged, load)
         LiveService.override = nil

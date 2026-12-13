@@ -30,7 +30,7 @@ struct SandboxPlans: View {
     var body: some View {
         Section("Subscription testing · Sandbox") {
             if let plan = current.account.revenueCat {
-                Text(plan.plan == .annual ? "Annual Plus" : "Monthly Plus")
+                Text(plan.plan == .annual ? "Annual Pro" : "Monthly Pro")
                 let end = plan.expiresAt.formatted(date:.abbreviated, time:.shortened)
                 switch plan.period {
                 case .trial: Text("Trial ends \(end)")
@@ -65,7 +65,7 @@ struct SandboxPlans: View {
                         }
                     }
                     if let daily = offers.first?.daily {
-                        Text("Plus daily allowance").bold()
+                        Text("Pro daily allowance").bold()
                         Text("\(daily.reply) reply requests, \(daily.guidance) second opinions and \(daily.translation) translations or Polish requests.")
                         Text("Both plans have the same limits. Today’s usage counts toward them.").font(.footnote)
                     }

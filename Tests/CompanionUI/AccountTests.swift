@@ -59,7 +59,7 @@ import XCTest
     }
 
     private func assertNoSales() {
-        let terms = NSPredicate(format: "label CONTAINS[c] 'subscri' OR label CONTAINS[c] 'purchase' OR label CONTAINS[c] 'Plus'")
+        let terms = NSPredicate(format: "label CONTAINS[c] 'subscri' OR label CONTAINS[c] 'purchase' OR label CONTAINS[c] 'Plus' OR label CONTAINS[c] 'NextBubble Pro'")
         XCTAssertFalse(app.buttons.matching(terms).firstMatch.exists)
         XCTAssertFalse(app.staticTexts.matching(terms).firstMatch.exists)
     }

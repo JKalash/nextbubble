@@ -455,7 +455,12 @@ struct AccountView: View {
         }
         let end = account.pilotEnd
         let stale = end.map { !checkedPilot || $0 <= Date() } ?? false
-        let title = showsBilling && account.paid ? "NextBubble Plus" :
+        #if NEXTBUBBLE_REVENUECAT
+        let paidName = "NextBubble Pro"
+        #else
+        let paidName = "NextBubble Plus"
+        #endif
+        let title = showsBilling && account.paid ? paidName :
             end == nil ? "Free daily allowance" : "Tester allowance"
         return Section {
             if stale {
