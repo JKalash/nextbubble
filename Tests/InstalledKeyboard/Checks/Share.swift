@@ -13,10 +13,15 @@ import XCTest
         // Wait for the small switch itself after the Settings push transition.
         let control = toggle.switches.firstMatch
         XCTAssertTrue(control.waitForExistence(timeout: 10))
-        XCTAssertTrue(control.isHittable)
+        XCTAssertTrue(control.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        // Settings exposes the switch before the navigation slide has finished.
+        Thread.sleep(forTimeInterval: 0.8)
         control.tap()
         let allow = settings.buttons["Allow"]
-        XCTAssertTrue(allow.waitForExistence(timeout: 15))
+        if !allow.waitForExistence(timeout: 4), toggle.value as? String == "0", control.isHittable {
+            control.tap()
+        }
+        XCTAssertTrue(allow.waitForExistence(timeout: 12))
         allow.tap()
         XCTAssertEqual(toggle.value as? String, "1")
 
@@ -101,6 +106,9 @@ import XCTest
         func tap(_ title: String) {
             let item = companion.buttons[title].firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 8), title)
+            XCTAssertTrue(item.wait(for: \.isHittable, toEqual: true, timeout: 5), title)
+            // Wait for the staggered entrance to settle before tapping the sheet.
+            Thread.sleep(forTimeInterval: 0.55)
             item.tap()
         }
         // Even after enabling Full Access the private Maya chat cannot use the extension.
@@ -131,7 +139,7 @@ import XCTest
             XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 6))
             companion.activate()
         }
-        visitSettings()
+        if !companion.buttons["Next"].waitForExistence(timeout: 2) { visitSettings() }
         tap("Next")
         let field = companion.descendants(matching: .any)["live.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 6))
