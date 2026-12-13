@@ -138,6 +138,151 @@ private final class SelectionAI: URLProtocol {
 }
 
 final class SelectionTests: XCTestCase {
+    @MainActor func testSavedInlineContextDiesBeforeGuidanceInProtectedFields() async throws {
+        for secure in [false, true] {
+            let f = try HighlightFixture()
+            let (person, _) = try matchedScreen(f)
+            defer { try? SavedChatStore.keychain.remove(id: person.id); f.close() }
+            let offer = try XCTUnwrap(f.state.historyOffer)
+            f.state.useOfferedHistory(id: offer.id)
+            try await f.settle { f.state.chat.coaching != nil }
+            let count = f.requests.count
+            if secure { f.host.proxy.isSecureTextEntry = true }
+            else { f.host.proxy.keyboardType = .emailAddress }
+            f.state.requestGuidance()
+            XCTAssertNil(f.state.chat.replyContext)
+            XCTAssertFalse(f.state.chat.thinking)
+            XCTAssertNil(f.state.preferredChat)
+            f.host.proxy.keyboardType = .default
+            f.host.proxy.isSecureTextEntry = false
+            f.state.requestGuidance()
+            XCTAssertFalse(f.state.chat.thinking)
+            XCTAssertEqual(f.requests.count, count)
+        }
+    }
+
+    @MainActor func testAddressChangesCancelQueuedInsertionAndRestoreDraft() async throws {
+        for replace in [false, true] {
+            let store = SavedChatStore.keychain
+            let person = recentPerson()
+            try store.save(person)
+            let current = try store.setAddressForm(.feminine, in: person)
+            let f = try HighlightFixture()
+            defer { try? store.remove(id: person.id); f.close() }
+            let draft = replace ? "my own draft" : ""
+            f.host.proxy.field.text = draft
+            f.state.sync()
+            f.state.openReply()
+            f.state.loadSavedChats()
+            f.state.reply(to: "Which entrance should I use?", savedChat: person.id)
+            try await f.settle { f.state.chat.coaching != nil }
+            XCTAssertTrue(try XCTUnwrap(f.requests.last).contains("feminine singular"))
+            let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            f.state.chooseReply(suggestion.reply, captureID: nil)
+            if replace {
+                let choice = try XCTUnwrap(f.state.placement)
+                f.host.proxy.afterFirstDeletion = {
+                    _ = try? store.setAddressForm(.group, in: current)
+                }
+                f.state.confirmPlacement(id: choice.id, replace: true)
+            } else {
+                _ = try store.setAddressForm(.group, in: current)
+            }
+            try await f.settle { !f.state.editing }
+            XCTAssertEqual(try store.load(id: person.id)?.addressForm, .group)
+            XCTAssertEqual(f.host.proxy.field.text, draft)
+            XCTAssertNil(f.state.preferredChat)
+            XCTAssertNil(f.state.chat.replyContext)
+            XCTAssertFalse(f.state.canRemember)
+        }
+    }
+
+    @MainActor func testNewDuplicateRequiresChoosingFromRefreshedRows() async throws {
+        let store = SavedChatStore.keychain
+        let first = recentPerson()
+        var other = SavedChat(name: "MIRA")
+        other.add(.me, "The east door is unlocked", language: .en)
+        defer { try? store.remove(id: first.id); try? store.remove(id: other.id) }
+        let f = try await editedSuggestion(for: first)
+        defer { f.close() }
+        f.host.proxy.field.text = ""
+        f.state.sync()
+        f.state.openReply()
+        XCTAssertEqual(f.state.preferredChat?.id, first.id)
+        let count = f.requests.count
+        try store.save(other)
+        try store.setAddressForm(.masculine, in: other)
+        f.state.reply(to: "Which entrance should I use?", savedChat: first.id)
+        XCTAssertNil(f.state.preferredChat)
+        XCTAssertNil(f.state.chat.replyContext)
+        XCTAssertFalse(f.state.chat.thinking)
+        XCTAssertEqual(f.requests.count, count)
+        f.state.loadSavedChats()
+        f.state.reply(to: "Which entrance should I use?", savedChat: other.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.requests.count, count + 1)
+        let request = try XCTUnwrap(f.requests.last)
+        XCTAssertTrue(request.contains("east door"))
+        XCTAssertTrue(request.contains("masculine singular"))
+        XCTAssertFalse(request.contains("west entrance"))
+        XCTAssertNil(f.state.preferredChat)
+    }
+
+    @MainActor func testManualScreenshotPickerCannotApproveLateDuplicate() throws {
+        let f = try HighlightFixture()
+        let (person, shot) = try matchedScreen(f, automatic: false)
+        let duplicate = SavedChat(name: "mira")
+        let store = SavedChatStore.keychain
+        defer {
+            try? store.remove(id: person.id)
+            try? store.remove(id: duplicate.id)
+            _ = try? ChatCaptureInbox.consume(shot)
+            f.close()
+        }
+        f.state.openCaptureReview()
+        f.state.loadSavedChats()
+        try store.save(duplicate)
+        XCTAssertFalse(f.state.attachCaptureChat(id: person.id, to: shot.id))
+        XCTAssertNil(f.state.captureAttachment)
+        XCTAssertTrue(f.requests.isEmpty)
+        f.state.loadSavedChats()
+        XCTAssertTrue(f.state.attachCaptureChat(id: person.id, to: shot.id))
+        try store.setAddressForm(.group, in: person)
+        f.state.replyToCapture(id: shot.id, archiveID: person.id)
+        XCTAssertNil(f.state.captureAttachment)
+        XCTAssertTrue(f.requests.isEmpty)
+        XCTAssertEqual(try ChatCaptureInbox.latest(), shot)
+    }
+
+    @MainActor func testLooseScreenshotCannotMakeAnOldQuestionCurrent() async throws {
+        let f = try HighlightFixture()
+        let store = SavedChatStore.keychain
+        var person = SavedChat(name: "Mira")
+        person.add(.me, "Should I cancel the trip?", language: .en)
+        try store.save(person)
+        try store.setAddressForm(.group, in: person)
+        let shot = ChatCapture(title: person.name, lines: [.init(speaker: .them, text: "yeah 😅")])
+        defer { try? store.remove(id: person.id); _ = try? ChatCaptureInbox.consume(shot); f.close() }
+        try ChatCaptureInbox.publish(shot)
+        f.state.refreshCapture(force: true)
+        f.state.openCaptureReview()
+        f.state.loadSavedChats()
+        XCTAssertTrue(f.state.attachCaptureChat(id: person.id, to: shot.id))
+        f.state.replyToCapture(id: shot.id, archiveID: person.id)
+        XCTAssertFalse(f.state.chat.thinking)
+        XCTAssertEqual(f.state.chat.coachError, KeyboardState.missingQuestion)
+        guard f.state.chat.coachError == KeyboardState.missingQuestion else { return }
+        XCTAssertTrue(f.requests.isEmpty)
+        f.state.supplyQuestion("Should I bring a raincoat?", for: "yeah 😅")
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.requests.count, 1)
+        let request = try XCTUnwrap(f.requests.last)
+        XCTAssertTrue(request.contains("bring a raincoat"))
+        XCTAssertFalse(request.contains("cancel the trip"))
+        XCTAssertFalse(request.contains(SavedChat.AddressForm.group.instruction))
+        XCTAssertNil(f.state.captureHistoryName)
+    }
+
     @MainActor func testErasingASettledEditWithdrawsItsObservation() async throws {
         let owner = try Vault.captureContext()
         let old = try EditMemory.load()

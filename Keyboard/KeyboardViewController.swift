@@ -26,6 +26,7 @@ final class KeyboardState: ObservableObject {
         let recipient: SavedChat?
         let field: DraftExcerpt
         let selectionID: UUID?
+        var shownChatIDs: Set<UUID> = []
     }
 
     /// Local only. The host can expose just a suffix of a longer draft.
@@ -716,6 +717,16 @@ final class KeyboardState: ObservableObject {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
         let field = capture()
+        // The host may change the kind of input without moving the caret,
+        // or briefly expose no document at all. Never carry saved history
+        // through that transition, even if the empty field later looks alike.
+        if !editing, confirmedChat != nil || preferredChat != nil || captureAttachment != nil ||
+            !savedChats.isEmpty || pasteReview?.recipient != nil,
+           field == nil || !selectionFieldAllowed() {
+            close()
+            clearAssist()
+            return
+        }
         observeInsertionEdit(field, key: key)
         observeDraft(field, key: key)
         let afterKeyEdit: Bool
@@ -855,6 +866,7 @@ final class KeyboardState: ObservableObject {
         guard !ClipboardFilter.allows(message) else { return false }
         sync()
         guard !editing, owner?.hasFullAccess == true, let field = capture() else { return true }
+        let shownChatIDs = Set(savedChats.map(\.id))
         markClipboardHandled()
         clearReplyEdit()
         clearAssist()
@@ -867,7 +879,8 @@ final class KeyboardState: ObservableObject {
         replying = true
         document = field.document
         contextStarted = Date()
-        pasteReview = PasteReview(text: message, recipient: recipient, field: field, selectionID: nil)
+        pasteReview = PasteReview(text: message, recipient: recipient, field: field, selectionID: nil,
+                                  shownChatIDs: shownChatIDs)
         return true
     }
 
@@ -879,7 +892,7 @@ final class KeyboardState: ObservableObject {
         pasteReview = nil
         if let recipient = review.recipient {
             savedChats = [recipient]
-            reply(to: review.text, savedChat: recipient.id, approved: true)
+            reply(to: review.text, savedChat: recipient.id, approved: true, shownChatIDs: review.shownChatIDs)
         } else {
             receiveIncoming(review.text)
         }
@@ -1634,10 +1647,7 @@ final class KeyboardState: ObservableObject {
         guard let review = captureReview, review.id == captureID,
               let preview = savedChats.first(where: { $0.id == id }) else { return false }
         do {
-            guard try savedChatStore.load(id: id) == preview else {
-                loadSavedChats()
-                throw TranslateIssue("This saved chat changed. Review it and choose it again.")
-            }
+            try validateChatChoice(preview)
             captureNotice = nil
             captureAttachment = makeCaptureAttachment(chat: preview, review: review)
             return true
@@ -1727,6 +1737,12 @@ final class KeyboardState: ObservableObject {
                     captureNotice = "Used once. Your saved chat hasn’t changed."
                 case .alreadyIncluded:
                     captureNotice = "These messages are already in the saved chat."
+                case .noReliableOverlap where review.needsQuestion:
+                    // A name match cannot make an old question the one they
+                    // just answered. Ask for the missing exchange locally.
+                    history = screen
+                    selected = nil
+                    captureHistoryName = nil
                 case .noReliableOverlap:
                     unstitchedScreenTurns = screen.turns.count
                     captureNotice = "Combined the messages for this reply only."
@@ -1824,6 +1840,10 @@ final class KeyboardState: ObservableObject {
         }
         do {
             savedChats = try savedChatStore.list()
+            if let preferredChat, !savedChats.contains(preferredChat) ||
+                !CaptureContinuation.hasUniqueName(preferredChat, among: savedChats) {
+                self.preferredChat = nil
+            }
             savedChatsError = nil
         } catch { savedChatsError = error.localizedDescription }
     }
@@ -1832,7 +1852,20 @@ final class KeyboardState: ObservableObject {
         reply(to: text, savedChat: id, approved: false)
     }
 
-    private func reply(to text: String?, savedChat id: UUID?, approved: Bool) {
+    // A name-only shortcut can become ambiguous between drawing the row
+    // and tapping it. An explicit choice from disambiguated rows remains valid.
+    private func validateChatChoice(_ preview: SavedChat, shownChatIDs: Set<UUID>? = nil) throws {
+        let shown = shownChatIDs ?? Set(savedChats.map(\.id))
+        let current = try savedChatStore.list()
+        savedChats = current
+        guard current.contains(preview),
+              CaptureContinuation.hasUniqueName(preview, among: current.filter { !shown.contains($0.id) }) else {
+            preferredChat = nil
+            throw TranslateIssue("Saved chats changed. Check the conversation and choose it again.")
+        }
+    }
+
+    private func reply(to text: String?, savedChat id: UUID?, approved: Bool, shownChatIDs: Set<UUID>? = nil) {
         guard profileIsCurrent() else { return }
         sync()
         // A system paste callback may arrive after the compose field changed.
@@ -1862,13 +1895,12 @@ final class KeyboardState: ObservableObject {
         contextStarted = Date()
         confirmedChat = nil
         savedChatID = id
-        let shortcut = preferredChat.flatMap { $0.id == id ? $0 : nil }
-        savedChatName = id.flatMap { selectedID in savedChats.first(where: { $0.id == selectedID })?.name } ?? shortcut?.name
+        savedChatName = preview?.name
         guard (replyInput?.count ?? 0) <= 6_000 else {
             chat.coachError = "Paste a message up to 6,000 characters."
             return
         }
-        guard let id else {
+        guard let selected = preview else {
             guard let replyInput else { return }
             preferredChat = nil
             chatLanguage = LanguageDetector.confidentLanguage(in: replyInput)
@@ -1878,20 +1910,7 @@ final class KeyboardState: ObservableObject {
             return
         }
         do {
-            guard let selected = try savedChatStore.load(id: id) else {
-                savedChats.removeAll { $0.id == id }
-                if preferredChat?.id == id { preferredChat = nil }
-                savedChatID = nil
-                savedChatName = nil
-                throw TranslateIssue("This saved chat was removed. Choose another chat.")
-            }
-            guard selected == preview else {
-                preferredChat = nil
-                savedChatID = nil
-                savedChatName = nil
-                loadSavedChats()
-                throw TranslateIssue("This saved chat changed. Choose it again to use the update.")
-            }
+            try validateChatChoice(selected, shownChatIDs: shownChatIDs)
             savedChatName = selected.name
             confirmedChat = selected
             // A paste supplies context once. It is not consent to extend the archive.
@@ -1904,7 +1923,12 @@ final class KeyboardState: ObservableObject {
                 if LanguageDetector.containsArabizi(replyAnchorText) { chatLanguage = nil }
                 showReplyMeaning(replyAnchorText)
             }
-        } catch { chat.coachError = error.localizedDescription }
+        } catch {
+            savedChatID = nil
+            savedChatName = nil
+            preferredChat = nil
+            chat.coachError = error.localizedDescription
+        }
     }
 
     // An isolated "yeah" doesn't identify a conversation. A user can supply
@@ -2014,7 +2038,9 @@ final class KeyboardState: ObservableObject {
     }
 
     private func validateInsertion(anchor: DraftExcerpt, captureID: UUID?, isReply: Bool) throws {
-        guard self.anchor == anchor, profileIsCurrent() else { throw CancellationError() }
+        guard self.anchor == anchor, profileIsCurrent(), !expireContext(verifySaved: true) else {
+            throw CancellationError()
+        }
         guard owner?.hasFullAccess == true, owner?.textDocumentProxy.isSecureTextEntry != true else {
             close()
             clearAssist()
