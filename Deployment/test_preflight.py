@@ -225,5 +225,48 @@ class ActivationTests(unittest.TestCase):
             check_activation.validate_routes(template)
 
 
+class SponsorshipTests(unittest.TestCase):
+    def setUp(self):
+        self.live = dict(EnableAfterReview="yes", EuropeanProjectVerified="true",
+                         AlarmTopicName="private-notices")
+        self.rollback = json.dumps(entries(**self.live)).encode()
+        self.digest = hashlib.sha256(self.rollback).hexdigest()
+
+    def verify(self, cap="20", builds="270,271", app="271", changes=None, rollback=None):
+        values = {**self.live, "DailyPractice": cap, "PracticeBuilds": builds, **(changes or {})}
+        proposed = json.dumps(entries(**values)[::-1]).encode()
+        check_activation.validate_sponsorship(proposed, rollback or self.rollback, activation_sha256=self.digest,
+                                              daily_practice=cap, practice_builds=builds, build=app)
+
+    def test_sponsorship_requires_an_approved_cap_inside_the_global_limit(self):
+        for cap in ("1", "20", "100"):
+            self.verify(cap)
+        for cap in ("", "0", "01", "-1", "0.5", "101", "1001", "3e1"):
+            with self.subTest(cap=cap), self.assertRaises(ValueError):
+                self.verify(cap)
+
+    def test_requires_reviewed_testflight_build_in_exact_list(self):
+        self.verify(builds="271")
+        self.verify(builds=",".join(str(n) for n in range(270, 280)))
+        for builds in ("off", "*", "271,271", "271,0", "0271", "271, 272", "271,1.1", "271,1000000000",
+                       "1271", "271,", ",".join(str(n) for n in range(270, 281))):
+            with self.subTest(builds=builds), self.assertRaises(ValueError):
+                self.verify(builds=builds)
+
+    def test_sponsorship_preserves_active_settings_and_rollback(self):
+        for change in (dict(PracticeBuilds="271,272"), dict(DailyPractice="21"), dict(DailyRequests="101"),
+                       dict(AlarmTopicName="other"), dict(EnableAfterReview="no"), dict(EuropeanProjectVerified="false"),
+                       dict(TesterGroup=VALUES["OperatorGroup"]), dict(APPLE_PRODUCT_ID="product")):
+            with self.subTest(keys=list(change)), self.assertRaises(ValueError):
+                self.verify(changes=change)
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.verify(rollback=self.rollback + b" ")
+        for change in (dict(PracticeBuilds="270"), dict(DailyPractice="1")):
+            rollback = json.dumps(entries(**self.live, **change)).encode()
+            self.digest = hashlib.sha256(rollback).hexdigest()
+            with self.assertRaisesRegex(ValueError, "disable"):
+                self.verify(rollback=rollback)
+
+
 if __name__ == "__main__":
     unittest.main()

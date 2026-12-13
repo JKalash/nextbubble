@@ -35,6 +35,24 @@ Budget separately for model calls, operator access, DNS, registry storage and sc
 
 Apply the updated schema and runtime grants before starting a task, even with sponsorship disabled. The initial preflight takes 15 explicit parameters, including `DailyPractice=0` and `PracticeBuilds=off`. The app flag is independent. The [App Attest pilot guide](../Service/practice.md) covers reviewed TestFlight builds, verification, key retention, caps and rollback. Budget for practice within the daily global limit. A failed sponsored generation still uses a reserved attempt.
 
+### Check a sponsored change and keep the rollback ready
+
+First complete the [unsponsored activation review](#alarm-delivery-review-before-activation). Save its approved parameter file and independently recorded activation SHA-256. This same file restores the active pilot with sponsorship off. For a separate sponsorship review, copy it and change only `DailyPractice` and `PracticeBuilds`. Compare the proposal against the approved daily attempts, the exact list of up to ten distinct builds and the build from the [signed app check](#ios-build). Include overlapping builds during a planned update. Keep room in the shared request allowance for signed-in accounts.
+
+```sh
+python3 -B Deployment/check_activation.py --account "$PILOT_ACCOUNT" \
+  --service-host "$NEXTBUBBLE_SERVICE_HOST" --private-zone "$PILOT_ZONE_ID" \
+  --image "$REVIEWED_ECR_IMAGE_WITH_DIGEST" --topic-name "$REVIEWED_TOPIC_NAME" \
+  --stopped-parameters "$STOPPED_PARAMETERS_FILE" --stopped-sha256 "$APPROVED_STOPPED_SHA256" \
+  --subscription "$REDACTED_SUBSCRIPTION_FILE" --activation-sha256 "$APPROVED_ACTIVATION_SHA256" \
+  --sponsored-parameters "$SPONSORED_PARAMETERS_FILE" --daily-practice "$APPROVED_DAILY_PRACTICE" \
+  --practice-builds "$APPROVED_PRACTICE_BUILDS" --build "$REVIEWED_BUILD" "$ACTIVATION_PARAMETERS_FILE"
+```
+
+Check the proposed digest against the reviewed change set. This offline comparison checks configuration only. Verify a first production App Attest registration and subsequent assertions on the private TestFlight build. Inspect aggregate `sponsored_reserved`, `sponsored_limited` and `sponsored_unverified` counts during the rehearsal. They count committed attempts, rejected budget requests and failed proof or challenge checks respectively. They do not measure dollars or prove how many users completed onboarding.
+
+If an approved build consistently fails verification or spend exceeds the pilot plan, restore the reviewed unsponsored parameters after checking for drift. Keep `DailyPractice=0` and `PracticeBuilds=off`. Confirm that all old tasks have drained, both practice endpoints return 404 on each replacement, and an in-progress exercise can continue offline without charging a signed-in reply. Retain the existing counters and registrations. A full pilot stop also removes alarm coverage and leaves the database running.
+
 ## Login limits
 
 The pilot sets `NB_LOGIN_INGRESS=private-alb` only behind the internal IPv4 load balancer. Its security group must belong exclusively to that balancer. The task accepts port 8080 only from that group. The load balancer appends its observed client address without the port to `X-Forwarded-For`. The app uses only the last address and rejects missing or malformed values. Other installations ignore forwarded addresses and use the socket peer. Never enable this mode on a directly reachable listener.

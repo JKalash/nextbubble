@@ -71,6 +71,8 @@ require(properties("DB")["StorageEncrypted"] is True and properties("DB")["Delet
 checks = [row["Assert"] for row in template["Rules"]["Environment"]["Assertions"]]
 for rule in [
     {"Fn::Equals": [ref("AWS::Region"), "eu-west-1"]},
+    {"Fn::Or": [{"Fn::Equals": [ref("DailyPractice"), "0"]},
+               {"Fn::Not": [{"Fn::Equals": [ref("PracticeBuilds"), "off"]}]}]},
     {"Fn::Not": [{"Fn::Equals": [ref("TesterGroup"), ref("OperatorGroup")]}]},
     {"Fn::EachMemberEquals": [{"Fn::ValueOfAll": ["AWS::EC2::Subnet::Id", "VpcId"]}, ref("Vpc")]},
     {"Fn::Or": [{"Fn::Equals": [ref("EnableAfterReview"), "no"]},
@@ -124,7 +126,8 @@ for item in filters:
             "unexpected aggregate extraction")
 source = (root.parent / "Service/http.mjs").read_text()
 for field in ("'over_5s'", "peak_active:peak", "count('assist_settlement_failed')",
-              "count('translation_interrupted')"):
+              "count('translation_interrupted')", "count('sponsored_reserved')", "count('sponsored_limited')",
+              "count('sponsored_unverified')"):
     require(field in source, "service aggregate contract changed")
 
 worker = (root.parent / "Service/server.mjs").read_text()
