@@ -6,7 +6,7 @@ The current decisions below supersede the original beta sketch. Start with a con
 
 ## Development build under test
 
-Personal development build **278**, source `693e2d2e3b5b`, tagged locally as `iphone-build-278`. The app and both extensions carry that revision. This is a local development build. Public deployment, pricing, trial offers and production translation changes are on hold.
+Personal development build **279**, source `69fc36c11075`, tagged locally as `iphone-build-279`. The app and both extensions carry that revision. This is a local development build. Public deployment, pricing, trial offers and production translation changes are on hold.
 
 | Phase | In this build | Remaining decision or verification |
 | --- | --- | --- |
@@ -33,6 +33,8 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 7. **Measure real usefulness.** Separate readiness, preference and fidelity. Count insertions, observed edits and approximate edit size without text in diagnostics. Measure time to first useful output, cost per insertion and repeat use. Check normal-speed typing, two thumbs, globe, emoji, autocorrection, selection and copy in real apps.
 
 ## Release and business
+
+- [Build 279 evidence](release-readiness.md#local-build-279) covers the reply prompt revision, saved-answer review and sponsored budget checks. Use the live suite after relevant changes, offline tests on every commit and blind review for sendability. The practice exercise collects preferences. It does not establish that personalized translation works.
 
 - [Build 278 evidence](release-readiness.md#local-build-278) covers the practice rewrite, reply direction, hidden questions and the stricter private pilot activation check. Review the combined build before considering distribution.
 - [Build 277 evidence](release-readiness.md#local-build-277) covers local learning, saved chat isolation, paste recovery, the practice allowance and the simulator service contract. Hold the single physical pass for a configured hosted candidate.

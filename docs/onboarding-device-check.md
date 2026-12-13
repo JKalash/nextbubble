@@ -4,7 +4,7 @@ Start with the short pass below. Run the longer checks during the same session i
 
 ## Short acceptance pass
 
-Use a single candidate throughout. The personal build is **278** at `693e2d2e3b5b`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
+Use a single candidate throughout. The personal build is **279** at `69fc36c11075`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
 
 For a single pre-release phone session covering Apple sign-in and sponsorship, wait for the separately configured private TestFlight export. The personal build can verify the keyboard and practice experience. It cannot verify the hosted pilot. For each issue record the step, expected result and what actually happened. Omit real chats and account details.
 
@@ -53,6 +53,8 @@ Use the [private practice checklist](../Service/practice.md#pilot-acceptance) on
 - [ ] While signed in, choose a few details for a group draft. Interrupt connectivity and retry. Confirm the same details stay selected, the private reason remains excluded and no draft is copied until you choose one.
 
 ## Corrections and conversation boundaries
+
+- [ ] Give a fictional contact two style examples that mention a place and meeting later. Ask for replies to a separate vague delay with no agreed plans. Check that the suggestions keep the tone without copying the venue or promising a meeting. If languages differ, verify the explanation is readable in your own language. Ask a fluent reviewer to check the other language separately.
 
 - [ ] Share an invented chat with an older invitation, a new question, “maybe” and “yeah 😅”. Hide the new question. Expect **Add my question**. Supply a different question and check the response uses the two visible answers without reviving the earlier invitation.
 - [ ] Try “we’re done” followed by “please don’t” and “contact me again” from the same person. Expect advice to stop, with no draft. On a separate open invitation, check that **Wrap it up** offers no follow-up question and **Make plans** asks for details without inventing availability.
