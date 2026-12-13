@@ -25,12 +25,12 @@ enum Rehearsal {
             #if NEXTBUBBLE_HOSTED
             guard LiveService.ready, let context = try? Vault.captureContext() else { return .offline }
             if context.hasLogin && LiveSession.approvedToken == nil { return .offline }
-            #if ONBOARDING_TESTS
-            let intro = ProcessInfo.processInfo.environment["PRACTICE_FIXTURE"] == "1"
+            #if ONBOARDING_TESTS && targetEnvironment(simulator)
+            let intro = true
             #else
             let intro = Bundle.main.object(forInfoDictionaryKey: "NBSponsoredPractice") as? String == "YES"
             #endif
-            if intro { return .sponsored }
+            if intro && PracticeAttestation.supported { return .sponsored }
             return LiveSession.approvedToken == nil ? .offline : .account
             #else
             return (try? Vault.load().liveRepliesAvailable) == true ? .direct : .offline
@@ -41,7 +41,7 @@ enum Rehearsal {
             switch self {
             case .offline: return "You can write both sides without AI. Practice stays on this screen."
             case .direct: return "Practice uses API credit from your OpenAI connection."
-            case .sponsored: return "NextBubble covers this practice. A random installation ID counts attempts separately from your daily allowance."
+            case .sponsored: return "NextBubble covers this practice. Apple verifies the app. NextBubble counts free attempts using a key unique to this installation."
             case .account: return "Each practice request uses one reply from your allowance."
             }
         }
@@ -59,18 +59,7 @@ enum Rehearsal {
          "history":lines.prefix(end).map { ["speaker":$0.mine ? ($0.assisted ? "assisted" : "me") : "them","text":$0.text] }]
     }
 
-    #if NEXTBUBBLE_HOSTED
-    private static func installation() throws -> String {
-        let service = "NextBubble Intro"
-        let key = LiveService.host
-        if let id = try Vault.load(UUID.self, account: key, service: service) { return id.uuidString }
-        _ = try Vault.insertRevisioned(UUID(), account: key, service: service)
-        guard let id = try Vault.load(UUID.self, account: key, service: service) else {
-            throw TranslateIssue("Couldn’t open practice.")
-        }
-        return id.uuidString
-    }
-    #else
+    #if !NEXTBUBBLE_HOSTED
     static func direct(_ action: Help, input: AIClient.Object, language: ChatLanguage, base: ChatLanguage,
                        client: AIClient) throws -> URLRequest {
         guard client.settings.liveRepliesAvailable else { throw TranslateIssue(AIClient.connectionHint) }
@@ -162,15 +151,22 @@ enum Rehearsal {
                          lines: [Line], draft: String, cues: [WritingCue], route: Route,
                          owner: Vault.CaptureContext) async throws -> [Option] {
         let input = payload(action, scene: scene, language: language, base: base, lines: lines, draft: draft, cues: cues)
+        #if NEXTBUBBLE_HOSTED
+        if route == .sponsored {
+            let bytes = try owner.withCurrent {
+                guard route == Route.current() else { throw TranslateIssue("Practice connection changed.") }
+                return try JSONSerialization.data(withJSONObject: input)
+            }
+            let data = try await PracticeAttestation.shared.submit(bytes, owner: owner)
+            return try owner.withCurrent {
+                try decode(data, action: action, language: language, base: base, draft: draft)
+            }
+        }
+        #endif
         let (client,request): (AIClient, URLRequest) = try owner.withCurrent {
             guard route == Route.current(), route != .offline else { throw TranslateIssue("Practice connection changed.") }
             let client = AIClient(settings: try Vault.load(), voice: nil)
             #if NEXTBUBBLE_HOSTED
-            if route == .sponsored {
-                var request = try LiveService.request("practice", data: input)
-                request.setValue(try installation(), forHTTPHeaderField: "X-Practice-Installation")
-                return (client,request)
-            }
             return (client,try client.approvedRequest(input))
             #else
             return (client,try direct(action, input: input, language: language, base: base, client: client))

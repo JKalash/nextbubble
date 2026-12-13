@@ -2,6 +2,10 @@
 #error("Test account fixtures belong only in the isolated simulator host")
 #endif
 import Foundation
+#if ONBOARDING_TESTS
+import CryptoKit
+import DeviceCheck
+#endif
 import UIKit
 
 // Each test chooses a distinct host. Its fake session can survive a relaunch in
@@ -83,6 +87,52 @@ final class AccountFixture: URLProtocol {
     private static var limitedChallenge = true
     private static var limitedExchange = true
 
+    #if ONBOARDING_TESTS
+    // Hash echoes are test-only. This entire file refuses to compile for devices,
+    // and the isolated URLProtocol rejects real hosts before reading any data.
+    final class PracticeDevice {
+        private var generated = false
+        private var interrupted: Data?
+        func generateKey() async throws -> String {
+            precondition(!generated && host.hasSuffix(".invalid"))
+            generated = true
+            return practiceID
+        }
+        func attestKey(_ key: String, clientDataHash: Data) async throws -> Data {
+            precondition(key == practiceID)
+            if let interrupted {
+                precondition(interrupted == clientDataHash, "Apple retry must use the same challenge")
+            } else {
+                interrupted = clientDataHash
+                throw DCError(.serverUnavailable)
+            }
+            return clientDataHash
+        }
+        func generateAssertion(_ key: String, clientDataHash: Data) async throws -> Data {
+            precondition(key == practiceID)
+            return clientDataHash
+        }
+    }
+
+    private static let practiceID = Data(repeating: 255, count: 32).base64EncodedString()
+    private static var pendingNonce: String?
+    private static var registered = false
+
+    private func practiceBody() -> [String:String] {
+        precondition(ProcessInfo.processInfo.environment["PRACTICE_FIXTURE"] == "1")
+        precondition(request.url?.scheme == "https")
+        precondition(request.value(forHTTPHeaderField: "Authorization") == nil)
+        precondition(request.value(forHTTPHeaderField: "X-Practice-Installation") == nil)
+        if let body = request.httpBody {
+            return try! JSONDecoder().decode([String:String].self, from: body)
+        }
+        let stream = request.httpBodyStream!
+        stream.open()
+        defer { stream.close() }
+        return try! JSONSerialization.jsonObject(with: stream) as! [String:String]
+    }
+    #endif
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
@@ -101,20 +151,30 @@ final class AccountFixture: URLProtocol {
             client?.urlProtocolDidFinishLoading(self)
         }
         switch (request.httpMethod, url.path) {
+        #if ONBOARDING_TESTS
+        case ("POST", "/v1/practice/challenge"):
+            precondition(practiceBody() == ["keyId": Self.practiceID])
+            precondition(Self.pendingNonce == nil)
+            let nonce = Data(SHA256.hash(data: Data(UUID().uuidString.utf8))).base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+            Self.pendingNonce = nonce
+            send(["challenge": nonce, "registered": Self.registered])
         case ("POST", "/v1/practice"):
-            precondition(ProcessInfo.processInfo.environment["PRACTICE_FIXTURE"] == "1")
-            precondition(request.value(forHTTPHeaderField: "Authorization") == nil)
-            precondition(UUID(uuidString: request.value(forHTTPHeaderField: "X-Practice-Installation") ?? "") != nil)
-            let json: Any
-            if let body = request.httpBody {
-                json = try! JSONSerialization.jsonObject(with: body)
-            } else {
-                let stream = request.httpBodyStream!
-                stream.open()
-                defer { stream.close() }
-                json = try! JSONSerialization.jsonObject(with: stream)
+            let envelope = practiceBody()
+            let nonce = Self.pendingNonce!
+            Self.pendingNonce = nil
+            let payload = Data(base64Encoded: envelope["payload"]!)!
+            let text = String(decoding: payload, as: UTF8.self)
+            let signed = ["NextBubble.practice.v1", nonce, text].joined(separator: "\n")
+            var expected = ["keyId": Self.practiceID, "challenge": nonce, "payload": payload.base64EncodedString(),
+                            "assertion": Data(SHA256.hash(data: Data(signed.utf8))).base64EncodedString()]
+            if !Self.registered {
+                expected["attestation"] = Data(SHA256.hash(data: Data(nonce.utf8))).base64EncodedString()
             }
-            let input = json as! [String:Any]
+            precondition(envelope == expected, "Wrong proof, signed bytes, challenge, or registration state")
+            Self.registered = true
+            let input = try! JSONSerialization.jsonObject(with: payload) as! [String:Any]
             precondition(Set(input.keys) == ["kind","practice","primary","language","history","draft","scene","styleHints"])
             let history = input["history"] as! [[String:String]]
             let action = input["practice"] as! String
@@ -132,6 +192,7 @@ final class AccountFixture: URLProtocol {
             }
             let content = String(decoding: try! JSONSerialization.data(withJSONObject: value), as: UTF8.self)
             send(["choices":[["message":["content":content]]]])
+        #endif
         case ("POST", "/v1/challenge"):
             if Self.host.hasPrefix("limited-"), Self.limitedChallenge {
                 Self.limitedChallenge = false

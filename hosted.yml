@@ -12,5 +12,11 @@ targets:
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Config/Hosted.entitlements
+      configs:
+        Debug:
+          NB_APP_ATTEST_ENVIRONMENT: development
+        Release:
+          NB_APP_ATTEST_ENVIRONMENT: production
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PRACTICE_PRODUCTION"
   NextBubbleKeyboard:
     sources: [Hosted/Shared]
