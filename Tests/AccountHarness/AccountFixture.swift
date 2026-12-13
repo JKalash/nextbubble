@@ -26,6 +26,18 @@ final class AccountFixture: URLProtocol {
             UserDefaults.standard.set(false, forKey: "companionSeenDemo")
             UserDefaults.standard.set(false, forKey: "onboardingSetupActive")
         }
+        if host.hasPrefix("reaction-edits-") {
+            precondition(LiveSession.current() == nil)
+            if ProcessInfo.processInfo.environment["SEED_EDITS"] == "1" {
+                try! EditMemory.update(owner: Vault.captureContext()) { memory in
+                    memory.setEnabled(true)
+                    for text in ["see you at the show", "save me a seat"] {
+                        memory.learn(.init(source: .reply, language: .en, before: text + " 😅", after: text)!)
+                    }
+                }
+            }
+            return
+        }
         if host.hasPrefix("setupcheck-") || host.hasPrefix("freshsetup-") {
             // The simulator retains offline preferences and checks across test runs.
             precondition(LiveSession.current() == nil)

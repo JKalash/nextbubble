@@ -233,7 +233,7 @@ struct VoiceSettingsView: View {
         let groups = Dictionary(grouping: memory.pairs, by: \.group)
         ForEach(groups.keys.sorted(), id: \.self) { name in
             if let pairs = groups[name], let example = pairs.first {
-                DisclosureGroup("\(name) · \(pairs.count) edits") {
+                DisclosureGroup("\(name) · \(pairs.count) " + (pairs.count == 1 ? "edit" : "edits")) {
                     if let preference = memory.reactionPreference(language: example.language, mixed: example.mixed) {
                         Label(preference == .noEmoji ? "Suggest fewer emoji" : "Use emoji when they fit",
                               systemImage: "face.smiling")
