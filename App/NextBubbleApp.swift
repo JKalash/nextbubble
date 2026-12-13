@@ -206,6 +206,16 @@ struct HomeView: View {
         if case .lesson = path.last { path.removeLast() }
     }
 
+    // Learning controls and privacy cross-link. Reuse an existing editor
+    // instead of keeping a second, independently editable copy of its text.
+    private func showLearningPage(_ page: CompanionRoute) {
+        if let index = path.firstIndex(of: page) {
+            path.removeSubrange((index + 1)...)
+        } else {
+            path.append(page)
+        }
+    }
+
     @ViewBuilder private func destination(_ route: CompanionRoute) -> some View {
         switch route {
         case .demo:
@@ -235,9 +245,9 @@ struct HomeView: View {
                 Text("Couldn’t open saved conversations. Unlock your iPhone and try again.")
             }
         case .voice:
-            VoiceSettingsView()
+            VoiceSettingsView { showLearningPage(.settings) }
         case .privacy:
-            CompanionPrivacyView()
+            CompanionPrivacyView { showLearningPage(.voice) }
         case .settings:
             SettingsView()
         case .connection:

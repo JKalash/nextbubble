@@ -346,6 +346,62 @@ import XCTest
         XCTAssertEqual(field.value as? String, "just one then home")
     }
 
+    func testDeletedExamplesStayDeletedWhenGoingBack() {
+        // Use an isolated profile that persists. The freshsetup fixture
+        // deliberately resets preferences on every launch.
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "examples-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(true)
+        tap("What it knows")
+        let prompt = app.staticTexts["What would you text back?"]
+        let field = app.descendants(matching: .any)["voice.examples"].firstMatch
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        field.tap()
+        let old = "just one then home"
+        field.typeText(old)
+        tap("Save examples")
+        XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
+
+        tap("Learning controls")
+        tap("Privacy and data")
+        let link = app.buttons["What it knows"]
+        for _ in 0..<5 where !link.exists || !link.isHittable { app.swipeUp() }
+        XCTAssertTrue(link.waitForExistence(timeout: 4))
+        link.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, old)
+        tap("Delete my examples")
+        tap("Keep examples")
+        XCTAssertEqual(field.value as? String, old)
+        tap("Delete my examples")
+        tap("Delete examples")
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+
+        // Privacy must return to the existing editor. A single Back now
+        // reaches Home instead of revealing a stale instance underneath.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["What it does"].waitForExistence(timeout: 4))
+        tap("What it knows")
+        XCTAssertTrue(prompt.waitForExistence(timeout: 4))
+        if !field.isHittable { app.swipeUp() }
+        field.tap()
+        field.typeText("maybe later")
+        XCTAssertTrue(app.buttons["Save examples"].waitForExistence(timeout: 4))
+        let save = app.buttons["Save examples"]
+        XCTAssertTrue(save.isHittable)
+        XCTAssertTrue(field.isHittable)
+        XCTAssertLessThanOrEqual(field.frame.maxY, save.frame.minY)
+        let disclosure = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Saved examples can go to OpenAI'")).firstMatch
+        XCTAssertTrue(disclosure.exists)
+        XCTAssertLessThanOrEqual(disclosure.frame.maxY, field.frame.minY)
+        tap("Save examples")
+        XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        tap("What it knows")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "maybe later")
+    }
+
     func testFirstShareBeforeSetup() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "firstshare-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["SETUP_FIXTURE"] = "missing"

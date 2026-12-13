@@ -299,6 +299,7 @@ private struct EditHistory: View {
 }
 
 struct VoiceSettingsView: View {
+    let showLearningControls: () -> Void
     @State private var habits = TypingStyle()
     @State private var memory = EditMemory()
     @State private var forgetEdits = false
@@ -308,6 +309,7 @@ struct VoiceSettingsView: View {
     @Environment(\.scenePhase) private var phase
     @State private var owner: Vault.CaptureContext?
     @State private var examples = ""
+    @State private var deleteExamples = false
     @State private var saved = ""
     @State private var chats: [SavedChat] = []
     @State private var error: String?
@@ -316,7 +318,28 @@ struct VoiceSettingsView: View {
     @State private var showPreviews = false
     @State private var pendingUntil: Date?
 
+    @FocusState private var editingExamples: Bool
+
     var body: some View {
+        ScrollViewReader { reader in
+            voiceContent
+                .onChange(of: editingExamples) { _, focused in
+                    if focused { reader.scrollTo("voice.examples", anchor: .center) }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    if editingExamples { reader.scrollTo("voice.examples", anchor: .center) }
+                }
+        }
+        .navigationTitle("").navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $practice, onDismiss: refresh) { VoiceStudio() }
+        .onAppear(perform: refresh)
+        .onDisappear { showPreviews = false }
+        .onChange(of: phase) { _, value in
+            if value == .active { refresh() } else { showPreviews = false }
+        }
+    }
+
+    private var voiceContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 QuietHeader(title: "What it knows",
@@ -332,7 +355,7 @@ struct VoiceSettingsView: View {
                         Divider()
                         learnedVoice
                         typingSummary
-                        NavigationLink(value: CompanionRoute.settings) {
+                        Button(action: showLearningControls) {
                             CompanionAction(title: "Learning controls", detail: learningSummary)
                         }.buttonStyle(.plain)
                     }
@@ -347,12 +370,16 @@ struct VoiceSettingsView: View {
         .foregroundStyle(Quiet.ink)
         .tint(Quiet.teal)
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("").navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $practice, onDismiss: refresh) { VoiceStudio() }
-        .onAppear(perform: refresh)
-        .onDisappear { showPreviews = false }
-        .onChange(of: phase) { _, value in
-            if value == .active { refresh() } else { showPreviews = false }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if loaded && examples != saved {
+                VStack(spacing: 8) {
+                    if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
+                    Button("Save examples") { save(examples) }.buttonStyle(TourPill(teal: true))
+                }
+                .padding(.horizontal, 18).padding(.vertical, 10)
+                .frame(maxWidth: 570)
+                .background(Quiet.paper)
+            }
         }
     }
 
@@ -453,16 +480,25 @@ struct VoiceSettingsView: View {
                         .font(Quiet.text).foregroundStyle(Quiet.muted)
                 }
             }
+            Text("Saved examples can go to OpenAI with live replies and draft translations. Use wording that fits any chat. Add up to 40 messages, one per line. Leave out passwords and codes.")
+                .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                .fixedSize(horizontal: false, vertical: true)
             TextField("Your own wording", text: $examples, axis: .vertical)
+                .focused($editingExamples)
                 .accessibilityIdentifier("voice.examples")
+                .id("voice.examples")
                 .lineLimit(3...8).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .padding(12).background(Quiet.paper, in: RoundedRectangle(cornerRadius: 12))
                 .disabled(!loaded)
-            Text("Only save words you’d use across chats. Use one message per line. Up to 40 saved examples can go to OpenAI with live replies and draft translations. Leave out passwords and codes.")
-                .font(Quiet.caption).foregroundStyle(Quiet.muted)
-            if examples != saved {
-                Button("Save examples", action: save).buttonStyle(.borderedProminent)
-                if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
+            if !saved.isEmpty && examples == saved {
+                Button("Delete my examples", role: .destructive) { deleteExamples = true }
+                    .frame(minHeight: 44)
+                    .alert("Delete the examples you added for every chat?", isPresented: $deleteExamples) {
+                        Button("Delete examples", role: .destructive) { save("") }
+                        Button("Keep examples", role: .cancel) {}
+                    } message: {
+                        Text("This leaves saved conversations, wording for individual people and automatic learning unchanged.")
+                    }
             }
         }
     }
@@ -554,9 +590,13 @@ struct VoiceSettingsView: View {
             try context.withCurrent {
                 habits = try TypingStyle.load()
                 memory = try EditMemory.load()
-                if !loaded || owner != context {
-                    examples = try Vault.load().myTexts
-                    saved = examples
+                // A second editor can remove examples under the same profile.
+                // Keep an unsaved draft only while its stored baseline is current.
+                let current = try Vault.load().myTexts
+                if !loaded || owner != context || saved != current {
+                    deleteExamples = false
+                    examples = current
+                    saved = current
                     owner = context
                     loaded = true
                 }
@@ -580,7 +620,7 @@ struct VoiceSettingsView: View {
         }
     }
 
-    private func save() {
+    private func save(_ examples: String) {
         guard let owner else { return }
         do {
             guard examples.split(maxSplits: 40, whereSeparator: \.isNewline).count <= 40 else {
@@ -589,13 +629,18 @@ struct VoiceSettingsView: View {
             _ = try VoiceLearning.generalExamples(examples)
             try owner.withCurrent {
                 var preferences = try Vault.load()
+                guard preferences.myTexts == saved else {
+                    throw TranslateIssue("Your examples changed. Check the latest wording before saving.")
+                }
                 preferences.myTexts = examples
                 try Vault.save(preferences)
             }
+            editingExamples = false
+            self.examples = examples
             saved = examples
             error = nil
         } catch {
-            if (try? Vault.captureContext()) != owner { refresh() }
+            refresh()
             self.error = error.localizedDescription
         }
     }
@@ -684,6 +729,7 @@ struct ChatVoiceView: View {
 }
 
 struct CompanionPrivacyView: View {
+    let showVoice: () -> Void
     #if NEXTBUBBLE_HOSTED
     @Environment(\.scenePhase) private var phase
     @State private var sharing: Sharing?
@@ -779,7 +825,15 @@ struct CompanionPrivacyView: View {
                 detail("Learning from edits", "If you turn this on, NextBubble keeps up to 40 edited suggestions and your versions, even unsent ones. Edits expire after 90 days. Pause in What it does or delete them in What it knows.")
                 detail("Saved conversations", "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.")
                 NavigationLink("Manage saved conversations", value: CompanionRoute.conversations)
-                NavigationLink("What it knows", value: CompanionRoute.voice)
+                Button(action: showVoice) {
+                    HStack {
+                        Text("What it knows")
+                        Spacer()
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary).accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain)
             }
             Section {
                 Toggle("Measure replies on this iPhone", isOn: Binding(get: { counts != nil }, set: { enabled in
