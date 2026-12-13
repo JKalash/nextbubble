@@ -33,6 +33,8 @@ Open **What it does** → **Privacy and data** to check crash reports and app us
 
 ## Live help and limits
 
+If you reach a daily limit, the keyboard shows the local reset time when available. Translations and Polish share a limit. Reply ideas and second opinions each have their own. Keep typing or use another available tool. If the keyboard says a request is still in progress, wait for it to finish before retrying.
+
 The pilot has no payment step. Find the version and build number at the bottom of **What it needs**.
 
 - **Account & plan** — Sign in with Apple and enable **Allow live replies**. **Today’s free allowance** shows limits and reset time for **Reply requests**, **Think it through** and **Language previews**. Tap **Refresh allowance** for pending uses. Swiping between existing suggestions costs nothing extra.

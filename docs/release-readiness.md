@@ -2,6 +2,15 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Daily reset times in the keyboard
+
+The original service returned only an error code when the user ran out of one tool. Tests for all three tools reproduced the missing time. The server now includes the ISO reset date from the same PostgreSQL snapshot as the refused request. A pending use still returns only `allowance_pending`. The client shows a local time for a valid deadline within the next day. With an older server, a malformed date or a stale deadline, it directs the user to NextBubble. No extra account lookup or purchase UI is involved.
+
+- The focused allowance checks passed 33/33. The full local service run passed 184/184 without skips. The hosted keyboard suite passed 77/77 including ten iOS service contracts. The StoreKit simulator contract also verified the limit after a downgrade. These checks used an isolated database, fictional data and simulated providers.
+- On the iPhone 17e simulator, running out of translation left reply ideas available for insertion and Undo. Running out of replies left the incoming meaning visible. A draft stayed intact when its preview was refused. Pending uses and temporary failures had independent retry actions. Six focused keyboard UI tests passed after clarifying the translation label and improving contrast.
+- Personal keyboard regression tests passed 156/156. The offline Swift suites and 27 Vision screenshot fixtures passed.
+- Check time, draft preservation and the other tools in the configured [phone session](onboarding-device-check.md). This change requires the hosted app and service, and is absent from personal build 287.
+
 ## Hosted setup after build 287
 
 - The previous setup still offered **Keep my voice** when a guest had saved practice and then left **Learn from edits** off under **Choose individually**. The old action explicitly enabled learning on tap. The regression test failed on that extra offer. It passed after dropping the pending copy when edit learning is declined.
