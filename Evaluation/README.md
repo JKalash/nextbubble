@@ -64,6 +64,7 @@ node Evaluation/promptfoo/replay.mjs Evaluation/promptfoo/generated/live-results
 
 Omit the last argument to print counts and case IDs only. The optional new file contains the synthetic answers without ratings for the blind review above. Replay a different run to `"$work/second.json"` before grading. The importer requires one result for every original story and checks the embedded scenario and expectation. Do not mix runs with changed fixtures.
 
+- **By task** (`byTask`) separates English–Spanish translation and reply cases, conversation help, boundaries and privacy, and exploratory mixed-language checks. Each original verdict appears in one group. Safety and contract failures remain visible across the full suite. The distribution of fictional cases says nothing about customer demand.
 - **Original verdict** records the original judge and checks. Changing the rubric does not rescore an old run.
 - **Contract failures** use the current deterministic rules. A failed request counts as missing. A forbidden reply remains visible to a blind reviewer.
 - **Review flags** highlight potential changes in time, four consecutive words shared with a style sample, unresolved alternatives and phrases about the chat interface. Inspect these in context. A familiar greeting can be a good match. A copied commitment may be a serious mistake. These signals never change the grade.

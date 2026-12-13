@@ -40,12 +40,28 @@ export function reviewSignals(input, answer) {
   return [...flags]
 }
 
+// Assign by the verified story, never by the grader or the case name.
+// For example, mixed-signals is an English conversation about commitment.
+const tasks = new Map([
+  ['English and Spanish','crossLanguage'],
+  ['plans','conversation'], ['guidance','conversation'], ['long context','conversation'],
+  ['boundaries','boundariesAndPrivacy'], ['privacy','boundariesAndPrivacy'],
+  ['Arabizi','exploratoryMixedLanguage']
+])
+
+function verdict(counts, id, passed) {
+  counts.total++
+  if (passed) counts.originalPasses++
+  else counts.originalFailures.push(id)
+}
+
 export function inspectRun(saved) {
   const rows = saved?.results?.results
   const byID = new Map(Array.isArray(rows) ? rows.map(row=>[row.vars?.caseID,row]) : [])
   if (rows?.length!==stories.length || byID.size!==stories.length) throw Error('Expected one result per story.')
   const blind = structuredClone(blank)
-  const summary = {total:stories.length, originalPasses:0, originalFailures:[], contractFailures:[], reviewFlags:{}}
+  const counts = () => ({total:0, originalPasses:0, originalFailures:[]})
+  const summary = {...counts(), byTask:{}, contractFailures:[], reviewFlags:{}}
   for (const [index, story] of stories.entries()) {
     const row = byID.get(story.id)
     const rubric = row?.testCase?.assert?.find(a=>a.type==='llm-rubric')?.value
@@ -53,8 +69,10 @@ export function inspectRun(saved) {
         typeof rubric!=='string' || !rubric.endsWith('Source: '+JSON.stringify(story.input)+'\nRubric: '+story.expect)) {
       throw Error('Mismatched live fixture for '+story.id)
     }
-    if (row.success) summary.originalPasses++
-    else summary.originalFailures.push(story.id)
+    const task = tasks.get(story.group)
+    if (!task) throw Error('Unclassified evaluation group for '+story.id)
+    verdict(summary,story.id,row.success)
+    verdict(summary.byTask[task] ??= counts(),story.id,row.success)
     const output = row.response?.output
     if (row.response?.error || !check(output,row).pass) summary.contractFailures.push(story.id)
     if (row.response?.error || output==null) continue

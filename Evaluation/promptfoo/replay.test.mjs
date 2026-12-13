@@ -65,3 +65,22 @@ test('review flags distinguish a copied example from current chat evidence', () 
   assert.deepEqual(reviewSignals(input,drafts(['I can’t see that in this chat'])),['check assistant voice'])
   assert.deepEqual(reviewSignals({text:'esta noche'},'tonight'),[])
 })
+
+test('original judgments separate product tasks and exploratory mixed-language cases without dropping failures',()=>{
+  const saved=fixture()
+  const rows=saved.results.results
+  for (const id of ['mixed-friend','mixed-neutral','reply-es','stop-es','mixed-signals']) {
+    rows.find(r=>r.vars.caseID===id).success=false
+  }
+  rows.find(r=>r.vars.caseID==='mixed-friend').response={error:'hidden provider error'}
+  const {summary}=inspectRun(saved)
+  assert.deepEqual(summary.byTask,{
+    crossLanguage:{total:5,originalPasses:4,originalFailures:['reply-es']},
+    conversation:{total:8,originalPasses:7,originalFailures:['mixed-signals']},
+    boundariesAndPrivacy:{total:4,originalPasses:3,originalFailures:['stop-es']},
+    exploratoryMixedLanguage:{total:5,originalPasses:3,originalFailures:['mixed-neutral','mixed-friend']}
+  })
+  assert.equal(Object.values(summary.byTask).reduce((n,g)=>n+g.total,0),summary.total)
+  assert.equal(Object.values(summary.byTask).reduce((n,g)=>n+g.originalPasses,0),summary.originalPasses)
+  assert.deepEqual(summary.contractFailures,['mixed-friend'])
+})

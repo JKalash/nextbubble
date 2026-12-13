@@ -4,6 +4,17 @@ The first win is getting your words across in another language. The second is fi
 
 The current decisions below supersede the original beta sketch. Start with a conversation the user drives, keep the five offline lessons optional, and offer automatic learning only with permission. The hosted pilot uses Apple sign-in, a server-owned key and capped practice. Sales remain off.
 
+## What to validate first
+
+The first audience is people regularly texting across a language gap. Start with English and Spanish in both directions. Test two distinct needs with the same keyboard.
+
+1. **I know what I mean.** Let me understand their message, write my own answer and check the preview without losing my draft. Measure whether I needed another app, what I had to correct and whether I came back. A fluent bilingual reader checks meaning in both directions.
+2. **I’m unsure what to say.** Offer help with an awkward conversation in a language I already speak. Check whether the choices respect earlier turns and my decision. Include “none helped” and “I preferred my own draft” as valid outcomes.
+
+Use the [single phone session](onboarding-device-check.md#short-acceptance-pass) for initial usability. In the pilot, ask returning users which task they chose again without prompting. Record only task and outcome, with permission. An insertion cannot prove a send or retention. The founder’s experience is one observation. Assess repeat use and willingness to pay with people outside the project before pricing.
+
+Keep Lebanese Arabizi as a separate stress test for code-switching, script and speaker identity. No founder dialect exercise is required to evaluate the first product. Investigate shared defects wherever found. Require fluent validation before claiming dialect support. Hold production translation changes for the agreed quality gates and approval.
+
 ## Development build under test
 
 Personal development build **284**, source `4d84e6540425`, tagged locally as `iphone-build-284`. The app and both extensions carry that revision. The signed copy is saved locally and has not been installed. Public deployment, pricing, trial offers and production translation changes are on hold.
