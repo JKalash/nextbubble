@@ -8,10 +8,17 @@ const cases = [
   ['en', 'I can send it Friday, is that too late?', ['Yes, absolutely.','I can check.','Thanks for letting me know.']],
   ['en', 'ma ra7 2e2dar abel l 8 dont wait for me', ['ma3 mum rn','yalla b7kik later','omw now']]
 ]
-for (const [language,text,examples] of cases) {
+// The same aggregates the phone can learn from the three fictional examples.
+// In production Polish receives aggregate hints only.
+const brief = ['lowercase starts','short phrasing']
+const casual = [...brief, 'omit final periods', 'casual abbreviations']
+const profiles = [casual, [...brief,'emoji when appropriate'], casual, casual,
+  ['sentence case','short phrasing','use final periods'], [...brief,'omit final periods','keep Arabizi spellings when present']]
+for (const [i,[language,text,examples]] of cases.entries()) {
   for (const withVoice of [false,true]) {
     const body = completion({kind:'translation',primary:'en',language,text,
-      ...(language === 'en' ? {polish:true} : {}), ...(withVoice ? {examples} : {})})
+      ...(language === 'en' ? {polish:true} : {}), ...(withVoice ?
+        (process.argv.includes('--habits') ? {styleHints:profiles[i]} : {examples}) : {})})
     console.log(JSON.stringify({...body,max_completion_tokens:96}))
   }
 }

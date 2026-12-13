@@ -55,6 +55,7 @@ private struct Welcome: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var stage = 0
     @State private var drift = false
+    @State private var practice = false
     private let idea = "claro! a qué hora quedamos? 🙌"
 
     var body: some View {
@@ -76,31 +77,33 @@ private struct Welcome: View {
                     }
                     demo(roomy: roomy)
                         .padding(.top, roomy ? 16 : 9)
-                    (Text("Never stuck\non a reply ")
-                        + Text("again.").font(Tour.serif(40, italic: true)).foregroundColor(Tour.teal))
+                    (Text("Your words. ")
+                        + Text("Your way.").font(Tour.serif(40, italic: true)).foregroundColor(Tour.teal))
                         .font(Tour.serif(40)).tracking(-0.8).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader).padding(.top, roomy ? 37 : 26)
                     Text(
-                        "NextBubble lives in your keyboard. It tells you what a message means and suggests what to say back, in your voice, in any app."
+                        "Try a conversation of your own. Write what you mean, get help with the wording and see what NextBubble picks up about your style."
                     )
                     .font(Tour.body(15.5)).foregroundStyle(Tour.muted).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, roomy ? 14 : 9)
-                    TagWrap {
-                        tourTag("Any chat app", Tour.deep, Tour.wash)
-                        tourTag("Other languages", Tour.peach, Tour.peachWash)
-                        tourTag("You press send", Tour.purple, Tour.lavender)
-                    }.padding(.top, roomy ? 16 : 12)
                     Spacer(minLength: roomy ? 26 : 16)
-                    tourFooter(
-                        "Show me how it works", "5 short hands-on moments · about 4 minutes · no account needed",
-                        start)
+                    Button("Start my own chat") { practice = true }
+                        .buttonStyle(TourPill()).accessibilityIdentifier("voice.start")
+                    Button("Show me how it works", action: start)
+                        .font(Tour.body(15, .semibold)).frame(maxWidth: .infinity, minHeight: 50)
+                    Text("5 guided examples · No account needed")
+                        .font(Tour.body(12.5)).foregroundStyle(Tour.soft).frame(maxWidth: .infinity)
                 }
                 .padding(.horizontal, geo.size.width < 375 ? 16 : 24)
                 .padding(.top, 8).padding(.bottom, 12)
                 .frame(minHeight: geo.size.height)
             }.scrollIndicators(.hidden)
         }
-        .task(id: reduce || voiceOver) {
+        .sheet(isPresented: $practice) {
+            VoiceStudio(setup: { practice = false; skip() })
+        }
+        .task(id: reduce || voiceOver || practice) {
+            guard !practice else { return }
             if reduce || voiceOver {
                 stage = 5
                 return

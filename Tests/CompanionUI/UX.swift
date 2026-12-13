@@ -17,6 +17,34 @@ import XCTest
         guard item.waitForExistence(timeout: 5) else { shot("missing" + text); XCTFail(app.debugDescription); return }
         item.tap()
     }
+    func testPersonalPractice() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(false)
+        tap("Start my own chat")
+        let role = app.textFields["voice.scene"]
+        XCTAssertTrue(role.waitForExistence(timeout: 5))
+        role.tap()
+        role.typeText("my old flatmate\n")
+        tap("Practice my wording")
+        let draft = app.descendants(matching: .any)["voice.message"].firstMatch
+        for line in ["wait for me pls","where r u","omw now"] {
+            XCTAssertTrue(draft.waitForExistence(timeout: 5))
+            draft.tap()
+            draft.typeText(line)
+            app.buttons["voice.send"].tap()
+        }
+        tap("Finish")
+        XCTAssertTrue(app.staticTexts["lowercase starts"].waitForExistence(timeout: 5))
+        shot("VoicePractice")
+        let toggle = app.switches["voice.optin"].firstMatch
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.switches.firstMatch.tap()
+        tap("Save habits")
+        XCTAssertTrue(app.staticTexts["Habits saved to this profile"].waitForExistence(timeout: 5))
+        tap("Set up my keyboard")
+        XCTAssertTrue(app.buttons["voice.start"].waitForNonExistence(timeout: 5))
+    }
+
     func testOwnWordingIsOptionalAndExplicit() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         launch(true)

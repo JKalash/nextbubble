@@ -120,6 +120,9 @@ struct SettingsView: View {
 }
 
 struct VoiceSettingsView: View {
+    @State private var habits = TypingStyle()
+    @State private var practice = false
+    @State private var erase = false
     @Environment(\.scenePhase) private var phase
     @State private var owner: Vault.CaptureContext?
     @State private var examples = ""
@@ -130,6 +133,26 @@ struct VoiceSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Button { practice = true } label: {
+                    Label("Practice a conversation", systemImage: "bubble.left.and.text.bubble.right")
+                }.disabled(!loaded)
+                Toggle("Learn from my typing", isOn: Binding(
+                    get: { habits.enabled },
+                    set: { enabled in changeHabits { $0.setEnabled(enabled) } }
+                )).disabled(!loaded).accessibilityIdentifier("voice.learning")
+                if habits.samples > 0 {
+                    Text("\(habits.samples) observations · " + (habits.enabled ? "Active" : "Paused"))
+                    Text(habits.cues.isEmpty ? "Still getting to know your style." :
+                         habits.cues.map(\.rawValue).joined(separator: " · ")).font(.footnote)
+                    Button("Erase typing habits", role: .destructive) { erase = true }
+                        .confirmationDialog("Erase habits and stop learning?", isPresented: $erase) {
+                            Button("Erase habits", role: .destructive) { changeHabits { $0 = TypingStyle() } }
+                        } message: { Text("Your saved examples and chats stay as they are.") }
+                }
+            } footer: {
+                Text("With Full Access, NextBubble can count patterns in what you type and correct, even if you don’t send it. Only counts are saved on this device for this profile. Active hints like “short phrasing” go with AI writing requests. Pause to stop learning and using hints.")
+            }
             Section {
                 if chats.isEmpty {
                     NavigationLink(value: CompanionRoute.capture) {
@@ -183,14 +206,22 @@ struct VoiceSettingsView: View {
         }
         .scrollContentBackground(.hidden).background(Style.paper)
         .navigationTitle("Your voice").navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $practice, onDismiss: refresh) { VoiceStudio() }
         .onAppear(perform: refresh)
         .onChange(of: phase) { _, value in if value == .active { refresh() } }
+    }
+
+    private func changeHabits(_ change: (inout TypingStyle) -> Void) {
+        guard let owner else { return }
+        do { habits = try TypingStyle.update(owner: owner, change); error = nil }
+        catch { self.error = error.localizedDescription }
     }
 
     private func refresh() {
         do {
             let context = try Vault.captureContext()
             try context.withCurrent {
+                habits = try TypingStyle.load()
                 if !loaded || owner != context {
                     examples = try Vault.load().myTexts
                     saved = examples
@@ -208,6 +239,7 @@ struct VoiceSettingsView: View {
         } catch {
             owner = nil
             loaded = false
+            habits = TypingStyle()
             examples = ""
             saved = ""
             chats = []
