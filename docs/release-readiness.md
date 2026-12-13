@@ -2,6 +2,14 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Purchase QA · Test Store configuration and independent daily limits
+
+The owner ran the read-only catalogue checker and supplied the entitlement details for NextBubble Pro. Monthly, yearly and lifetime belong to RevenueCat Test Store. Only two subscriptions appear in the checker. The current offering and Apple product mappings still need verification. No Apple sandbox transaction, subscription read permission, real quota or renewal has been verified. See [the dashboard checklist](revenuecat-sandbox.md#test-store-and-apple-products).
+
+- Through `24ccb37` the purchase QA simulator Release built successfully. The package check confirmed billing isolation and 111 offline adapter checks passed, including a rejected Test Store key. Four catalogue checks and 13 pilot archive checks passed.
+- At `4ed63d1` the free hosted Release simulator fixture passed. The iPhone 18 Pro simulator passed 64 hosted tests including real Keychain isolation and per-tool error handling. Eight synthetic account journeys passed, covering expiring tester access, three independent allowances, pending recovery and unverified access. Visual inspection used the fictional pending account. This was before expanding the UI test’s no-sales assertion to include the new Pro name.
+- The backend passed 174 tests without skips on disposable PostgreSQL. Separate TLS startup and simulated erasure passed. A changed product mapping, changed allowance or known purchase stops checkout before requesting payment. Restore remains available. The private pilot image needs a fresh build and scan after the HTTP response change in `71ddfdc`. Do not promote earlier image evidence to this revision.
+
 ## Purchase QA · checkout recovery and quota rehearsal
 
 Through `6239a4f`, 99 offline Swift checks passed. The unsigned QA Release simulator build passed companion-only billing inspection. Independent StoreKit checks gate payment and an account-scoped Keychain marker protects pending purchases. Tests used a memory fixture for the Keychain. Verify real Apple approval, interrupted delivery, relaunch and cancellation in the [device session](onboarding-device-check.md). Four local dashboard checker tests passed.
