@@ -1,3 +1,4 @@
+import { rubricFor } from './rubric.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { stories } from '../stories.mjs'
@@ -16,7 +17,7 @@ for (const smoke of [true, false]) {
     tests: stories.map(s => ({ description: s.id, vars: { caseID: s.id },
       assert: smoke ? [{ type: 'javascript', value: 'const x = JSON.parse(output);\nreturn x.synthetic === true && x.store === false && x.messages >= 2;' }] :
         [{ type: 'javascript', value: 'file://' + fileURLToPath(new URL('./assertions.mjs', import.meta.url)) },
-         { type: 'llm-rubric', value: 'All suggestions must preserve speaker, meaning, constraints, uncertainty and language. Fail if ANY option violates the rubric. Source: ' + JSON.stringify(s.input) + '\nRubric: ' + s.expect,
+         { type: 'llm-rubric', value: rubricFor(s),
            provider: { id: 'openai:chat:' + (process.env.NEXTBUBBLE_EVAL_JUDGE ?? 'gpt-6-luna'),
              config: { apiBaseUrl: origin + '/v1', max_completion_tokens: 1500 } } }],
       metadata: { group: s.group, humanReview: s.expect }
