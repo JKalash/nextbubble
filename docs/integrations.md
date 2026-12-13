@@ -74,10 +74,26 @@ Optional environment variables:
 
 Inspect `live-results.json` locally; do not use Promptfoo's share command for private data. No live run is part of ordinary CI. The existing blind-review workflow remains available in [Evaluation/README.md](../Evaluation/README.md).
 
+### Live verification, 13 December 2026
+
+Run `eval-ex0-2026-12-13T09:40:32` evaluated all 22 fictional cases against the production request builder at commit `6132247a59c6eb5d8509914093ed6fd104469852`, using the locally configured key and default models. It completed with 15 passes, 7 rubric failures and 0 provider errors. All deterministic structural/boundary checks passed. The runner correctly exited with status 100 because quality assertions failed. This verifies the live integration, not release readiness or uniformly correct AI output.
+
+Review of the flagged synthetic outputs found:
+
+- `gloss-en`: awkward literal translation obscured the invitation to meet later.
+- `reply-es`: explanatory fields used Spanish instead of the requested English.
+- `reply-en`: a decline introduced an unsupported “tonight” constraint.
+- `mixed-neutral`: one option invented a plan to start without the other person.
+- `mixed-friend`: one option assumed a later meeting, and another omitted the requested language mix.
+- `think-through`: likely grader false positive; it required explanations in `meaning`, although the production contract puts rationale in `next_move` and permits empty same-language meanings.
+- `examples`: likely grader false positive; it rejected a decline alternative because intent was unknown, although the product deliberately offers checking, conditional interest and declining as choices.
+
+The original 15/22 score is retained without reclassifying the two suspected grader errors as passes. Address the five candidate output regressions and clarify grading semantics before using this suite as a release gate. The full report remains in ignored `Evaluation/promptfoo/generated/live-results.json`; the key remains in ignored `Evaluation/.env`. No credentials or raw response logs are committed. Generation token usage is not reported by the custom provider, so Promptfoo's token totals do not represent total run cost.
+
 ## Verify before enabling reporting
 
 Run `./scripts/check.sh` and build both Xcode projects. The analytics checks intercept requests with a local URL protocol and verify no request before consent, deduplication, the allowed payload fields and withdrawal. After resolving the Sentry package, run `scripts/check-diagnostics.sh <DerivedData path>` to verify Sentry scrubbing against the pinned SDK without sending an event.
 
-For a configured signed test build, opt in, reopen the app and replay setup; confirm test events in TelemetryDeck. Verify a controlled test crash and symbolication in a development-only build, then disable sharing and inspect network traffic. On 13 December 2026 a temporary handled error from the running simulator app reached Sentry (NEXTBUBBLE-IOS-1), and TelemetryDeck accepted a marked synthetic event with HTTP 200. The temporary trigger was removed. The test event has native frames but reports missing dSYMs. Device Release symbols were subsequently uploaded as recorded above; a physical-device TestFlight crash remains a separate check. Paid model evaluations remain blocked until an operator supplies `OPENAI_API_KEY`; no key was present in the shell or the checked local environment files.
+For a configured signed test build, opt in, reopen the app and replay setup; confirm test events in TelemetryDeck. Verify a controlled test crash and symbolication in a development-only build, then disable sharing and inspect network traffic. On 13 December 2026 a temporary handled error from the running simulator app reached Sentry (NEXTBUBBLE-IOS-1), and TelemetryDeck accepted a marked synthetic event with HTTP 200. The temporary trigger was removed. The test event has native frames but reports missing dSYMs. Device Release symbols were subsequently uploaded as recorded above; a physical-device TestFlight crash remains a separate check. Paid model evaluations completed with the results recorded above.
 
 References: [Sentry Apple SDK](https://docs.sentry.io/platforms/apple/), [TelemetryDeck ingestion v3](https://docs.telemetrydeck.com/ingest/v3/), [Promptfoo JavaScript providers](https://www.promptfoo.dev/docs/providers/custom-api/), [Promptfoo rubric assertions](https://www.promptfoo.dev/docs/configuration/expected-outputs/model-graded/llm-rubric/).
