@@ -119,6 +119,33 @@ struct SettingsView: View {
     }
 }
 
+private struct ShortcutRow: View {
+    let evidence: EditMemory.ShortcutEvidence
+    let forget: (EditMemory.ShortcutEvidence) -> Void
+    @State private var confirmation: EditMemory.ShortcutEvidence?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(evidence.spelling.from) → \(evidence.spelling.to)").font(.headline)
+            Text("Learned from \(evidence.distinctDrafts) different drafts.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Button(role: .destructive) {
+                confirmation = evidence
+            } label: {
+                Text("Forget “\(evidence.spelling.to)”").frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.borderless)
+        }
+        .alert("Forget this shortcut?", isPresented: Binding(
+            get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }
+        ), presenting: confirmation) { snapshot in
+            Button("Keep edits", role: .cancel) {}
+            Button("Delete \(snapshot.edits.count) supporting edits", role: .destructive) { forget(snapshot) }
+        } message: { _ in
+            Text("Each supporting edit will be deleted in full. Other habits learned from those edits may change too.")
+        }
+    }
+}
+
 struct VoiceSettingsView: View {
     @State private var habits = TypingStyle()
     @State private var memory = EditMemory()
@@ -251,9 +278,17 @@ struct VoiceSettingsView: View {
                         Text("You changed emoji at the end of at least two different suggestions. This can guide replies and Polish.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    let spellings = memory.spellings(language: example.language, mixed: example.mixed)
-                    ForEach(spellings, id: \.from) { item in
-                        Text("\(item.from) → \(item.to)").font(.headline)
+                    let shortcuts = memory.shortcutEvidence(language: example.language, mixed: example.mixed)
+                    ForEach(shortcuts, id: \.spelling.from) { shortcut in
+                        ShortcutRow(evidence: shortcut) { snapshot in
+                            var removed = false
+                            changeMemory {
+                                removed = $0.forget(snapshot, language: example.language, mixed: example.mixed)
+                            }
+                            if error == nil && !removed {
+                                error = "Your edits changed. Check the updated list before trying again."
+                            }
+                        }
                     }
                     ForEach(pairs) { pair in
                         VStack(alignment: .leading, spacing: 5) {

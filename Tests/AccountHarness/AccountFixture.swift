@@ -51,6 +51,20 @@ final class AccountFixture: URLProtocol {
             }
             return
         }
+        if host.hasPrefix("shortcut-edits-") {
+            precondition(LiveSession.current() == nil)
+            if ProcessInfo.processInfo.environment["SEED_EDITS"] == "1" {
+                try! EditMemory.update(owner: Vault.captureContext()) { memory in
+                    memory.setEnabled(true)
+                    for suffix in ["check", "check!", "call"] {
+                        memory.learn(.init(source: .reply, language: .en,
+                                           before: "let me " + suffix, after: "lemme " + suffix)!)
+                    }
+                    memory.learn(.init(source: .polish, language: .en, before: "good morning", after: "morning")!)
+                }
+            }
+            return
+        }
         if host.hasPrefix("reaction-edits-") {
             precondition(LiveSession.current() == nil)
             if ProcessInfo.processInfo.environment["SEED_EDITS"] == "1" {

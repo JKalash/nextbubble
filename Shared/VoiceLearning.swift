@@ -583,8 +583,29 @@ struct EditMemory: Codable, Equatable, Sendable {
         }
     }
 
-    // Settings and the local formatter use exactly the same evidence.
+    // Computed on the device. Multiple edits of the same words count once,
+    // but all supporting copies must be removed when forgetting a shortcut.
+    struct ShortcutEvidence: Equatable {
+        let spelling: Spelling
+        let distinctDrafts: Int
+        let edits: [UUID: Date]
+    }
+
+    @discardableResult
+    mutating func forget(_ evidence: ShortcutEvidence, language: ChatLanguage, mixed: Bool) -> Bool {
+        // Only delete the set the person saw. A keyboard rewrite can replace
+        // a pair under the same ID while the confirmation is on screen.
+        guard shortcutEvidence(language: language, mixed: mixed).contains(evidence) else { return false }
+        pairs.removeAll { evidence.edits[$0.id] != nil }
+        if enabled { permission = UUID() }
+        return true
+    }
+
     func spellings(language: ChatLanguage, mixed: Bool) -> [Spelling] {
+        shortcutEvidence(language: language, mixed: mixed).map(\.spelling)
+    }
+
+    func shortcutEvidence(language: ChatLanguage, mixed: Bool) -> [ShortcutEvidence] {
         let forms: [(String,String)]
         if mixed { forms = [("shway","chwe"), ("habibi","hbb"), ("bokra","bkra")] }
         else {
@@ -617,6 +638,7 @@ struct EditMemory: Codable, Equatable, Sendable {
         }
         let rules = forms.map { (words: tokens($0.0), short: Substring($0.1)) }
         var observations = [Int: Set<[Substring]>]()
+        var contributors = [Int: [UUID: Date]]()
         var stopped = Set<Int>()
         for pair in evidence {
             let old = tokens(pair.before), new = tokens(pair.after)
@@ -648,11 +670,13 @@ struct EditMemory: Codable, Equatable, Sendable {
             guard i == old.count, j == new.count else { continue }
             for k in edits where !stopped.contains(k) {
                 observations[k, default: []].insert(old)
+                contributors[k, default: [:]][pair.id] = pair.date
             }
         }
         return forms.indices.compactMap { k in
             guard let examples = observations[k], examples.count >= 2 else { return nil }
-            return Spelling(from: forms[k].0, to: forms[k].1)
+            return ShortcutEvidence(spelling: Spelling(from: forms[k].0, to: forms[k].1),
+                                    distinctDrafts: examples.count, edits: contributors[k, default: [:]])
         }
     }
 

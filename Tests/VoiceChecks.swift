@@ -497,6 +497,24 @@ struct VoiceChecks {
               "Two repeated changes in one line teach both shortcuts despite casing and punctuation edits")
         check(casual.styled("please-don’t let me-go",language:.en,mixed:false) == "please-don’t let me-go",
               "Learned forms stay inside whole-word boundaries")
+        let proof = casual.shortcutEvidence(language: .en, mixed: false).first { $0.spelling.to == "lemme" }!
+        check(proof.distinctDrafts == 2 && proof.edits.count == 3,
+              "Shortcut evidence counts distinct drafts and tracks every supporting edit")
+        var deleting = casual
+        let separate = pair("okay thanks", "okay ty")!
+        deleting.learn(separate)
+        let token = deleting.permission
+        deleting.forget(proof, language: .es, mixed: false)
+        check(deleting.permission == token && deleting.pairs.count == 4, "A shortcut belongs to one language")
+        deleting.forget(proof, language: .en, mixed: false)
+        check(deleting.pairs == [separate] && deleting.permission != token && deleting.enabled &&
+              deleting.styled("please let me think", language: .en, mixed: false) == "please let me think",
+              "Deleting shared evidence retracts both supported shortcuts but keeps unrelated edits")
+        var concurrent = casual
+        concurrent.learn(pair("please let me ask", "pls lemme ask")!)
+        let newer = concurrent
+        concurrent.forget(proof, language: .en, mixed: false)
+        check(concurrent == newer, "A stale confirmation never deletes a newer set of edits")
         casual.learn(pair("pls lemme go", "please lemme go")!)
         check(casual.styled("please let me think",language:.en,mixed:false) == "please lemme think",
               "Undoing one shortcut preserves an unrelated habit")
