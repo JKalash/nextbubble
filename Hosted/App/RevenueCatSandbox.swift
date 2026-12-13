@@ -51,6 +51,44 @@ final class RevenueCatSandbox {
         }
     }
 
+    // Keychain marker only. Neither a receipt nor a grant. Pin all reads
+    // and writes to the original profile even if another process signs out.
+    @MainActor enum Checkout: String, Codable {
+        case ready, verifying, approval
+
+        private static func withMarker<T>(_ session: LiveSession, action: (String) throws -> T) throws -> T {
+            let context = try Vault.captureContext()
+            return try context.withCurrent {
+                guard let active = LiveSession.current(), active.token == session.token, active.host == session.host,
+                      active.pendingDeletion != true, active.account.accountID == session.account.accountID,
+                      let customer = active.account.billingCustomerID,
+                      customer == session.account.billingCustomerID else { throw Issue.accountChanged }
+                return try action("qa-checkout-" + customer.uuidString)
+            }
+        }
+
+        static func status(_ session: LiveSession) throws -> Self {
+            try withMarker(session) { try Vault.load(Self.self, account: $0) ?? .ready }
+        }
+
+        fileprivate func save(_ session: LiveSession) throws {
+            try Self.withMarker(session) { try Vault.save(self, account: $0) }
+        }
+
+        // A free snapshot while approval is outstanding proves nothing about
+        // a future purchase. Only explicit recovery after a fresh server
+        // check, a verified transaction or Apple cancellation releases it.
+        static func afterRefresh(_ session: LiveSession, declined: Bool = false) throws -> Self {
+            let existing = try status(session)
+            guard existing != .ready, session.account.billingVerificationPending != true else { return existing }
+            let verified = session.account.paid && session.account.revenueCat != nil
+            let inactive = !session.account.paid && session.account.revenueCat == nil
+            guard verified || (declined && inactive) else { return existing }
+            try Self.ready.save(session)
+            return .ready
+        }
+    }
+
     typealias Refresh = @MainActor (LiveSession) async throws -> LiveSession
     private var configured: Catalog?
     private var generation = UUID()
@@ -185,6 +223,7 @@ final class RevenueCatSandbox {
         clear()
         let stamp = generation
         try await connect(session, catalog, stamp)
+        guard try Checkout.status(session) == .ready else { throw Issue.verification }
         let list = try await offers(session, catalog, stamp)
         _ = try checked(session, stamp)
         offeredTo = session.token
@@ -202,6 +241,7 @@ final class RevenueCatSandbox {
         let latest = try checked(session, stamp)
         guard updated.token == latest.token, updated.account.billingCustomerID == latest.account.billingCustomerID,
               latest.account.revenueCat != nil, latest.account.paid else { throw Issue.verification }
+        _ = try Checkout.afterRefresh(latest)
         return latest
     }
 
@@ -263,23 +303,28 @@ final class RevenueCatSandbox {
         guard AppStore.canMakePayments else { throw Issue.unavailable }
         let active = try checked(session, stamp)
         if active.account.paid { return active }
-        guard active.account.billingVerificationPending != true else { throw Issue.verification }
+        guard active.account.billingVerificationPending != true,
+              try Checkout.status(active) == .ready else { throw Issue.verification }
+        try Checkout.verifying.save(active)
         offeredTo = nil
+        let cancelled: Bool
         do {
-            let result = try await Purchases.shared.purchase(package: package)
-            _ = try checked(session, stamp)
-            if result.userCancelled { offeredTo = session.token; return nil }
+            cancelled = try await Purchases.shared.purchase(package: package).userCancelled
         } catch RevenueCat.ErrorCode.paymentPendingError {
-            _ = try checked(session, stamp)
+            try Checkout.approval.save(checked(session, stamp))
             throw Issue.pending
         } catch RevenueCat.ErrorCode.purchaseCancelledError {
-            _ = try checked(session, stamp)
-            offeredTo = session.token
-            return nil
+            cancelled = true
         } catch {
-            _ = try checked(session, stamp)
             // Delivery can fail after Apple completed the transaction.
             // Reconcile once, never initiate a second payment.
+            cancelled = false
+        }
+        let latest = try checked(session, stamp)
+        if cancelled {
+            try Checkout.ready.save(latest)
+            offeredTo = session.token
+            return nil
         }
         return try await reconcile(session, stamp, refresh)
     }

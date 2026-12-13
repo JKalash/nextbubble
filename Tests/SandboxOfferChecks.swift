@@ -33,6 +33,22 @@ struct LiveSession {
     }
 }
 
+@MainActor enum Vault {
+    static var records: [String:Data] = [:]
+    static var locked = false
+    static func captureContext() throws -> Context { Context() }
+    struct Context {
+        func withCurrent<T>(_ action: () throws -> T) throws -> T { try action() }
+    }
+    static func load<T: Decodable>(_ type: T.Type, account: String) throws -> T? {
+        try records[account].map { try JSONDecoder().decode(type, from:$0) }
+    }
+    static func save<T: Encodable>(_ value: T, account: String) throws {
+        if locked { throw URLError(.cannotWriteToFile) }
+        records[account] = try JSONEncoder().encode(value)
+    }
+}
+
 enum StoreKit {
     // Independent of the RevenueCat fixture so its cached package can stay stale.
     struct Product {
@@ -324,16 +340,39 @@ struct SandboxOfferChecks {
         expect(sdk.transactions == 0)
         LiveSession.active = first
 
+        typealias Checkout = Adapter.Checkout
+        Vault.locked = true
+        do {
+            _ = try await buy(current)
+            fatalError("Checkout without a durable marker")
+        } catch { expect(sdk.transactions == 0) }
+        Vault.locked = false
         sdk.cancel = true
         expect(try await buy(current) == nil)
         sdk.cancel = false
+        expect(try Checkout.status(first) == .ready)
         sdk.error = .paymentPendingError
         await reject(.pending) { try await buy(current) }
         await reject(.unavailable) { try await buy(current) }
         expect(sdk.transactions == 2 && verifications == 0)
+        app.clear()
+        expect(try Checkout.status(first) == .approval)
+        expect(try Checkout.afterRefresh(first) == .approval)
+        await reject(.verification, load)
+        LiveSession.active = LiveSession()
+        expect(try Checkout.status(LiveSession.active) == .ready)
+        await reject(.accountChanged) { try Checkout.afterRefresh(first, declined:true) }
+        LiveSession.active = first
+        LiveSession.active.account.billingVerificationPending = true
+        expect(try Checkout.afterRefresh(LiveSession.active, declined:true) == .approval)
+        LiveSession.active = first
+        expect(try Checkout.afterRefresh(first, declined:true) == .ready)
         sdk.error = nil
         await reject(.verification) { try await buy(load()[0]) }
         expect(sdk.transactions == 3 && verifications == 1)
+        expect(try Checkout.afterRefresh(first) == .verifying)
+        await reject(.verification, load)
+        expect(try Checkout.afterRefresh(first, declined:true) == .ready)
         sdk.duringPurchase = { LiveSession.active = LiveSession() }
         await reject(.accountChanged) { try await buy(load()[0]) }
         expect(sdk.transactions == 4 && verifications == 1)
@@ -344,6 +383,7 @@ struct SandboxOfferChecks {
             LiveSession.active.account.revenueCat = true
             return LiveSession.active
         }
+        expect(try Checkout.status(restored) == .ready)
         expect(restored.account.paid && sdk.restores == 1 && sdk.transactions == 4)
         LiveSession.active = first
         sdk.duringPurchase = nil
