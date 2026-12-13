@@ -622,8 +622,7 @@ struct VoiceStudio: View {
         do {
             try EditMemory.update(owner: owner) { value in
                 value.setEnabled(true)
-                value.learnPractice(samples, feedback: decision)
-                for pair in edits { value.learn(pair) }
+                value.learnPractice(samples, edits: edits, feedback: decision)
             }
             savedFeedback = decision
             kept = true

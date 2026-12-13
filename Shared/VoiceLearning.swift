@@ -463,9 +463,13 @@ struct EditMemory: Codable, Equatable, Sendable {
         pairs.insert(pair, at: 0)
         pairs = Array(pairs.prefix(Self.limit))
     }
-    mutating func learnPractice(_ samples: [DraftStyle], feedback: PracticeFeedback? = nil, now: Date = Date()) {
+    mutating func learnPractice(_ samples: [DraftStyle], edits: [Pair] = [],
+                                feedback: PracticeFeedback? = nil, now: Date = Date()) {
         guard enabled else { return }
         prune(now: now)
+        // Each learn prepends one observation. Save chat turns in submission
+        // order so the final rewrite can reverse what the user did earlier.
+        for pair in edits where pair.source == .practice { learn(pair, now: now) }
         if let pair = feedback?.correction { learn(pair, now: now) }
         for sample in samples { practice.record(sample) }
         if let sample = feedback?.sample { practice.record(sample) }

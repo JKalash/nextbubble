@@ -623,6 +623,30 @@ struct VoiceChecks {
         func decide(_ index: Int?, _ rewrite: String = "", _ versions: [String] = []) -> PracticeFeedback {
             PracticeFeedback(versions: versions.isEmpty ? options : versions, selected: index, rewrite: rewrite, language: .en)
         }
+        // The last rewrite belongs after the three chat turns. Both shortcut
+        // and reaction learning scan the newest evidence first.
+        func practiceWithReview(_ turns: [(String, String)], before: String, after: String) throws -> EditMemory {
+            let edits = turns.map { EditMemory.Pair(source: .practice, language: .en, before: $0.0, after: $0.1)! }
+            let feedback = decide(0, after, [before, "another way"])
+            var value = EditMemory()
+            value.setEnabled(true)
+            value.learnPractice([], edits: edits, feedback: feedback)
+            return try JSONDecoder().decode(EditMemory.self, from: JSONEncoder().encode(value))
+        }
+        let expanded = try practiceWithReview([("let me check", "lemme check"), ("let me call", "lemme call")],
+                                             before: "lemme ask", after: "let me ask")
+        check(expanded.pairs.map(\.after) == ["let me ask", "lemme call", "lemme check"],
+              "The exercise ends with the rewrite, displayed first after reloading")
+        check(expanded.styled("let me see", language: .en, mixed: false) == "let me see",
+              "A final expansion retires an earlier practice shortcut")
+        let learned = try practiceWithReview([("lemme ask", "let me ask"), ("let me check", "lemme check")],
+                                            before: "let me call", after: "lemme call")
+        check(learned.styled("let me see", language: .en, mixed: false) == "lemme see",
+              "Two recent confirmations can rebuild a practice shortcut after an earlier reversal")
+        let reaction = try practiceWithReview([("okay", "okay 🙂"), ("done", "done 🙂")],
+                                             before: "will do 🙂", after: "will do")
+        check(reaction.reactionPreference(language: .en, mixed: false) == nil,
+              "Removing an emoji in the final rewrite cancels the earlier reaction signal")
         // Original wording in practice can teach an Arabizi habit, never a digit-bearing pair.
         let mixedDrafts = ["7abibi bring the marigolds", "still out hala2?", "ma3 the florist"]
         let votes = mixedDrafts.compactMap { decide(nil, $0).sample }

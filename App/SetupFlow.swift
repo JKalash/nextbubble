@@ -733,8 +733,7 @@ struct SetupFlow: View {
                         do {
                             try EditMemory.update(owner: owner) { value in
                                 value.setEnabled(true)
-                                value.learnPractice(carry.samples, feedback: carry.feedback)
-                                for pair in carry.edits { value.learn(pair) }
+                                value.learnPractice(carry.samples, edits: carry.edits, feedback: carry.feedback)
                             }
                             choseVoice = true
                             carry.clear()
