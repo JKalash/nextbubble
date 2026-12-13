@@ -2,6 +2,11 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Purchase QA after build 286
+
+- The [paired workload](revenuecat-sandbox.md#paired-translation-and-reply-recovery) reproduced 499 incomplete copies on the previous service. With `3881c6a` the service completed all 10,000 synthetic copies and settled 20,000 new requests. A check for an uncovered reply no longer delays a free translation. Two tools requiring Pro can share verification across workers. Existing proof deadlines and allowances are unchanged. Reapply the QA schema before upgrading the service.
+- The paired and two synchronized runs each finished with 184 passes and no skips. One initial run exposed a test ordering assumption. The final test waits for both response delivery and provider lookup to start while the lookup is stalled, then checks shutdown drains the late refund. Local TLS startup and isolated erasure checks passed. The synchronized default still deferred 9,944 requests. No real hosted or purchase traffic was used.
+
 ## Local build 286
 
 The signed personal candidate is `iphone-build-286` at `c60a91bff33f`. I checked the app and both extensions for signature validity, matching revision and build number, shared Keychain access and common device coverage. The earliest development profile expires on 18 December 2026 at 19:32:33 UTC. Build 285 at `7b6e2cd9ffd8` was superseded before installation. The last confirmed phone build is 284. Neither newer build was installed or uploaded. The hosted and purchase checks below used separate unsigned simulator targets.
