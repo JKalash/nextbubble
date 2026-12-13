@@ -6,7 +6,7 @@ The current decisions below supersede the original beta sketch. Start with a con
 
 ## Development build under test
 
-Personal development build **281**, source `39abb4b886f8`, tagged locally as `iphone-build-281`. The app and both extensions carry that revision. The signed copy is saved locally and has not been installed. Public deployment, pricing, trial offers and production translation changes are on hold.
+Personal development build **282**, source `4ee10635effd`, tagged locally as `iphone-build-282`. The app and both extensions carry that revision. The signed copy is saved locally and has not been installed. Public deployment, pricing, trial offers and production translation changes are on hold.
 
 | Phase | In this build | Remaining decision or verification |
 | --- | --- | --- |
@@ -33,6 +33,8 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 7. **Measure real usefulness.** Separate readiness, preference and fidelity. Count insertions, observed edits and approximate edit size without text in diagnostics. Measure time to first useful output, cost per insertion and repeat use. Check normal-speed typing, two thumbs, globe, emoji, autocorrection, selection and copy in real apps.
 
 ## Release and business
+
+- [Build 282 evidence](release-readiness.md#local-build-282) covers the order of practice corrections, mixed-language hints and the keyboard’s next suggestion after two short edits. These tests demonstrate supported shortcuts. Broader phrasing and translation quality still require independent evaluation.
 
 - [Build 281 evidence](release-readiness.md#local-build-281) covers private practice fields, the unsent draft check and safer local shortcuts. The [48-source comparison](../Evaluation/profile-study.md#speaker-and-commitment-checks) found speaker, uncertainty and script errors across the tested routes. Leave the production translator unchanged. Preserve the fresh blind set for a candidate that has first cleared meaning checks.
 

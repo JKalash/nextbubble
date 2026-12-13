@@ -2,6 +2,15 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Local build 282
+
+Personal development build `iphone-build-282` at `4ee10635effd` is signed and saved locally. All three bundles match the build and revision, share the Keychain group and retain previous device coverage. Earliest profile expiry is 18 December 2026 at 19:32:33 UTC. No installation on a phone or upload. The unsigned hosted simulator Release package from the same commit passed structure, revision, allowance and Sentry scrubbing checks with a fictional host.
+
+- **Last correction wins.** Four checks reproduced practice saving the final rewrite before earlier chat edits. The initial save and optional signed-in copy now use the same chronological write. This lets a final expansion cancel a shortcut or an emoji removal interrupt earlier additions. Old records stay untouched.
+- **Mixed conversations.** Three assertions reproduced an Arabizi typing hint reaching unrelated single-language reply, guidance and Polish requests. These paths now match edit and practice scoping. The outgoing translation path remains unchanged. Four more assertions in two keyboard tests caught short edits losing their mixed-language scope. A simulated keyboard shortened “habibi” in two different replies. The next “thanks habibi” became “thanks hbb” and the single-language control stayed unchanged. The edit record retained no incoming message. This exercise used simulated responses, with no live model evaluation.
+- **Verification.** Core, 265 voice, 1,241 typing, 61 diagnostic, analytics and hosted input checks passed. The combined keyboard passed 153 personal and 62 hosted tests on iOS 27.2 Simulator. One hosted test read practice from the Keychain with an existing client, inspected outgoing style hints, ruled out sending the saved words and verified deletion and pause. Three focused companion journeys passed before the final keyboard-only fix, covering a rewrite when both options match, simulated guest-to-account transfer and forgetting a choice.
+- **Still required.** Fluent meaning review and a qualifying candidate before blind preference testing. Private EU configuration, real Apple and provider verification, deployed capacity, recovery and [one iPhone session](onboarding-device-check.md) remain open. No change to production translation or sales.
+
 ## Local build 281
 
 Personal development build `iphone-build-281` at `39abb4b886f8` is signed and saved locally. The app, keyboard and share extension have matching revisions, shared Keychain access and previous device coverage. Earliest development profile expiry is 18 December 2026 at 19:32:33 UTC. No installation on a phone or upload. The unsigned hosted simulator Release package from the same commit passed structure, revision, allowance and Sentry scrubbing checks with a fictional host.

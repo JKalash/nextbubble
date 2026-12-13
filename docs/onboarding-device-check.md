@@ -4,7 +4,7 @@ Start with the short pass below. Run the longer checks during the same session i
 
 ## Short acceptance pass
 
-Use a single candidate throughout. The personal build is **281** at `39abb4b886f8`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
+Use a single candidate throughout. The personal build is **282** at `4ee10635effd`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
 
 For a single pre-release phone session covering Apple sign-in and sponsorship, wait for the separately configured private TestFlight export. The personal build can verify the keyboard and practice experience. It cannot verify the hosted pilot. For each issue record the step, expected result and what actually happened. Omit real chats and account details.
 
@@ -57,6 +57,8 @@ Use the [private practice checklist](../Service/practice.md#pilot-acceptance) on
 - [ ] With Full Access granted and NextBubble previously active in another app, start a new practice chat. Check that the scene, offline draft and final rewrite use the system keyboard. Selecting an unsent rewrite must not offer keyboard translation or create a live request. In keyboard setup, verify the globe allows NextBubble. Reopen practice after setup and check the same fields again.
 
 - [ ] With learning enabled, try two distinct edits of a reply or Polish result from “let me” to “lemme”, changing only those words. Check a later eligible result and then remove one edit in **Your voice**. The local replacement should stop. The model may still use the same word on its own. This check does not apply to translation.
+
+- [ ] If two different suggestions in a mixed Arabizi conversation contain “habibi”, shorten only that word to “hbb” in both, pausing for two seconds each time. Check **Your voice** for the shortcut. A later mixed reply containing the same word should use the shortcut. Mark this untested if the words never occur. No need to ask the AI repeatedly.
 
 - [ ] Give a fictional contact two style examples that mention a place and meeting later. Ask for replies to a separate vague delay with no agreed plans. Check that the suggestions keep the tone without copying the venue or promising a meeting. If languages differ, verify the explanation is readable in your own language. Ask a fluent reviewer to check the other language separately.
 
