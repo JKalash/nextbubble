@@ -149,6 +149,7 @@ const chapters = {
     LowAllowance: "One request remaining",
     PendingHome: "A reply in progress",
     PendingAllowance: "Pending requests",
+    SessionEndedHome: "Return to sign-in after a private review closes",
     Revoked: "Session ended",
     Delete: "Manage account data",
     ConfirmDelete: "Confirm account deletion",
