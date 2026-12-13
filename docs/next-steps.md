@@ -32,6 +32,8 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 
 ## Release and business
 
+- [Verified after build 275](release-readiness.md#private-pilot-checks-after-build-275) — shared service and app limits, export identity, notification routing checks, a reduced free image and repeat load and recovery drills. [Pilot help](pilot-help.md) and [privacy](pilot-privacy.md) are unpublished drafts. Operator review, real credentials, a hosted signed candidate and live verification are outstanding.
+
 - Keep the delayed replay case in recovery checks. Repeat Swift, service and keyboard tests before shipping. Keep sales disabled. Check accessibility and real device flows against [the phone checklist](onboarding-device-check.md).
 - Private EU pilot only. Hosted OpenAI key, capped intro cost, daily limits, installation abuse protection, Apple identity, consent, deletion, database, backups, restore, monitoring and load. Use server-issued one-use challenges, Apple proof and counter checks before reserving an introductory attempt. Keep the approved build list and daily cost ceiling under operator control. No public promotion, deployment or charging on local evidence.
 - Test English and Spanish first. Include informal bilingual dating, everyday logistics, relationship uncertainty and mixed-language family chats without app-specific presets. Add Portuguese and multilingual Arabizi claims only with evidence. Test whether more data, another model or training improves a held-out task before investing.

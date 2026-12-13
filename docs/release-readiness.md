@@ -2,6 +2,31 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Private pilot checks after build 275
+
+These changes affect the service, release checks and operator documentation. The personal iOS candidate below is unchanged. The archive, image and device all need a fresh check for the actual hosted candidate.
+
+- **Export and limits.** The [shared limits](../Service/free-allowance.json) give a free account 10 reply requests, two second opinions and 40 translations or Polish requests per UTC day. Earlier global exhaustion can stop requests. An unsigned hosted simulator Release package showed the exact allowance and all three bundles matched the requested revision and build. The distribution gate checks both values, the sponsorship choice, privacy keys and allowance text. 13 release tests and 10 preflight tests passed. The private template now needs a reviewed existing alarm topic and a confirmed unfiltered subscription before activation. Template validation cannot prove an alert reaches a person.
+- **Service and recovery.** The full installation passed 144 service tests and the local TLS startup and shutdown checks after isolating billing. Both local restore drills passed again. In archive recovery a missing segment prevented promotion. Complete replay produced 9,998 accounts with pending revocation recovered, previous sessions invalidated and the sponsored counter preserved. A replay and attempt 13 both failed without spending.
+- **Container.** The earlier local image `ed3cb737aaa1` passed behavior tests but had 286 package findings including one critical and 46 high. The replacement `950ffc97ba1a` omits build tools and the optional StoreKit library. Both were Linux amd64 with Node 24.24.0. Docker save archives measured 84.0 MB and 54.7 MB. The final image passed [private startup and session checks](../Deployment/README.md#local-image-check) including TLS, denial of paid configuration, stopped-stream refunds, deletion during outage and retry after restart. Its first emulated readiness probe timed out and the second succeeded. Confirm cold-start behavior on real infrastructure.
+- **Package review.** Trivy 0.77.0 with the 13 December 07:11 UTC database reported zero findings for 18 OS packages and all 22 required JavaScript packages in the final image. Six inventory and severity checks passed. Trivy lacked an end-of-life entry for Alpine 3.25. We checked [upstream support](https://alpinelinux.org/releases/) and compared installed versions with 79 fix boundaries from [Alpine's database](https://secdb.alpinelinux.org/v3.25/main.json). None fell below those boundaries. A package scan cannot rule out issues in the standalone Node binary or application. The packaged Node version matched the [December 9 LTS security release](https://nodejs.org/en/blog/release/v24.24.0) and [latest 24.x distribution](https://nodejs.org/dist/latest-v24.x/) on December 13. Recheck advisories and rescan the exact candidate before promotion. Local IDs are not publishable registry digests. The separate billing install still brings in deprecated jsrsasign 11.1.5 through Apple's 3.1.0 library. Reassess before paid access.
+- **Pending.** Approve operator details and retention in the unpublished [help](pilot-help.md) and [privacy](pilot-privacy.md) drafts. Verify the EU project and private network, credentials, actual alert delivery, deployed load, Apple identity and App Attest. Use the [single device pass](onboarding-device-check.md#short-acceptance-pass) on a signed hosted build. Sales, public distribution and production translation changes remain on hold.
+
+### Repeat synthetic load after sharing the limits
+
+The local service used PostgreSQL, fictional accounts and simulated upstream responses. This run preceded the packaging-only removal of optional billing libraries from the free image. Rates exclude real Apple, OpenAI and cloud latency.
+
+| Scenario | Measured result |
+| --- | --- |
+| 10,000 accounts across 100 login sources | 1,206 sign-ins/s, 20 ms p95 |
+| 10,000 accounts, no model delay | 1,709 requests/s, 34 ms p95 |
+| 500 replies at 25/s with 2,200 ms simulated model delay | Zero failures, 2,209 ms p95, 57 peak active |
+| 36 bilingual copies at 3/s with 12 slots | Both outputs arrived for all 36. Translation p95 622 ms and both outputs p95 3,312 ms |
+| 300 copies at 30/s per scenario, 64 slots per worker | Both arrived for 146 with one worker, 242 with two unevenly routed workers and 300 with either balanced or least-outstanding routing |
+| Least-outstanding routing and worker retirement | Two workers delivered translation at 611 ms p95 and both at 3,306 ms p95. A separate three-worker run retired one with 31 active requests and delivered both outputs for all 300 copies |
+
+These results support a small pilot. They do not establish readiness for 10,000 live users or the two-second reply target.
+
 ## Local build 275
 
 The signed personal build uses `fb5f6cc8803c`, local tag `iphone-build-275`. The app and both extensions passed signature, source revision, build number, entitlement and device coverage checks. First profile expiry remains 18 December 2026 at 19:32:33 UTC. No phone was modified. Refresh the signatures before using an expired build.
@@ -359,7 +384,7 @@ A new hosted account previously asked twice when to suggest replies. The current
 
 At `bb1962c`, six targeted UI cases passed on the iPhone 18 Pro simulator. They covered automatic and tap-only setup, relaunch during paste permission, leaving consent without enabling it, revocation, sign-out and an unconfigured hosted build. The gallery validator checked 145 images. The unsigned iPhone Debug and hosted simulator Release builds each included all six onboarding font files and both OFL notices. Neither extension bundled the fonts. Six account privacy checks and nine distribution checks passed, including rejection of unresolved allowance text in a simulated distribution export.
 
-For the free pilot, set `NEXTBUBBLE_DAILY_ALLOWANCE` to match the service before export. The [archive check](../scripts/check-release.py) rejects missing or unresolved text in distribution builds. The simulator can still show the placeholder. Sales remain disabled.
+For the free pilot, set `NEXTBUBBLE_DAILY_ALLOWANCE` to match the service before export. The [archive check](../scripts/check-release.py) compares distribution copy with the service defaults. Generate the build setting using `python3 scripts/check-release.py --print-allowance`. The simulator can still show the placeholder. Sales remain disabled.
 
 At `dd2d018` and `1a54f08`, opening the keyboard records when Full Access was last observed. The keyboard records tap and automatic sample reads separately. Only dates are stored by these checks. A failed automatic sample read clears the previous automatic result. Using Paste can recover that sample, but automatic practice stays incomplete until an automatic read succeeds. The practice screen only shows success for a read after the current copy.
 
