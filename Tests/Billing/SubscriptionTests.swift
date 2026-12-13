@@ -72,6 +72,34 @@ import XCTest
         XCTAssertNil(StoreAccess.price(for:product,account:incomplete))
     }
 
+    func testPendingAndCancelledCheckoutCannotGrantAccessOrSendAReceipt() async throws {
+        let store = try storeKit()
+        let owner = UUID()
+        let user = try profile(owner:owner)
+        defer { store.clearTransactions(); try? user.remove() }
+        BillingTransport.prepare(user,paid:true)
+        let products = try await Product.products(for:[productID])
+        let product = try XCTUnwrap(products.first)
+        var calls = 0
+        let cancelled = try await StoreAccess.purchase(product,for:user) { item, account in
+            calls += 1
+            XCTAssertEqual(item.id,productID)
+            XCTAssertEqual(account,owner)
+            return .userCancelled
+        }
+        XCTAssertNil(cancelled)
+        await expect(.pending) {
+            _ = try await StoreAccess.purchase(product,for:user) { _,_ in
+                calls += 1
+                return .pending
+            }
+        }
+        XCTAssertEqual(calls,2)
+        XCTAssertEqual(BillingTransport.count,0)
+        XCTAssertTrue(store.allTransactions().isEmpty)
+        XCTAssertFalse(try XCTUnwrap(LiveSession.current()).account.paid)
+    }
+
     func testRetryAfterOutageAndLostDelivery() async throws {
         let store = try storeKit()
         let owner = UUID()

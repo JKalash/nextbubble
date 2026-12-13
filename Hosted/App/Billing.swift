@@ -163,13 +163,22 @@ extension StoreAccess {
     }
 
     static func purchase(_ product: Product, for session: LiveSession) async throws -> LiveSession? {
+        try await purchase(product, for:session) { item, owner in
+            try await item.purchase(options:[.appAccountToken(owner)])
+        }
+    }
+
+    // Only the system checkout varies in simulator tests. Use the same
+    // account selection, eligibility, restore and delivery checks in both.
+    static func purchase(_ product: Product, for session: LiveSession,
+                         checkout: (Product, UUID) async throws -> Product.PurchaseResult) async throws -> LiveSession? {
         guard price(for:product,account:session.account) != nil else { throw Issue.unavailable }
         if let existing = try await restoreCurrent(session) { return existing }
         let expected = try owner(session,productID:product.id)
         let active = try current(session)
         guard !active.account.paid else { return active }
         guard AppStore.canMakePayments else { throw Issue.restricted }
-        switch try await product.purchase(options:[.appAccountToken(expected)]) {
+        switch try await checkout(product,expected) {
         case .success(let result): return try await verify(result, for:session)
         case .pending: throw Issue.pending
         case .userCancelled: return nil

@@ -71,13 +71,29 @@ import StoreKitTest
         XCTAssertEqual(user.account.remaining.translation,2)
         _ = try user.settingConsent(true,pasteboardVersion:0,automatic:false)
         try await useTranslation()
-        let product = try await Product.products(for:[productID]).first
-        let bought = try await StoreAccess.purchase(XCTUnwrap(product),for:user)
+        let products = try await Product.products(for:[productID])
+        let product = try XCTUnwrap(products.first)
+        // A fresh simulator can show an Apple Account prompt even when the
+        // catalogue disables dialogs. Only SKTestSession may create a purchase.
+        let bought = try await StoreAccess.purchase(product,for:user) { item, account in
+            XCTAssertEqual(item.id,productID)
+            XCTAssertEqual(account,owner)
+            let simulated = try await store.buyProduct(identifier:item.id,options:[.appAccountToken(account)])
+            XCTAssertEqual(simulated.environment,.xcode)
+            let receipt = try await latest { $0.id == simulated.id && $0.appAccountToken == account }
+            return .success(receipt)
+        }
         let paid = try XCTUnwrap(bought)
         XCTAssertTrue(paid.account.paid)
         XCTAssertTrue(paid.consent)
         XCTAssertEqual(paid.account.cap.translation,10)
         XCTAssertEqual(paid.account.remaining.translation,9)
+        let repeatTap = try await StoreAccess.purchase(product,for:paid) { _,_ in
+            XCTFail("Already delivered purchase must not open another checkout")
+            return .userCancelled
+        }
+        XCTAssertEqual(repeatTap?.account.paid,true)
+        XCTAssertEqual(store.allTransactions().count,1)
         let first = try await latest { $0.appAccountToken == owner }
         let original = try first.payloadValue
         XCTAssertEqual(original.environment,.xcode)
