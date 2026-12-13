@@ -25,6 +25,7 @@ const identity = {
       if (code === 'synthetic-resume') continueTranslation.resolve()
       return {subject:'interrupted-stream',refreshToken:'test'}
     }
+    if (code === 'synthetic-wording') return {subject:'wording',refreshToken:'test'}
     if (code === 'synthetic-gap') return {subject:'gap',refreshToken:'test'}
     if (code === 'synthetic-mixed') return {subject:'mixed-bubbles',refreshToken:'test'}
     if (code === 'synthetic-last-use') return {subject:'last-use',refreshToken:'test'}
@@ -65,6 +66,17 @@ async function generate(body, signal) {
     if (input.text !== '¿Un café?') throw Error()
     const bytes = frame({delta:{content:'Cof'}})+frame({delta:{content:'fee?'}})+frame({delta:{},finish_reason:'stop'})
     return new Response(bytes+'data: [DONE]\n\n')
+  }
+  if (input.history.at(-1)?.text === 'Can you cover the early shift?') {
+    // Observe the actual provider payload without echoing any example text.
+    if (body.messages[1].content.includes('excluded') || input.personal.length > 1 ||
+        input.examples.length > 1 || (input.personal.length && input.personal[0] !== 'ma3 mum') ||
+        (input.examples.length && input.examples[0] !== 'let me check')) throw Error()
+    const read = input.personal.length && input.examples.length ? 'Original wording'
+      : input.examples.length ? 'General only' : input.personal.length ? 'Personal only' : 'No examples'
+    const content = JSON.stringify({read,next_move:input.kind,
+      replies:['Let me check','What time?','I can’t'].map(reply=>({style:'short',reply,meaning:''}))})
+    return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
   }
   if (input.history.at(-1)?.text === 'I can bring it') {
     const expected = [

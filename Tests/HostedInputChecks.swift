@@ -28,12 +28,15 @@ import Foundation
         settings.myTexts = "sure\nabc@example.com\nHELLO\nma3 mum"
         settings.aboutMe = "excluded biography"
         var client = AIClient(settings: settings, voice: nil)
-        client.learned = [
+        let samples: [SavedChat.Wording] = [
             .init(id: UUID(), text: "7abibi kifik"),
             .init(id: UUID(), text: "token: excluded"),
             .init(id: UUID(), text: "email me at abc@example.com"),
             .init(id: UUID(), text: String(repeating: "👍🏽", count: 400))
         ]
+        var saved = SavedChat(name:"Example")
+        for sample in samples { saved.remember(sample) }
+        client.approvedChat = saved
         for kind in ["reply", "guidance"] {
             let input = client.hostedInput(kind: kind, language: .es)
             precondition(input["examples"] as? [String] == ["sure", "[email]", "HELLO", "ma3 mum"])
@@ -41,6 +44,7 @@ import Foundation
             let body = try JSONSerialization.data(withJSONObject: input)
             precondition(!String(decoding: body, as: UTF8.self).contains("excluded"))
         }
+        try checkSplitWording()
         let plain = client.hostedInput(kind: "translation", language: .en, includeVoice: false)
         precondition(plain["personal"] == nil && plain["examples"] == nil)
         settings.myTexts = "ok\nAPI key:\nfictional\nsee u there"
@@ -52,6 +56,38 @@ import Foundation
         let heavy = AIClient(settings: settings, voice: nil).hostedInput(kind: "reply", language: .fr)
         precondition(heavy["examples"] as? [String] == Array(lines.prefix(10)))
         print("Hosted inputs passed for replies, guidance, incoming translation and outgoing drafts")
+    }
+
+    static func checkSplitWording() throws {
+        let safe = ["omw 7abibi", "meet at 7:15"]
+        func examples(_ rows: [String]) -> [SavedChat.Wording] {
+            rows.map { .init(id: UUID(), text: $0) }
+        }
+        let cases = [
+            ["API key:", "fictionalValue"], ["pass\u{200B}word:", "fictionalValue"],
+            ["access", "token:", "fictionalValue"], ["código:", "fictionalValue"],
+            ["12", "34", "56"], ["bearer", "fictionalValue"],
+            ["contraseña:", "fictionalValue"], ["\u{FF21}PI key：", "fictionalValue"]
+        ]
+        for rows in cases {
+            var client = AIClient(settings: Preferences(), voice: nil)
+            var chat = SavedChat(name:"Example")
+            for sample in examples([safe[0]] + rows + [safe[1]]) { chat.remember(sample) }
+            client.approvedChat = chat
+            for kind in ["translation", "reply", "guidance"] {
+                let input = client.hostedInput(kind: kind, language: .es)
+                precondition(input["personal"] as? [String] == safe, "Split private wording reached the hosted request")
+            }
+            precondition(VoiceLearning.promptSection(client.learned).suffix(2) == safe.map { "- " + $0 }[...])
+            precondition(VoiceLearning.promptSection(client.learned).count == 4)
+        }
+        // The label may be older than the eight examples selected for a request.
+        let tail = Array(repeating: safe[0], count: 7)
+        precondition(VoiceLearning.personalExamples(examples(["token:", "fictionalValue"] + tail)) == tail)
+        precondition((try? VoiceLearning.checkedWording("API key:")) == nil)
+        precondition(VoiceLearning.personalExamples(examples(["otp: fictional", "omw 7abibi"])) == [safe[0]])
+        precondition(VoiceLearning.personalExamples(examples(["ma ra7 2e2dar abel l 8", "dont wait 3layye"])).count == 2)
+        print("Split private examples stay out of hosted inputs and direct prompts")
     }
 
     @MainActor static func checkExcludedQuestion(_ chat: Conversation, _ prefs: Preferences) throws {

@@ -164,8 +164,8 @@ enum LanguageDetector {
 /// on manual paste. Never replace the user's actual text with the scan copy.
 enum ClipboardFilter {
     private static let privateValues = [
-        #"(?i)\b(?:otp|passcode|password|passphrase|contrase[nñ]a|senha|passwort|mot\s+de\s+passe|verification\s+code|security\s+code|one.time\s+code|c[oó]digo\s+de\s+(?:acceso|seguridad|verificaci[oó]n))\b"#,
-        #"(?i)\b(?:sk-(?:proj-)?[a-z0-9_-]{6,}|(?:code|c[oó]digo|pin|token|secret|api[ _-]?key|access[ _-]?token)\s*[:=]\s*\S+)"#,
+        #"(?i)\b(?:otp|passcode|password|passphrase|contrase[nñ]a|senha|passwort|mot\s+de\s+passe|verification\s+code|security\s+code|one.time\s+code|c[oó]digo\s+de\s+(?:acceso|seguridad|verificaci[oó]n))\b(?:\s*[:=]\s*\S+|\h*\n\s*\S+)?"#,
+        #"(?i)\b(?:sk-(?:proj-)?[a-z0-9_-]{6,}|(?:code|c[oó]digo|pin|token|secret|api[\s_-]?key|access[\s_-]?token)\s*[:=](?:\s*\S+)?)"#,
         #"(?i)\bbearer\s+[a-z0-9._~+/-]{8,}"#,
         #"\b\d(?:[\s\p{Pd}]*\d){3,}\b"#,
         #"(?m)^\h*[A-Za-z0-9_+/=-]{24,}\h*$"#
@@ -196,6 +196,30 @@ enum ClipboardFilter {
 
     static func containsPrivateValue(_ text: String) -> Bool {
         matches(privateValues, scanText(text))
+    }
+
+    /// Scan before selecting the most recent examples. A label just outside
+    /// that window can identify a value inside it. Track offsets in the
+    /// normalized copy only, so the original spelling is never rewritten.
+    static func privateExampleIndices(_ examples: [String]) -> IndexSet {
+        var scan = ""
+        var spans: [NSRange] = []
+        for example in examples {
+            if !spans.isEmpty { scan.append("\n") }
+            let line = scanText(example)
+            spans.append(NSRange(location: scan.utf16.count, length: line.utf16.count))
+            scan.append(line)
+        }
+        var excluded = IndexSet()
+        let range = NSRange(location: 0, length: scan.utf16.count)
+        for pattern in privateValues {
+            for match in pattern.matches(in: scan, range: range) {
+                for (index, span) in spans.enumerated() where NSIntersectionRange(span, match.range).length > 0 {
+                    excluded.insert(index)
+                }
+            }
+        }
+        return excluded
     }
 
     /// Only the selection review can use this exception. Every code-like

@@ -151,7 +151,19 @@ extension AIClient {
     }
 
     func approvedRequest(_ data: Object) throws -> URLRequest {
-        try LiveService.assist(data, using: approvedSession)
+        // The app may have changed or removed examples while the keyboard
+        // was open. Never silently substitute new wording on a retry.
+        if let examples = data["examples"] as? [String], !examples.isEmpty {
+            guard try Vault.load().myTexts == settings.myTexts else {
+                throw TranslateIssue("Your examples changed. Choose the messages again.", retryable: false)
+            }
+        }
+        if let approvedChat, data["history"] != nil || (data["personal"] as? [String])?.isEmpty == false {
+            guard try SavedChatStore.keychain.load(id: approvedChat.id) == approvedChat else {
+                throw TranslateIssue("Saved chat changed. Choose it again.", retryable: false)
+            }
+        }
+        return try LiveService.assist(data, using: approvedSession)
     }
 
     func hostedInput(kind: String, language: ChatLanguage, includeVoice: Bool = true) -> Object {

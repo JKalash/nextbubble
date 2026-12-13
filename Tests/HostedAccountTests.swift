@@ -125,7 +125,9 @@ final class HostedAccountTests: XCTestCase {
         settings.apiKey = "excluded key"
         var client = AIClient(settings:settings)
         client.voiceChat = "excluded title"
-        client.learned = [.init(id:UUID(),text:"see ya")]
+        var chat = SavedChat(name:"excluded recipient")
+        chat.remember(.init(id:UUID(),text:"see ya"))
+        client.approvedChat = chat
         let incoming = client.hostedInput(kind:"translation",language:.en,includeVoice:false)
         XCTAssertNil(incoming["personal"])
         XCTAssertNil(incoming["examples"])
@@ -134,6 +136,70 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertEqual(reply["examples"] as? [String],["sure","[email]"])
         let data = try JSONSerialization.data(withJSONObject:reply)
         XCTAssertFalse(String(decoding:data,as:UTF8.self).contains("excluded"))
+    }
+
+    func testCachedWordingIsNotReusedAfterRemovingOrChangingExamples() throws {
+        let session = fixture(consent:true)
+        try session.save()
+        defer {
+            try? Vault.eraseAccountData(host:session.host, id:session.account.accountID)
+            try? session.remove()
+        }
+        var settings = Preferences()
+        settings.myTexts = "sure 7abibi"
+        try Vault.save(settings)
+        let client = AIClient(settings:settings)
+        for kind in ["reply", "guidance", "translation"] {
+            try Vault.save(settings)
+            let input = client.hostedInput(kind:kind, language:.es)
+            XCTAssertNoThrow(try client.approvedRequest(input))
+            var changed = settings
+            for replacement in ["", "talk later"] {
+                changed.myTexts = replacement
+                try Vault.save(changed)
+                XCTAssertThrowsError(try client.approvedRequest(input)) { error in
+                    XCTAssertEqual((error as? TranslateIssue)?.retryable, false)
+                }
+                let fresh = AIClient(settings:changed)
+                XCTAssertNoThrow(try fresh.approvedRequest(fresh.hostedInput(kind:kind, language:.es)))
+            }
+        }
+        let plain = client.hostedInput(kind:"translation",language:.en,includeVoice:false)
+        XCTAssertNoThrow(try client.approvedRequest(plain))
+    }
+
+    func testForgettingOnePersonsWordingInvalidatesOnlyTheirPendingRequest() throws {
+        let session = fixture(consent:true)
+        try session.save()
+        defer {
+            try? Vault.eraseAccountData(host:session.host, id:session.account.accountID)
+            try? session.remove()
+        }
+        let store = SavedChatStore.keychain
+        let example = SavedChat.Wording(id:UUID(), text:"on my way 7abibi")
+        func selectedChat() throws -> AIClient {
+            var chat = SavedChat(name:"Same name")
+            chat.remember(example)
+            try store.save(chat)
+            var client = AIClient(settings:Preferences())
+            client.approvedChat = chat
+            return client
+        }
+        let first = try selectedChat(), second = try selectedChat()
+        let input = first.hostedInput(kind:"guidance", language:.en)
+        XCTAssertNoThrow(try first.approvedRequest(input))
+        let chat = try XCTUnwrap(first.approvedChat)
+        let updated = try store.forget(example.id, in:chat.id)
+        XCTAssertThrowsError(try first.approvedRequest(input))
+        XCTAssertNoThrow(try second.approvedRequest(second.hostedInput(kind:"guidance", language:.en)))
+        var fresh = first
+        fresh.approvedChat = updated
+        var history = fresh.hostedInput(kind:"reply", language:.en)
+        history["history"] = [["speaker":"them", "text":"Still coming?"]]
+        XCTAssertEqual(history["personal"] as? [String], [])
+        XCTAssertNoThrow(try fresh.approvedRequest(history))
+        _ = try store.append(id:chat.id, speaker:.them, text:"New plan", language:.en)
+        XCTAssertThrowsError(try fresh.approvedRequest(history))
     }
 
     func testRevocationStopsFurtherRequestsButIgnoresEarlierSessions() throws {

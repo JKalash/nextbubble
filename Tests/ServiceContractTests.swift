@@ -58,9 +58,10 @@ final class ServiceContractTests: XCTestCase {
         settings.primary = .en
         var client = AIClient(settings:settings)
         let example = SavedChat.Wording(id:UUID(),text:"sure thing")
-        client.learned = [example]
         var chat = SavedChat(name:"Example")
         chat.remember(example)
+        try SavedChatStore.keychain.save(chat)
+        client.approvedChat = chat
         var thread = ChatThread()
         thread.add(.me,"working until five",language:.en)
         let en = Direction(from:.es,to:.en)
@@ -113,6 +114,64 @@ final class ServiceContractTests: XCTestCase {
         XCTAssertEqual(used.remaining.translation,0)
         XCTAssertNil(oldReply.coaching)
         XCTAssertTrue(oldMeaning.translation.isEmpty)
+    }
+
+    @MainActor func testRemovingWordingBetweenReplyAndFollowUpDoesNotSpendAnotherUse() async throws {
+        let challenge: Challenge = try await LiveService.call("challenge")
+        let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-wording"])
+        let current = LiveSession(token:login.token,account:login.account,host:LiveService.host,consent:true)
+        try current.save()
+        let conversation = Conversation()
+        defer {
+            conversation.reset()
+            try? Vault.eraseAccountData(host:current.host,id:login.account.accountID)
+            try? current.remove()
+        }
+        let store = SavedChatStore.keychain
+        var settings = Preferences(preferredLanguages:["en"])
+        settings.myTexts = "let me check"
+        try Vault.save(settings)
+        var saved = SavedChat(name:"excluded recipient")
+        saved.add(.them,"Can you cover the early shift?",language:.en)
+        let example = SavedChat.Wording(id:UUID(),text:"ma3 mum")
+        saved.remember(example)
+        // Simulate older entries created before the label check.
+        saved.remember(.init(id:UUID(),text:"API key:"))
+        saved.remember(.init(id:UUID(),text:"excluded value"))
+        try store.save(saved)
+        func settle() async throws {
+            for _ in 0..<100 {
+                if !conversation.isBusy { return }
+                try await Task.sleep(for:.milliseconds(25))
+            }
+            throw TranslateIssue("Wording check timed out")
+        }
+        conversation.reply(to:nil,using:saved.thread,with:settings,savedChat:saved)
+        try await settle()
+        XCTAssertEqual(conversation.coaching?.read,"Original wording")
+        let revised = try store.forget(example.id,in:saved.id)
+        conversation.requestGuidance()
+        try await settle()
+        XCTAssertTrue(conversation.retryBlocked)
+        XCTAssertEqual(conversation.coachError,"Saved chat changed. Choose it again.")
+        conversation.reply(to:nil,using:revised.thread,with:settings,savedChat:revised)
+        try await settle()
+        XCTAssertEqual(conversation.coaching?.read,"General only")
+        settings.myTexts = ""
+        try Vault.save(settings)
+        conversation.refine("decline")
+        try await settle()
+        XCTAssertTrue(conversation.retryBlocked)
+        XCTAssertEqual(conversation.coachError,"Your examples changed. Choose the messages again.")
+        let remaining: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
+        XCTAssertEqual(remaining.remaining.guidance,login.account.remaining.guidance)
+        XCTAssertEqual(remaining.remaining.reply,login.account.remaining.reply - 2)
+        conversation.reply(to:nil,using:revised.thread,with:settings,savedChat:revised)
+        try await settle()
+        XCTAssertEqual(conversation.coaching?.read,"No examples")
+        conversation.requestGuidance()
+        try await settle()
+        XCTAssertEqual(conversation.coaching?.nextMove,"guidance")
     }
 
     func testExcludedQuestionStaysOutOfHostedReplyAndGuidance() async throws {
@@ -199,7 +258,10 @@ final class ServiceContractTests: XCTestCase {
         var settings = Preferences()
         settings.primary = .en
         var client = AIClient(settings:settings)
-        client.learned = [.init(id:UUID(),text:"sure thing")]
+        var chat = SavedChat(name:"Example")
+        chat.remember(.init(id:UUID(),text:"sure thing"))
+        try SavedChatStore.keychain.save(chat)
+        client.approvedChat = chat
         var thread = ChatThread()
         thread.add(.me,"working until five",language:.en)
         do {

@@ -92,7 +92,17 @@ enum VoiceLearning {
     }
 
     static func personalExamples(_ examples: [SavedChat.Wording]) -> [String] {
-        examples.suffix(8).compactMap { try? checkedWording($0.text) }
+        // A saved chat holds at most 24 examples. Filter the original
+        // sequence before dropping invalid entries or applying the window.
+        let rows = examples.suffix(24).map(\.text)
+        let excluded = ClipboardFilter.privateExampleIndices(rows)
+        let selected = rows.indices.suffix(8).compactMap { index -> String? in
+            guard !excluded.contains(index) else { return nil }
+            return try? checkedWording(rows[index])
+        }
+        // Excluding an invalid example can bring two fragments together.
+        let joined = ClipboardFilter.privateExampleIndices(selected)
+        return selected.indices.compactMap { joined.contains($0) ? nil : selected[$0] }
     }
 
     static func promptSection(_ examples: [SavedChat.Wording]) -> [String] {
