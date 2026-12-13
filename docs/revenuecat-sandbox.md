@@ -78,3 +78,14 @@ For an approved rehearsal only, give a separate process the QA database and bind
 - Treat a deletion acknowledgement as pending. Verify later using a structured customer-missing response and an empty successful project search. Retries back off from one minute to an hour. No customer ID appears in worker output.
 - Monitor aggregate worker results. Exit status 1 means a worker failure. Status 2 means held or deferred work. Investigate held records, persistent backlog or any `billing_erasure_expired` count. The running service cleans up unresolved sealed IDs after seven days once the retry lease ends. Downtime can delay cleanup. Expiration leaves vendor erasure unconfirmed.
 - The provider cannot lock alias changes during a check and deletion. The SDK may recreate a customer after sign-out. Verify both behaviors, test retained backups separately and verify that an Apple subscription can be managed after account deletion before any real-user rollout.
+
+## Synchronized subscription stress test
+
+Run `BILLING_BENCH=1 bash Service/check.sh` against disposable PostgreSQL. The opt-in test uses two independent HTTP servers, 32 clients in flight, 10,000 synthetic accounts, a simulated 100 ms RevenueCat read and a local inference stub. Each account gets one free reply and a maximum of three with Plus. It checks every response and settlement. Neither model time nor a real vendor quota is measured.
+
+1. With an hour remaining on each paid period and a verification age of three minutes, every account can use the keyboard. The existing grant covers the request while a routine refresh runs in the background. Drain both workers before resetting the fixture.
+2. Age every verification to six minutes with the free use spent. The same hour remains on the simulated period. Each request now needs new evidence to use Plus. The budget limits lookups across both workers. The other requests return a retryable allowance error and consume no inference or usage. This is a deliberate simultaneous recovery test. It is not typical daily behavior.
+
+On the final local run 10,000 of 10,000 valid requests completed, with 63 refreshes and p95 of 40 ms. At the forced recheck boundary only 54 completed, with 9,946 temporary failures. The previous run completed 52 in that second phase. The exact count depends on time elapsed. Fast rejection is not an availability pass.
+
+**Public release gate.** At the current 400-per-minute refill, 10,000 individual reads need about 25 minutes even before competing traffic. With a five-minute deadline after each check, one default key cannot continuously reverify all 10,000 in time. Establish the peak paid population and recovery target, agree capacity with the provider and validate refresh scheduling, outage behavior and timely refund delivery under those limits. A different access lifetime would require an explicit review of revocation risk and webhook reliability. Keep the current deadline and sales off in the meantime.

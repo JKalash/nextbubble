@@ -105,6 +105,8 @@ enum LiveService {
             throw TranslateIssue("No complete result came through. Try again.")
         case (502, "repeated_choices"):
             throw TranslateIssue("The replies were too similar. Try again.")
+        case (503, "allowance_unverified"):
+            throw TranslateIssue("Couldn’t check your allowance. Try again shortly or open NextBubble.")
         case (429, "allowance_pending"):
             throw TranslateIssue("Another request is still in progress. Try again shortly.")
         case (_, "daily_limit"):

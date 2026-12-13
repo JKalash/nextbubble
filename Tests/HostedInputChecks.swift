@@ -4,6 +4,14 @@ import Foundation
 @main enum HostedInputChecks {
     static func main() throws {
         precondition(Bundle.main.object(forInfoDictionaryKey: "TranslateAccessGroup") == nil)
+        let response = HTTPURLResponse(url: URL(string:"https://fixture.invalid/v1/assist")!,
+                                       statusCode:503, httpVersion:nil, headerFields:nil)!
+        do {
+            try LiveService.check(response, Data(#"{"error":"allowance_unverified"}"#.utf8))
+            preconditionFailure("An unverified allowance must stop this request")
+        } catch let issue as TranslateIssue {
+            precondition(issue.retryable && issue.message.contains("check your allowance"))
+        }
         // The real keyboard should pause where the lesson does. Check this
         // before any credentials, provider request or usage record can exist.
         let pending = Conversation { _ in
