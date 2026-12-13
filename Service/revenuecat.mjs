@@ -1,4 +1,4 @@
-import {createHash,timingSafeEqual} from 'node:crypto'
+import {createHash,randomUUID,timingSafeEqual} from 'node:crypto'
 import {Failure,requireInput} from './ai.mjs'
 import {providerBudget,revenueCatProvider} from './revenuecat-provider.mjs'
 
@@ -38,6 +38,8 @@ export function sandboxConfig(env) {
 export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fetch,providerBudget(pool))) {
   const {projectID,appID,entitlementID,products} = config
   const authorization = digest('Bearer '+config.webhookKey)
+  // Distinct from the fixed-length Apple subject used by the same vault.
+  const erasureContext=job=>Buffer.from('qa-erasure-v1:'+projectID+':'+appID+':'+job)
   // Allocate a strictly ordered attempt before network I/O. A slower response
   // cannot undo a later completed verification (e.g. refund or transfer).
   async function check({customer,profile,periodic=false}, signal, background) {
@@ -78,7 +80,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
     binding:['revenuecat-sandbox',projectID,appID,entitlementID,products],
     async bind() {
       const {rows:[row]} = await pool.query(`SELECT NOT EXISTS (
-        SELECT FROM unnest(ARRAY['rc_access','rc_events']) AS x(rel)
+        SELECT FROM unnest(ARRAY['rc_access','rc_events','rc_erasures']) AS x(rel)
         CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS y(priv)
         WHERE NOT has_table_privilege(rel,priv)) AS ready`)
       if (!row.ready) throw Error('Missing billing grants')
@@ -87,10 +89,51 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       if (limits.rowCount!==2) throw Error('Missing RevenueCat rate limits')
       await pool.query('SELECT profile,customer,connected,subscription,plan,period,renews,expires_at,checked_at,attempted_at,attempt,applied FROM rc_access LIMIT 0')
       await pool.query('SELECT digest,lease,complete,expires_at FROM rc_events LIMIT 0')
+      await pool.query('SELECT job,sealed,created_at,retry_at,attempt,state FROM rc_erasures LIMIT 0')
     },
     async register(db,id) {
       await db.query(`INSERT INTO rc_access(profile) SELECT incarnation FROM accounts WHERE id=$1
         ON CONFLICT (profile) DO NOTHING`,[id])
+    },
+    // Called with the account locked, before either deletion path cascades.
+    // Wait for a racing connect, then read the committed flag under lock.
+    async forget(db,id,seal) {
+      const {rows:[row]}=await db.query(`SELECT customer,connected FROM rc_access
+        WHERE profile=(SELECT incarnation FROM accounts WHERE id=$1) FOR UPDATE`,[id])
+      if (!row) throw unavailable()
+      if (!row.connected) return
+      const job=randomUUID()
+      await db.query('INSERT INTO rc_erasures(job,sealed) VALUES ($1,$2)',
+        [job,seal(row.customer,erasureContext(job))])
+    },
+    // The standalone operator process supplies the privileged adapter.
+    // Claim a bounded batch. No database lock is held during provider calls.
+    async retryErasures(erase,open) {
+      const {rows}=await pool.query(`WITH due AS (
+        SELECT job FROM rc_erasures WHERE state<>'review' AND retry_at<=statement_timestamp()
+          AND created_at>statement_timestamp()-interval '7 days'
+        ORDER BY retry_at LIMIT 4 FOR UPDATE SKIP LOCKED
+      ) UPDATE rc_erasures e SET attempt=attempt+1,
+        retry_at=clock_timestamp()+least(60,1 << least(attempt,6))*interval '1 minute'
+        FROM due WHERE e.job=due.job RETURNING e.job,sealed,attempt,state`)
+      const result={confirmed:0,waiting:0,review:0,deferred:0}
+      await Promise.all(rows.map(async row=>{
+        const claim=[row.job,row.attempt]
+        try {
+          const customer=open(row.sealed,erasureContext(row.job))
+          if (!uuid.test(customer)) throw unavailable()
+          const {rowCount}=await pool.query('SELECT 1 FROM rc_access WHERE customer=$1',[customer])
+          const status=rowCount ? 'review' : await erase(customer,row.state==='queued',AbortSignal.timeout(12000))
+          if (status==='missing') {
+            const done=await pool.query('DELETE FROM rc_erasures WHERE job=$1 AND attempt=$2',claim)
+            result.confirmed+=done.rowCount
+          } else if (status==='review' || status==='queued') {
+            const saved=await pool.query('UPDATE rc_erasures SET state=$3 WHERE job=$1 AND attempt=$2',[...claim,status])
+            result[status==='queued' ? 'waiting' : 'review']+=saved.rowCount
+          } else throw unavailable()
+        } catch { result.deferred++ }
+      }))
+      return result
     },
     async connect(profile) {
       const {rows:[row]} = await pool.query('UPDATE rc_access SET connected=true WHERE profile=$1 RETURNING customer',[profile])
@@ -154,6 +197,11 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
         throw unavailable()
       }
     },
-    async clean() { await pool.query('DELETE FROM rc_events WHERE expires_at<=statement_timestamp()') }
+    async clean() {
+      await pool.query('DELETE FROM rc_events WHERE expires_at<=statement_timestamp()')
+      const {rowCount}=await pool.query(`DELETE FROM rc_erasures
+        WHERE created_at<=statement_timestamp()-interval '7 days' AND retry_at<=statement_timestamp()`)
+      if (rowCount) console.log(JSON.stringify({billing_erasure_expired:rowCount}))
+    }
   }
 }

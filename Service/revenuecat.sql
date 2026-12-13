@@ -38,3 +38,15 @@ INSERT INTO rc_limits(domain) VALUES ('customer'), ('catalogue') ON CONFLICT DO 
 -- Prior sandbox versions could have opened the SDK without recording it.
 ALTER TABLE rc_access ADD COLUMN IF NOT EXISTS connected boolean NOT NULL DEFAULT true;
 ALTER TABLE rc_access ALTER COLUMN connected SET DEFAULT false;
+
+-- No account, Apple subject, subscription or chat data survives here.
+-- Only a project-bound sealed customer ID, a random job ID and retry state.
+CREATE TABLE IF NOT EXISTS rc_erasures (
+  job uuid PRIMARY KEY,
+  sealed bytea NOT NULL CHECK(octet_length(sealed)=64),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  retry_at timestamptz NOT NULL DEFAULT clock_timestamp()+interval '1 minute',
+  attempt integer NOT NULL DEFAULT 0 CHECK(attempt>=0),
+  state text NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','queued','review'))
+);
+CREATE INDEX IF NOT EXISTS rc_erasure_retry ON rc_erasures(retry_at) WHERE state <> 'review';

@@ -281,6 +281,7 @@ export function store(pool, master, limits) {
           FROM accounts WHERE subject=$1 FOR UPDATE`,[keyed('subject:',subject),occurredAt])
         if (!user) return
         if (user.revoked) {
+          if (billing) await billing.forget(db,user.id,seal)
           await db.query('DELETE FROM accounts WHERE id=$1',[user.id])
         } else {
           await db.query('DELETE FROM sessions WHERE account=$1 AND (issued_at IS NULL OR issued_at<=$2)',
@@ -331,6 +332,7 @@ export function store(pool, master, limits) {
       const job = await transaction(pool,async db => {
         const {id} = await account(db,token,true)
         await lockSession(db,token,id)
+        if (billing) await billing.forget(db,id,seal)
         const {rows:[queued]} = await db.query(`WITH erased AS (
             DELETE FROM accounts WHERE id=$1 RETURNING subject,encrypted_refresh
           ) INSERT INTO pending_revocations(subject,encrypted_refresh)
@@ -341,6 +343,10 @@ export function store(pool, master, limits) {
       // the route's shutdown barrier, with no checked-out database connection.
       onCommitted?.()
       return deliverRevocation(job,revoke)
+    },
+    async retryBillingErasures(erase) {
+      if (!billing) throw Error('A separate sandbox is required')
+      return billing.retryErasures(erase,open)
     },
     async retryRevocations(revoke) {
       // Expire only outside a lease. An interrupted or failed attempt backs

@@ -180,7 +180,7 @@ JS
 createdb -U nbtest -h "$work" -p "$dbport" purchaseqa
 psql -X -U nbtest -h "$work" -p "$dbport" -d purchaseqa -v ON_ERROR_STOP=1 \
   -f schema.sql -f revenuecat.sql -f ../Deployment/runtime.sql \
-  -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON rc_access, rc_events TO nb_runtime' \
+  -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON rc_access, rc_events, rc_erasures TO nb_runtime' \
   -c 'GRANT SELECT, UPDATE ON rc_limits TO nb_runtime' >/dev/null
 unset NB_EU_PROJECT_CONFIRMED NB_LOGIN_INGRESS MAX_DAILY_PRACTICE PRACTICE_BUILDS
 export DATABASE_URL="postgresql://nb_runtime:$(cat "$work/runtime")@127.0.0.1:$dbport/purchaseqa"
@@ -210,3 +210,81 @@ kill -TERM "$pid"
 wait "$pid"
 pid=
 echo "Sandbox booted separately over TLS and kept webhook and account credentials distinct"
+
+# Exercise the separate cleanup process against the existing QA binding.
+# A stub transport prevents all vendor traffic, including on unexpected paths.
+printf 'sk_%s\n' "$(openssl rand -hex 32)" > "$work/erase"
+export NB_QA_ERASURE_KEY_FILE="$work/erase"
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {spawnSync} from 'node:child_process'
+import {runBatch} from './erase-qa.mjs'
+import {randomBytes} from 'node:crypto'
+const {env}=process
+const args=['--erase-isolated-qa',env.REVENUECAT_PROJECT_ID]
+let calls=0
+const fake=async()=>{calls++; throw Error('unexpected request')}
+const web=spawnSync(process.execPath,['server.mjs'],{timeout:5000,encoding:'utf8'})
+assert.equal(web.status,1)
+assert.ok(web.stderr.includes('Remove the erasure credential'))
+await assert.rejects(runBatch(env,[],fake))
+await assert.rejects(runBatch(env,[args[0],'projwrong'],fake))
+await assert.rejects(runBatch({...env,MASTER_KEY:randomBytes(32).toString('base64')},args,fake))
+await assert.rejects(runBatch({...env,APPLE_BUNDLE_ID:'wrong'},args,fake))
+assert.deepEqual(await runBatch(env,args,fake),{confirmed:0,waiting:0,review:0,deferred:0,remaining:0,held:0})
+assert.equal(calls,0)
+console.log('QA cleanup checked the database binding, isolated the credential and made no vendor requests')
+JS
+
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import pg from 'pg'
+import {runBatch} from './erase-qa.mjs'
+import {serviceConfig,decodeSecret} from './config.mjs'
+import {store} from './store.mjs'
+import {sandboxBilling,sandboxConfig} from './revenuecat.mjs'
+import {readFile} from 'node:fs/promises'
+const {env}=process
+const config=sandboxConfig(env)
+const pool=new pg.Pool({connectionString:env.DATABASE_URL,ssl:serviceConfig(env).ssl})
+const billing=sandboxBilling(pool,config,async()=>assert.fail('unexpected verification'))
+const db=store(pool,decodeSecret(env.MASTER_KEY,'MASTER_KEY'),{revenueCat:billing,salesEnabled:false})
+try {
+  const token=await db.signIn({subject:'temporary-fixture',refreshToken:'synthetic'})
+  const {billingCustomerID:id}=await billing.connect((await db.account(token)).incarnation)
+  await db.remove(token,async()=>{})
+  const args=['--erase-isolated-qa',config.projectID]
+  const origin='https://api.revenuecat.com/v2/projects/'+config.projectID+'/customers'
+  const secret=(await readFile(env.NB_QA_ERASURE_KEY_FILE,'utf8')).trim()
+  await assert.rejects(runBatch({...env,REVENUECAT_SECRET_KEY:secret},args,fetchStub),/Independent/)
+  let deletes=0, reads=0
+  async function fetchStub(url,options) {
+    assert.equal(options.headers.authorization,'Bearer '+secret)
+    assert.equal(options.redirect,'error')
+    if (options.method==='DELETE') {
+      assert.equal(url,origin+'/'+id)
+      deletes++
+      return Response.json({object:'customer',id,deleted_at:Date.now()})
+    }
+    reads++
+    if (url===origin+'/'+id) {
+      return deletes ? Response.json({object:'error',type:'resource_missing',retryable:false},{status:404}) :
+        Response.json({object:'customer',id,project_id:config.projectID})
+    }
+    return Response.json({object:'list',items:[],next_page:null})
+  }
+  const execute=async()=>{
+    await pool.query('UPDATE rc_erasures SET retry_at=now()')
+    return runBatch(env,args,fetchStub)
+  }
+  const first=await execute()
+  assert.equal(first.waiting,1)
+  assert.equal(first.remaining,1)
+  const second=await execute()
+  assert.equal(second.confirmed,1)
+  assert.equal(second.remaining,0)
+  assert.equal(deletes,1)
+  assert.equal(reads,6)
+  console.log('QA simulated one deletion and independently confirmed absence after restart')
+} finally { await pool.end() }
+JS

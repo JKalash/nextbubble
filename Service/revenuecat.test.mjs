@@ -206,9 +206,11 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
       await server.shutdown()
     }
   })
+  let priorCustomer
   await t.test('a transfer cannot double grant, erasure invalidates the old identifier',async()=>{
     const other=await login('other')
     const destination=(await db.status(other)).billingCustomerID
+    priorCustomer=destination
     answers.set(destination,()=>grant)
     await second('billing/refresh',other,{},503)
     assert.equal((await db.status(other)).paid,false)
@@ -226,6 +228,83 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     await pool.query("UPDATE rc_events SET expires_at=now()-interval '1 minute'")
     await db.clean()
     assert.equal((await pool.query('SELECT FROM rc_events')).rowCount,0)
+  })
+  await t.test('deletion stores only a sealed old vendor ID and retries confirmation across workers',async()=>{
+    const oldest=async()=> (await pool.query('SELECT * FROM rc_erasures ORDER BY created_at')).rows
+    const makeDue=()=>pool.query("UPDATE rc_erasures SET retry_at=now()-interval '1 minute'")
+    const call=async fn=>db.retryBillingErasures(fn)
+    const previous=await oldest()
+    assert.equal(previous.length,1)
+    assert.equal(previous[0].sealed.length,64)
+    const untouched=await login('no billing')
+    await db.remove(untouched,async()=>{})
+    assert.equal((await oldest()).length,1)
+    const seen=[]
+    const pending=Promise.withResolvers(),started=Promise.withResolvers()
+    const revoke=async(id,queued)=>{seen.push({id,queued});started.resolve();return pending.promise}
+    await makeDue()
+    const firstJob=call(revoke)
+    await started.promise
+    try {
+      const otherWorker=store(pool,master,limits)
+      assert.deepEqual(await otherWorker.retryBillingErasures(revoke),{confirmed:0,waiting:0,review:0,deferred:0})
+    } finally { pending.resolve('queued') }
+    assert.equal((await firstJob).waiting,1)
+    assert.equal(seen.length,1)
+    assert.equal(seen[0].id,priorCustomer)
+    const [saved]=await oldest()
+    assert.equal(saved.state,'queued')
+    assert.ok(!saved.sealed.includes(seen[0].id))
+    assert.equal(seen[0].queued,false)
+    await makeDue()
+    assert.equal((await call(async()=>{throw Error('offline')})).deferred,1)
+    await makeDue()
+    const restarted=store(pool,master,limits)
+    const confirmed=await restarted.retryBillingErasures(async(id,queued)=>{
+      assert.equal(id,seen[0].id)
+      assert.equal(queued,true)
+      return 'missing'
+    })
+    assert.equal(confirmed.confirmed,1)
+    assert.equal((await oldest()).length,0)
+  })
+  await t.test('offer-only connections are covered, stale Apple events and corrupt jobs cannot trigger erasure',async()=>{
+    const old=await login('offers')
+    const {billingCustomerID:id}=await first('billing/connect',old,{})
+    await db.revoked({subject:'offers',occurredAt:new Date(0)})
+    assert.equal((await db.status(old)).billingCustomerID,id)
+    await db.revoked({subject:'offers',occurredAt:new Date(Date.now()+5000)})
+    const fresh=await login('offers')
+    const current=(await db.status(fresh)).billingCustomerID
+    assert.notEqual(current,id)
+    const {rows:[job]}=await pool.query("UPDATE rc_erasures SET retry_at=now(), job=gen_random_uuid() RETURNING sealed")
+    const results=await db.retryBillingErasures(async()=>assert.fail('never send a corrupted job'))
+    assert.equal(results.deferred,1)
+    assert.equal(job.sealed.length,64)
+    await pool.query("UPDATE rc_erasures SET retry_at=now(),created_at=now()-interval '8 days'")
+    await db.clean()
+    assert.equal((await pool.query('SELECT FROM rc_erasures')).rowCount,0)
+    await second('billing/connect',fresh,{})
+    await db.remove(fresh,async()=>{})
+    await pool.query('UPDATE rc_erasures SET retry_at=now()')
+    const flagged=await db.retryBillingErasures(async(customer,queued)=>{
+      assert.equal(customer,current)
+      assert.equal(queued,false)
+      return 'review'
+    })
+    assert.equal(flagged.review,1)
+    await pool.query('UPDATE rc_erasures SET retry_at=now()')
+    assert.deepEqual(await db.retryBillingErasures(null),{confirmed:0,waiting:0,review:0,deferred:0})
+  })
+  await t.test('a failed billing enqueue rolls back account erasure and Apple revocation together',async()=>{
+    const token=await login('atomic')
+    const {billingCustomerID:id}=await first('billing/connect',token,{})
+    await pool.query('ALTER TABLE rc_erasures ADD CONSTRAINT force_failure CHECK(false) NOT VALID')
+    try {
+      await assert.rejects(db.remove(token,async()=>assert.fail('no revocation before commit')),{code:'23514'})
+      assert.equal((await db.status(token)).billingCustomerID,id)
+      assert.equal((await pool.query('SELECT FROM pending_revocations')).rowCount,0)
+    } finally { await pool.query('ALTER TABLE rc_erasures DROP CONSTRAINT force_failure') }
   })
   await t.test('a v2 subscription updates the app allowance and a verified refund removes it',async()=>{
     const appToken=await login('end-to-end')
