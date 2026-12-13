@@ -34,7 +34,8 @@ import XCTest
         tap("Start with OpenAI")
         let meaning = app.buttons["See meaning"].firstMatch
         XCTAssertTrue(meaning.waitForExistence(timeout: 5))
-        XCTAssertGreaterThanOrEqual(meaning.frame.height, 44)
+        // XCUI can report a 44-point target as 43.99999999999997 after layout.
+        XCTAssertGreaterThanOrEqual(meaning.frame.height, 44 - 1e-9)
         meaning.tap()
         XCTAssertTrue(app.staticTexts["still around?"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Write your reply in your own language."].waitForExistence(timeout: 3))
