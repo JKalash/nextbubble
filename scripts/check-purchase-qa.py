@@ -10,6 +10,33 @@ def require(ok, message):
         raise SystemExit(message)
 
 
+def check_privacy(app):
+    # Compare against the independently checked free build's source. Only
+    # purchase history and billing analytics should differ in the companion.
+    base = Path(__file__).resolve().parents[1] / "App" / "PrivacyInfo.xcprivacy"
+    expected = plistlib.loads(base.read_bytes())
+    rows = expected["NSPrivacyCollectedDataTypes"]
+    for row in rows:
+        if row["NSPrivacyCollectedDataType"] == "NSPrivacyCollectedDataTypeUserID":
+            row["NSPrivacyCollectedDataTypePurposes"].append("NSPrivacyCollectedDataTypePurposeAnalytics")
+    rows.append({
+        "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePurchaseHistory",
+        "NSPrivacyCollectedDataTypeLinked": True,
+        "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality",
+                                               "NSPrivacyCollectedDataTypePurposeAnalytics"],
+        "NSPrivacyCollectedDataTypeTracking": False,
+    })
+    actual = plistlib.loads((app / "PrivacyInfo.xcprivacy").read_bytes())
+    require(actual == expected, "Review account-linked purchase disclosures")
+    sdk = app / "RevenueCat_RevenueCat.bundle" / "PrivacyInfo.xcprivacy"
+    require(sdk.is_file(), "Missing purchase SDK privacy manifest")
+    for path in (app / "PlugIns").rglob("PrivacyInfo.xcprivacy"):
+        manifest = plistlib.loads(path.read_bytes())
+        require(all(row.get("NSPrivacyCollectedDataType") != "NSPrivacyCollectedDataTypePurchaseHistory"
+                    for row in manifest.get("NSPrivacyCollectedDataTypes", [])),
+                "Purchase history declared by an extension")
+
+
 def inspect(app):
     require(not inspect_resources(app, purchase=True), "Unexpected or unreadable purchase QA resource")
     extensions = list(app.glob("PlugIns/*.appex"))
@@ -40,6 +67,8 @@ def inspect(app):
             require(not any(marker in binary for marker in (b"RevenueCat", b"api.revenuecat.com",
                     b"StoreKit.framework/StoreKit", b"Check sandbox offers", b"Pro daily allowance", b"appl_synthetic")),
                     "Billing code in an extension")
+
+    check_privacy(app)
 
 
 if __name__ == "__main__":

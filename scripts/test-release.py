@@ -60,6 +60,30 @@ class ArchiveTests(unittest.TestCase):
             options.setdefault("build", "3")
             return validate(self.app, team=team, service_host=endpoint, bundle_id=bundle, privacy_url=notice, **options)
 
+    def test_purchase_history_disclosure_is_linked_and_companion_only(self):
+        check = runpy.run_path(str(Path(__file__).with_name("check-purchase-qa.py")))["check_privacy"]
+        sdk = self.app / "RevenueCat_RevenueCat.bundle" / "PrivacyInfo.xcprivacy"
+        sdk.parent.mkdir()
+        sdk.write_bytes(plistlib.dumps({}))
+        with self.assertRaisesRegex(SystemExit, "account-linked"):
+            check(self.app)
+        manifest = self.app / "PrivacyInfo.xcprivacy"
+        source = Path(__file__).resolve().parents[1] / "Hosted" / "PrivacyInfo.xcprivacy"
+        manifest.write_bytes(source.read_bytes())
+        check(self.app)
+        self.assertIn("Unexpected or missing pilot data collection declarations", self.check())
+        data = plistlib.loads(source.read_bytes())
+        purchase = next(r for r in data["NSPrivacyCollectedDataTypes"]
+                        if r["NSPrivacyCollectedDataType"] == "NSPrivacyCollectedDataTypePurchaseHistory")
+        purchase["NSPrivacyCollectedDataTypeLinked"] = False
+        manifest.write_bytes(plistlib.dumps(data))
+        with self.assertRaisesRegex(SystemExit, "account-linked"):
+            check(self.app)
+        manifest.write_bytes(source.read_bytes())
+        (self.keyboard / manifest.name).write_bytes(source.read_bytes())
+        with self.assertRaisesRegex(SystemExit, "extension"):
+            check(self.app)
+
     def test_require_the_reviewed_app_and_notice(self):
         for wrong in (None, "org.nextbubble.personal"):
             self.assertIn("Expected the reviewed Apple bundle ID", self.check(bundle=wrong))

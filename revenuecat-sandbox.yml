@@ -12,6 +12,15 @@ settings:
     TRANSLATE_BUNDLE_BASE: org.example.nextbubble.purchaseqa
 targets:
   NextBubble:
+    # Only the purchase companion links purchase history to an account.
+    sources:REPLACE:
+      - path: App
+        excludes: [PrivacyInfo.xcprivacy]
+      - Shared
+      - Hosted/App
+      - path: Hosted/Shared
+        excludes: [PrivacyInfo.xcprivacy]
+      - Hosted/PrivacyInfo.xcprivacy
     settings:
       base:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NEXTBUBBLE_REVENUECAT"
