@@ -34,18 +34,26 @@ struct LiveSession {
 }
 
 @MainActor enum Vault {
+    static let checkoutService = "checkout"
     static var records: [String:Data] = [:]
+    static func key(_ service: String, _ account: String) -> String {
+        precondition(service == checkoutService)
+        return LiveSession.active.account.accountID.uuidString + service + account
+    }
+    static func remove(account: String, service: String) throws {
+        records[key(service, account)] = nil
+    }
     static var locked = false
     static func captureContext() throws -> Context { Context() }
     struct Context {
         func withCurrent<T>(_ action: () throws -> T) throws -> T { try action() }
     }
-    static func load<T: Decodable>(_ type: T.Type, account: String) throws -> T? {
-        try records[account].map { try JSONDecoder().decode(type, from:$0) }
+    static func load<T: Decodable>(_ type: T.Type, account: String, service: String) throws -> T? {
+        try records[key(service, account)].map { try JSONDecoder().decode(type, from:$0) }
     }
-    static func save<T: Encodable>(_ value: T, account: String) throws {
+    static func save<T: Encodable>(_ value: T, account: String, service: String) throws {
         if locked { throw URLError(.cannotWriteToFile) }
-        records[account] = try JSONEncoder().encode(value)
+        records[key(service, account)] = try JSONEncoder().encode(value)
     }
 }
 
@@ -383,7 +391,7 @@ struct SandboxOfferChecks {
             LiveSession.active.account.revenueCat = true
             return LiveSession.active
         }
-        expect(try Checkout.status(restored) == .ready)
+        expect(try Checkout.status(restored) == .ready && Vault.records.isEmpty)
         expect(restored.account.paid && sdk.restores == 1 && sdk.transactions == 4)
         LiveSession.active = first
         sdk.duringPurchase = nil

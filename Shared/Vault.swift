@@ -53,7 +53,7 @@ enum Vault {
 
     private static func query(service: String, account: String? = nil) throws -> [String: Any] {
         #if NEXTBUBBLE_HOSTED
-        if personalServices.contains(service) {
+        if personalServices.contains(service) || service == checkoutService {
             let scope = try currentScope()
             return try rawQuery(service: scope + service, account: account)
         }
@@ -243,6 +243,9 @@ extension Vault {
     private static let offlineScope = "NextBubble v2 offline "
     private static let epochAccount = "capture-epoch"
     @TaskLocal private static var pinned: CaptureContext?
+    // Checkout state belongs to this profile but is independent of its
+    // conversations. Local chat erasure must leave approval requests intact.
+    static let checkoutService = "NextBubble Checkout"
     private static let personalServices = [
         defaultService, "Smart Translate Saved Chats", "Smart Translate Captures",
         "Smart Translate Voice", "NextBubble Local Diagnostics", "NextBubble Typing Style"
@@ -380,6 +383,10 @@ extension Vault {
 
     static func eraseAccountData(host: String, id: UUID) throws {
         try erase(scope: scope(host: host, id: id))
+    }
+
+    static func eraseCheckout(host: String, id: UUID) throws {
+        try removeItems(rawQuery(service: scope(host: host, id: id) + checkoutService))
     }
 
     private static func erase(scope: String) throws {

@@ -317,8 +317,8 @@ struct AccountView: View {
             }
         } message: {
             Text(session == nil
-                 ? "This account’s data was erased from this iPhone. Your session ended. Sign in again to check the account."
-                 : "This account’s data was erased from this iPhone. Live replies are off. Check your connection and try again.")
+                 ? "This account’s conversation data was erased from this iPhone. Your session ended. Sign in again to check the account."
+                 : "This account’s conversation data was erased from this iPhone. Live replies are off. Check your connection and try again.")
         }
     }
 
@@ -654,10 +654,15 @@ struct AccountView: View {
                 // A network failure keeps the login and revoked consent intact.
                 // A rejected credential cannot be used to retry this request.
                 session = LiveSession.current().flatMap { $0.token == paused.token ? $0 : nil }
-                message = "Account deletion wasn’t confirmed. This iPhone was cleared for this account."
+                message = "Account deletion wasn’t confirmed. Conversation data was cleared on this iPhone."
                 deletionUnconfirmed = true
                 return
             }
+            #if NEXTBUBBLE_REVENUECAT
+            // A failed remote deletion can be dismissed. Keep the pending
+            // marker until the server actually confirms account deletion.
+            try Vault.eraseCheckout(host:paused.host, id:paused.account.accountID)
+            #endif
         }
         try paused.remove()
         session = nil

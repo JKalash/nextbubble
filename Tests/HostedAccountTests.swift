@@ -373,6 +373,43 @@ final class HostedAccountTests: XCTestCase {
         try LocalConversationData.erase()
     }
 
+    func testPendingCheckoutSurvivesChatErasureAndDeletionRetryUntilConfirmed() throws {
+        let first = fixture(consent:true), other = fixture()
+        defer {
+            for user in [first, other] {
+                try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+                try? Vault.eraseCheckout(host:user.host, id:user.account.accountID)
+                try? user.remove()
+            }
+        }
+        let service = Vault.checkoutService
+        func marker() throws -> String? { try Vault.load(String.self, account:"status", service:service) }
+        try first.save()
+        try Vault.save("approval", account:"status", service:service)
+        let previous = try Vault.captureContext()
+        try LocalConversationData.erase(expected:first)
+        XCTAssertThrowsError(try previous.withCurrent { try marker() })
+        XCTAssertEqual(try marker(), "approval")
+        let current = try XCTUnwrap(LiveSession.current())
+        let pending = try current.markingDeletionPending(true)
+        try Vault.eraseAccountData(host:pending.host, id:pending.account.accountID)
+        let dismissed = try pending.markingDeletionPending(false)
+        XCTAssertEqual(try marker(), "approval")
+        try dismissed.remove()
+        XCTAssertNil(try marker())
+        try other.save()
+        XCTAssertNil(try marker())
+        try Vault.save("verifying", account:"status", service:service)
+        try dismissed.save()
+        XCTAssertEqual(try marker(), "approval")
+        // A delayed confirmation must always erase the original owner.
+        try other.save()
+        try Vault.eraseCheckout(host:first.host, id:first.account.accountID)
+        XCTAssertEqual(try marker(), "verifying")
+        try dismissed.save()
+        XCTAssertNil(try marker())
+    }
+
     func testSignedOutDataAndAccountMemoryDoNotMix() throws {
         let first = fixture(consent:true)
         let second = fixture(consent:true)

@@ -63,16 +63,22 @@ final class RevenueCatSandbox {
                       active.pendingDeletion != true, active.account.accountID == session.account.accountID,
                       let customer = active.account.billingCustomerID,
                       customer == session.account.billingCustomerID else { throw Issue.accountChanged }
-                return try action("qa-checkout-" + customer.uuidString)
+                return try action("status")
             }
         }
 
         static func status(_ session: LiveSession) throws -> Self {
-            try withMarker(session) { try Vault.load(Self.self, account: $0) ?? .ready }
+            try withMarker(session) { try Vault.load(Self.self, account: $0, service: Vault.checkoutService) ?? .ready }
         }
 
         fileprivate func save(_ session: LiveSession) throws {
-            try Self.withMarker(session) { try Vault.save(self, account: $0) }
+            try Self.withMarker(session) { key in
+                if self == .ready {
+                    try Vault.remove(account: key, service: Vault.checkoutService)
+                } else {
+                    try Vault.save(self, account: key, service: Vault.checkoutService)
+                }
+            }
         }
 
         // A free snapshot while approval is outstanding proves nothing about
