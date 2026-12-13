@@ -253,6 +253,11 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       await restorePurchase(user,transaction)
       return json(res,await status(token))
     }
+    if (path === 'POST /v1/billing/connect') {
+      if (!revenueCat) throw new Failure(403,'store_closed')
+      requireInput(Object.keys(await read(req)).length===0)
+      return json(res,await revenueCat.connect(user.incarnation))
+    }
     if (path === 'POST /v1/billing/refresh') {
       if (!revenueCat) throw new Failure(403,'store_closed')
       purchaseLimit(user.id)

@@ -44,7 +44,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
     // Update and claim work atomically. The second replica re-evaluates the
     // cooldown after acquiring the row lock. No lock is held for network I/O.
     const {rows:[owner]} = await pool.query(`UPDATE rc_access
-      SET attempt=attempt+1, attempted_at=clock_timestamp()
+      SET attempt=attempt+1, attempted_at=clock_timestamp(), connected=true
       WHERE (profile=$1 OR customer=$2) AND
         (NOT $3::boolean OR (subscription IS NOT NULL AND attempted_at < statement_timestamp()-interval '15 seconds'
         AND (checked_at < statement_timestamp()-interval '2 minutes'
@@ -85,12 +85,17 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       const limits=await pool.query(`SELECT domain,scheduled_until,paused_until FROM rc_limits
         WHERE has_table_privilege('rc_limits','UPDATE')`)
       if (limits.rowCount!==2) throw Error('Missing RevenueCat rate limits')
-      await pool.query('SELECT profile,customer,subscription,plan,period,renews,expires_at,checked_at,attempted_at,attempt,applied FROM rc_access LIMIT 0')
+      await pool.query('SELECT profile,customer,connected,subscription,plan,period,renews,expires_at,checked_at,attempted_at,attempt,applied FROM rc_access LIMIT 0')
       await pool.query('SELECT digest,lease,complete,expires_at FROM rc_events LIMIT 0')
     },
     async register(db,id) {
       await db.query(`INSERT INTO rc_access(profile) SELECT incarnation FROM accounts WHERE id=$1
         ON CONFLICT (profile) DO NOTHING`,[id])
+    },
+    async connect(profile) {
+      const {rows:[row]} = await pool.query('UPDATE rc_access SET connected=true WHERE profile=$1 RETURNING customer',[profile])
+      if (!row) throw unavailable()
+      return {billingCustomerID:row.customer}
     },
     async access(db,profile) {
       const {rows:[row]} = await db.query(`SELECT customer,plan,period,renews,expires_at,subscription IS NOT NULL AS known,

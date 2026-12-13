@@ -88,6 +88,15 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
   assert.equal(profile.billingVerificationPending,undefined)
   assert.equal((await second('account',await login('first'))).billingCustomerID,customer)
   assert.equal(lookups.length,0)
+  await t.test('SDK connection uses only the signed-in customer and makes no provider request',async()=>{
+    const connected=async()=> (await pool.query('SELECT connected FROM rc_access WHERE customer=$1',[customer])).rows[0].connected
+    assert.equal(await connected(),false)
+    await first('billing/connect',token,{billingCustomerID:randomUUID()},400)
+    assert.equal(await connected(),false)
+    assert.deepEqual(await first('billing/connect',token,{}),{billingCustomerID:customer})
+    assert.equal(await connected(),true)
+    assert.equal(lookups.length,0)
+  })
   const grant={plan:'annual',period:'trial',renews:true,expiresAt:new Date(Date.now()+3600000),subscriptionID:'subtrial'}
   const event=(fields={})=>({api_version:'1.0',event:{app_user_id:customer,app_id:config.appID,
     environment:'SANDBOX',type:'RENEWAL',id:randomUUID(),...fields}})

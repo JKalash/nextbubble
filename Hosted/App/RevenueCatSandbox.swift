@@ -95,6 +95,11 @@ final class RevenueCatSandbox {
               receipt.environment == .sandbox, receipt.bundleID == Bundle.main.bundleIdentifier else {
             throw Issue.unavailable
         }
+        // Let the server record a possible vendor record before SDK activity.
+        // A deleted or switched account must never start a fresh connection.
+        let active = try current(session, stamp)
+        let connection: [String:UUID] = try await LiveService.call("billing/connect", data:[:], token:active.token)
+        guard connection["billingCustomerID"]?.uuidString.lowercased() == id else { throw Issue.accountChanged }
         _ = try current(session, stamp)
         if Purchases.isConfigured {
             guard configured == catalog else { throw Issue.unavailable }

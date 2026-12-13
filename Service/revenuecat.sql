@@ -34,3 +34,7 @@ CREATE TABLE IF NOT EXISTS rc_limits (
   paused_until timestamptz NOT NULL DEFAULT '-infinity'
 );
 INSERT INTO rc_limits(domain) VALUES ('customer'), ('catalogue') ON CONFLICT DO NOTHING;
+
+-- Prior sandbox versions could have opened the SDK without recording it.
+ALTER TABLE rc_access ADD COLUMN IF NOT EXISTS connected boolean NOT NULL DEFAULT true;
+ALTER TABLE rc_access ALTER COLUMN connected SET DEFAULT false;

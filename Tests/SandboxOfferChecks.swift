@@ -20,6 +20,19 @@ struct LiveSession {
     var pendingDeletion: Bool?
 }
 
+@MainActor enum LiveService {
+    static var requests = 0
+    static var override: UUID?
+    static var duringCheck: (() -> Void)?
+    static func call(_ path: String, data: [String:Any], token: String) async throws -> [String:UUID] {
+        precondition(path == "billing/connect" && data.isEmpty && token == LiveSession.active.token)
+        requests += 1
+        let id = override ?? LiveSession.active.account.billingCustomerID!
+        duringCheck?()
+        return ["billingCustomerID":id]
+    }
+}
+
 enum StoreKit {
     struct AppTransaction {
         enum Environment { case sandbox, production, xcode }
@@ -153,8 +166,16 @@ struct SandboxOfferChecks {
             Receipt.fixture = receipt
             await reject(.unavailable, load)
         }
-        expect(!Purchases.isConfigured)
+        expect(!Purchases.isConfigured && LiveService.requests == 0)
         Receipt.fixture = .verified(Receipt())
+        LiveService.override = UUID()
+        await reject(.accountChanged, load)
+        LiveService.override = nil
+        LiveService.duringCheck = { LiveSession.active = LiveSession() }
+        await reject(.accountChanged, load)
+        expect(!Purchases.isConfigured)
+        LiveSession.active = first
+        LiveService.duringCheck = nil
         let loaded = try await load()
         expect(loaded.map(\.sku) == ["year", "month"])
         expect(loaded.first?.trialDuration?.isEmpty == false && loaded.last?.trialDuration == nil)

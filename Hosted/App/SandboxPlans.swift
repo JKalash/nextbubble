@@ -42,7 +42,7 @@ struct SandboxPlans: View {
             }
             Text("Checking purchase status shares a random account ID with RevenueCat. Checking offers or restoring also shares Apple purchase data, your device’s vendor ID when available, device details, language preferences and storefront. No chat text is included.")
                 .font(.footnote)
-            Text("Purchase updates can continue after sign-out while this app runs. Deleting your NextBubble account won’t erase RevenueCat’s test records.")
+            Text("Purchase updates can continue after sign-out while this app runs. Deleting your account flags this test ID for separate cleanup. RevenueCat’s records may remain.")
                 .font(.footnote)
             if let catalog {
                 if !current.account.paid && !awaitingVerification && current.account.billingVerificationPending != true {
