@@ -8,7 +8,10 @@ settings:
     TRANSLATE_BUNDLE_BASE: org.example.nextbubble.staging
 targets:
   NextBubble:
-    sources: [Hosted/App, Hosted/Shared]
+    sources:
+      - Hosted/App
+      - path: Hosted/Shared
+        excludes: [PrivacyInfo.xcprivacy]
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Config/Hosted.entitlements

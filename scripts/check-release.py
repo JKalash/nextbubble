@@ -86,6 +86,9 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
                         require(bool(re.fullmatch(r"[1-9][0-9]{0,8}", str(main.get("CFBundleVersion", "")))),
                                 "Invalid sponsored TestFlight build number")
                     require("Default" in ent.get("com.apple.developer.applesignin", []), "Missing signed Apple login capability")
+                else:
+                    require("com.apple.developer.devicecheck.appattest-environment" not in ent,
+                            "Unexpected extension attestation entitlement")
             except (OSError, ValueError, plistlib.InvalidFileException, subprocess.SubprocessError):
                 issues.append(f"{item.name} signature or entitlements invalid")
         require("NSMicrophoneUsageDescription" not in fields and "NSSpeechRecognitionUsageDescription" not in fields,
@@ -137,6 +140,9 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
         # empty manifest or a change to linkage or purpose warrants review.
         expected = {"NSPrivacyCollectedDataType" + name for name in
                     ("UserID", "EmailsOrTextMessages", "OtherUserContent", "ProductInteraction")}
+        if item == app:
+            # Sponsored practice uses a persistent installation key in the app only.
+            expected.add("NSPrivacyCollectedDataTypeDeviceID")
         rows = manifest.get("NSPrivacyCollectedDataTypes", [])
         require(len(rows) == len(expected) and {row.get("NSPrivacyCollectedDataType") for row in rows} == expected,
                 "Unexpected or missing pilot data collection declarations")

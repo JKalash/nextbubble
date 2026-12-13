@@ -42,7 +42,7 @@ class ArchiveTests(unittest.TestCase):
                 "keychain-access-groups":[group], "com.apple.developer.applesignin":["Default"]
             }
             manifest = {} if suffix == ".capture" else plistlib.loads(
-                (Path(__file__).resolve().parents[1]/"Hosted/Shared/PrivacyInfo.xcprivacy").read_bytes())
+                (Path(__file__).resolve().parents[1]/"Hosted"/("Shared" if suffix else "App")/"PrivacyInfo.xcprivacy").read_bytes())
             (bundle/"Info.plist").write_bytes(plistlib.dumps(fields))
             (bundle/"PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest))
             (bundle/"Executable").write_bytes(b"fixture")
@@ -85,6 +85,10 @@ class ArchiveTests(unittest.TestCase):
             self.assertIn("Sponsored practice requires production App Attest", self.check())
         self.signatures[self.app][key] = "production"
         self.assertEqual(self.check(), [])
+        for extension in (self.keyboard,self.share):
+            self.signatures[extension][key] = "production"
+            self.assertIn("Unexpected extension attestation entitlement",self.check())
+            del self.signatures[extension][key]
         fields["NBSponsoredPractice"] = "unexpected"
         path.write_bytes(plistlib.dumps(fields))
         self.assertIn("Unexpected sponsorship flag", self.check())
@@ -168,6 +172,11 @@ class ArchiveTests(unittest.TestCase):
                 path.write_bytes(plistlib.dumps(info))
                 self.assertTrue(self.check(),mutation)
             path.write_bytes(original)
+        path = self.app/"PrivacyInfo.xcprivacy"
+        original = path.read_bytes()
+        path.write_bytes((self.keyboard/"PrivacyInfo.xcprivacy").read_bytes())
+        self.assertIn("Unexpected or missing pilot data collection declarations",self.check())
+        path.write_bytes(original)
         (self.share/"PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking":True}))
         self.assertIn("Unexpected tracking or collection in screenshot handoff",self.check())
 

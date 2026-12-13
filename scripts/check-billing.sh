@@ -68,7 +68,9 @@ targets:
       - path: App/Products.storekit
         buildPhase: resources
       - Shared
-      - Hosted
+      - Hosted/App
+      - path: Hosted/Shared
+        excludes: [PrivacyInfo.xcprivacy]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(TRANSLATE_BUNDLE_BASE)
