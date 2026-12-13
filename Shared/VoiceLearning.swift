@@ -253,7 +253,33 @@ struct TypingStyle: Codable, Equatable, Sendable {
         return result
     }
 
-    mutating func setEnabled(_ enabled: Bool) { permission = enabled ? UUID() : nil }
+    // Optional fields keep pre-library profiles decodable and opt everyone out by default.
+    private var library: WordingLibrary?
+    private var review: Bool?
+    var reviewsEdits: Bool { enabled && review == true }
+    var wording: WordingLibrary {
+        get { library ?? WordingLibrary() }
+        set { library = newValue }
+    }
+    mutating func setEnabled(_ enabled: Bool) {
+        permission = enabled ? UUID() : nil
+        if !enabled { setReview(false) }
+    }
+    mutating func setReview(_ active: Bool) {
+        review = active && enabled
+        if enabled { permission = UUID() }
+        if !reviewsEdits { library?.clearPending() }
+    }
+    mutating func eraseHabits() {
+        var kept = wording
+        kept.clearPending()
+        self = Self()
+        wording = kept
+    }
+    mutating func propose(before: String, after: String) {
+        guard reviewsEdits else { return }
+        wording.propose(before: before, after: after)
+    }
     var activeCues: [WritingCue] { enabled ? cues : [] }
 
     private static let service = "NextBubble Typing Style"
@@ -267,13 +293,13 @@ struct TypingStyle: Codable, Equatable, Sendable {
     /// cannot recreate a deleted profile or overwrite a newer choice.
     @discardableResult
     static func update(owner: Vault.CaptureContext, permission: UUID? = nil,
-                       _ change: (inout Self) -> Void) throws -> Self {
+                       _ change: (inout Self) throws -> Void) throws -> Self {
         try owner.withCurrent {
             for _ in 0..<4 {
                 let current = try Vault.loadRevisioned(Self.self, account: key, service: service)
                 var value = current?.value ?? Self()
                 if let permission, value.permission != permission { return value }
-                change(&value)
+                try change(&value)
                 if let current {
                     if try Vault.replaceRevisioned(value, account: key, service: service, revision: current.revision) {
                         return value
@@ -282,5 +308,140 @@ struct TypingStyle: Codable, Equatable, Sendable {
             }
             throw TranslateIssue("Your typing preferences changed. Try again.")
         }
+    }
+}
+
+/// The language of an approved example is chosen by the author. A mixed
+/// conversation must never draw from a monolingual fallback.
+enum WordingLanguage: String, Codable, CaseIterable, Identifiable, Sendable {
+    case en, arabizi, es, pt, fr, it, de
+    var id: Self { self }
+    var name: String { ChatLanguage(rawValue: rawValue)?.name ?? "Arabizi + English" }
+    init(_ language: ChatLanguage, mixed: Bool = false) {
+        self = mixed ? .arabizi : Self(rawValue: language.rawValue)!
+    }
+    static func suggest(_ text: String, fallback: ChatLanguage) -> Self {
+        if LanguageDetector.usesArabiziSpelling(text) { return .arabizi }
+        return Self(LanguageDetector.confidentLanguage(in: text) ?? fallback)
+    }
+}
+
+/// A separate choice from aggregate habits. Only approved entries are style
+/// examples. Original AI drafts in the review queue stay on this device.
+struct WordingLibrary: Codable, Equatable, Sendable {
+    struct Edit: Codable, Equatable, Identifiable, Sendable {
+        let id: UUID
+        let before, after: String
+        var spelling: [String]? {
+            // One contiguous replacement, with some unchanged context. Never
+            // automatically assign a meaning to the change, even after repeats.
+            let words: (String) -> [String] = { line in
+                line.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
+            }
+            var left = words(before), right = words(after)
+            let total = left.count
+            while let first = left.first, first == right.first { left.removeFirst(); right.removeFirst() }
+            while let last = left.last, last == right.last { left.removeLast(); right.removeLast() }
+            guard left.count < total, (1...3).contains(left.count), right.count == 1,
+                  left.allSatisfy({ $0.allSatisfy(\.isLetter) }), right[0].allSatisfy(\.isLetter)
+            else { return nil }
+            return [left.joined(separator: " "), right[0]]
+        }
+    }
+
+    struct Entry: Codable, Equatable, Identifiable, Sendable {
+        let id: UUID
+        let language: WordingLanguage
+        let text: String
+        let insteadOf: String?
+        let corrected: Bool
+        var display: String { insteadOf.map { "\($0) → \(text)" } ?? text }
+    }
+
+    private(set) var pending: [Edit] = []
+    private(set) var entries: [Entry] = []
+    var paused = false
+
+    mutating func clearPending() { pending.removeAll() }
+    mutating func remove(_ id: UUID) {
+        pending.removeAll { $0.id == id }
+        entries.removeAll { $0.id == id }
+    }
+
+    private static func safe(_ text: String) -> Bool {
+        !text.contains(where: \.isNewline) && text.utf8.count <= 320 &&
+        !text.contains("@") && VoiceLearning.scrub(text) == text &&
+        (ClipboardFilter.allows(text) || ClipboardFilter.canReviewArabiziSelection(text))
+    }
+
+    mutating func propose(before: String, after: String) {
+        guard before != after, Self.safe(before), Self.safe(after),
+              !ClipboardFilter.containsPrivateValue(before + "\n" + after),
+              !pending.contains(where: { $0.before == before && $0.after == after }) else { return }
+        pending.insert(Edit(id: UUID(), before: before, after: after), at: 0)
+        pending = Array(pending.prefix(5))
+    }
+
+    mutating func approve(_ raw: String, in language: WordingLanguage, insteadOf source: String? = nil,
+                          reviewing id: UUID? = nil, replacing old: UUID? = nil, corrected: Bool = false) throws {
+        if let id, !pending.contains(where: { $0.id == id }) { throw TranslateIssue("This edit is no longer available.") }
+        if let old, !entries.contains(where: { $0.id == old }) { throw TranslateIssue("That example has changed.") }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let from = source?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.safe(text), from.map(Self.safe) ?? true else {
+            throw TranslateIssue("Use a short line without links, contact details or codes.")
+        }
+        if let from {
+            guard from != text, [from,text].allSatisfy({ phrase in
+                phrase.count <= 40 && phrase.split(separator: " ").count <= 4 &&
+                phrase.allSatisfy { $0.isLetter || $0.isNumber || " '’-".contains($0) }
+            }) else { throw TranslateIssue("Use two different words or short phrases, up to four words each.") }
+        }
+        let entry = Entry(id: UUID(), language: language, text: text, insteadOf: from, corrected: id != nil || corrected)
+        var next = entries.filter { item in
+            if item.id == old { return false }
+            guard item.language == language else { return true }
+            if let from { return item.insteadOf?.lowercased() != from.lowercased() }
+            return item.insteadOf != nil || item.text != text
+        }
+        next.insert(entry, at: 0)
+        guard next.count <= 32 else { throw TranslateIssue("Remove an example to make space. You can keep 32.") }
+        guard ClipboardFilter.privateExampleIndices(next.flatMap { [$0.insteadOf, $0.text].compactMap { $0 } }).isEmpty
+        else { throw TranslateIssue("Remove private details from your wording.") }
+        entries = next
+        if let id { remove(id) }
+    }
+
+    /// Keep confirmed spellings and edited wording ahead of generic examples.
+    /// No implicit word replacement. A spelling never changes the AI's intent.
+    func examples(for language: WordingLanguage, context: String, polish: Bool = false) -> [String] {
+        guard !paused else { return [] }
+        let tokens: (String) -> [String] = { text in
+            text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        }
+        let terms = tokens(context)
+        let words = Set(terms)
+        var ranked: [(Int, Int, String)] = []
+        for (index, item) in entries.enumerated() where item.language == language {
+            guard Self.safe(item.text) else { continue }
+            if let from = item.insteadOf {
+                guard Self.safe(from) else { continue }
+                let match = terms.windowsContain(tokens(from))
+                if polish && !match { continue }
+                ranked.append((match ? 6 : 2, index, item.display))
+            } else if !polish {
+                let overlap = words.intersection(tokens(item.text)).filter { $0.count > 2 }.count
+                ranked.append(((item.corrected ? 3 : 1) + min(2, overlap), index, item.text))
+            }
+        }
+        let selected = ranked.sorted { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 > $1.0 }.prefix(3).map(\.2)
+        return ClipboardFilter.privateExampleIndices(selected).isEmpty ? selected : []
+    }
+}
+
+private extension Array where Element == String {
+    func windowsContain(_ phrase: [String]) -> Bool {
+        guard !phrase.isEmpty, count >= phrase.count else { return false }
+        return (0...(count - phrase.count)).contains { self[$0...].starts(with: phrase) }
     }
 }
