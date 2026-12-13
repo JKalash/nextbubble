@@ -84,6 +84,7 @@ if [[ "${PRACTICE_ONLY:-}" == 1 ]]; then
     -only-testing:CompanionUITests/UX/testSponsoredPractice \
     -only-testing:CompanionUITests/UX/testIdenticalPracticeWordingAllowsAnEditWithoutVoting \
     -only-testing:CompanionUITests/UX/testPreferenceIsOptionalAndForgettable \
+    -only-testing:CompanionUITests/UX/testFilteredPracticeOnlyEnablesEditLearning \
     -only-testing:CompanionUITests/UX/testPracticeLimitPreservesDraftAndFinishesOffline \
     -only-testing:CompanionUITests/SetupTests/testGuidedSetupAndResume \
     -only-testing:CompanionUITests/SetupTests/testBackFollowsSkippedStepsAndChecklistPrerequisites
