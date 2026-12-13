@@ -405,14 +405,17 @@ struct CoreChecks {
 
     static func checkTranslation(_ api: AIClient) async throws {
         let direction = Direction(from: .en, to: .es)
-        let clipped = "fun now, wbu?"
-        let context = AIClient.ReplyContext(ChatThread(), language: .en, latest: clipped, screenTurns: nil)
-        for prompt in [api.translationPrompt(direction, text: clipped), api.coachingPrompt(context, language: .en)] {
-            check(prompt.contains("busco algo ya, y tú?") && prompt.contains("having fun at the party?"),
-                  "Distinguish a clipped answer plus wbu from an enjoyment question")
+        let examples = ["fun now, wbu?", "having fun at the party?", "home now, you?", "nothing serious, hbu?"]
+        let translations = examples.map { api.translationPrompt(direction, text: $0) }
+        let replies = examples.map { text in
+            let context = AIClient.ReplyContext(ChatThread(), language: .en, latest: text, screenTurns: nil)
+            return api.coachingPrompt(context, language: .en)
         }
-        check(!api.translationPrompt(direction, text: "funny story").contains("busco algo"),
-              "Unrelated text does not receive a slang example")
+        for prompts in [translations, replies] {
+            check(Set(prompts).count == 1 && prompts.allSatisfy {
+                $0.contains(AIClient.chatMeaningRule) && !$0.contains("fun now") && !$0.contains("busco algo")
+            }, "Different chat fragments use the same interpretation rule without a canned answer")
+        }
         let spanish = Direction(from: .es, to: .es)
         StubHTTP.respond = { req in
             let prompts = try messages(req)

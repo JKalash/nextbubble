@@ -21,20 +21,24 @@ test('translations and replies use conversational language without changing the 
     const {messages} = completion(request)
     assert.match(messages[0].content,/informal text/)
     assert.match(messages[0].content,/only closing/)
-    assert.match(messages[0].content,/vai voltar/)
+    assert.match(messages[0].content,/everyday verb tenses/)
     assert.deepEqual(JSON.parse(messages[1].content),request)
   }
 })
-test('distinguish a clipped answer from an enjoyment question in drafts and reviewed chat',()=>{
-  const text = 'fun now, wbu?'
-  const chat = [{speaker:'me',text:'what are you looking for?'},{speaker:'them',text}]
-  for (const job of [{kind:'translation',primary:'en',language:'es',text}, {...input,history:chat,screenTurns:2}]) {
-    const {messages} = completion(job)
-    assert.match(messages[0].content,/busco algo ya, y tú/)
-    assert.match(messages[0].content,/having fun at the party/)
-    assert.deepEqual(JSON.parse(messages[1].content),job)
+test('drafts and reviewed chat share one interpretation rule across unrelated situations',()=>{
+  const examples = ['fun now, wbu?', 'having fun at the party?', 'home now, you?', 'nothing serious, hbu?']
+  for (const kind of ['translation','reply','guidance']) {
+    const prompts = examples.map(text=>{
+      const job = kind === 'translation' ? {kind,primary:'en',language:'es',text}
+        : {...input,kind,history:[{speaker:'them',text}],screenTurns:1}
+      const {messages} = completion(job)
+      assert.deepEqual(JSON.parse(messages[1].content),job)
+      assert.match(messages[0].content,/who wants what/)
+      assert.doesNotMatch(messages[0].content,/fun now|busco algo|having fun/)
+      return messages[0].content
+    })
+    assert.equal(new Set(prompts).size,1)
   }
-  assert.doesNotMatch(completion(input).messages[0].content,/busco algo/)
 })
 test('polish edits only the draft with the existing streamed text allowance',()=>{
   const text = 'um can we can we meet after five?'

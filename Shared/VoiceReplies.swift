@@ -90,7 +90,7 @@ extension AIClient {
             Self.choiceRule,
             "If they explicitly ask for no further contact, return empty approaches instead. Explain why no reply is appropriate.",
             Self.contextRule,
-            Self.chatMeaning(history.suffix(4).map(\.text))
+            Self.chatMeaningRule
         ].joined(separator: "\n")
         let plan = try await requestStructured(
             ReplyPlan.self, system: plannerInstructions,
