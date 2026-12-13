@@ -19,9 +19,10 @@ def replace_once(path, before, after):
     body = file.read_text()
     assert body.count(before) == 1, f"Update fixture for {path}"
     file.write_text(body.replace(before, after))
+# Use the app's one initializer. Fixtures never need a live crash client.
 replace_once("App/NextBubbleApp.swift",
-             'struct NextBubbleApp: App {',
-             'struct NextBubbleApp: App {\n    init() { AccountFixture.prepareFirstShare() }')
+             'init() { CrashDiagnostics.update() }',
+             'init() { AccountFixture.prepareFirstShare() }')
 replace_once("App/NextBubbleApp.swift",
              '@State private var message = ""',
              '@State private var message = AccountFixture.initialSavedMessage')
