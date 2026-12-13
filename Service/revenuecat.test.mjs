@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { once } from 'node:events'
 import { randomBytes,randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import {setTimeout as delay} from 'node:timers/promises'
 import pg from 'pg'
 import { api } from './http.mjs'
 import { store } from './store.mjs'
@@ -223,6 +224,163 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
       stall.resolve(null)
       await server.shutdown()
     }
+  })
+  await t.test('stale subscriptions check only for an uncovered use and share that check across workers',async t=>{
+    const translation={kind:'translation',language:'en',primary:'en',text:'Hola'}
+    const reply={kind:'reply',primary:'en',language:'en',history:[{speaker:'them',text:'Hi'}]}
+    async function exercise(t) {
+      const session=await login(randomUUID())
+      const owner=await db.account(session)
+      const id=(await db.status(session)).billingCustomerID
+      const proof={...grant,subscriptionID:randomUUID()}
+      const stale=()=>pool.query(`UPDATE rc_access SET connected=true,subscription=$2,plan='annual',period='trial',
+        expires_at=now()+interval '1 hour',checked_at=now()-interval '6 minutes',attempted_at=now()-interval '6 minutes'
+        WHERE customer=$1`,[id,proof.subscriptionID])
+      await stale()
+      const started=Promise.withResolvers(), answer=Promise.withResolvers()
+      let checks=0, calls=0
+      const workers=[]
+      t.after(async()=>{
+        answer.resolve(null)
+        await Promise.all(workers.map(server=>server.shutdown()))
+      })
+      for (let i=0;i<2;i++) {
+        const billing=sandboxBilling(pool,config,async key=>{
+          assert.equal(key,id)
+          checks++
+          started.resolve()
+          return answer.promise
+        })
+        const server=api({db:store(pool,master,{...limits,revenueCat:billing}),identity,plus,revenueCat:billing,
+          generate:async body=>{
+            calls++
+            if (body.stream) return new Response('data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":"stop"}]}\n\n')
+            const content=JSON.stringify({read:'Greeting',next_move:'Decide',
+              replies:['hi','hey','hello'].map(reply=>({style:'Option',reply,meaning:''}))})
+            return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
+          }})
+        server.listen(0,'127.0.0.1')
+        await once(server,'listening')
+        workers.push(server)
+      }
+      const spend=async (kind,hold=false)=>{
+        const key=randomUUID()
+        await db.reserve(session,key,kind)
+        if (!hold) await db.complete(owner,key)
+        return key
+      }
+      const send=async (index,body,key=randomUUID(),signal=AbortSignal.timeout(5000))=>{
+        const res=await fetch('http://127.0.0.1:'+workers[index].address().port+'/v1/assist',{
+          method:'POST',headers:{authorization:'Bearer '+session,'content-type':'application/json','idempotency-key':key},
+          body:JSON.stringify(body),signal})
+        const text=await res.text()
+        if (res.ok) assert.match(text,body.kind==='translation' ? /Hello/ : /Greeting/)
+        return res.ok ? res.status : [res.status,JSON.parse(text).error]
+      }
+      const totals=async()=>{
+        await Promise.all(workers.map(server=>server.shutdown()))
+        const {rows:[row]}=await pool.query(`SELECT count(*)::int AS uses,count(*) FILTER(WHERE pending)::int AS held
+          FROM usage WHERE account=$1 AND billable`,[owner.id])
+        return {...row,calls,checks}
+      }
+      const wait=()=>Promise.race([started.promise,delay(1800,null,{ref:false}).then(()=>assert.fail('expected a check'))])
+      return {wait,answer,proof,spend,send,totals,session}
+    }
+    await t.test('a free translation does not wait for billing or block the next paid reply',async t=>{
+      const f=await exercise(t)
+      await f.spend('reply')
+      const freeUse=f.send(0,translation)
+      const first=await Promise.race([freeUse,f.wait().then(()=>'unnecessary lookup')])
+      assert.equal(first,200)
+      const paid=f.send(1,reply)
+      await f.wait()
+      f.answer.resolve(f.proof)
+      assert.equal(await paid,200)
+      assert.deepEqual(await f.totals(),{checks:1,calls:2,uses:3,held:0})
+    })
+    await t.test('two uncovered tools on separate replicas join one paid check',async t=>{
+      const f=await exercise(t)
+      await f.spend('reply')
+      await f.spend('translation')
+      const first=f.send(0,translation)
+      await f.wait()
+      const second=f.send(1,reply)
+      await delay(120)
+      f.answer.resolve(f.proof)
+      assert.deepEqual(await Promise.all([first,second]),[200,200])
+      assert.deepEqual(await f.totals(),{checks:1,calls:2,uses:4,held:0})
+    })
+    await t.test('leaving the first request does not cancel the other tool or charge twice',async t=>{
+      const f=await exercise(t)
+      await f.spend('reply')
+      await f.spend('translation')
+      const cancel=new AbortController()
+      const first=f.send(0,translation,randomUUID(),cancel.signal)
+      await f.wait()
+      const second=f.send(1,reply)
+      await delay(50)
+      cancel.abort()
+      await assert.rejects(first,{name:'AbortError'})
+      await delay(50)
+      f.answer.resolve(f.proof)
+      assert.equal(await second,200)
+      assert.deepEqual(await f.totals(),{checks:1,calls:1,uses:3,held:0})
+    })
+    await t.test('duplicate requests waiting for one check can only spend once',async t=>{
+      const f=await exercise(t)
+      await f.spend('reply')
+      const key=randomUUID()
+      const first=f.send(0,reply,key)
+      await f.wait()
+      const second=f.send(1,reply,key)
+      await delay(80)
+      f.answer.resolve(f.proof)
+      const pair=await Promise.all([first,second])
+      assert.ok(pair.includes(200))
+      assert.deepEqual(pair.find(value=>value!==200),[409,'duplicate'])
+      assert.deepEqual(await f.totals(),{checks:1,calls:1,uses:2,held:0})
+    })
+    await t.test('a failed check releases waiters and keeps the remaining free tool available',async t=>{
+      const f=await exercise(t)
+      await f.spend('reply')
+      const first=f.send(0,reply)
+      await f.wait()
+      const second=f.send(1,reply)
+      await delay(60)
+      f.answer.reject(Error('offline'))
+      assert.deepEqual(await Promise.all([first,second]),[[503,'allowance_unverified'],[503,'allowance_unverified']])
+      assert.equal(await f.send(0,translation),200)
+      assert.deepEqual(await f.totals(),{checks:1,calls:1,uses:2,held:0})
+    })
+    await t.test('a held free use can coexist with a newly verified paid use',async t=>{
+      const f=await exercise(t)
+      await f.spend('reply',true)
+      f.answer.resolve(f.proof)
+      assert.equal(await f.send(0,reply),200)
+      assert.deepEqual(await f.totals(),{checks:1,calls:1,uses:2,held:1})
+    })
+    await t.test('a refund while both tools wait permits neither request',async t=>{
+      const f=await exercise(t)
+      await f.spend('reply')
+      await f.spend('translation')
+      const first=f.send(0,translation)
+      await f.wait()
+      const second=f.send(1,reply)
+      await delay(120)
+      f.answer.resolve(null)
+      assert.deepEqual(await Promise.all([first,second]),[[429,'daily_limit'],[429,'daily_limit']])
+      assert.deepEqual(await f.totals(),{checks:1,calls:0,uses:2,held:0})
+    })
+    await t.test('logging out before verification completes prevents delivery and charging',async t=>{
+      const f=await exercise(t)
+      await f.spend('reply')
+      const first=f.send(0,reply)
+      await f.wait()
+      await db.logout(f.session)
+      f.answer.resolve(f.proof)
+      assert.deepEqual(await first,[401,'sign_in'])
+      assert.deepEqual(await f.totals(),{checks:1,calls:0,uses:1,held:0})
+    })
   })
   let priorCustomer
   await t.test('a transfer cannot double grant, erasure invalidates the old identifier',async()=>{

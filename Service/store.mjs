@@ -128,7 +128,7 @@ export function store(pool, master, limits) {
   const pilotColumn = pilot
     ? '(SELECT expires_at FROM pilot_access WHERE profile=$2 AND expires_at>statement_timestamp()) AS tester_until,'
     : ''
-  async function allowance(db, user, requested) {
+  async function allowance(db, user, requested, canRefresh=false) {
     // Take one database timestamp after waiting for the account lock. A
     // transaction can start yesterday, and the burst window crosses midnight.
     // The provider deadline is 35 seconds. Release a stranded reservation
@@ -156,6 +156,10 @@ export function store(pool, master, limits) {
     // cap. After a downgrade, settled usage alone may exhaust the free tier.
     const held = Object.fromEntries(Object.keys(cap).map(k=>
       [k,Math.max(0,cap[k]-counts[k+'_settled']-remaining[k])]))
+    // A null result asks the caller to verify outside the account lock.
+    // No usage, request ID or budget has been reserved at this point.
+    if (canRefresh && verified?.billingVerificationPending && !remaining[requested] &&
+        counts[requested] < limits.plus[requested]) return null
     // A provider outage should not look like a daily limit if a successful
     // refresh could cover this request. Leave the other free tools available.
     if (requested && verified?.billingVerificationPending && !remaining[requested] &&
@@ -396,10 +400,12 @@ export function store(pool, master, limits) {
         AND subscription_applied>$5`,[id,incarnation,originalID,expiresAt,attempt])
       if (other.rowCount) return 'recheck'
     },
-    async reserve(token, request, kind, signal) {
-      return transaction(pool,async db => {
+    async reserve(token, request, kind, signal, refresh) {
+      const attempt = canRefresh=>transaction(pool,async db => {
         const user = await account(db,token,true)
-        const {observed,...info} = await allowance(db,user,kind)
+        const available = await allowance(db,user,kind,canRefresh)
+        if (!available) return null
+        const {observed,...info} = available
         const {rowCount} = await db.query(`INSERT INTO usage(account,request,kind,started,pending)
           VALUES ($1,$2,$3,$4,true) ON CONFLICT DO NOTHING`,[user.id,request,kind,observed])
         if (!rowCount) throw new Failure(409,'duplicate')
@@ -416,6 +422,14 @@ export function store(pool, master, limits) {
         info.held[kind]++
         return info
       })
+      const result = await attempt(Boolean(refresh))
+      if (result !== null) return result
+      signal?.throwIfAborted()
+      await refresh()
+      signal?.throwIfAborted()
+      // Always recheck session, deadlines, competing charges and daily
+      // rollover. Never replay a failed transaction or a committed charge.
+      return attempt(false)
     },
     async complete({id,incarnation},request) {
       // Only a live reservation can settle. A delayed worker must not

@@ -1,4 +1,5 @@
 import {createHash,randomUUID,timingSafeEqual} from 'node:crypto'
+import {setTimeout as delay} from 'node:timers/promises'
 import {Failure,requireInput} from './ai.mjs'
 import {providerBudget,revenueCatProvider} from './revenuecat-provider.mjs'
 
@@ -45,26 +46,30 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
   const erasureContext=job=>Buffer.from('qa-erasure-v1:'+projectID+':'+appID+':'+job)
   // Allocate a strictly ordered attempt before network I/O. A slower response
   // cannot undo a later completed verification (e.g. refund or transfer).
-  async function check({customer,profile,periodic=false}, signal, background) {
+  async function check({customer,profile,periodic=false}, signal) {
     // Update and claim work atomically. The second replica re-evaluates the
     // cooldown after acquiring the row lock. No lock is held for network I/O.
     const {rows:[owner]} = await pool.query(`UPDATE rc_access
-      SET attempt=attempt+1, attempted_at=clock_timestamp(), connected=true
+      SET attempt=attempt+1, attempted_at=clock_timestamp(), connected=true, checking=true
       WHERE (profile=$1 OR customer=$2) AND
         (NOT $3::boolean OR (subscription IS NOT NULL AND attempted_at < statement_timestamp()-interval '15 seconds'
         AND (checked_at < statement_timestamp()-interval '2 minutes'
           OR (expires_at<=statement_timestamp() AND checked_at<expires_at))))
-      RETURNING customer,attempt,attempted_at,
-        expires_at > clock_timestamp() AND checked_at > clock_timestamp()-interval '5 minutes' AS active`,[profile,customer,periodic])
+      RETURNING customer,attempt,attempted_at`,[profile,customer,periodic])
     if (!owner) {
       if (profile && !periodic) throw unavailable()
-      return
+      return false
     }
-    const task = verify(owner,signal,periodic)
-    // Only the assist route may defer a routine check. Reservation still
-    // enforces both deadlines independently, even during a provider outage.
-    if (periodic && owner.active && background) background(task)
-    else await task
+    try {
+      await verify(owner,signal,periodic)
+      return true
+    } catch (error) {
+      // Do not clear the flag for a newer restore or webhook. A failed
+      // attempt must not prevent an older valid response from applying.
+      await pool.query('UPDATE rc_access SET checking=false WHERE customer=$1 AND attempt=$2',
+        [owner.customer,owner.attempt])
+      throw error
+    }
   }
 
   async function verify(owner,signal,periodic) {
@@ -73,7 +78,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
     signal.throwIfAborted()
     if (verified === undefined) throw unavailable()
     await pool.query(`UPDATE rc_access SET subscription=$2, plan=$3, period=$4, renews=$5,
-        expires_at=$6, checked_at=$7, applied=$8
+        expires_at=$6, checked_at=$7, applied=$8, checking=checking AND attempt>$8
       WHERE customer=$1 AND applied<$8 AND attempt>=$8`,
       [customer,verified?.subscriptionID,verified?.plan,verified?.period,verified?.renews,
        verified?.expiresAt,owner.attempted_at,owner.attempt])
@@ -90,7 +95,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       const limits=await pool.query(`SELECT domain,scheduled_until,paused_until FROM rc_limits
         WHERE has_table_privilege('rc_limits','UPDATE')`)
       if (limits.rowCount!==2) throw Error('Missing RevenueCat rate limits')
-      await pool.query('SELECT profile,customer,connected,subscription,plan,period,renews,expires_at,checked_at,attempted_at,attempt,applied FROM rc_access LIMIT 0')
+      await pool.query('SELECT profile,customer,connected,subscription,plan,period,renews,expires_at,checked_at,attempted_at,attempt,applied,checking FROM rc_access LIMIT 0')
       await pool.query('SELECT digest,lease,complete,expires_at FROM rc_events LIMIT 0')
       await pool.query('SELECT job,sealed,created_at,retry_at,attempt,state FROM rc_erasures LIMIT 0')
     },
@@ -161,10 +166,27 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       return {billingCustomerID:customer, billingVerificationPending:row.known && !active ? true : undefined,
         revenueCat:active ? {plan,period,renews,expiresAt,verifiedUntil} : undefined}
     },
-    async refresh(profile,explicit=false,background) {
+    async refresh(profile,explicit=false) {
       // No request to RevenueCat for ordinary free users. Recheck previously
       // verified subscriptions periodically and on crossing a renewal.
-      await check({profile,periodic:!explicit},AbortSignal.timeout(8000),background)
+      await check({profile,periodic:!explicit},AbortSignal.timeout(8000))
+    },
+    async verifyAllowance(profile, signal) {
+      // The owner must finish a shared check even if its own client leaves.
+      // The reservation path checks cancellation again before spending.
+      const timeout=AbortSignal.timeout(8000)
+      if (await check({profile,periodic:true},timeout)) return
+      const deadline=AbortSignal.any([signal,timeout])
+      // A bilingual copy can reach two replicas at once. Join the other
+      // check briefly, without holding a connection or spending quota.
+      // Only a new reservation can authorize use, never the flag itself.
+      for (let ms=25; ; ms=Math.min(ms*2,400)) {
+        deadline.throwIfAborted()
+        const {rowCount}=await pool.query(`SELECT 1 FROM rc_access WHERE profile=$1 AND checking
+          AND attempted_at > statement_timestamp()-interval '8 seconds'`,[profile])
+        if (!rowCount) return
+        await delay(ms,undefined,{signal:deadline})
+      }
     },
     authenticate(header) {
       if (typeof header!=='string' || !timingSafeEqual(authorization,digest(header))) {

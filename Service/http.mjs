@@ -285,16 +285,16 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     // output becomes a metric name. Count a partial stream only as a failure,
     // even if its HTTP 200 and initial bytes have already left the server.
     const operation = input.polish ? 'polish' : input.kind
-    if (revenueCat) {
-      await revenueCat.refresh(user.incarnation,false,trackBilling)
-        .catch(()=>count('subscription_refresh_failed'))
-      signal.throwIfAborted()
-    }
     const recordFirst = measure(res,input.practice ? 'practice' : operation,start)
-    const info = await db.reserve(token,request,input.kind,signal)
+    // Keep an available free use independent of billing, even if the
+    // subscription check for a different tool is stalled on another worker.
+    const verify = revenueCat ? ()=>revenueCat.verifyAllowance(user.incarnation,signal)
+      .catch(()=>count('subscription_refresh_failed')) : undefined
+    const info = await db.reserve(token,request,input.kind,signal,verify)
     let charge = false
     try {
       signal.throwIfAborted()
+      if (revenueCat && info.paid) trackBilling(revenueCat.refresh(user.incarnation))
       const upstream = await generate(body,signal)
       await forward(upstream,res,input,signal,async()=>{
         // A different replica can end this session between translation chunks.

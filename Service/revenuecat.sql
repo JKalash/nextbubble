@@ -39,6 +39,10 @@ INSERT INTO rc_limits(domain) VALUES ('customer'), ('catalogue') ON CONFLICT DO 
 ALTER TABLE rc_access ADD COLUMN IF NOT EXISTS connected boolean NOT NULL DEFAULT true;
 ALTER TABLE rc_access ALTER COLUMN connected SET DEFAULT false;
 
+-- Distinguish an in-progress check on another worker from a completed
+-- failure during the same cooldown. A crashed claim expires with that cooldown.
+ALTER TABLE rc_access ADD COLUMN IF NOT EXISTS checking boolean NOT NULL DEFAULT false;
+
 -- No account, Apple subject, subscription or chat data survives here.
 -- Only a project-bound sealed customer ID, a random job ID and retry state.
 CREATE TABLE IF NOT EXISTS rc_erasures (
