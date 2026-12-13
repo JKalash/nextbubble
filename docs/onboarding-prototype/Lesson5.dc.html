@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 5 · A second opinion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF7F2}
+a{color:#0E7C66}a:hover{color:#0A5E4D}
+button{font-family:inherit;cursor:pointer}
+@keyframes drop{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+@keyframes halo{0%,100%{box-shadow:0 0 0 0 rgba(14,124,102,.35)}60%{box-shadow:0 0 0 10px rgba(14,124,102,0)}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(233,180,76,.55)}60%{box-shadow:0 0 0 12px rgba(233,180,76,0)}}
+@keyframes dots{0%,80%,100%{opacity:.3}40%{opacity:1}}
+@keyframes sheet{from{transform:translateY(100%)}to{transform:none}}
+.in{animation:drop .55s cubic-bezier(.2,.9,.3,1.15) both}
+.up{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.halo{animation:halo 1.7s ease-out infinite}
+.glow{animation:glow 1.6s ease-out infinite}
+.dot{animation:dots 1.2s infinite}
+.sheet{animation:sheet .5s cubic-bezier(.2,.8,.2,1) both}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FBF7F2;color:#1C1B22;font-family:'Plus Jakarta Sans',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;position:relative">
+  <div style="display:flex;align-items:center;gap:12px;padding:18px 20px 6px">
+    <a href="Main.dc.html" aria-label="Close lesson" style="width:44px;height:44px;margin:-10px;display:flex;align-items:center;justify-content:center;color:#6B6773">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </a>
+    <div style="flex:1;display:flex;gap:5px">
+      <div style="flex:1;height:6px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#E8E1D7;overflow:hidden"><div style="height:6px;border-radius:3px;background:#0E7C66;width:{{ progress }}"></div></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:#8A6418">
+      <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.4 8.1 8.1 2.4-8.1 2.4L12 22.5l-2.4-8.1L1.5 12l8.1-2.4z" fill="#E9B44C"/></svg>{{ stars }}
+    </div>
+  </div>
+  <div style="padding:10px 22px 0">
+    <div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#0E7C66">Moment 5 of 5</div>
+    <div style="font-family:Fraunces,Georgia,serif;font-size:25px;font-weight:500;letter-spacing:-.015em;margin-top:2px">Reading between the lines</div>
+  </div>
+
+  <div style="margin:12px 16px 0;flex:1;min-height:0;border-radius:24px;background:#FFFFFF;box-shadow:0 1px 0 #EDE5DA,0 14px 30px -18px rgba(60,40,20,.2);padding:12px 14px;display:flex;flex-direction:column;gap:7px;overflow:hidden">
+    <div style="display:flex;align-items:center;gap:9px;padding-bottom:9px;border-bottom:1px solid #F1EBE2">
+      <div style="width:30px;height:30px;border-radius:15px;background:#D9EEDC;color:#2E6B3A;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center">AL</div>
+      <div style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:700">Alex</span><span style="font-size:11px;color:#6B6773">You met at a friend’s party. You asked them out.</span></div>
+    </div>
+    <div style="align-self:flex-end;max-width:80%;background:#0E7C66;color:#fff;border-radius:18px 18px 6px 18px;padding:8px 13px;font-size:14.5px;line-height:1.35">dinner thursday? there’s that new ramen place 🍜</div>
+    <div style="align-self:center;font-size:11px;color:#8C8794;padding:2px 0">2 days later</div>
+    <sc-for list="{{ msgs }}" as="m" hint-placeholder-count="2">
+      <div class="in" style="align-self:flex-start;max-width:80%;background:#F3EFEA;border-radius:18px 18px 18px 6px;padding:8px 13px;font-size:14.5px;line-height:1.35">{{ m.t }}</div>
+    </sc-for>
+    <sc-if value="{{ typing }}" hint-placeholder-val="{{ false }}">
+      <div style="align-self:flex-start;display:flex;gap:4px;background:#F3EFEA;border-radius:14px;padding:10px 12px" aria-label="Alex is typing">
+        <span class="dot" style="width:6px;height:6px;border-radius:3px;background:#8C8794"></span><span class="dot" style="width:6px;height:6px;border-radius:3px;background:#8C8794;animation-delay:.15s"></span><span class="dot" style="width:6px;height:6px;border-radius:3px;background:#8C8794;animation-delay:.3s"></span>
+      </div>
+    </sc-if>
+    <sc-if value="{{ sent }}" hint-placeholder-val="{{ false }}">
+      <div class="in" style="align-self:flex-end;max-width:80%;background:#0E7C66;color:#fff;border-radius:18px 18px 6px 18px;padding:8px 13px;font-size:14.5px;line-height:1.35">{{ draft }}</div>
+    </sc-if>
+  </div>
+
+  <div style="display:flex;gap:10px;align-items:flex-start;margin:12px 16px 10px">
+    <svg width="32" height="32" viewBox="0 0 1024 1024" aria-hidden="true" style="flex:none"><rect width="1024" height="1024" rx="512" fill="#1C1B22"/><path fill="#34766A" d="M268 254h257c60 0 109 49 109 109s-49 109-109 109H270c-24 0-42 13-62 34-7 7-16 2-13-8l11-42c-29-20-47-55-47-93 0-60 49-109 109-109z"/><path fill="#70E6C6" d="M432 498h310c67 0 121 54 121 121 0 43-23 82-58 104l12 46c3 10-7 16-14 11-23-20-45-40-66-40H432c-67 0-121-54-121-121s54-121 121-121z"/></svg>
+    <div style="flex:1;background:#FFFFFF;border-radius:4px 16px 16px 16px;padding:10px 13px;font-size:13.5px;line-height:1.45;box-shadow:0 1px 0 #EDE5DA">
+      <span style="font-weight:700">{{ coachTitle }}</span> <span style="color:#55515E">{{ coachBody }}</span>
+      <sc-if value="{{ asking }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap">
+          <sc-for list="{{ reads }}" as="r" hint-placeholder-count="3">
+            <button onClick="{{ r.choose }}" style="min-height:36px;border-radius:999px;border:1.5px solid {{ r.border }};background:{{ r.bg }};padding:6px 12px;font-size:13px;font-weight:600;color:#1C1B22">{{ r.text }}</button>
+          </sc-for>
+        </div>
+      </sc-if>
+    </div>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:8px;padding:0 12px 8px">
+    <div style="flex:1;min-height:38px;border-radius:19px;background:#FFFFFF;border:1px solid #E6DED3;padding:8px 14px;box-sizing:border-box;font-size:14.5px;color:{{ fieldColor }}">{{ fieldText }}</div>
+    <button onClick="{{ send }}" aria-label="Send" class="{{ sendClass }}" style="width:38px;height:38px;border-radius:19px;border:none;background:{{ sendBg }};display:flex;align-items:center;justify-content:center">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+    </button>
+  </div>
+
+  <div style="background:#E9E4DC;padding:8px 6px 10px;display:flex;flex-direction:column;gap:7px">
+    <div style="height:66px;border-radius:14px;background:#FBF7F2;display:flex;align-items:center;gap:6px;padding:0 6px;box-sizing:border-box">
+      <sc-if value="{{ idle }}" hint-placeholder-val="{{ true }}">
+        <div style="flex:1;text-align:center;font-size:13px;color:#6B6773">{{ idleText }}</div>
+      </sc-if>
+      <sc-if value="{{ thinking }}" hint-placeholder-val="{{ false }}">
+        <div style="flex:1;display:flex;justify-content:center;gap:6px" aria-label="Thinking">
+          <span class="dot" style="width:8px;height:8px;border-radius:4px;background:#0E7C66"></span><span class="dot" style="width:8px;height:8px;border-radius:4px;background:#0E7C66;animation-delay:.15s"></span><span class="dot" style="width:8px;height:8px;border-radius:4px;background:#0E7C66;animation-delay:.3s"></span>
+        </div>
+      </sc-if>
+      <sc-if value="{{ browsing }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ think }}" aria-label="Help me think it through" class="{{ bulbClass }}" style="width:44px;height:44px;flex:none;border-radius:22px;border:none;background:#FFF3DA;display:flex;align-items:center;justify-content:center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8A6418" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg>
+        </button>
+        <button onClick="{{ pick }}" class="{{ pickClass }}" style="flex:1;min-width:0;height:54px;border:none;border-radius:12px;background:#EAF7F2;text-align:left;padding:6px 10px;display:flex;flex-direction:column;justify-content:center;gap:2px">
+          <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0E7C66">{{ ideaPos }}</span>
+          <span style="font-size:13.5px;color:#1C1B22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">{{ idea }}</span>
+        </button>
+        <button onClick="{{ next }}" aria-label="Next idea" style="width:30px;height:44px;border:none;background:none;color:#0E7C66;font-size:20px;font-weight:700">›</button>
+      </sc-if>
+    </div>
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="3">
+      <div style="display:flex;justify-content:center;gap:5px" aria-hidden="true">
+        <sc-for list="{{ r.keys }}" as="k" hint-placeholder-count="10">
+          <div style="width:32px;height:40px;border-radius:6px;background:#FFFFFF;box-shadow:0 1px 0 #B9B2A6;display:flex;align-items:center;justify-content:center;font-size:18px">{{ k }}</div>
+        </sc-for>
+      </div>
+    </sc-for>
+    <div style="display:flex;gap:5px;padding:0 3px" aria-hidden="true">
+      <div style="width:44px;height:40px;border-radius:6px;background:#D6D0C6;font-size:14px;display:flex;align-items:center;justify-content:center">123</div>
+      <div style="flex:1;height:40px;border-radius:6px;background:#FFFFFF;box-shadow:0 1px 0 #B9B2A6;font-size:14px;color:#6B6773;display:flex;align-items:center;justify-content:center">space</div>
+      <div style="width:80px;height:40px;border-radius:6px;background:#D6D0C6;font-size:14px;display:flex;align-items:center;justify-content:center">return</div>
+    </div>
+  </div>
+
+  <sc-if value="{{ opinion }}" hint-placeholder-val="{{ false }}">
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;background:#FFFFFF;border-radius:28px 28px 0 0;box-shadow:0 -20px 40px -20px rgba(60,40,20,.3);padding:22px 20px 24px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#8A6418">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A6418" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg>Help me think it through</div>
+      <div style="display:flex;flex-direction:column;gap:3px">
+        <span style="font-size:12px;font-weight:700;color:#6B6773">What Alex actually said</span>
+        <span style="font-size:14.5px;line-height:1.45">“Maybe”, and that work is intense this month. No new date, but no no either.</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px">
+        <span style="font-size:12px;font-weight:700;color:#6B6773">What you can’t know yet</span>
+        <span style="font-size:14.5px;line-height:1.45">Whether it’s a polite pass or genuinely bad timing. Guessing won’t tell you.</span>
+      </div>
+      <div style="background:#EAF7F2;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px">
+        <span style="font-size:12px;font-weight:700;color:#0E7C66">A good next step</span>
+        <span style="font-family:Fraunces,Georgia,serif;font-size:16px;line-height:1.4">Make it easy and low-pressure. Offer once, then let Alex come back to you.</span>
+      </div>
+      <button onClick="{{ closeOpinion }}" style="height:50px;border-radius:999px;border:none;background:#1C1B22;color:#FBF7F2;font-size:15px;font-weight:600">See ideas with this in mind</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ won }}" hint-placeholder-val="{{ false }}">
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;background:#FFFFFF;border-radius:28px 28px 0 0;box-shadow:0 -20px 40px -20px rgba(60,40,20,.3);padding:24px 22px 26px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:8px;color:#8A6418;font-weight:700;font-size:13px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.4 8.1 8.1 2.4-8.1 2.4L12 22.5l-2.4-8.1L1.5 12l8.1-2.4z" fill="#E9B44C"/></svg>+10 sparks · all five done</div>
+      <div style="font-family:Fraunces,Georgia,serif;font-size:27px;font-weight:500;letter-spacing:-.015em">A calm second opinion.</div>
+      <div style="font-size:14.5px;line-height:1.5;color:#55515E">Tap the lightbulb when a message leaves you unsure. It separates what was said from what you can’t know, without guessing feelings.</div>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button onClick="{{ replay }}" style="height:52px;padding:0 20px;border-radius:999px;border:1px solid #E6DED3;background:#fff;font-size:15px;font-weight:600;color:#1C1B22">Replay</button>
+        <a href="Recap.dc.html" style="flex:1;height:52px;border-radius:999px;background:#1C1B22;color:#FBF7F2;font-weight:600;font-size:15.5px;text-decoration:none;display:flex;align-items:center;justify-content:center">See what you learned</a>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  static MSGS = ['haha maybe!', 'work is insane this month tbh'];
+  static IDEAS = ['no stress at all! ping me when things calm down 🍜', 'totally get it. quick lunch near your office one day instead?', 'all good! good luck with the crazy month'];
+  static READS = ['It’s a no', 'Not now, maybe later', 'It’s a yes'];
+  state = { shown: 0, phase: 'arrive', read: null, idx: 0, opened: false, draft: '' };
+  componentDidMount() { this.play(); }
+  componentWillUnmount() { clearInterval(this.timer); clearTimeout(this.wait); }
+  play() {
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.setState((s) => {
+      if (s.shown >= 4) { clearInterval(this.timer); return { phase: 'ask' }; }
+      return { shown: s.shown + 1 };
+    }), 700);
+  }
+  renderVals() {
+    const s = this.state, p = s.phase;
+    const coach = {
+      arrive: ['Alex finally replies…', ''],
+      ask: ['Gut check: what does Alex mean?', ''],
+      guessed: ['Honestly? Hard to tell.', 'Any of those could be true. Let’s ask for ideas first.'],
+      thinking: ['Copied. Thinking…', ''],
+      browse: s.opened ? ['Better.', 'Every idea now keeps it light and leaves the door open. Pick one.'] : ['Unsure which way to go?', 'Tap the lightbulb for a second opinion before you choose.'],
+      opinion: ['Here’s the honest read.', ''],
+      inserted: ['Tap send.', ''],
+      won: ['Lovely.', '']
+    }[p];
+    const ready = p === 'inserted';
+    return {
+      progress: { arrive: '10%', ask: '25%', guessed: '35%', thinking: '45%', browse: '60%', opinion: '75%', inserted: '90%', won: '100%' }[p],
+      stars: p === 'won' ? 50 : 40,
+      msgs: Component.MSGS.slice(0, Math.floor(s.shown / 2)).map((t) => ({ t })),
+      typing: p === 'arrive' && s.shown % 2 === 1,
+      coachTitle: coach[0], coachBody: coach[1],
+      asking: p === 'ask',
+      reads: Component.READS.map((text, i) => ({
+        text, bg: s.read === i ? '#FFF3DA' : '#FBF7F2', border: s.read === i ? '#E9B44C' : '#E6DED3',
+        choose: () => {
+          this.setState({ read: i, phase: 'guessed' });
+          this.wait = setTimeout(() => { this.setState({ phase: 'thinking' }); this.wait = setTimeout(() => this.setState({ phase: 'browse' }), 1400); }, 1800);
+        }
+      })),
+      idle: ['arrive', 'ask', 'guessed', 'opinion', 'inserted', 'won'].includes(p),
+      idleText: p === 'guessed' ? 'Copying Alex’s messages…' : 'Copy a message to get reply ideas',
+      thinking: p === 'thinking', browsing: p === 'browse',
+      bulbClass: s.opened ? '' : 'glow', pickClass: s.opened ? 'halo' : '',
+      idea: Component.IDEAS[s.idx], ideaPos: 'Idea ' + (s.idx + 1) + ' of 3',
+      opinion: p === 'opinion',
+      fieldText: ready ? s.draft : 'Message', fieldColor: ready ? '#1C1B22' : '#9C98A3',
+      sendBg: ready ? '#0E7C66' : '#CFC8BD', sendClass: ready ? 'halo' : '',
+      sent: p === 'won', draft: s.draft,
+      rows: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((r) => ({ keys: r.split('') })),
+      won: p === 'won',
+      think: () => this.setState({ phase: 'opinion', opened: true }),
+      closeOpinion: () => this.setState({ phase: 'browse' }),
+      next: () => this.setState((st) => ({ idx: (st.idx + 1) % 3 })),
+      pick: () => { if (s.opened) this.setState({ phase: 'inserted', draft: Component.IDEAS[s.idx] }); },
+      send: () => { if (ready) this.setState({ phase: 'won' }); },
+      replay: () => { clearTimeout(this.wait); this.setState({ shown: 0, phase: 'arrive', read: null, idx: 0, opened: false, draft: '' }); this.play(); }
+    };
+  }
+}
+</script>
+</body>
+</html>

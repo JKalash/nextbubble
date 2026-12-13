@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Setup 6 · Mode, sign in, done</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF7F2}
+a{color:#0E7C66}a:hover{color:#0A5E4D}
+button{font-family:inherit;cursor:pointer}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{transform:scale(.5);opacity:0}70%{transform:scale(1.15)}100%{transform:none;opacity:1}}
+@keyframes float{0%{transform:translateY(0) rotate(0);opacity:0}15%{opacity:1}100%{transform:translateY(-220px) rotate(160deg);opacity:0}}
+@keyframes halo{0%,100%{box-shadow:0 0 0 0 rgba(14,124,102,.4)}60%{box-shadow:0 0 0 10px rgba(14,124,102,0)}}
+.up{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.pop{animation:pop .5s cubic-bezier(.2,.9,.3,1.2) both}
+.float{animation:float 3.2s ease-out infinite}
+.halo{animation:halo 1.6s ease-out infinite}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FBF7F2;color:#1C1B22;font-family:'Plus Jakarta Sans',system-ui,sans-serif;display:flex;flex-direction:column;padding:18px 22px 28px;overflow:hidden;position:relative">
+  <div style="display:flex;align-items:center;gap:12px">
+    <a href="Setup5.dc.html" aria-label="Back" style="width:44px;height:44px;margin:-10px;display:flex;align-items:center;justify-content:center;color:#6B6773">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    </a>
+    <div style="flex:1;display:flex;gap:4px">
+      <div style="flex:1;height:5px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:5px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:5px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:5px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:5px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:5px;border-radius:3px;background:{{ lastBar }}"></div>
+    </div>
+    <span style="font-size:12.5px;font-weight:700;color:#6B6773">6 of 6</span>
+  </div>
+
+  <sc-if value="{{ mode }}" hint-placeholder-val="{{ true }}">
+    <div style="margin-top:22px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#0E7C66">Almost there</div>
+    <h1 style="margin:4px 0 0;font-family:Fraunces,Georgia,serif;font-weight:500;font-size:30px;line-height:1.1;letter-spacing:-.02em">When should I help?</h1>
+    <p style="margin:10px 0 0;font-size:14.5px;line-height:1.5;color:#55515E">You can change this any time in Settings.</p>
+    <div style="margin-top:18px;display:flex;flex-direction:column;gap:12px">
+      <sc-for list="{{ modes }}" as="m" hint-placeholder-count="2">
+        <button onClick="{{ m.choose }}" style="text-align:left;border-radius:22px;border:2px solid {{ m.border }};background:{{ m.bg }};padding:16px;display:flex;gap:14px;align-items:flex-start">
+          <span style="width:22px;height:22px;border-radius:11px;border:2px solid {{ m.ring }};background:{{ m.dot }};flex:none;margin-top:2px;box-sizing:border-box"></span>
+          <span style="display:flex;flex-direction:column;gap:4px">
+            <span style="font-size:16px;font-weight:700;color:#1C1B22">{{ m.title }} <span style="font-size:11px;font-weight:700;color:#0E7C66;letter-spacing:.04em">{{ m.tag }}</span></span>
+            <span style="font-size:13.5px;line-height:1.45;color:#55515E">{{ m.body }}</span>
+          </span>
+        </button>
+      </sc-for>
+    </div>
+    <div style="flex:1"></div>
+    <button onClick="{{ toSignIn }}" style="height:56px;border-radius:999px;border:none;background:#1C1B22;color:#FBF7F2;font-weight:600;font-size:16px">Continue</button>
+  </sc-if>
+
+  <sc-if value="{{ signin }}" hint-placeholder-val="{{ false }}">
+    <div class="up" style="margin-top:22px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#0E7C66">Last thing</div>
+    <h1 class="up" style="margin:4px 0 0;font-family:Fraunces,Georgia,serif;font-weight:500;font-size:30px;line-height:1.1;letter-spacing:-.02em">Turn on live replies</h1>
+    <p class="up" style="margin:10px 0 0;font-size:14.5px;line-height:1.5;color:#55515E">Sign in so NextBubble can write fresh replies. No email, no password, no API key.</p>
+    <div class="up" style="margin-top:18px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 0 #EDE5DA;padding:16px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;gap:12px;align-items:flex-start"><span style="width:8px;height:8px;border-radius:4px;background:#0E7C66;margin-top:7px;flex:none"></span><span style="font-size:13.5px;line-height:1.5">Only what you copy, share or ask about is sent, through our service, to the AI that writes replies.</span></div>
+      <div style="display:flex;gap:12px;align-items:flex-start"><span style="width:8px;height:8px;border-radius:4px;background:#0E7C66;margin-top:7px;flex:none"></span><span style="font-size:13.5px;line-height:1.5">Saved chats and your wording stay on this iPhone.</span></div>
+      <div style="display:flex;gap:12px;align-items:flex-start"><span style="width:8px;height:8px;border-radius:4px;background:#E9B44C;margin-top:7px;flex:none"></span><span style="font-size:13.5px;line-height:1.5">Free every day: [DAILY ALLOWANCE]. Delete your account any time.</span></div>
+    </div>
+    <div style="flex:1"></div>
+    <button onClick="{{ signIn }}" class="halo" style="height:56px;border-radius:14px;border:none;background:#000000;color:#FFFFFF;font-weight:600;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px">
+      <svg width="17" height="20" viewBox="0 0 17 20" aria-hidden="true"><path fill="#fff" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1.1 7.4c-1.9 3.2-.5 8 1.3 10.6.9 1.3 1.9 2.7 3.3 2.6 1.3-.1 1.8-.8 3.4-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.8-1-3-4.4zM11.6 3c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3-1.5z"/></svg>
+      Sign in with Apple</button>
+    <button onClick="{{ later }}" style="margin-top:6px;height:44px;border:none;background:none;font-size:13.5px;font-weight:600;color:#6B6773">Not now, keep practising offline</button>
+  </sc-if>
+
+  <sc-if value="{{ done }}" hint-placeholder-val="{{ false }}">
+    <div style="position:relative;height:150px;margin-top:18px;display:flex;align-items:flex-end;justify-content:center">
+      <sc-for list="{{ sparks }}" as="s" hint-placeholder-count="6">
+        <svg class="float" style="position:absolute;bottom:0;left:{{ s.x }};animation-delay:{{ s.d }}" width="{{ s.size }}" height="{{ s.size }}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.4 8.1 8.1 2.4-8.1 2.4L12 22.5l-2.4-8.1L1.5 12l8.1-2.4z" fill="{{ s.c }}"/></svg>
+      </sc-for>
+      <svg class="pop" width="84" height="84" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="240" fill="#1C1B22"/><path fill="#34766A" d="M268 254h257c60 0 109 49 109 109s-49 109-109 109H270c-24 0-42 13-62 34-7 7-16 2-13-8l11-42c-29-20-47-55-47-93 0-60 49-109 109-109z"/><path fill="#70E6C6" d="M432 498h310c67 0 121 54 121 121 0 43-23 82-58 104l12 46c3 10-7 16-14 11-23-20-45-40-66-40H432c-67 0-121-54-121-121s54-121 121-121z"/><g fill="#1C1B22"><circle cx="503" cy="619" r="30"/><circle cx="587" cy="619" r="30"/><circle cx="671" cy="619" r="30"/></g></svg>
+    </div>
+    <h1 class="up" style="margin:22px 0 0;text-align:center;font-family:Fraunces,Georgia,serif;font-weight:500;font-size:34px;line-height:1.08;letter-spacing:-.02em">You’re <span style="font-style:italic;color:#0E7C66">ready.</span></h1>
+    <p class="up" style="margin:10px 0 0;text-align:center;font-size:14.5px;line-height:1.5;color:#55515E;animation-delay:.1s">Open any chat, switch to NextBubble and copy a message. That’s all it takes.</p>
+    <div class="up" style="margin-top:20px;background:#FFFFFF;border-radius:22px;box-shadow:0 1px 0 #EDE5DA;padding:6px 16px;animation-delay:.2s">
+      <sc-for list="{{ checks }}" as="c" hint-placeholder-count="6">
+        <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:{{ c.line }}">
+          <span class="pop" style="width:20px;height:20px;border-radius:10px;background:{{ c.fill }};display:flex;align-items:center;justify-content:center;flex:none;animation-delay:{{ c.d }}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>
+          <span style="font-size:14px;font-weight:600;color:{{ c.ink }}">{{ c.t }}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="flex:1"></div>
+    <a href="Main.dc.html" style="text-align:center;font-size:13px;font-weight:600;color:#6B6773;padding:10px;text-decoration:none">Replay the tour</a>
+    <button style="height:56px;border-radius:999px;border:none;background:#0E7C66;color:#FFFFFF;font-weight:600;font-size:16.5px">Start chatting</button>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { phase: 'mode', pick: 0, signed: false };
+  renderVals() {
+    const s = this.state, p = s.phase;
+    const modes = [
+      { title: 'When I copy', tag: 'RECOMMENDED', body: 'Copy a message and ideas just appear. Fastest, and it’s how the lessons worked.' },
+      { title: 'Only when I tap', tag: '', body: 'Copy, then tap Paste in the keyboard. Nothing is read until you ask.' }
+    ];
+    const checks = ['Keyboard added', 'Full Access on', 'Switching practised', 'Paste allowed', 'Share sheet pinned', s.signed ? 'Live replies on' : 'Offline practice (sign in later)'];
+    return {
+      mode: p === 'mode', signin: p === 'signin', done: p === 'done',
+      lastBar: p === 'done' ? '#0E7C66' : '#E8E1D7',
+      modes: modes.map((m, i) => {
+        const on = s.pick === i;
+        return { ...m, border: on ? '#0E7C66' : '#E6DED3', bg: on ? '#EAF7F2' : '#FFFFFF', ring: on ? '#0E7C66' : '#CFC8BD', dot: on ? '#0E7C66' : '#FFFFFF', choose: () => this.setState({ pick: i }) };
+      }),
+      checks: checks.map((t, i) => ({ t, d: (0.3 + i * 0.12) + 's', line: i < 5 ? '1px solid #F1EBE2' : 'none', fill: i === 5 && !s.signed ? '#E9B44C' : '#0E7C66', ink: '#1C1B22' })),
+      sparks: [
+        { x: '40px', d: '0s', size: 14, c: '#E9B44C' }, { x: '96px', d: '.6s', size: 10, c: '#70E6C6' },
+        { x: '150px', d: '1.2s', size: 16, c: '#E9B44C' }, { x: '210px', d: '.3s', size: 12, c: '#F2A07B' },
+        { x: '270px', d: '.9s', size: 14, c: '#70E6C6' }, { x: '316px', d: '1.5s', size: 10, c: '#E9B44C' }
+      ],
+      toSignIn: () => this.setState({ phase: 'signin' }),
+      signIn: () => this.setState({ phase: 'done', signed: true }),
+      later: () => this.setState({ phase: 'done', signed: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-12T18:19:25Z"},"title":"NextBubble onboarding","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":390,"h":844,"title":"0 · Welcome","is_interactive":true},
+"Lesson1.dc.html":{"x":470,"y":0,"w":390,"h":844,"title":"1 · Copy, pick, send","is_interactive":true},
+"Lesson2.dc.html":{"x":940,"y":0,"w":390,"h":844,"title":"2 · Understand Spanish","is_interactive":true},
+"Lesson3.dc.html":{"x":1410,"y":0,"w":390,"h":844,"title":"3 · Write it your way","is_interactive":true},
+"Lesson4.dc.html":{"x":1880,"y":0,"w":390,"h":844,"title":"4 · Give it context","is_interactive":true},
+"Lesson5.dc.html":{"x":2350,"y":0,"w":390,"h":844,"title":"5 · Second opinion","is_interactive":true},
+"Recap.dc.html":{"x":2820,"y":0,"w":390,"h":844,"title":"6 · You've got it","is_interactive":true},
+"Setup1.dc.html":{"x":0,"y":1300,"w":390,"h":844,"title":"Setup 1 · Add the keyboard","is_interactive":true},
+"Setup2.dc.html":{"x":470,"y":1300,"w":390,"h":844,"title":"Setup 2 · Full Access","is_interactive":true},
+"Setup3.dc.html":{"x":940,"y":1300,"w":390,"h":844,"title":"Setup 3 · Switch to it","is_interactive":true},
+"Setup4.dc.html":{"x":1410,"y":1300,"w":390,"h":844,"title":"Setup 4 · Allow paste","is_interactive":true},
+"Setup5.dc.html":{"x":1880,"y":1300,"w":390,"h":844,"title":"Setup 5 · Share screenshots","is_interactive":true},
+"Ready.dc.html":{"x":2350,"y":1300,"w":390,"h":844,"title":"Setup 6 · Mode, sign in, done","is_interactive":true}
+},
+"order":["Main.dc.html","Lesson1.dc.html","Lesson2.dc.html","Lesson3.dc.html","Lesson4.dc.html","Lesson5.dc.html","Recap.dc.html","Setup1.dc.html","Setup2.dc.html","Setup3.dc.html","Setup4.dc.html","Setup5.dc.html","Ready.dc.html"],
+"notes":{
+"act1":{"x":0,"y":-320,"text":"Act 1 · The walkthrough: see it work before any setup","kind":"title1","maxW":3210},
+"act2":{"x":0,"y":980,"text":"Act 2 · Guided setup: one permission at a time, each checked live","kind":"title1","maxW":2740}
+},
+"designSystems":[]}

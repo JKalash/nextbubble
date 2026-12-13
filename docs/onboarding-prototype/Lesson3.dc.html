@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 3 · Say it your way</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF7F2}
+a{color:#0E7C66}a:hover{color:#0A5E4D}
+button{font-family:inherit;cursor:pointer}
+@keyframes drop{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+@keyframes halo{0%,100%{box-shadow:0 0 0 0 rgba(14,124,102,.35)}60%{box-shadow:0 0 0 10px rgba(14,124,102,0)}}
+@keyframes dots{0%,80%,100%{opacity:.3}40%{opacity:1}}
+@keyframes sheet{from{transform:translateY(100%)}to{transform:none}}
+@keyframes caret{50%{opacity:0}}
+.in{animation:drop .55s cubic-bezier(.2,.9,.3,1.15) both}
+.up{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.halo{animation:halo 1.7s ease-out infinite}
+.dot{animation:dots 1.2s infinite}
+.sheet{animation:sheet .5s cubic-bezier(.2,.8,.2,1) both}
+.caret{animation:caret 1s steps(1) infinite}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FBF7F2;color:#1C1B22;font-family:'Plus Jakarta Sans',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;position:relative">
+  <div style="display:flex;align-items:center;gap:12px;padding:18px 20px 6px">
+    <a href="Main.dc.html" aria-label="Close lesson" style="width:44px;height:44px;margin:-10px;display:flex;align-items:center;justify-content:center;color:#6B6773">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </a>
+    <div style="flex:1;display:flex;gap:5px">
+      <div style="flex:1;height:6px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#E8E1D7;overflow:hidden"><div style="height:6px;border-radius:3px;background:#0E7C66;width:{{ progress }}"></div></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#E8E1D7"></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#E8E1D7"></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:#8A6418">
+      <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.4 8.1 8.1 2.4-8.1 2.4L12 22.5l-2.4-8.1L1.5 12l8.1-2.4z" fill="#E9B44C"/></svg>{{ stars }}
+    </div>
+  </div>
+  <div style="padding:10px 22px 0">
+    <div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#0E7C66">Moment 3 of 5</div>
+    <div style="font-family:Fraunces,Georgia,serif;font-size:25px;font-weight:500;letter-spacing:-.015em;margin-top:2px">Say it your way</div>
+  </div>
+
+  <div style="margin:12px 16px 0;flex:1;min-height:0;border-radius:24px;background:#FFFFFF;box-shadow:0 1px 0 #EDE5DA,0 14px 30px -18px rgba(60,40,20,.2);padding:12px 14px;display:flex;flex-direction:column;gap:7px;overflow:hidden">
+    <div style="display:flex;align-items:center;gap:9px;padding-bottom:9px;border-bottom:1px solid #F1EBE2">
+      <div style="width:30px;height:30px;border-radius:15px;background:#FCE7C8;color:#87561A;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center">MA</div>
+      <div style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:700">Marta</span><span style="font-size:11px;color:#6B6773">Still chatting about Dani’s plants</span></div>
+    </div>
+    <div style="align-self:flex-end;max-width:86%;background:#0E7C66;color:#fff;border-radius:18px 18px 6px 18px;padding:8px 13px;font-size:14.5px;line-height:1.38">¡Claro, Marta! El sábado por la mañana las riego 🌿</div>
+    <div class="in" style="align-self:flex-start;max-width:86%;background:#F3EFEA;border-radius:18px 18px 18px 6px;padding:8px 13px;font-size:14.5px;line-height:1.38">¡Mil gracias! Eres un sol ☀️</div>
+    <div class="in" style="align-self:flex-start;display:flex;gap:7px;align-items:center;color:#9A4A22;padding:0 4px;animation-delay:.3s">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span style="font-family:Fraunces,Georgia,serif;font-style:italic;font-size:14px">Thanks a million! You’re a gem.</span>
+    </div>
+    <sc-if value="{{ sent }}" hint-placeholder-val="{{ false }}">
+      <div class="in" style="align-self:flex-end;max-width:86%;background:#0E7C66;color:#fff;border-radius:18px 18px 6px 18px;padding:8px 13px;font-size:14.5px;line-height:1.38">{{ field }}</div>
+    </sc-if>
+  </div>
+
+  <div style="display:flex;gap:10px;align-items:flex-start;margin:12px 16px 10px">
+    <svg width="32" height="32" viewBox="0 0 1024 1024" aria-hidden="true" style="flex:none"><rect width="1024" height="1024" rx="512" fill="#1C1B22"/><path fill="#34766A" d="M268 254h257c60 0 109 49 109 109s-49 109-109 109H270c-24 0-42 13-62 34-7 7-16 2-13-8l11-42c-29-20-47-55-47-93 0-60 49-109 109-109z"/><path fill="#70E6C6" d="M432 498h310c67 0 121 54 121 121 0 43-23 82-58 104l12 46c3 10-7 16-14 11-23-20-45-40-66-40H432c-67 0-121-54-121-121s54-121 121-121z"/></svg>
+    <div style="flex:1;background:#FFFFFF;border-radius:4px 16px 16px 16px;padding:10px 13px;font-size:13.5px;line-height:1.45;box-shadow:0 1px 0 #EDE5DA">
+      <span style="font-weight:700">{{ coachTitle }}</span> <span style="color:#55515E">{{ coachBody }}</span>
+      <sc-if value="{{ choosing }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:9px">
+          <sc-for list="{{ wants }}" as="w" hint-placeholder-count="3">
+            <button onClick="{{ w.choose }}" style="min-height:36px;border-radius:12px;border:1.5px solid #E6DED3;background:#FBF7F2;text-align:left;padding:6px 12px;font-size:13.5px;font-weight:600;color:#1C1B22">“{{ w.en }}”</button>
+          </sc-for>
+        </div>
+      </sc-if>
+    </div>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:8px;padding:0 12px 8px">
+    <div style="flex:1;min-height:38px;border-radius:19px;background:#FFFFFF;border:1px solid {{ fieldBorder }};padding:8px 14px;box-sizing:border-box;font-size:14.5px;line-height:1.35;color:{{ fieldColor }}">{{ fieldShown }}<sc-if value="{{ typingNow }}" hint-placeholder-val="{{ false }}"><span class="caret" style="color:#0E7C66;font-weight:700">|</span></sc-if></div>
+    <button onClick="{{ send }}" aria-label="Send" class="{{ sendClass }}" style="width:38px;height:38px;border-radius:19px;border:none;background:{{ sendBg }};display:flex;align-items:center;justify-content:center">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+    </button>
+  </div>
+
+  <div style="background:#E9E4DC;padding:8px 6px 10px;display:flex;flex-direction:column;gap:7px">
+    <div style="height:74px;border-radius:14px;background:#FBF7F2;display:flex;align-items:center;gap:6px;padding:0 8px;box-sizing:border-box">
+      <sc-if value="{{ idle }}" hint-placeholder-val="{{ true }}">
+        <div style="flex:1;text-align:center;font-size:13px;color:#6B6773">{{ idleText }}</div>
+      </sc-if>
+      <sc-if value="{{ thinking }}" hint-placeholder-val="{{ false }}">
+        <div style="flex:1;display:flex;justify-content:center;align-items:center;gap:6px" aria-label="Translating">
+          <span class="dot" style="width:8px;height:8px;border-radius:4px;background:#0E7C66"></span><span class="dot" style="width:8px;height:8px;border-radius:4px;background:#0E7C66;animation-delay:.15s"></span><span class="dot" style="width:8px;height:8px;border-radius:4px;background:#0E7C66;animation-delay:.3s"></span>
+          <span style="font-size:12.5px;color:#6B6773;margin-left:6px">You paused. Translating to Spanish…</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{ preview }}" hint-placeholder-val="{{ false }}">
+        <div class="up" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+          <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0E7C66">In Spanish</span>
+          <span style="font-size:14px;line-height:1.3">{{ want.es }}</span>
+        </div>
+        <button onClick="{{ dismiss }}" style="height:40px;padding:0 10px;border:none;background:none;color:#6B6773;font-size:13px;font-weight:600">Keep mine</button>
+        <button onClick="{{ use }}" class="halo" style="height:40px;padding:0 16px;border:none;border-radius:999px;background:#0E7C66;color:#fff;font-size:14px;font-weight:700">Use</button>
+      </sc-if>
+      <sc-if value="{{ used }}" hint-placeholder-val="{{ false }}">
+        <div class="up" style="flex:1;font-size:13px;color:#55515E">Replaced. Changed your mind?</div>
+        <button onClick="{{ undo }}" style="height:40px;padding:0 14px;border-radius:999px;border:1px solid #E6DED3;background:#fff;color:#1C1B22;font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:6px">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Undo</button>
+      </sc-if>
+    </div>
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="3">
+      <div style="display:flex;justify-content:center;gap:5px" aria-hidden="true">
+        <sc-for list="{{ r.keys }}" as="k" hint-placeholder-count="10">
+          <div style="width:32px;height:40px;border-radius:6px;background:#FFFFFF;box-shadow:0 1px 0 #B9B2A6;display:flex;align-items:center;justify-content:center;font-size:18px">{{ k }}</div>
+        </sc-for>
+      </div>
+    </sc-for>
+    <div style="display:flex;gap:5px;padding:0 3px" aria-hidden="true">
+      <div style="width:44px;height:40px;border-radius:6px;background:#D6D0C6;font-size:14px;display:flex;align-items:center;justify-content:center">123</div>
+      <div style="flex:1;height:40px;border-radius:6px;background:#FFFFFF;box-shadow:0 1px 0 #B9B2A6;font-size:14px;color:#6B6773;display:flex;align-items:center;justify-content:center">space</div>
+      <div style="width:80px;height:40px;border-radius:6px;background:#D6D0C6;font-size:14px;display:flex;align-items:center;justify-content:center">return</div>
+    </div>
+  </div>
+
+  <sc-if value="{{ won }}" hint-placeholder-val="{{ false }}">
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;background:#FFFFFF;border-radius:28px 28px 0 0;box-shadow:0 -20px 40px -20px rgba(60,40,20,.3);padding:24px 22px 26px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:8px;color:#8A6418;font-weight:700;font-size:13px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.4 8.1 8.1 2.4-8.1 2.4L12 22.5l-2.4-8.1L1.5 12l8.1-2.4z" fill="#E9B44C"/></svg>+10 sparks</div>
+      <div style="font-family:Fraunces,Georgia,serif;font-size:27px;font-weight:500;letter-spacing:-.015em">Your words, their language.</div>
+      <div style="font-size:14.5px;line-height:1.5;color:#55515E">Type in English, pause, and a Spanish version appears. Nothing changes until you tap Use, and Undo always brings yours back.</div>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button onClick="{{ replay }}" style="height:52px;padding:0 20px;border-radius:999px;border:1px solid #E6DED3;background:#fff;font-size:15px;font-weight:600;color:#1C1B22">Replay</button>
+        <a href="Lesson4.dc.html" style="flex:1;height:52px;border-radius:999px;background:#1C1B22;color:#FBF7F2;font-weight:600;font-size:15.5px;text-decoration:none;display:flex;align-items:center;justify-content:center">Next: give it context</a>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  static WANTS = [
+    { en: 'does the big one by the window need water too?', es: '¿La grande de la ventana también necesita agua?' },
+    { en: 'i’ll send you a photo when they’re done!', es: '¡Te mando una foto cuando termine!' },
+    { en: 'tell dani he owes me a coffee 😄', es: 'Dile a Dani que me debe un café 😄' }
+  ];
+  state = { phase: 'choose', want: 0, typed: 0, field: '' };
+  componentWillUnmount() { clearInterval(this.timer); clearTimeout(this.wait); }
+  renderVals() {
+    const s = this.state, p = s.phase;
+    const w = Component.WANTS[s.want];
+    const coach = {
+      choose: ['Now say something it didn’t suggest.', 'Pick what you want to tell Marta. I’ll type it in English for you.'],
+      typing: ['Typing in English…', 'Just write normally.'],
+      thinking: ['You paused.', 'That’s the signal. NextBubble offers a Spanish version.'],
+      preview: ['Your call.', 'Use replaces your English with the Spanish. Keep mine leaves it alone.'],
+      used: ['Done. And reversible.', 'Try Undo if you like, or tap send.'],
+      won: ['Lovely.', '']
+    }[p];
+    const shown = p === 'typing' ? w.en.slice(0, s.typed) : s.field;
+    const ready = p === 'used';
+    return {
+      progress: { choose: '15%', typing: '35%', thinking: '55%', preview: '70%', used: '90%', won: '100%' }[p],
+      stars: p === 'won' ? 30 : 20,
+      coachTitle: coach[0], coachBody: coach[1],
+      choosing: p === 'choose',
+      wants: Component.WANTS.map((x, i) => ({ ...x, choose: () => this.start(i) })),
+      want: w,
+      fieldShown: shown || 'Message',
+      fieldColor: shown ? '#1C1B22' : '#9C98A3',
+      fieldBorder: p === 'typing' ? '#0E7C66' : '#E6DED3',
+      typingNow: p === 'typing',
+      field: s.field,
+      sent: p === 'won',
+      idle: p === 'choose' || p === 'typing' || p === 'won',
+      idleText: p === 'typing' ? 'Keep typing…' : 'NextBubble is listening for a pause',
+      thinking: p === 'thinking', preview: p === 'preview', used: p === 'used',
+      sendBg: ready ? '#0E7C66' : '#CFC8BD', sendClass: ready ? 'halo' : '',
+      rows: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((r) => ({ keys: r.split('') })),
+      won: p === 'won',
+      use: () => this.setState({ phase: 'used', field: w.es }),
+      dismiss: () => this.setState({ phase: 'used', field: w.en }),
+      undo: () => this.setState({ phase: 'preview', field: w.en }),
+      send: () => { if (ready) this.setState({ phase: 'won' }); },
+      replay: () => { clearInterval(this.timer); this.setState({ phase: 'choose', typed: 0, field: '' }); }
+    };
+  }
+  start(i) {
+    const text = Component.WANTS[i].en;
+    this.setState({ phase: 'typing', want: i, typed: 0, field: '' });
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      this.setState((s) => {
+        if (s.typed >= text.length) {
+          clearInterval(this.timer);
+          this.wait = setTimeout(() => this.setState({ phase: 'preview' }), 1400);
+          return { phase: 'thinking', field: text };
+        }
+        return { typed: s.typed + 1 };
+      });
+    }, 45);
+  }
+}
+</script>
+</body>
+</html>

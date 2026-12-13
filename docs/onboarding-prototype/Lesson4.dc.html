@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 4 · Give it context</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF7F2}
+a{color:#0E7C66}a:hover{color:#0A5E4D}
+button{font-family:inherit;cursor:pointer}
+@keyframes drop{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+@keyframes halo{0%,100%{box-shadow:0 0 0 0 rgba(14,124,102,.35)}60%{box-shadow:0 0 0 10px rgba(14,124,102,0)}}
+@keyframes dots{0%,80%,100%{opacity:.3}40%{opacity:1}}
+@keyframes sheet{from{transform:translateY(100%)}to{transform:none}}
+@keyframes flash{from{opacity:.95}to{opacity:0}}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@keyframes shrink{from{transform:scale(3.2) translate(40%,-60%);opacity:.2}to{transform:none;opacity:1}}
+.in{animation:drop .55s cubic-bezier(.2,.9,.3,1.15) both}
+.up{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.halo{animation:halo 1.7s ease-out infinite}
+.dot{animation:dots 1.2s infinite}
+.sheet{animation:sheet .5s cubic-bezier(.2,.8,.2,1) both}
+.flash{animation:flash .6s ease-out both}
+.shake{animation:shake .35s ease-in-out 2}
+.shrink{animation:shrink .6s cubic-bezier(.2,.8,.2,1) both}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#FBF7F2;color:#1C1B22;font-family:'Plus Jakarta Sans',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;position:relative">
+  <div style="display:flex;align-items:center;gap:12px;padding:18px 20px 6px">
+    <a href="Main.dc.html" aria-label="Close lesson" style="width:44px;height:44px;margin:-10px;display:flex;align-items:center;justify-content:center;color:#6B6773">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </a>
+    <div style="flex:1;display:flex;gap:5px">
+      <div style="flex:1;height:6px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#0E7C66"></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#E8E1D7;overflow:hidden"><div style="height:6px;border-radius:3px;background:#0E7C66;width:{{ progress }}"></div></div>
+      <div style="flex:1;height:6px;border-radius:3px;background:#E8E1D7"></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:#8A6418">
+      <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.4 8.1 8.1 2.4-8.1 2.4L12 22.5l-2.4-8.1L1.5 12l8.1-2.4z" fill="#E9B44C"/></svg>{{ stars }}
+    </div>
+  </div>
+  <div style="padding:10px 22px 0">
+    <div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#0E7C66">Moment 4 of 5</div>
+    <div style="font-family:Fraunces,Georgia,serif;font-size:25px;font-weight:500;letter-spacing:-.015em;margin-top:2px">When one message isn’t enough</div>
+  </div>
+
+  <div style="margin:12px 16px 0;flex:1;min-height:0;border-radius:24px;background:#FFFFFF;box-shadow:0 1px 0 #EDE5DA,0 14px 30px -18px rgba(60,40,20,.2);padding:12px 14px;display:flex;flex-direction:column;gap:7px;overflow:hidden;position:relative">
+    <div style="display:flex;align-items:center;gap:9px;padding-bottom:9px;border-bottom:1px solid #F1EBE2">
+      <div style="width:30px;height:30px;border-radius:15px;background:#E3E0F7;color:#43378A;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center">SA</div>
+      <div style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:700">Sam</span><span style="font-size:11px;color:#6B6773">Planning a hike this weekend</span></div>
+    </div>
+    <sc-for list="{{ msgs }}" as="m" hint-placeholder-count="3">
+      <div class="in" style="align-self:{{ m.side }};max-width:80%;background:{{ m.bg }};color:{{ m.fg }};border-radius:{{ m.radius }};padding:8px 13px;font-size:14.5px;line-height:1.35">{{ m.t }}</div>
+    </sc-for>
+    <sc-if value="{{ yeahShown }}" hint-placeholder-val="{{ true }}">
+      <button onClick="{{ copyYeah }}" class="{{ yeahClass }}" style="align-self:flex-start;border:none;background:#F3EFEA;border-radius:18px 18px 18px 6px;padding:8px 13px;font-size:14.5px;color:#1C1B22;outline:{{ yeahOutline }};outline-offset:2px">yeah 😅</button>
+    </sc-if>
+    <sc-if value="{{ sent }}" hint-placeholder-val="{{ false }}">
+      <div class="in" style="align-self:flex-end;max-width:80%;background:#0E7C66;color:#fff;border-radius:18px 18px 6px 18px;padding:8px 13px;font-size:14.5px;line-height:1.35">{{ draft }}</div>
+    </sc-if>
+    <sc-if value="{{ thumb }}" hint-placeholder-val="{{ false }}">
+      <button onClick="{{ openShare }}" class="shrink halo" aria-label="Screenshot preview" style="position:absolute;left:12px;bottom:12px;width:62px;height:96px;border-radius:10px;border:3px solid #FFFFFF;background:#F3EFEA;box-shadow:0 8px 20px -6px rgba(0,0,0,.35);padding:6px 5px;display:flex;flex-direction:column;gap:4px">
+        <span style="height:6px;width:60%;border-radius:3px;background:#0E7C66"></span><span style="height:6px;width:70%;border-radius:3px;background:#CFC8BD;align-self:flex-start"></span><span style="height:6px;width:55%;border-radius:3px;background:#0E7C66;align-self:flex-end"></span><span style="height:6px;width:40%;border-radius:3px;background:#CFC8BD"></span>
+      </button>
+    </sc-if>
+  </div>
+
+  <div style="display:flex;gap:10px;align-items:flex-start;margin:12px 16px 10px">
+    <svg width="32" height="32" viewBox="0 0 1024 1024" aria-hidden="true" style="flex:none"><rect width="1024" height="1024" rx="512" fill="#1C1B22"/><path fill="#34766A" d="M268 254h257c60 0 109 49 109 109s-49 109-109 109H270c-24 0-42 13-62 34-7 7-16 2-13-8l11-42c-29-20-47-55-47-93 0-60 49-109 109-109z"/><path fill="#70E6C6" d="M432 498h310c67 0 121 54 121 121 0 43-23 82-58 104l12 46c3 10-7 16-14 11-23-20-45-40-66-40H432c-67 0-121-54-121-121s54-121 121-121z"/></svg>
+    <div style="flex:1;background:#FFFFFF;border-radius:4px 16px 16px 16px;padding:10px 13px;font-size:13.5px;line-height:1.45;box-shadow:0 1px 0 #EDE5DA">
+      <span style="font-weight:700">{{ coachTitle }}</span> <span style="color:#55515E">{{ coachBody }}</span>
+      <sc-if value="{{ asking }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:9px">
+          <sc-for list="{{ why }}" as="w" hint-placeholder-count="3">
+            <button onClick="{{ w.choose }}" class="{{ w.cls }}" style="min-height:36px;border-radius:12px;border:1.5px solid {{ w.border }};background:{{ w.bg }};text-align:left;padding:6px 12px;font-size:13.5px;font-weight:600;color:#1C1B22">{{ w.text }}</button>
+          </sc-for>
+        </div>
+      </sc-if>
+    </div>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:8px;padding:0 12px 8px">
+    <div style="flex:1;min-height:38px;border-radius:19px;background:#FFFFFF;border:1px solid #E6DED3;padding:8px 14px;box-sizing:border-box;font-size:14.5px;color:{{ fieldColor }}">{{ fieldText }}</div>
+    <button onClick="{{ send }}" aria-label="Send" class="{{ sendClass }}" style="width:38px;height:38px;border-radius:19px;border:none;background:{{ sendBg }};display:flex;align-items:center;justify-content:center">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+    </button>
+  </div>
+
+  <div style="background:#E9E4DC;padding:8px 6px 10px;display:flex;flex-direction:column;gap:7px">
+    <div style="height:66px;border-radius:14px;background:#FBF7F2;display:flex;align-items:center;gap:6px;padding:0 8px;box-sizing:border-box">
+      <sc-if value="{{ idle }}" hint-placeholder-val="{{ true }}">
+        <div style="flex:1;text-align:center;font-size:13px;color:#6B6773">Copy a message to get reply ideas</div>
+      </sc-if>
+      <sc-if value="{{ stuck }}" hint-placeholder-val="{{ false }}">
+        <div class="up" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px">
+          <span style="font-family:Fraunces,Georgia,serif;font-style:italic;font-size:14.5px;color:#9A4A22">“yeah” to what?</span>
+          <span style="font-size:12px;color:#55515E">I need the question it answers.</span>
+        </div>
+        <button onClick="{{ shoot }}" class="{{ shootClass }}" style="height:40px;padding:0 12px;border:none;border-radius:999px;background:#0E7C66;color:#fff;font-size:13px;font-weight:700">Share a screenshot</button>
+      </sc-if>
+      <sc-if value="{{ browsing }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ next }}" aria-label="Previous idea" style="width:30px;height:44px;border:none;background:none;color:#6B6773;font-size:20px">‹</button>
+        <button onClick="{{ pick }}" class="halo" style="flex:1;min-width:0;height:54px;border:none;border-radius:12px;background:#EAF7F2;text-align:left;padding:6px 10px;display:flex;flex-direction:column;justify-content:center;gap:2px">
+          <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0E7C66">Using 4 messages · {{ ideaPos }}</span>
+          <span style="font-size:13.5px;color:#1C1B22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">{{ idea }}</span>
+        </button>
+        <button onClick="{{ next }}" aria-label="Next idea" style="width:30px;height:44px;border:none;background:none;color:#0E7C66;font-size:20px;font-weight:700">›</button>
+      </sc-if>
+    </div>
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="3">
+      <div style="display:flex;justify-content:center;gap:5px" aria-hidden="true">
+        <sc-for list="{{ r.keys }}" as="k" hint-placeholder-count="10">
+          <div style="width:32px;height:40px;border-radius:6px;background:#FFFFFF;box-shadow:0 1px 0 #B9B2A6;display:flex;align-items:center;justify-content:center;font-size:18px">{{ k }}</div>
+        </sc-for>
+      </div>
+    </sc-for>
+    <div style="display:flex;gap:5px;padding:0 3px" aria-hidden="true">
+      <div style="width:44px;height:40px;border-radius:6px;background:#D6D0C6;font-size:14px;display:flex;align-items:center;justify-content:center">123</div>
+      <div style="flex:1;height:40px;border-radius:6px;background:#FFFFFF;box-shadow:0 1px 0 #B9B2A6;font-size:14px;color:#6B6773;display:flex;align-items:center;justify-content:center">space</div>
+      <div style="width:80px;height:40px;border-radius:6px;background:#D6D0C6;font-size:14px;display:flex;align-items:center;justify-content:center">return</div>
+    </div>
+  </div>
+
+  <sc-if value="{{ flash }}" hint-placeholder-val="{{ false }}">
+    <div class="flash" style="position:absolute;inset:0;background:#FFFFFF;pointer-events:none"></div>
+  </sc-if>
+
+  <sc-if value="{{ share }}" hint-placeholder-val="{{ false }}">
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;background:#F6F3EE;border-radius:28px 28px 0 0;box-shadow:0 -20px 40px -20px rgba(60,40,20,.3);padding:20px 20px 30px;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="width:40px;height:62px;border-radius:7px;background:#FFFFFF;box-shadow:0 2px 6px rgba(0,0,0,.12)"></div>
+        <div style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:700">Screenshot</span><span style="font-size:12px;color:#6B6773">The iPhone share sheet</span></div>
+      </div>
+      <div style="display:flex;justify-content:space-between">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:66px"><div style="width:58px;height:58px;border-radius:15px;background:#DCD6CC"></div><span style="font-size:11.5px;color:#6B6773">Messages</span></div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:66px"><div style="width:58px;height:58px;border-radius:15px;background:#DCD6CC"></div><span style="font-size:11.5px;color:#6B6773">Mail</span></div>
+        <button onClick="{{ toReview }}" style="display:flex;flex-direction:column;align-items:center;gap:6px;width:72px;border:none;background:none;padding:0">
+          <span class="halo" style="width:58px;height:58px;border-radius:15px;display:block">
+            <svg width="58" height="58" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="230" fill="#1C1B22"/><path fill="#34766A" d="M268 254h257c60 0 109 49 109 109s-49 109-109 109H270c-24 0-42 13-62 34-7 7-16 2-13-8l11-42c-29-20-47-55-47-93 0-60 49-109 109-109z"/><path fill="#70E6C6" d="M432 498h310c67 0 121 54 121 121 0 43-23 82-58 104l12 46c3 10-7 16-14 11-23-20-45-40-66-40H432c-67 0-121-54-121-121s54-121 121-121z"/></svg>
+          </span>
+          <span style="font-size:11.5px;font-weight:700;color:#1C1B22">NextBubble</span>
+        </button>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:66px"><div style="width:58px;height:58px;border-radius:15px;background:#DCD6CC"></div><span style="font-size:11.5px;color:#6B6773">Notes</span></div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ review }}" hint-placeholder-val="{{ false }}">
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;background:#FFFFFF;border-radius:28px 28px 0 0;box-shadow:0 -20px 40px -20px rgba(60,40,20,.3);padding:22px 20px 24px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#8A6418">Read on your iPhone · nothing sent yet</div>
+      <div style="font-family:Fraunces,Georgia,serif;font-size:23px;font-weight:500;letter-spacing:-.01em">Check who said what</div>
+      <div style="font-size:13.5px;color:#55515E;line-height:1.45">{{ reviewHint }}</div>
+      <sc-for list="{{ lines }}" as="l" hint-placeholder-count="4">
+        <button onClick="{{ l.tap }}" class="{{ l.cls }}" style="display:flex;align-items:center;gap:10px;min-height:46px;border-radius:14px;border:1.5px solid {{ l.border }};background:{{ l.bg }};padding:6px 10px;text-align:left">
+          <span style="flex:none;width:44px;font-size:11px;font-weight:700;text-align:center;padding:4px 0;border-radius:8px;background:{{ l.chipBg }};color:{{ l.chipFg }}">{{ l.who }}</span>
+          <span style="font-size:14px;color:#1C1B22">{{ l.t }}</span>
+        </button>
+      </sc-for>
+      <button onClick="{{ useIt }}" class="{{ useClass }}" style="height:50px;margin-top:4px;border-radius:999px;border:none;background:{{ useBg }};color:#FBF7F2;font-size:15px;font-weight:600">Use in keyboard</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ won }}" hint-placeholder-val="{{ false }}">
+    <div class="sheet" style="position:absolute;left:0;right:0;bottom:0;background:#FFFFFF;border-radius:28px 28px 0 0;box-shadow:0 -20px 40px -20px rgba(60,40,20,.3);padding:24px 22px 26px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:8px;color:#8A6418;font-weight:700;font-size:13px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.4 8.1 8.1 2.4-8.1 2.4L12 22.5l-2.4-8.1L1.5 12l8.1-2.4z" fill="#E9B44C"/></svg>+10 sparks</div>
+      <div style="font-family:Fraunces,Georgia,serif;font-size:27px;font-weight:500;letter-spacing:-.015em">More context, better replies.</div>
+      <div style="font-size:14.5px;line-height:1.5;color:#55515E">One message? Copy it. A whole exchange? Screenshot, then Share → NextBubble. The screenshot is read on your phone. The image never leaves it.</div>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button onClick="{{ replay }}" style="height:52px;padding:0 20px;border-radius:999px;border:1px solid #E6DED3;background:#fff;font-size:15px;font-weight:600;color:#1C1B22">Replay</button>
+        <a href="Lesson5.dc.html" style="flex:1;height:52px;border-radius:999px;background:#1C1B22;color:#FBF7F2;font-weight:600;font-size:15.5px;text-decoration:none;display:flex;align-items:center;justify-content:center">Last one: a second opinion</a>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  static MSGS = [
+    { t: 'hike saturday or sunday?', me: true },
+    { t: 'sunday’s better', me: false },
+    { t: 'should I invite jake?', me: true }
+  ];
+  static IDEAS = ['nice, I’ll ask him tonight 🙌', 'perfect, sunday + jake it is. I’ll sort the route', 'cool! I’ll see if he can drive us'];
+  static WHY = [
+    { text: 'It doesn’t know what “yeah” answers', right: true },
+    { text: 'Sam’s message is too short to read', right: false },
+    { text: 'It only works in Spanish', right: false }
+  ];
+  state = { shown: 0, phase: 'arrive', why: null, fixed: false, missTap: null, idx: 0, draft: '' };
+  componentDidMount() { this.play(); }
+  componentWillUnmount() { clearInterval(this.timer); clearTimeout(this.wait); }
+  play() {
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.setState((s) => {
+      if (s.shown >= 4) { clearInterval(this.timer); return { phase: 'copy' }; }
+      return { shown: s.shown + 1 };
+    }), 650);
+  }
+  renderVals() {
+    const s = this.state, p = s.phase;
+    const coach = {
+      arrive: ['Sam replies…', ''],
+      copy: ['Copy Sam’s reply.', 'Tap “yeah 😅”.'],
+      ask: ['Hmm. Why can’t NextBubble help yet?', ''],
+      stuck: [s.why !== null && Component.WHY[s.why].right ? 'Exactly.' : 'Close, but no.', 'A lone “yeah” has no context. Share a screenshot so it sees the whole exchange.'],
+      shot: ['Screenshot taken.', 'Tap the little preview in the corner.'],
+      share: ['Share → NextBubble.', 'Works from any app.'],
+      review: ['Quick check.', 'Text is read on your phone, so mistakes can happen.'],
+      browse: ['Now it knows the plan.', 'Sunday, and inviting Jake. Tap an idea.'],
+      inserted: ['Tap send.', ''],
+      won: ['Brilliant.', '']
+    }[p];
+    const answered = s.why !== null;
+    const lines = [
+      { t: 'hike saturday or sunday?', me: true },
+      { t: 'sunday’s better', me: false },
+      { t: 'should I invite jake?', me: s.fixed, wrong: !s.fixed },
+      { t: 'yeah 😅', me: false }
+    ].map((l, i) => ({
+      ...l,
+      who: l.me ? 'You' : 'Sam',
+      chipBg: l.me ? '#0E7C66' : '#E3E0F7', chipFg: l.me ? '#FFFFFF' : '#43378A',
+      bg: i === 2 && s.fixed ? '#EAF7F2' : '#FFFFFF',
+      border: i === 2 && s.fixed ? '#0E7C66' : '#E6DED3',
+      cls: s.missTap === i ? 'shake' : '',
+      tap: () => { if (i === 2) this.setState({ fixed: true, missTap: null }); else this.setState({ missTap: i }); }
+    }));
+    const ready = p === 'inserted';
+    return {
+      progress: { arrive: '8%', copy: '15%', ask: '25%', stuck: '35%', shot: '45%', share: '55%', review: '65%', browse: '80%', inserted: '90%', won: '100%' }[p],
+      stars: p === 'won' ? 40 : 30,
+      msgs: Component.MSGS.slice(0, s.shown).map((m) => ({ t: m.t, side: m.me ? 'flex-end' : 'flex-start', bg: m.me ? '#0E7C66' : '#F3EFEA', fg: m.me ? '#FFFFFF' : '#1C1B22', radius: m.me ? '18px 18px 6px 18px' : '18px 18px 18px 6px' })),
+      yeahShown: p !== 'arrive',
+      yeahClass: p === 'copy' ? 'halo' : '', yeahOutline: p === 'copy' ? '2px solid #0E7C66' : 'none',
+      coachTitle: coach[0], coachBody: coach[1],
+      asking: p === 'ask',
+      why: Component.WHY.map((w, i) => ({
+        ...w,
+        bg: answered && w.right ? '#EAF7F2' : s.why === i ? '#FBEAE0' : '#FBF7F2',
+        border: answered && w.right ? '#0E7C66' : s.why === i ? '#D98A63' : '#E6DED3',
+        cls: s.why === i && !w.right ? 'shake' : '',
+        choose: () => { this.setState({ why: i }); this.wait = setTimeout(() => this.setState({ phase: 'stuck' }), 900); }
+      })),
+      idle: ['arrive', 'copy', 'ask', 'shot', 'share', 'review', 'inserted', 'won'].includes(p),
+      stuck: p === 'stuck', shootClass: 'halo',
+      flash: p === 'shot', thumb: p === 'shot',
+      share: p === 'share', review: p === 'review',
+      reviewHint: s.fixed ? 'All four lines look right. Nice catch.' : 'One line is on the wrong side. Tap it to swap who said it.',
+      lines,
+      useBg: s.fixed ? '#1C1B22' : '#CFC8BD', useClass: s.fixed ? 'halo' : '',
+      browsing: p === 'browse', idea: Component.IDEAS[s.idx], ideaPos: (s.idx + 1) + ' of 3',
+      fieldText: ready ? s.draft : 'Message', fieldColor: ready ? '#1C1B22' : '#9C98A3',
+      sendBg: ready ? '#0E7C66' : '#CFC8BD', sendClass: ready ? 'halo' : '',
+      sent: p === 'won', draft: s.draft,
+      rows: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((r) => ({ keys: r.split('') })),
+      won: p === 'won',
+      copyYeah: () => { if (p === 'copy') this.setState({ phase: 'ask' }); },
+      shoot: () => this.setState({ phase: 'shot' }),
+      openShare: () => this.setState({ phase: 'share' }),
+      toReview: () => this.setState({ phase: 'review' }),
+      useIt: () => { if (s.fixed) this.setState({ phase: 'browse' }); },
+      next: () => this.setState((st) => ({ idx: (st.idx + 1) % 3 })),
+      pick: () => this.setState({ phase: 'inserted', draft: Component.IDEAS[s.idx] }),
+      send: () => { if (ready) this.setState({ phase: 'won' }); },
+      replay: () => { this.setState({ shown: 0, phase: 'arrive', why: null, fixed: false, missTap: null, idx: 0, draft: '' }); this.play(); }
+    };
+  }
+}
+</script>
+</body>
+</html>
