@@ -174,3 +174,38 @@ assert.equal(status,0,'sweep check stopped '+(reported ? 'during shutdown' : 'be
 assert.ok(reported && drained && !noisy,'expected only the sweep error count and idle shutdown summary')
 console.log('A failed revocation sweep reported a numeric error without database details')
 JS
+
+# The opt-in billing process must start under the actual runtime grants in
+# a separate database. A TEST event exercises the route without vendor I/O.
+createdb -U nbtest -h "$work" -p "$dbport" purchaseqa
+psql -X -U nbtest -h "$work" -p "$dbport" -d purchaseqa -v ON_ERROR_STOP=1 \
+  -f schema.sql -f revenuecat.sql -f ../Deployment/runtime.sql \
+  -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON rc_access, rc_events TO nb_runtime' >/dev/null
+unset NB_EU_PROJECT_CONFIRMED NB_LOGIN_INGRESS MAX_DAILY_PRACTICE PRACTICE_BUILDS
+export DATABASE_URL="postgresql://nb_runtime:$(cat "$work/runtime")@127.0.0.1:$dbport/purchaseqa"
+export NB_STAGE=global NB_BILLING=revenuecat-sandbox PORT="$(port)" MASTER_KEY="$(openssl rand -base64 32)"
+export REVENUECAT_PROJECT_ID=projfixture REVENUECAT_APP_ID=appfixture REVENUECAT_ENTITLEMENT_ID=entlfixture
+export REVENUECAT_MONTHLY_PRODUCT_ID=prodmonth REVENUECAT_ANNUAL_PRODUCT_ID=prodyear
+export REVENUECAT_MONTHLY_SKU=test.month REVENUECAT_ANNUAL_SKU=test.year
+export REVENUECAT_SECRET_KEY="sk_$(openssl rand -hex 32)" REVENUECAT_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+node server.mjs >"$work/qaout" 2>"$work/qaerr" &
+pid=$!
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {setTimeout as delay} from 'node:timers/promises'
+const origin = 'http://127.0.0.1:'+process.env.PORT
+for (let i=0;i<60;i++) {
+  if (await fetch(origin+'/ready').then(r=>r.ok).catch(()=>false)) break
+  await delay(100)
+}
+const body=JSON.stringify({api_version:'1.0',event:{id:'fixture',app_id:'appfixture',environment:'SANDBOX',type:'TEST'}})
+const post=async(path,key)=>fetch(origin+'/v1/'+path,{method:'POST',body,
+  headers:{'content-type':'application/json',authorization:'Bearer '+key}})
+assert.equal((await post('revenuecat-events','incorrect')).status,401)
+assert.equal((await post('revenuecat-events',process.env.REVENUECAT_WEBHOOK_SECRET)).status,200)
+assert.equal((await post('billing/refresh',process.env.REVENUECAT_WEBHOOK_SECRET)).status,401)
+JS
+kill -TERM "$pid"
+wait "$pid"
+pid=
+echo "Sandbox booted separately over TLS and kept webhook and account credentials distinct"
