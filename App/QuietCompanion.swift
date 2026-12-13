@@ -87,6 +87,7 @@ struct QuietSummary {
     var knowledge = "Writing habits and saved chats"
     var actions = "Automatic help and learning"
     var lastOpened: Date?
+    var labels: [WritingCue] = []
     var style = ""
     var people = 0
     var learning = false
@@ -105,7 +106,8 @@ struct QuietSummary {
                 summary.people = chats
                 summary.learning = typing.enabled || edits.enabled
                 summary.hasSamples = typing.samples > 0 || !edits.pairs.isEmpty || edits.hasPractice || !preferences.myTexts.isEmpty
-                summary.style = CompanionStyle.labels(typing, edits).prefix(4).map(\.title).joined(separator: " · ")
+                summary.labels = CompanionStyle.labels(typing, edits)
+                summary.style = summary.labels.prefix(4).map(\.title).joined(separator: " · ")
                 var counts: [String] = []
                 if !edits.pairs.isEmpty {
                     counts.append(edits.pairs.count == 1 ? "1 edit kept" : "\(edits.pairs.count) edits kept")

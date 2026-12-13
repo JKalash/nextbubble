@@ -76,6 +76,7 @@ struct HomeView: View {
     @State private var didRestore = false
     @State private var checks = SetupDetection()
     @State private var summary = QuietSummary()
+    @State private var styleUpdates = StyleUpdates()
     @State private var practiceCarry = PracticeCarry()
     // Scoped to the current walkthrough. A stored signed-out preference
     // alone must never opt a new account into automatic sharing.
@@ -108,6 +109,7 @@ struct HomeView: View {
             .navigationDestination(for: CompanionRoute.self, destination: destination)
         }
         .environment(practiceCarry)
+        .environment(styleUpdates)
         .tint(Quiet.teal)
         .modifier(ConversationPrivacyCover())
         .onAppear {
@@ -265,9 +267,9 @@ struct HomeView: View {
                 Text("Couldn’t open saved conversations. Unlock your iPhone and try again.")
             }
         case .voice:
-            VoiceSettingsView { showLearningPage(.settings) }
+            VoiceSettingsView(examplesOnly: path.contains(.style)) { showLearningPage(.settings) }
         case .privacy:
-            CompanionPrivacyView { showLearningPage(.voice) }
+            CompanionPrivacyView { showLearningPage(.style) }
         case .settings:
             SettingsView()
         case .connection:
@@ -299,7 +301,12 @@ struct HomeView: View {
         }
         profile = current
         checks = SetupDetection.current()
-        summary = seenDemo && path.isEmpty ? QuietSummary.read(checks) : QuietSummary()
+        if seenDemo && path.isEmpty {
+            summary = QuietSummary.read(checks)
+            styleUpdates.refresh(summary.labels, for: checks.owner, acknowledge: !summary.learning)
+        } else {
+            summary = QuietSummary()
+        }
         refreshShortcut()
     }
 }

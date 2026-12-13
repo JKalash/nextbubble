@@ -299,6 +299,7 @@ private struct EditHistory: View {
 }
 
 struct VoiceSettingsView: View {
+    var examplesOnly = false
     let showLearningControls: () -> Void
     @State private var habits = TypingStyle()
     @State private var memory = EditMemory()
@@ -357,25 +358,33 @@ struct VoiceSettingsView: View {
     private var voiceContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                QuietHeader(title: "What it knows",
-                    detail: "Saved on this iPhone. Short style hints can go with requests for help. A saved chat is only used when you choose it.",
-                    color: Quiet.peach)
-                if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
-                screenshot
-                CompanionSection("How you write · in every chat") {
-                    Button { practice = true } label: {
-                        CompanionAction(title: "Practice a conversation")
-                    }.buttonStyle(.plain).disabled(!loaded)
-                    if loaded {
-                        Divider()
-                        learnedVoice
-                        typingSummary
-                        Button(action: showLearningControls) {
-                            CompanionAction(title: "Learning controls", detail: learningSummary)
-                        }.buttonStyle(.plain)
+                if examplesOnly {
+                    Text("Saved edits and examples").companionTitle()
+                    if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
+                    if !memory.pairs.isEmpty || memory.hasPractice {
+                        CompanionSection("Your edits") { learnedVoice }
                     }
+                } else {
+                    QuietHeader(title: "What it knows",
+                        detail: "Saved on this iPhone. Short style hints can go with requests for help. A saved chat is only used when you choose it.",
+                        color: Quiet.peach)
+                    if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
+                    screenshot
+                    CompanionSection("How you write · in every chat") {
+                        Button { practice = true } label: {
+                            CompanionAction(title: "Practice a conversation")
+                        }.buttonStyle(.plain).disabled(!loaded)
+                        if loaded {
+                            Divider()
+                            learnedVoice
+                            typingSummary
+                            Button(action: showLearningControls) {
+                                CompanionAction(title: "Learning controls", detail: learningSummary)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    people
                 }
-                people
                 manualExamples
             }
             .padding(.horizontal, 18).padding(.bottom, 24)
@@ -825,7 +834,7 @@ struct CompanionPrivacyView: View {
             }
             Section("On this iPhone") {
                 detail("Screenshots", "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.")
-                detail("Learning from edits", "If you turn this on, NextBubble keeps up to 40 edited suggestions and your versions, even unsent ones. Edits expire after 90 days. Pause in What it does or delete them in What it knows.")
+                detail("Learning from edits", "If you turn this on, NextBubble keeps up to 40 edited suggestions and your versions, even unsent ones. Edits expire after 90 days. Manage them in How you text.")
                 detail("Saved conversations", "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.")
                 NavigationLink("Manage saved conversations", value: CompanionRoute.conversations)
                 Button(action: showVoice) {

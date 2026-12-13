@@ -34,6 +34,7 @@ extension WritingCue {
 }
 
 struct CompanionStyle: View {
+    @Environment(StyleUpdates.self) private var updates
     @State private var owner: Vault.CaptureContext?
     @State private var typing = TypingStyle()
     @State private var memory = EditMemory()
@@ -83,7 +84,14 @@ struct CompanionStyle: View {
                                 expanded = expanded == cue ? nil : cue
                             }
                         } label: {
-                            Text(cue.title).font(Tour.meaning(22))
+                            HStack {
+                                Text(cue.title).font(Tour.meaning(22))
+                                Spacer()
+                                if updates.new.contains(cue) {
+                                    Text("New").font(Quiet.sans(12, .semibold)).foregroundStyle(Quiet.deep)
+                                        .padding(.horizontal, 8).padding(.vertical, 2).background(Quiet.mint, in: Capsule())
+                                }
+                            }
                                 .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                                 .contentShape(Rectangle())
                         }.accessibilityValue(expanded == cue ? "Expanded" : "Collapsed")
@@ -130,7 +138,10 @@ struct CompanionStyle: View {
             undo = nil
         }
         .onAppear { reload() }
-        .onDisappear { undo = nil }
+        .onDisappear {
+            updates.refresh(labels, for: owner, acknowledge: true)
+            undo = nil
+        }
         .onChange(of: phase) { _, value in
             if value == .active { reload() } else { undo = nil }
         }

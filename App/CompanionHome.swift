@@ -1,4 +1,23 @@
 import SwiftUI
+import Network
+
+// An in-memory comparison only. Never put writing preferences or a login identifier in defaults.
+@MainActor @Observable final class StyleUpdates {
+    private var profile: Vault.CaptureContext?
+    private var seen = Set<WritingCue>()
+    private(set) var new = Set<WritingCue>()
+
+    func refresh(_ labels: [WritingCue], for owner: Vault.CaptureContext?, acknowledge: Bool) {
+        let current = Set(labels)
+        if profile != owner || acknowledge || seen.isEmpty {
+            profile = owner
+            seen = current
+        }
+        seen.formIntersection(current)
+        new = current.subtracting(seen)
+    }
+}
+
 
 struct CompanionBack: View {
     var label = "Home"
@@ -60,6 +79,9 @@ struct QuietHome<Capture: View, Balance: View>: View {
     @Environment(\.openURL) private var openURL
     @AppStorage("quiet.firstHomeVisit") private var firstVisit = 0.0
     @AppStorage("quiet.didSeeShare") private var seenShare = false
+    @Environment(StyleUpdates.self) private var updates
+    @State private var offline = false
+    @State private var monitor: NWPathMonitor?
     @State private var confirmAI = false
     @State private var error: String?
     @State private var appliedOwner: Vault.CaptureContext?
@@ -98,6 +120,9 @@ struct QuietHome<Capture: View, Balance: View>: View {
                     }
                     capture
                     status.firstArrival(0)
+                    if offline {
+                        Text("Offline. Typing still works.").font(Quiet.sans(14)).foregroundStyle(Quiet.muted)
+                    }
                     if let error { Text(error).font(Quiet.text) }
                     style.firstArrival(0.15)
                     let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) :
@@ -126,8 +151,19 @@ struct QuietHome<Capture: View, Balance: View>: View {
         .foregroundStyle(Quiet.ink).background(Quiet.paper.ignoresSafeArea())
         .buttonStyle(.plain).toolbar(.hidden, for: .navigationBar)
         .onAppear {
+            let watch = NWPathMonitor()
+            watch.pathUpdateHandler = { path in
+                let unavailable = path.status == .unsatisfied
+                Task { @MainActor in offline = unavailable }
+            }
+            monitor = watch
+            watch.start(queue: DispatchQueue(label: "NextBubble.Home.network"))
             appliedOwner = nil
             if firstVisit == 0 { firstVisit = Date().timeIntervalSince1970 }
+        }
+        .onDisappear {
+            monitor?.cancel()
+            monitor = nil
         }
         .sheet(isPresented: $confirmAI) {
             LiveHelpPrompt(accept: {
@@ -169,7 +205,14 @@ struct QuietHome<Capture: View, Balance: View>: View {
         NavigationLink(value: summary.hasSamples ? CompanionRoute.style : .teach) {
             VStack(alignment: .leading, spacing: 8) {
                 if summary.hasSamples {
-                    Text("How you text").font(Quiet.sans(13, .semibold)).foregroundStyle(Quiet.muted)
+                    HStack {
+                        Text("How you text").font(Quiet.sans(13, .semibold)).foregroundStyle(Quiet.muted)
+                        Spacer()
+                        if summary.learning && !updates.new.isEmpty {
+                            Text("\(updates.new.count) new").font(Quiet.sans(13, .semibold)).foregroundStyle(Quiet.deep)
+                                .padding(.horizontal, 8).padding(.vertical, 1).background(Quiet.mint, in: Capsule())
+                        }
+                    }
                     Text(summary.style.isEmpty ? "Still getting to know you" : summary.style)
                         .font(Tour.meaning(26)).foregroundStyle(Quiet.teal)
                     if !summary.learning { Text("Learning is off").font(Quiet.sans(13)).foregroundStyle(Quiet.muted) }
