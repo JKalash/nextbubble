@@ -2,6 +2,13 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Internal purchase QA and verification freshness
+
+- The owner showed two Apple products in RevenueCat and later reported Apple’s missing metadata status. Confirm metadata, pricing approval, both Apple credentials, subscription privileges, entitlement links and package assignments before checkout. No Apple account or price was changed by these checks.
+- Through `5005f9e`, 20 bundle tests and five simulated export tests passed. An unsigned arm64 iPhone Release build from `87cfec9` used the chosen app and extension IDs and synthetic values. The signed inspector rejected it for all three missing signatures. Both simulator builds passed isolation with the locked SDK revisions. Local export, internal distribution and real Apple transactions remain unverified.
+- At `dca744d`, the verified plan snapshot expires at the earliest of its server deadline, paid period end and login expiry. All 174 service tests passed with no skips, along with TLS startup, 112 offline purchase checks and 65 hosted simulator tests. Three account UI cases covered offline expiry and recovery, tester access and unresolved verification. At `5ee5fb9`, a separate purchase companion UI journey passed through trial, grace, unresolved status and verified free recovery. It uses fictional account responses.
+- A repeat with 10,000 synthetic accounts and a simulated 480 requests per minute served 10,000 current grants at 43 ms p95. Of the synchronized expired grants, 53 were rechecked immediately and 9,947 deferred in 4.5 seconds. The [paid capacity gate](revenuecat-sandbox.md#synchronized-subscription-stress-test) remains open.
+
 ## Purchase QA · Test Store configuration and independent daily limits
 
 The owner ran the read-only catalogue checker and supplied the entitlement details for NextBubble Pro. Monthly, yearly and lifetime belong to RevenueCat Test Store. Only two subscriptions appear in the checker. The owner showed the Test Store packages under `default` and reported creating the RevenueCat Apple app and two Apple subscriptions in one group. Confirm the current offering selection, Apple bundle, product IDs, credentials and mappings. No Apple sandbox transaction, subscription read permission, real quota or renewal has been verified. See [the dashboard checklist](revenuecat-sandbox.md#test-store-and-apple-products).
