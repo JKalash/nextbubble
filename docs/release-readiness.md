@@ -2,6 +2,10 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Practice after build 287
+
+On an iPhone 17e simulator, the fictional practice flow passed browsing, insert, Undo, larger text, protecting drafts and a simulated sponsored exchange. Separate runs verified offline fallback and retaining only the selected correction when switching choices. The gallery covers 188 named captures. The service passed 187 tests with disposable PostgreSQL. The offline Swift checks passed, including French and mixed-language practice regression cases. Production translation is unchanged. Check the real keyboard handoff and live sponsored exchange in the planned phone pass.
+
 ## Paid requests during background checks
 
 - [Competing refreshes](revenuecat-sandbox.md#background-checks-competing-with-replies) previously left 498 of 500 users needing fresh proof without a complete translation and reply. With shared headroom all 10,000 pairs completed. The separate all-stale paired workload also completed every pair. Both ran on two local workers with synthetic providers.

@@ -16,6 +16,8 @@ const chapters = {
     PracticeScene: "Choose who you’re texting",
     PracticeMeaning: "Read the opening line in your language",
     PracticeTranslation: "Try your own draft in another language",
+    PracticeIdeas: "Browse one idea and its meaning at a time",
+    PracticeIdeasLarge: "Browse ideas with larger text",
     PracticeUnsent: "Keep an unfinished practice draft",
     OpenAIPracticeChoices: "Pick the closer wording or write your own",
     PracticeSameWording: "Write your own version when both suggestions match",
@@ -42,6 +44,8 @@ const chapters = {
     RecommendedMode: "Choose what can happen automatically",
     SetupPermissionChoice: "Review permissions before turning on live help",
     SetupSignIn: "Connect for live replies",
+    PracticeManualConsent: "Choose whether to learn from this exercise",
+    PracticeAfterAllowAll: "Keep practice separate even with learning on",
     SetupReady: "Check what’s ready",
     Setup5: "Optional · Pin NextBubble in the share sheet",
     PracticeShare: "Share the practice chat"
@@ -200,6 +204,11 @@ const chapters = {
     StreamInterrupted: "Interrupted preview",
     RepliesFailed: "Retry a reply request",
     PendingBoth: "Retry requests separately",
+    DraftVerificationRetry: "Retry a draft after an allowance check fails",
+    DraftPolishRetry: "Keep your original and retry Polish",
+    DraftDailyCap: "Check when language previews reset",
+    IncomingReplyCap: "Read the meaning when reply ideas run out",
+    IncomingTranslationCap: "Try a reply after reaching the translation limit",
     UpdateFailed: "Keep the earlier options",
     UpdateRestored: "Return to earlier choices"
   }

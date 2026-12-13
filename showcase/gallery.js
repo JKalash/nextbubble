@@ -8,6 +8,7 @@ const tour = {
   DaniIntent: ["Your decision first.", "Dani needs cover on Saturday. Choose how you want to answer, then try three ways to phrase it."],
   PracticeMeaning: ["Still around?", "Try a fictional chat before installing the keyboard. In this example, a match in Madrid writes in Spanish. Tap See meaning in the app to read the line in English."],
   PracticeTranslation: ["Your words first.", "Type “maybe later” and preview the Spanish. Use it, change it or keep the English. This practice chat stays out of your real conversations."],
+  PracticeIdeas: ["Need an idea?", "Try “I’m stuck” and swipe between three possible replies. Check the meaning, then insert one to edit or write your own."],
   OpenAIPracticeChoices: ["Which would you send?", "After three turns, compare two versions of the same thought in your language. You can pick one, rewrite it or choose neither."],
   VoiceEditPreference: ["You took out the emoji.", "If you turn on edit learning, repeated changes can guide future replies. These two examples stay on your iPhone. You can pause learning or delete either edit."],
   MatchResult: ["Coffee after five?", "Mira suggests three. You’re at work until five. Choose Mira’s saved conversation and the keyboard can use that detail in your reply."],
