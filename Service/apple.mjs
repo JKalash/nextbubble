@@ -1,7 +1,7 @@
 import { decodeSecret } from './config.mjs'
 import { createPrivateKey } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose'
+import { createRemoteJWKSet, errors, jwtVerify, SignJWT } from 'jose'
 import {
   APIError, APIException, AppStoreServerAPIClient, Environment, InAppOwnershipType,
   SignedDataVerifier, Status, Type, VerificationException, VerificationStatus
@@ -59,7 +59,16 @@ export function apple(env) {
   const team = required(env, 'APPLE_TEAM_ID')
   const kid = required(env, 'APPLE_SIGN_IN_KEY_ID')
   const signing = signingKey(env, 'APPLE_SIGN_IN_KEY_FILE', 'APPLE_SIGN_IN_KEY_BASE64')
-  const keys = createRemoteJWKSet(new URL('/auth/keys', issuer))
+  const resolveKey = createRemoteJWKSet(new URL('/auth/keys', issuer))
+  // Distinguish an unavailable key service from a token that fails
+  // verification. Leave signature and claim checks to jwtVerify.
+  async function keys(header, token) {
+    try { return await resolveKey(header, token) }
+    catch (error) {
+      if (error instanceof errors.JWKSNoMatchingKey) throw error
+      throw new AppleUnavailable()
+    }
+  }
   const store = env.APPLE_PRODUCT_ID ? subscriptions(env, bundle) : undefined
 
   async function post(path, params) {

@@ -136,6 +136,12 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     }
     throw new Failure(503,'temporarily_unavailable')
   }
+  function identityFailure(code) {
+    return error => {
+      if (error?.retryable === true) throw new Failure(503,'temporarily_unavailable')
+      throw new Failure(401,code)
+    }
+  }
   async function route(req,res,start) {
     const path = req.method+' '+req.url
     if (path === 'GET /ready') {
@@ -149,7 +155,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       notificationLimit(source(req,privateALB))
       const {payload} = await read(req)
       requireInput(typeof payload === 'string' && payload.length < 64000)
-      const event = await identity.verifyNotification({payload}).catch(()=>{throw new Failure(401,'invalid_notification')})
+      const event = await identity.verifyNotification({payload}).catch(identityFailure('invalid_notification'))
       if (event) await db.revoked(event)
       return json(res,{ok:true})
     }
@@ -164,10 +170,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       requireInput(typeof code === 'string' && code.length>0 && code.length<=4096 &&
         typeof nonce === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(nonce))
       await db.consume(nonce)
-      const user = await identity.signIn({code,nonce}).catch(error=>{
-        if (error?.retryable === true) throw new Failure(503,'temporarily_unavailable')
-        throw new Failure(401,'apple_sign_in')
-      })
+      const user = await identity.signIn({code,nonce}).catch(identityFailure('apple_sign_in'))
       const token = await db.signIn(user)
       if (productID) await recheckPurchase(await db.account(token,identity.refreshIdentity),true)
       return json(res,{token, account:await status(token)})

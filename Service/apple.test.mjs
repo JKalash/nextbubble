@@ -61,6 +61,20 @@ function mockSignIn(t, respond) {
   })
 }
 
+const accountID = randomUUID()
+const originalID = '10000001234'
+const ends = Date.now() + 3600000
+const transaction = {
+  type: 'Auto-Renewable Subscription', inAppOwnershipType: 'PURCHASED', bundleId: bundle,
+  environment: 'Production', productId: env.APPLE_PRODUCT_ID, appAccountToken: accountID.toUpperCase(),
+  originalTransactionId: originalID, transactionId: '10000001235', expiresDate: ends
+}
+const x5c = Array(3).fill(root.toString('base64'))
+const jws = (claims, key = purchaseKey.privateKey) => new SignJWT(claims)
+  .setProtectedHeader({ alg: 'ES256', x5c }).sign(key)
+const proof = await jws({ ...transaction, transactionId: originalID, expiresDate: 1 })
+const purchase = { transaction: proof, accountID }
+
 test('Sign in verifies a native Apple code exchange, returns only subject and refresh token', async t => {
   mockSignIn(t, async (url, params) => {
     assert.equal(url, auth + '/auth/token')
@@ -110,20 +124,6 @@ test('revocation accepts only token-specific terminal errors and retries client 
   for (reason of ['invalid_token','invalid_grant']) await api.revoke(refreshToken)
   for (reason of ['invalid_client','invalid_request','unrecognized']) await assert.rejects(api.revoke(refreshToken),denied)
 })
-
-const accountID = randomUUID()
-const originalID = '10000001234'
-const ends = Date.now() + 3600000
-const transaction = {
-  type: 'Auto-Renewable Subscription', inAppOwnershipType: 'PURCHASED', bundleId: bundle,
-  environment: 'Production', productId: env.APPLE_PRODUCT_ID, appAccountToken: accountID.toUpperCase(),
-  originalTransactionId: originalID, transactionId: '10000001235', expiresDate: ends
-}
-const x5c = Array(3).fill(root.toString('base64'))
-const jws = (claims, key = purchaseKey.privateKey) => new SignJWT(claims)
-  .setProtectedHeader({ alg: 'ES256', x5c }).sign(key)
-const proof = await jws({ ...transaction, transactionId: originalID, expiresDate: 1 })
-const purchase = { transaction: proof, accountID }
 
 function mockStore(t, result) {
   // Replace only chain trust and network I/O. Exercise the real SDK's JWS, API and key handling.
@@ -311,6 +311,39 @@ test('daily identity refresh requires a signed identity for this app',async t=>{
   assert.equal(await api.refreshIdentity(refreshToken),'person')
   aud = 'another-app'
   await assert.rejects(api.refreshIdentity(refreshToken),denied)
+})
+
+test('a signing-key outage permits event redelivery without trusting an unverified notification',async t=>{
+  let available = false
+  const local = globalThis.fetch
+  t.mock.method(globalThis,'fetch',async url=>{
+    assert.equal(String(url),auth+'/auth/keys')
+    if (!available) return new Response('unavailable',{status:503})
+    return Response.json({keys:[{...id.publicKey.export({format:'jwk'}),kid:'test-id'}]})
+  })
+  const applied = []
+  const server = service({db:{revoked:async event=>applied.push(event)},identity:apple(env)})
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>server.shutdown())
+  const event = {type:'consent-revoked',sub:'person',event_time:Date.now()}
+  const payload = await token({jti:'key-outage',events:event})
+  const send = value=>local('http://127.0.0.1:'+server.address().port+'/v1/apple-events',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({payload:value})
+  })
+  const interrupted = await send(payload)
+  assert.equal(interrupted.status,503)
+  assert.deepEqual(await interrupted.json(),{error:'temporarily_unavailable'})
+  assert.equal(applied.length,0)
+  available = true
+  const wrongAudience = await token({jti:'wrong',events:event,aud:'another-app'})
+  assert.equal((await send(wrongAudience)).status,401)
+  const unknownKey = await new SignJWT({jti:'wrong-key',events:event})
+    .setProtectedHeader({alg:'RS256',kid:'unknown'}).sign(id.privateKey)
+  assert.equal((await send(unknownKey)).status,401)
+  assert.equal(applied.length,0)
+  assert.equal((await send(payload)).status,200)
+  assert.deepEqual(applied.map(e=>e.eventID),['key-outage'])
 })
 
 const socket = process.env.NB_TEST_SOCKET
