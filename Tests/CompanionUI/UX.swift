@@ -92,6 +92,17 @@ import XCTest
         group.tap()
         XCTAssertTrue(app.staticTexts["lemme check and get back to you"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.staticTexts["voice.preference.saved"].exists)
+        group.tap()
+        tap("Forget practice edits and patterns")
+        tap("Delete practice learning")
+        XCTAssertTrue(group.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Forget all automatic learning"].exists)
+        app.terminate()
+        launch(true)
+        tap("Your voice")
+        XCTAssertTrue(app.buttons["Practice a conversation"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(group.exists)
+        XCTAssertFalse(app.buttons["Forget practice edits and patterns"].exists)
     }
 
     func testPreferenceIsOptionalAndForgettable() {

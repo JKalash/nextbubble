@@ -123,6 +123,7 @@ struct VoiceSettingsView: View {
     @State private var habits = TypingStyle()
     @State private var memory = EditMemory()
     @State private var forgetEdits = false
+    @State private var forgetPractice = false
     @State private var practice = false
     @State private var erase = false
     @Environment(\.scenePhase) private var phase
@@ -221,13 +222,22 @@ struct VoiceSettingsView: View {
     }
 
     @ViewBuilder private var learnedVoice: some View {
-        if memory.hasPractice {
+        if memory.hasPracticePatterns {
             Text("Practice · " + (memory.practice.cues.isEmpty ? "Still learning" :
                 memory.practice.cues.map(\.rawValue).joined(separator: " · "))).font(.footnote)
             if memory.hasPracticePreference {
                 Text("A practice choice can reinforce a pattern you already use in that language. A pick alone never saves a message.")
                     .font(.footnote).accessibilityIdentifier("voice.preference.saved")
             }
+        }
+        if memory.hasPracticeEdits {
+            Button("Forget practice edits and patterns", role: .destructive) { forgetPractice = true }
+                .confirmationDialog("Forget everything learned in practice?", isPresented: $forgetPractice) {
+                    Button("Delete practice learning", role: .destructive) { changeMemory { $0.removePractice() } }
+                } message: {
+                    Text("This removes your practice edits, choices and patterns. Edits made in the keyboard stay saved.")
+                }
+        } else if memory.hasPracticePatterns {
             Button("Forget practice patterns", role: .destructive) { changeMemory { $0.removePractice() } }
         }
         let groups = Dictionary(grouping: memory.pairs, by: \.group)

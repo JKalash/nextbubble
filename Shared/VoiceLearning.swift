@@ -410,14 +410,21 @@ struct EditMemory: Codable, Equatable, Sendable {
     // Optional for profiles written before comparisons contributed evidence.
     private var preferences: [ChatLanguage: [WritingCue: Int]]?
     var hasPracticePreference: Bool { preferences?.isEmpty == false }
-    var hasPractice: Bool { practice.samples > 0 || hasPracticePreference }
+    var hasPracticePatterns: Bool { practice.samples > 0 || hasPracticePreference }
+    var hasPracticeEdits: Bool { pairs.contains { $0.source == .practice } }
+    var hasPractice: Bool { hasPracticePatterns || hasPracticeEdits }
     private var practiceStarted: Date?
     private func expiredPractice(at now: Date) -> Bool {
-        guard hasPractice else { return false }
+        guard hasPracticePatterns else { return false }
         guard let start = practiceStarted else { return true }
         return !(0..<Self.lifetime).contains(now.timeIntervalSince(start))
     }
     mutating func removePractice() {
+        pairs.removeAll { $0.source == .practice }
+        clearPracticePatterns()
+    }
+    // Pattern summaries share a start date. Each correction expires on its own date.
+    private mutating func clearPracticePatterns() {
         practice = TypingStyle()
         preferences = nil
         practiceStarted = nil
@@ -449,7 +456,7 @@ struct EditMemory: Codable, Equatable, Sendable {
         if enabled { permission = UUID() } // invalidate queued writes
     }
     mutating func prune(now: Date = Date()) {
-        if expiredPractice(at: now) { removePractice() }
+        if expiredPractice(at: now) { clearPracticePatterns() }
         pairs.removeAll { !(0..<Self.lifetime).contains(now.timeIntervalSince($0.date)) }
     }
     mutating func replaceObservation(id: UUID, with pair: Pair?) {
@@ -483,7 +490,7 @@ struct EditMemory: Codable, Equatable, Sendable {
             preferences?[feedback.language] = votes.isEmpty ? nil : votes
         }
         // Later practice cannot extend the retention window of earlier samples.
-        if !hasPractice { practiceStarted = nil }
+        if !hasPracticePatterns { practiceStarted = nil }
         else if practiceStarted == nil { practiceStarted = now }
     }
 

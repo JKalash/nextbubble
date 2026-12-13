@@ -1454,7 +1454,7 @@ struct CoreChecks {
         check(state.pairs.isEmpty, "A single-version edit requires consent")
         state.setEnabled(true)
         state.learnPractice([], feedback: revised)
-        check(state.pairs.count == 1 && state.pairs.first?.source == .practice && !state.hasPractice,
+        check(state.pairs.count == 1 && state.pairs.first?.source == .practice && state.hasPractice && !state.hasPracticePatterns,
               "The exercise saves only the eligible correction")
     }
 

@@ -664,6 +664,30 @@ struct VoiceChecks {
                                             before: "let me call", after: "lemme call")
         check(learned.styled("let me see", language: .en, mixed: false) == "lemme see",
               "Two recent confirmations can rebuild a practice shortcut after an earlier reversal")
+        var forgetting = learned
+        let separate = EditMemory.Pair(source: .reply, language: .en, before: "good morning", after: "morning")!
+        forgetting.learn(separate)
+        let oldGrant = forgetting.permission
+        forgetting.removePractice()
+        let reloaded = try JSONDecoder().decode(EditMemory.self, from: JSONEncoder().encode(forgetting))
+        check(reloaded.enabled && reloaded.permission != oldGrant && !reloaded.hasPractice &&
+              reloaded.pairs == [separate] &&
+              reloaded.styled("let me see", language: .en, mixed: false) == "let me see",
+              "Forget practice retracts its spellings and raw edits without touching keyboard edits")
+
+        let editDate = Date()
+        let fresh = EditMemory.Pair(source: .practice, language: .en, before: "let me call", after: "lemme call", date: editDate)!
+        var aged = EditMemory()
+        aged.setEnabled(true)
+        aged.learnPractice([DraftStyle("okay sounds good")!], now: editDate.addingTimeInterval(1 - EditMemory.lifetime))
+        aged.learnPractice([], edits: [fresh], now: editDate)
+        aged.prune(now: editDate.addingTimeInterval(2))
+        check(aged.practice.samples == 0 && aged.hasPractice && aged.pairs == [fresh],
+              "Expiring older practice patterns keeps a fresh practice edit visible for removal")
+        aged.setEnabled(false)
+        aged.removePractice()
+        check(!aged.enabled && !aged.hasPractice && aged.pairs.isEmpty,
+              "Edits-only practice can be forgotten while learning stays paused")
         let reaction = try practiceWithReview([("okay", "okay 🙂"), ("done", "done 🙂")],
                                              before: "will do 🙂", after: "will do")
         check(reaction.reactionPreference(language: .en, mixed: false) == nil,
