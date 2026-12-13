@@ -86,6 +86,15 @@ export function practiceCompletion(input) {
     messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(input)}],
     response_format:{type:'json_schema',json_schema:{name:'practice',strict:true,schema:record(properties)}}}
 }
+// Match Rehearsal.reversesAbility before settling a signed-in practice
+// request. Check only the first ability clause, never the partner's lines.
+function practiceReversesAbility(draft, text) {
+  const subject = draft.toLowerCase().match(/(?<![\p{L}\p{M}\p{N}_])(i can|you can|can you)(?![\p{L}\p{M}\p{N}_])/u)?.[1]
+  if (!subject) return false
+  const verb = text.toLowerCase().match(/(?<![\p{L}\p{M}\p{N}_])(fiye|fiyye|fiyyi|fini|fik|fiki|feek)(?![\p{L}\p{M}\p{N}_])/u)?.[1]
+  return Boolean(verb) && (subject === 'i can') !== ['fiye','fiyye','fiyyi','fini'].includes(verb)
+}
+
 function practiceResult(value,input) {
   const clean={}
   const seen=new Set()
@@ -94,6 +103,8 @@ function practiceResult(value,input) {
     if(!present(raw)||!wellFormed(meaning)||Array.from(raw).length>400||Array.from(meaning).length>600||
        (input.primary!==input.language && input.practice!=='polish' && !present(meaning))) throw incomplete()
     const text=bubble(raw),key=choiceKey(text)
+    if ((input.practice==='translate' || input.practice==='polish') &&
+        practiceReversesAbility(input.draft,text)) throw incomplete()
     if(!present(key) || (input.practice==='ideas' && seen.has(key))) throw incomplete()
     seen.add(key)
     clean['text'+i]=text

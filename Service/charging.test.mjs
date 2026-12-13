@@ -158,6 +158,37 @@ test('Allowance accounting across service replicas and UTC rollover',{skip:!sock
       assert.equal(await total(),before+1)
     })
   }
+  await t.test('a practice speaker reversal returns the reply allowance but still counts provider work',async()=>{
+    const token = await login('practice-perspective')
+    const before = await total()
+    let output
+    const replica = await listen(async()=>{
+      const content = JSON.stringify({text1:output, meaning1:'fictional meaning'})
+      return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
+    })
+    async function exercise(practice,draft,answer,expected) {
+      output = answer
+      const request = randomUUID()
+      const response = await fetch('http://127.0.0.1:'+replica.address().port+'/v1/assist',{
+        method:'POST',signal:AbortSignal.timeout(5000),
+        headers:{authorization:'Bearer '+token,'idempotency-key':request,'content-type':'application/json'},
+        body:JSON.stringify({kind:'reply',practice,scene:'an old friend',primary:'en',language:'en',
+          history:[{speaker:'them',text:'free later?'}],draft})
+      })
+      const body = await response.text()
+      await idle(replica)
+      assert.equal(response.status,expected)
+      assert.equal(body.includes(answer),expected===200)
+      const {rows} = await pool.query('SELECT pending,billable FROM usage WHERE request=$1',[request])
+      assert.deepEqual(rows,[{pending:false,billable:expected===200}])
+    }
+    await exercise('translate','I can stay a little','fik dal chwe',502)
+    await exercise('polish','can you stay?','fiyye dal?',502)
+    assert.equal((await db.status(token)).remaining.reply,2)
+    await exercise('translate','I can stay a little','fiyye dal chwe',200)
+    assert.equal((await db.status(token)).remaining.reply,1)
+    assert.equal(await total(),before+3)
+  })
   await t.test('damaged draft input is rejected before inference or reservation',async()=>{
     const token = await login('damaged-input')
     const before = await total()

@@ -4,6 +4,8 @@ Live practice starts only when someone chooses **Start with OpenAI**. The person
 
 The exercise lasts three outgoing messages. It can ask for a partner line, translation, polish, three ideas or a comparison. The regional provider receives the fictional scene, practice messages, requested draft and session style hints. It receives no attestation envelope, account identifier, automatic edit archive or saved conversations. No choice or final rewrite is needed to continue. Only an explicit save can keep practice learning. A preference can reinforce a pattern in the writer’s own examples. It cannot add AI wording to the profile.
 
+Practice translation and Polish reject a narrow, known English-to-Arabizi error where the first ability clause changes speaker. The service checks this before delivery, so an unusable answer returns the signed-in reply allowance. The provider attempt still counts against the global budget and, when sponsored, the installation cap. This check is specific to practice. It does not certify meaning or change keyboard translation.
+
 ## Sponsored introduction
 
 This route is **off by default**. It is restricted to a private EU TestFlight rehearsal. The first stopped change set must keep `DailyPractice=0` and `PracticeBuilds=off`. See [the deployment checklist](../Deployment/README.md). Never use a simulator, synthetic proof or the personal build as evidence of distribution attestation.
