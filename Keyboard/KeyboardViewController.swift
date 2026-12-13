@@ -37,11 +37,15 @@ final class KeyboardState: ObservableObject {
         let captureID: UUID?
 
         var canReplace: Bool { (field.after ?? "").isEmpty && !field.source.isEmpty }
-        var insertion: String {
-            let leading = field.before?.last.map { !$0.isWhitespace && !"([{“".contains($0) } ?? false
-            let trailing = field.after?.first.map { !$0.isWhitespace && !".,!?;:)]}”".contains($0) } ?? false
-            return (leading ? " " : "") + reply + (trailing ? " " : "")
+        var leadingSpace: String {
+            guard let last = field.before?.last, !last.isWhitespace, !"([{“".contains(last) else { return "" }
+            return " "
         }
+        var trailingSpace: String {
+            guard let first = field.after?.first, !first.isWhitespace, !".,!?;:)]}”".contains(first) else { return "" }
+            return " "
+        }
+        var insertion: String { leadingSpace + reply + trailingSpace }
     }
 
     @Published private(set) var placement: ReplyPlacement?
@@ -2034,7 +2038,7 @@ final class KeyboardState: ObservableObject {
               choice.field == capture(), !replace || choice.canReplace,
               isCurrentReply(choice.reply, captureID: choice.captureID), placement?.id == id else { return }
         placement = nil
-        apply(replace ? choice.reply : choice.insertion, captureID: choice.captureID, replacing: replace)
+        apply(choice.reply, captureID: choice.captureID, replacing: replace, addition: replace ? nil : choice)
     }
 
     private func validateInsertion(anchor: DraftExcerpt, captureID: UUID?, isReply: Bool) throws {
@@ -2056,7 +2060,11 @@ final class KeyboardState: ObservableObject {
     }
 
     /// Only confirmed replacements may erase the excerpt shown in the review.
-    private func apply(_ value: String, captureID: UUID? = nil, replacing: Bool = false) {
+    private func apply(_ suggestion: String, captureID: UUID? = nil, replacing: Bool = false,
+                       addition: ReplyPlacement? = nil) {
+        // Undo owns the entire insertion. Edit evidence owns only the
+        // suggestion, excluding the draft and spaces added by placement.
+        let value = addition?.insertion ?? suggestion
         guard profileIsCurrent(), !expireContext(verifySaved: true), captureID == captureReply?.id else { return }
         guard !editing, let anchor, let current = capture(), let proxy = owner?.textDocumentProxy else { return }
         let isReply = showsInlineReplies || (reviewing && replying)
@@ -2067,7 +2075,7 @@ final class KeyboardState: ObservableObject {
             let prefix = String((current.before ?? "").dropLast(erased.count))
             let source: EditMemory.Source = isReply ? .reply : (polishing ? .polish : .translation)
             let language = isReply ? chat.replyLanguage : (outgoing.direction?.to ?? preferences.primary)
-            let eligible = isReply ? chat.coaching?.replies.contains(where: { $0.reply == value }) == true
+            let eligible = isReply ? chat.coaching?.replies.contains(where: { $0.reply == suggestion }) == true
                                    : outgoing.finished && outgoing.translation == value
             let grant = editGrant
             let receipt = UndoEdit(document: current.document, expectedBefore: prefix + value, after: current.after,
@@ -2115,11 +2123,12 @@ final class KeyboardState: ObservableObject {
                 self.undoAnchor = confirmed
                 self.endTracking()
                 if eligible, grant == self.editGrant, let owner = self.styleOwner,
-                   receipt.expectedBefore == confirmed.before, EditMemory.safe(value) {
+                   receipt.expectedBefore == confirmed.before, EditMemory.safe(suggestion) {
                     let metric = LocalMetrics.EditTracker()
                     guard metric != nil || grant != nil else { return }
                     self.tracked = ObservedInsertion(permission: grant, metric: metric, owner: owner, source: source,
-                        language: language, before: value, prefix: prefix, suffix: current.after ?? "", field: confirmed)
+                        language: language, before: suggestion, prefix: prefix + (addition?.leadingSpace ?? ""),
+                        suffix: (addition?.trailingSpace ?? "") + (current.after ?? ""), field: confirmed)
                 }
             }
         } catch { chat.error = error.localizedDescription }

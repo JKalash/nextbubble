@@ -1329,6 +1329,50 @@ final class SelectionTests: XCTestCase {
         }
     }
 
+    @MainActor func testPlacementEditsExcludeDraftAndSyntheticSpaces() async throws {
+        let owner = try Vault.captureContext()
+        let old = try EditMemory.load()
+        defer {
+            _ = try? EditMemory.update(owner: owner) { $0 = old }
+            try? LocalMetrics.setEnabled(false)
+        }
+        try LocalMetrics.setEnabled(true)
+        for suffix in ["", "tail"] {
+            try LocalMetrics.reset()
+            try EditMemory.update(owner: owner) { $0 = EditMemory(); $0.setEnabled(true) }
+            let f = try HighlightFixture()
+            defer { f.close() }
+            let prefix = "other text 🪴"
+            let field = f.host.proxy.field
+            field.text = prefix + suffix
+            field.selectedRange = NSRange(location: prefix.utf16.count, length: 0)
+            f.state.sync()
+            f.state.pasteAndSuggest("Are you free tomorrow?")
+            try await f.settle { f.state.chat.coaching != nil }
+            let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies.first)
+            f.state.applyInline(suggestion, captureID: nil)
+            let placement = try XCTUnwrap(f.state.placement)
+            f.state.confirmPlacement(id: placement.id, replace: false)
+            try await f.settle { !f.state.editing && f.state.hasUndo }
+            let leading = prefix + " " + suggestion.reply
+            let trailing = suffix.isEmpty ? "" : " " + suffix
+            XCTAssertEqual(field.text, leading + trailing)
+            field.selectedRange = NSRange(location: leading.utf16.count, length: 0)
+            f.state.sync()
+            f.state.type("!")
+            XCTAssertEqual(field.text, leading + "!" + trailing)
+            field.text = ""
+            f.state.sync()
+            try await f.settle { (try? EditMemory.load().pairs.count) == 1 }
+            let pair = try XCTUnwrap(EditMemory.load().pairs.first)
+            XCTAssertEqual(pair.before, suggestion.reply)
+            XCTAssertEqual(pair.after, suggestion.reply + "!")
+            XCTAssertEqual(pair.source, .reply)
+            try await f.settle { (try? LocalMetrics.load()?.smallEdits) == 1 }
+            XCTAssertEqual(try LocalMetrics.load()?.inserted, 1)
+        }
+    }
+
     @MainActor func testAddingReplyAndUndoPreserveDraftAndCountOnlyConfirmation() async throws {
         let f = try HighlightFixture()
         defer { f.close(); try? LocalMetrics.setEnabled(false) }
