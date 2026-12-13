@@ -73,7 +73,8 @@ if [[ "${ACCOUNT_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/Ac
 if [[ "${SETUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests; fi
 if [[ "${GROUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/AccountTests/testGroupDraftFromPrivateExchange; fi
 if [[ "${PRACTICE_ONLY:-}" == 1 ]]; then
-  set -- -only-testing:CompanionUITests/UX/testSponsoredPractice \
+  set -- -only-testing:CompanionUITests/UX/testPersonalPractice \
+    -only-testing:CompanionUITests/UX/testSponsoredPractice \
     -only-testing:CompanionUITests/UX/testPreferenceIsOptionalAndForgettable \
     -only-testing:CompanionUITests/UX/testPracticeLimitPreservesDraftAndFinishesOffline \
     -only-testing:CompanionUITests/SetupTests/testGuidedSetupAndResume \

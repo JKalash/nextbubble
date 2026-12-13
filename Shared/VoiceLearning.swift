@@ -140,11 +140,32 @@ struct DraftStyle: Sendable {
     let brief, shorthand, emphatic, emoji, arabizi: Bool
     let period: Bool?
 
+    /// Only for words the user authored in the exercise. A familiar Arabizi
+    /// token can contribute to counters, never to an edit pair or an example.
+    static func practice(_ raw: String) -> Self? {
+        guard raw.utf8.count <= 360 else { return nil }
+        if EditMemory.safe(raw) { return Self(raw) }
+        guard raw.contains(where: \.isNumber) else { return nil }
+        let punctuation = CharacterSet(charactersIn: ".,!?،؟…")
+        for token in raw.split(whereSeparator: \.isWhitespace) where token.contains(where: \.isNumber) {
+            guard LanguageDetector.knownSpelling(String(token).trimmingCharacters(in: punctuation)) else { return nil }
+        }
+        // Screen the entire line again. Unknown digits, codes, URLs, address
+        // terms and invisible characters must still disqualify the sample.
+        let probe = String(raw.map { $0.isNumber ? "x" : $0 })
+        guard EditMemory.safe(probe) else { return nil }
+        return Self(raw, screenedPractice: true)
+    }
+
     init?(_ raw: String) {
+        self.init(raw, screenedPractice: false)
+    }
+
+    private init?(_ raw: String, screenedPractice: Bool) {
         let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (3...600).contains(line.unicodeScalars.count), !line.contains("@"),
               !line.contains(where: \.isNewline), line.filter(\.isLetter).count >= 2,
-              ClipboardFilter.allows(line) || ClipboardFilter.canReviewArabiziSelection(line)
+              screenedPractice || ClipboardFilter.allows(line) || ClipboardFilter.canReviewArabiziSelection(line)
         else { return nil }
         let words = line.lowercased().split { !$0.isLetter && !$0.isNumber }
         lowercase = line.first(where: { $0.isLowercase || $0.isUppercase })?.isLowercase
@@ -210,12 +231,12 @@ struct PracticeFeedback: Sendable {
         if !own.isEmpty {
             // Neither can be followed by original wording. Never credit a
             // copy of either option, or also count a rewrite as a pick.
-            guard EditMemory.safe(own), !versions.contains(own) else { return }
+            guard !versions.contains(own) else { return }
             if let selected, versions.indices.contains(selected) {
                 correction = EditMemory.Pair(source: .practice, language: language,
                                              before: versions[selected], after: own)
             } else {
-                sample = DraftStyle(own)
+                sample = DraftStyle.practice(own)
             }
             return
         }
@@ -469,8 +490,9 @@ struct EditMemory: Codable, Equatable, Sendable {
                 summary.recordEdit(from: before, to: after)
             }
         }
-        guard !mixed, let votes = preferences?[language] else { return summary.cues }
-        return summary.reinforced(by: votes, typing: typing)
+        if mixed { return summary.cues }
+        let cues = summary.reinforced(by: preferences?[language] ?? [:], typing: typing)
+        return cues.filter { $0 != .arabizi }
     }
 
     struct Spelling: Equatable {

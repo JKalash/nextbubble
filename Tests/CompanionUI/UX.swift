@@ -127,13 +127,15 @@ import XCTest
         role.typeText("my old flatmate\n")
         tap("Practice my wording")
         let draft = app.descendants(matching: .any)["voice.message"].firstMatch
-        for line in ["wait for me pls","where r u","omw now"] {
+        for line in ["7abibi wait pls","where r u hala2","omw now"] {
             XCTAssertTrue(draft.waitForExistence(timeout: 5))
             draft.tap()
             draft.typeText(line)
             app.buttons["voice.send"].tap()
         }
         XCTAssertTrue(app.staticTexts["lowercase starts"].waitForExistence(timeout: 5))
+        let habit = "keep Arabizi spellings when present"
+        XCTAssertTrue(app.staticTexts[habit].waitForExistence(timeout: 5))
         shot("VoicePractice")
         let toggle = app.switches["voice.optin"].firstMatch
         XCTAssertEqual(toggle.value as? String, "0")
@@ -159,9 +161,13 @@ import XCTest
         tap("Your voice")
         let learned = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'lowercase starts'")).firstMatch
         XCTAssertTrue(learned.waitForExistence(timeout: 5))
+        let mixed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", habit)).firstMatch
+        XCTAssertTrue(mixed.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '7abibi'")).firstMatch.exists)
         tap("Forget all automatic learning")
         tap("Forget and stop learning")
         XCTAssertTrue(learned.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(mixed.exists)
     }
 
     func testOwnWordingIsOptionalAndExplicit() {

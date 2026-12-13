@@ -354,7 +354,7 @@ struct VoiceStudio: View {
         guard !text.isEmpty, count < 3, request == nil else { return }
         let other = addingOther
         if !other {
-            if EditMemory.safe(original ?? text), let sample = DraftStyle(original ?? text) { samples.append(sample) }
+            if let sample = DraftStyle.practice(original ?? text) { samples.append(sample) }
             if let inserted, let pair = EditMemory.Pair(source: .practice,
                 language: practiceKind == .polish ? (LanguageDetector.confidentLanguage(in: text) ?? base) : language,
                 before: inserted, after: text) {
@@ -474,7 +474,10 @@ struct VoiceStudio: View {
                     if !rewrite.isEmpty {
                         Text("Your version").font(Tour.body(13, .bold))
                         Text(rewrite)
-                        if !EditMemory.safe(rewrite) {
+                        if feedback.sample?.arabizi == true && rewrite.contains(where: \.isNumber) {
+                            Text("Only the writing pattern counts. This line won’t be saved as an edit.")
+                                .font(Tour.body(13))
+                        } else if !EditMemory.safe(rewrite) {
                             Text("We’ll leave this line out of learning because it may contain private details.")
                                 .font(Tour.body(13))
                         }

@@ -94,7 +94,7 @@ enum LanguageDetector {
     ]
     private static let arabiziHints: Set<Substring> = ["bas", "mesh", "mish", "msh", "ana", "enta", "inti", "abel"]
 
-    fileprivate static func knownSpelling(_ token: String) -> Bool {
+    static func knownSpelling(_ token: String) -> Bool {
         arabiziWords.contains(token.lowercased()[...])
     }
 

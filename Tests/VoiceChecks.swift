@@ -419,6 +419,37 @@ struct VoiceChecks {
         func decide(_ index: Int?, _ rewrite: String = "", _ versions: [String] = []) -> PracticeFeedback {
             PracticeFeedback(versions: versions.isEmpty ? options : versions, selected: index, rewrite: rewrite, language: .en)
         }
+        // Original wording in practice can teach an Arabizi habit, never a digit-bearing pair.
+        let mixedDrafts = ["7abibi bring the marigolds", "still out hala2?", "ma3 the florist"]
+        let votes = mixedDrafts.compactMap { decide(nil, $0).sample }
+        check(votes.count == 3 && votes.allSatisfy(\.arabizi),
+              "Familiar digit words in authored practice count even with an English sentence")
+        let correction = decide(1, mixedDrafts[0])
+        check(correction.correction == nil && !correction.hasPreference && correction.sample == nil,
+              "A change to AI text cannot bypass the strict edit filters or turn into an authored sample")
+        check(!EditMemory.safe(mixedDrafts[2]) &&
+              EditMemory.Pair(source: .practice, language: .en, before: "come outside", after: mixedDrafts[1]) == nil,
+              "Practice never stores the digit spelling as an edit or setup sample")
+        let excluded = ["7abibi at 7", "ma3 ١٢", "meet rn 3am", "wait 7abibi49", "code hala2",
+                        "pin 7abibi", "my_id_7abibi", "ma3 ８", "7abibi@home.test", "ma3 https://example.com",
+                        "7abibi ᵃ⁴", "ma3 code: AX7F", "ma3 his street", "go now\n7abibi", "ma3 7abibi\u{200B} now"]
+        for (i, line) in excluded.enumerated() {
+            check(decide(nil, line).sample == nil, "Practice keeps private or ambiguous numeric input out of counters (case \(i+1))")
+        }
+        var mixedMemory = EditMemory()
+        mixedMemory.learnPractice(votes)
+        check(!mixedMemory.hasPractice, "Mixed practice retention requires opt-in")
+        mixedMemory.setEnabled(true)
+        mixedMemory.learnPractice(votes)
+        let encoded = String(decoding: try JSONEncoder().encode(mixedMemory), as: UTF8.self)
+        check(mixedMemory.pairs.isEmpty && mixedMemory.hints(language: .en, mixed: true).contains(.arabizi)
+              && !encoded.contains("marigolds") && !encoded.contains("7abibi") && !encoded.contains("hala2"),
+              "Opt-in keeps only aggregate habits from mixed drafts")
+        check(!mixedMemory.hints(language: .es, mixed: false).contains(.arabizi),
+              "A monolingual task does not inherit the mixed spelling cue")
+        mixedMemory.removePractice()
+        check(!mixedMemory.hasPractice && mixedMemory.hints(language: .en, mixed: true).isEmpty,
+              "Forgetting the practice counters removes the mixed spelling cue")
         let pick = decide(1)
         check(pick.hasPreference && pick.correction == nil && pick.sample == nil,
               "A blind pick produces a preference, never a draft or edit")
