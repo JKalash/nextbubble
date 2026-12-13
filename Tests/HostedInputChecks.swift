@@ -192,6 +192,11 @@ import Foundation
         precondition(request(shot(["we're done", "please stop messaging me"]).thread).explicitStop)
         for parts in [["we’re done", "please don’t", "contact me again"],
                       ["no gracias", "por favor", "no me escribas", "más"],
+                      ["I already said", "leave me alone"],
+                      ["I told you", "stop texting me"],
+                      ["please don’t", "ever", "contact me again"],
+                      ["I said “goodbye”", "stop texting me"],
+                      ["we spoke about what she said yesterday", "please don't", "text me"],
                       [String(repeating:"x", count:200), "stop texting", "me"]] {
             let captured = shot(parts).thread
             precondition(request(captured).explicitStop, "An unrelated earlier bubble cannot hide a split stop")
@@ -210,6 +215,27 @@ import Foundation
                       ["no quiero que", "me escribas más tarde"], ["no dejes", "de escribirme"]] {
             precondition(!request(shot(parts).thread).explicitStop)
         }
+        // Preserve the entire exchange for interpretation when the prefix
+        // negates the words or attributes them to another speaker.
+        let qualified = [
+            ["please don’t ever", "stop texting me"],
+            ["do", "not", "ever", "stop", "messaging me"],
+            ["I never said", "leave me alone"],
+            ["I didn’t", "tell", "you", "please", "stop messaging me"],
+            ["I didn't   mean", "stop contacting me"],
+            ["I didn’t", "say", "stop messaging me"],
+            ["she asked me to tell him", "stop messaging me"],
+            ["they told her:", "please", "stop contacting me"],
+            ["she said", "“", "leave me alone"],
+            ["this was the exact message: «", "no me escribas más"],
+            ["yo nunca dije", "déjame en paz"],
+            ["ella le dijo que", "no me escribas más"]
+        ]
+        let misread = qualified.filter { parts in
+            let context = request(shot(parts).thread)
+            return context.localAdvice(primary:.en) != nil || context.turns.map(\.text) != parts
+        }
+        precondition(misread.isEmpty, "Qualified requests misread as direct stops: \(misread)")
         var interrupted = shot(["please don't","private","contact me again"])
         interrupted.lines[1].speaker = .me
         precondition(!request(interrupted.thread).explicitStop)

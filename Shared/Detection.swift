@@ -61,12 +61,31 @@ enum LanguageDetector {
             if explicitStop(suffix) { requestStart = i }
         }
         guard let start = requestStart else { return false }
-        let lead = incoming[..<start].suffix(3).map(\.text).joined(separator:" ")
-            .lowercased().replacingOccurrences(of:"’",with:"'")
-            .trimmingCharacters(in:.whitespacesAndNewlines.union(CharacterSet(charactersIn:":,.“\"")))
-        return lead.range(of: #"(?:^|\s)(?:don'?t|do not|never|he said|she said|they said|he wrote|she wrote|they wrote|told me|me dijo|me escribió|me dijo que)$"#,
-                          options:.regularExpression) == nil
+        let lead = incoming[..<start].suffix(5).map(\.text).joined(separator: " ")
+            .lowercased().folding(options: .diacriticInsensitive, locale: nil)
+            .replacingOccurrences(of: "’", with: "'")
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // A quotation can open on the previous line. A completed quote
+        // earlier in the exchange still allows a separate direct request.
+        if lead.range(of: #"(?:[“‘«]|(?:^|[\s:])["'])$"#, options: .regularExpression) != nil { return false }
+        let cue = lead.trimmingCharacters(in: CharacterSet(charactersIn: " :,.!…\""))
+        return cue.range(of: stopQualifier, options: .regularExpression) == nil
     }
+
+    // Only the words immediately introducing the request qualify it.
+    // "I never said / leave me alone" reports words, while "I already
+    // said / leave me alone" repeats a real boundary.
+    private static let stopQualifier: String = {
+        let cues = [
+            #"(?:don'?t|do not|never)(?: ever)*"#,
+            #"(?:never|didn'?t|did not|wouldn'?t|would not) (?:say|said|write|wrote|mean|meant|tell you|told you)"#,
+            #"(?:he|she|they) (?:said|says|wrote|texted|replied|responded)(?: to me)?"#,
+            #"(?:tell|told|asked) (?:me|him|her|them)"#,
+            #"(?:no|nunca|jamas) (?:dije|escribi|quise decir)"#,
+            #"(?:me|le|les) (?:dijo|escribio)(?: que)?"#
+        ]
+        return #"(?:^|\s)(?:"# + cues.joined(separator: "|") + ")$"
+    }()
 
     private static let stopRequest: String = {
         // Keep the introduction narrow. Dropping an arbitrary first sentence
@@ -76,7 +95,7 @@ enum LanguageDetector {
         let negative = #"(?:do not|don'?t)"#
         let requests = [
             #"stop (?:messaging|contacting|texting) me"#,
-            negative + #" (?:message|contact|text) me(?: again| anymore)?"#,
+            negative + #"(?: ever)? (?:message|contact|text) me(?: again| anymore)?"#,
             "i " + negative + #" want (?:any )?more (?:texts|messages) from you"#,
             "leave me alone",
             #"(?:te pido que )?(?:no me (?:escribas|contactes) mas|no vuelvas a (?:escribirme|contactarme))"#,
