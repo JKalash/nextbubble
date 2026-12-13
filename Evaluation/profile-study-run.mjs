@@ -8,7 +8,7 @@ import {rows} from './voice-fidelity.mjs'
 export function schedule(mode) {
   if (!['development','stress'].includes(mode)) throw Error('Choose development or stress')
   const tasks=mode==='stress'?rows:development
-  const routes=mode==='stress'?['base','worked']:arms
+  const routes=mode==='stress'?['base','worked','lunaWorked']:arms
   return tasks.flatMap((row,i)=>routes.map((_,j)=>({row,arm:routes[(i+j)%routes.length]})))
 }
 

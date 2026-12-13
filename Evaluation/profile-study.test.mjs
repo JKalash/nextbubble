@@ -10,7 +10,7 @@ test('controls isolate model, profile and five demonstrations on new fictional t
   assert.equal(texts.size,12)
   for(const row of rows) assert.ok(!texts.has(row.text))
   for(const row of [...development,...rows]){
-    const [base,profile,strong,strongProfile,worked]=arms.map(arm=>request(row,arm))
+    const [base,profile,strong,strongProfile,worked,lunaWorked]=arms.map(arm=>request(row,arm))
     if(row.lang!=='mixed') {
       const expected=completion({kind:'translation',primary:row.lang==='en'?'es':'en',language:row.lang,text:row.text})
       assert.deepEqual(base.messages,expected.messages)
@@ -18,6 +18,7 @@ test('controls isolate model, profile and five demonstrations on new fictional t
     assert.deepEqual({...base,model:strong.model},strong)
     assert.deepEqual({...profile,model:strong.model},strongProfile)
     assert.deepEqual([worked.messages[0],worked.messages.at(-1)],strongProfile.messages)
+    assert.deepEqual({...lunaWorked,model:worked.model},worked)
     assert.equal(worked.messages.length,12)
     assert.equal(worked.store,false)
     const turns=worked.messages.slice(1,-1)
@@ -46,7 +47,8 @@ test('reports separate formatting, wording, checker flags and local spelling eff
     return [{...row,answer:arm==='profile'?'I’m in!':arm==='strong'?'yes':'im in'},
       {...row,key:row.key+'/audit',answer:JSON.stringify(arm==='worked'?{}:ok)}]
   }))
-  const {metrics,changes}=report(data,false,lines=>lines.map(l=>'im in'))
+  const {metrics,changes,judgeDisagreements}=report(data,false,lines=>lines.map(l=>'im in'))
+  assert.equal(judgeDisagreements.length,12)
   assert.equal(metrics.strong.pairedMedianAddedMS,300)
   assert.equal(metrics.worked.checkerFlags.length,12)
   assert.equal(metrics.strong.localChanges,12)
@@ -76,8 +78,8 @@ test('budget refuses unknown prices and the fixed runner makes exactly two indep
       }
       return {model:body.model,choices:[{finish_reason:'stop',message:{content:answer}}],usage:{prompt_tokens:120,completion_tokens:10}}
     },row=>results.push(row))
-    assert.equal(results.length,120)
-    assert.equal(new Set(results.map(r=>r.key)).size,120)
+    assert.equal(results.length,mode==='stress'?180:144)
+    assert.equal(new Set(results.map(r=>r.key)).size,results.length)
     assert.deepEqual(report(results,mode==='stress').metrics.base.checkerFlags,[])
   }
 })

@@ -13,7 +13,7 @@ const words = text=>text.toLowerCase().replaceAll(/[’']/gu,'').match(/[\p{L}\p
 // No preference score can be inferred from a changed answer. Separate exact
 // matches, formatting differences and lexical changes in each paired contrast.
 export function report(observations, stress=false, format=null) {
-  const tasks=stress?rows:development, routes=stress?['base','worked']:arms
+  const tasks=stress?rows:development, routes=stress?['base','worked','lunaWorked']:arms
   const byKey=new Map(observations.map(r=>[r.key,r]))
   if(byKey.size!==observations.length || byKey.size!==tasks.length*routes.length*2) throw Error('Expected exactly one output and audit per route and draft')
   function get(key) {
@@ -41,16 +41,30 @@ export function report(observations, stress=false, format=null) {
       localChanges:formatted?.filter((s,i)=>s!==raw[i]).length
     }
   }
-  const contrasts=stress?[['base','worked']]:[
+  const contrasts=stress?[['base','worked'],['base','lunaWorked'],['lunaWorked','worked']]:[
     ['base','profile'],['base','strong'],['strong','strongProfile'],
-    ['profile','strongProfile'],['strongProfile','worked'],['base','worked']
+    ['profile','strongProfile'],['strongProfile','worked'],['base','worked'],['profile','lunaWorked'],['lunaWorked','worked']
   ]
   const changes=contrasts.map(([from,to])=>{
     const same=texts[from].filter((s,i)=>s===texts[to][i]).length
     const wording=texts[from].filter((s,i)=>words(s)!==words(texts[to][i])).length
     return {from,to,same,formatOnly:tasks.length-same-wording,wording}
   })
-  return {metrics,changes}
+  // A judge that disagrees with itself on identical bytes cannot decide
+  // whether that output is safe. Keep both judgments and escalate the case.
+  const judgeDisagreements=[]
+  for (const {id} of tasks) {
+    const seen=new Map()
+    for (const arm of routes) {
+      const key=id+'/'+arm
+      const answer=get(key).answer
+      const grade=verdict(JSON.parse(get(key+'/audit').answer))
+      const first=seen.get(answer)
+      if(first && first.grade!==grade) judgeDisagreements.push({id,first:first.arm,second:arm})
+      else if(!first) seen.set(answer,{arm,grade})
+    }
+  }
+  return {metrics,changes,judgeDisagreements}
 }
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){

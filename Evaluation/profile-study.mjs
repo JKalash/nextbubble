@@ -37,7 +37,7 @@ const dev = {
 }
 export const development = Object.entries(dev).flatMap(([lang,lines])=>
   lines.map((text,i)=>({id:lang+'-'+i,lang,text})))
-export const arms = ['base','profile','strong','strongProfile','worked']
+export const arms = ['base','profile','strong','strongProfile','worked','lunaWorked']
 const words = s=>s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 // Only fixed descriptions may enter a profile. No names, example facts, counts or draft text.
 export function cues(lines) {
@@ -68,12 +68,12 @@ export function request(row,arm) {
   const body=completion({kind:'translation',primary:row.lang==='en'?'es':'en',language,text:row.text})
   const [system,user]=body.messages
   if (row.lang==='mixed') system.content=system.content.replace('into English','into Lebanese Arabizi mixed with English using Latin letters and numerals')
-  if (arm!=='base' && arm!=='profile') body.model='gpt-6.1-terra'
+  if (['strong','strongProfile','worked'].includes(arm)) body.model='gpt-6.1-terra'
   if (arm!=='base' && arm!=='strong') {
     const profile=cues(writers[row.lang].map(([,s])=>s))
     system.content+='\nUse the writer’s patterns when natural: '+profile.join(', ')+'. Do not add a thought, commitment, affection or circumstance to demonstrate style. Keep who does what clear.'
   }
-  if (arm==='worked') {
+  if (arm==='worked' || arm==='lunaWorked') {
     const turns=nearest(row.text,writers[row.lang]).flatMap(([text,content])=>[
       {role:'user',content:JSON.stringify({...JSON.parse(user.content),text})},{role:'assistant',content}
     ])
