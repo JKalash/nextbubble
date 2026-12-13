@@ -593,7 +593,7 @@ struct SetupFlow: View {
 
     private var mode: some View {
         Group {
-            heading("Almost there", "When should I help?", "You can change this any time in Settings.")
+            heading("Almost there", "When should I help?", "You can change this later under What it does.")
             if state.canOfferAll {
                 modeChoice(.full, title: "Automatic help & learning", detail: "Get ideas when you copy, highlight or share. Learn from your typing and edits.")
             }

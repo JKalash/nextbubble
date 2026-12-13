@@ -85,6 +85,6 @@ struct AutomaticSources: Equatable {
                 : "Only text you ask the keyboard to use goes to OpenAI."
         }
         return "With live replies on, the keyboard can automatically send " +
-            sources.formatted(.list(type:.and)) + " to OpenAI. Change these options in Settings."
+            sources.formatted(.list(type:.and)) + " to OpenAI. Change these options under What it does."
     }
 }

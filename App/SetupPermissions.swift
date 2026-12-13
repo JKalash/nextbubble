@@ -46,7 +46,7 @@ struct SetupPermissions {
             let previous = try Vault.load()
             guard previous.automaticReplies == nil, previous.automaticSelections == nil,
                   previous.automaticScreenshotsSince == nil else {
-                throw TranslateIssue("Your settings changed. Check them in Settings.")
+                throw TranslateIssue("Your choices changed. Review them under What it does.")
             }
             if typing { try TypingStyle.update(owner: owner) { if !$0.enabled { $0.setEnabled(true) } } }
             if edits { try EditMemory.update(owner: owner) { if !$0.enabled { $0.setEnabled(true) } } }
@@ -88,7 +88,7 @@ struct SetupPermissionChoice: View {
             if SetupPermissions.offerUsage {
                 Text("TelemetryDeck gets app opens, setup steps and a random ID.")
             }
-            Text("Change any choice in Settings.").foregroundStyle(.secondary)
+            Text("Change these later under What it does.").foregroundStyle(.secondary)
             if customizing {
                 Toggle("New copies and draft translations", isOn: $choices.copies)
                 if choices.copies {
