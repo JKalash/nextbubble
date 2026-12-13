@@ -203,7 +203,7 @@ echo 'PASS  Deletion during outage, blocked sign-in, restart, successful revocat
 docker run --rm -i "${runtime[@]}" "$image" node --input-type=module -e '
   import assert from "node:assert/strict"
   import {readFileSync} from "node:fs"
-  import {timingBounds} from "./http.mjs"
+  import {timingBounds} from "./config.mjs"
   // This fixture sends only replies and translations. Limit the allowed
   // counters to those operations and the fixed buckets in this image.
   const timings = ["reply","translation","translation_first"].map(operation=>
