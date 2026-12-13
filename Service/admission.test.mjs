@@ -41,11 +41,14 @@ test('One login budget through a rolling update',{skip:!socket,timeout:100000},a
     }
   }
   const a = await replica(), b = await replica()
-  const source = '198.51.100.40', other = '198.51.100.41'
+  const other = '198.51.100.41'
   const window = async()=> (await pool.query("SELECT date_trunc('minute',clock_timestamp()) AS started")).rows[0].started.getTime()
   await t.test('Competing tasks, a replacement and a separate source',async()=>{
     // Retry once if the minute actually changed while the requests were running.
     for (let attempt=0;attempt<2;attempt++) {
+      // A run straddling a minute can spend part of the next minute's
+      // allowance on both replicas. Retry the full race with a fresh source.
+      const source = attempt === 0 ? '198.51.100.40' : '198.51.100.42'
       const start = await window()
       const before = appleCalls
       const first = await a(source)
@@ -109,6 +112,7 @@ test('One login budget through a rolling update',{skip:!socket,timeout:100000},a
   })
 
   if (process.env.NB_TEST_LOGIN_ROLLOVER==='1') await t.test('A real database minute rotates tags, renews one slot and allows cleanup',async()=>{
+    const source = '198.51.100.40'
     const db = freshStore()
     const tag = async()=> (await pool.query('SELECT source_tag FROM login_windows ORDER BY minute DESC LIMIT 1')).rows[0].source_tag
     await db.admitLogin(source,1)
