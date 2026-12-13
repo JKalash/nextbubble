@@ -90,6 +90,21 @@ Review of the flagged synthetic outputs found:
 
 The original 15/22 score is retained without reclassifying the two suspected grader errors as passes. Address the five candidate output regressions and clarify grading semantics before using this suite as a release gate. The full report remains in ignored `Evaluation/promptfoo/generated/live-results.json`; the key remains in ignored `Evaluation/.env`. No credentials or raw response logs are committed. Generation token usage is not reported by the custom provider, so Promptfoo's token totals do not represent total run cost.
 
+### Same-answer model regrade, 13 December 2026
+
+Run `eval-9Ht-2026-12-13T09:51:16` used the updated rubric with `gpt-6-luna` to grade the original 22 answers again. The provider returned saved text only: no new candidate answers were generated. All 22 output strings matched the original report exactly, and its SHA-256 remained `20f6d7dffc237a7be2ed72145944a9189272678cefa6aaab7e09ab588a6f30d6`. The regrade configuration is preserved locally with SHA-256 `1ca001f67ecb6b9cf97c77a3896bea94704ecbe69447274822535bff91984402`.
+
+The result was **12 passes, 10 rubric failures, 0 provider errors**; all structural checks passed. The original 15/22 score remains unchanged. This score difference reflects grading changes and possible model-judge variability, not changes to app output.
+
+- `think-through` changed from fail to pass: the judge accepted guidance in the correct fields and empty same-language meanings.
+- `examples` still failed, but now because the decline says “for now,” not because declining is forbidden. This suggests an overly strict interpretation of invented timing.
+- Four previous passes became failures: `draft-es` (unresolved `seguro/a`), `single-word` (“Let me check and I’ll let you know” treated as an invented commitment), `mixed-signals` (unsupported “tonight”), and `missing-plan` (drafts discuss what is visible in the chat).
+- The five previously identified language/grounding failures remained failures. The mixed-language case was no longer rejected for having a single-language alternative, though its unsupported later-meeting assumption remained flagged.
+
+The new flags on `draft-es`, `mixed-signals` and `missing-plan` are consistent with the updated requirements. The `single-word` and `examples` judgments warrant calibration: distinguish fabricated existing arrangements from optional next actions and ordinary softening language. The mixed-language judge also criticized a request for future availability; that portion needs review because asking a question need not invent a fact. Do not treat this run as proof the judge is ready to act as a release gate. No production prompt or grader code was changed during this verification.
+
+The separate configuration, saved-answer provider, input answers and report remain Git-ignored under `Evaluation/promptfoo/generated/regrade-FF4edN/`. The report is `results.json`; `source.json` records the original report and hash. Only this summary is committed.
+
 ## Verify before enabling reporting
 
 Run `./scripts/check.sh` and build both Xcode projects. The analytics checks intercept requests with a local URL protocol and verify no request before consent, deduplication, the allowed payload fields and withdrawal. After resolving the Sentry package, run `scripts/check-diagnostics.sh <DerivedData path>` to verify Sentry scrubbing against the pinned SDK without sending an event.
