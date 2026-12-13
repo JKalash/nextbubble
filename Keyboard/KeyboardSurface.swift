@@ -745,6 +745,15 @@ enum ReplyGoal: String, CaseIterable {
     case plans = "Make plans"
     case close = "Wrap it up"
 
+    var compactTitle: String {
+        switch self {
+        case .interest: return "Show\ninterest"
+        case .open: return "Keep it\nopen"
+        case .plans: return "Make\nplans"
+        case .close: return "Wrap\nit up"
+        }
+    }
+
     var direction: String {
         let move: String
         switch self {
@@ -1119,29 +1128,38 @@ private struct ReplyPanel: View {
 
     private var activeGoal: ReplyGoal? { ReplyGoal.selected(by: chat.replyIntent) }
 
+    private var goalButtons: some View {
+        HStack(spacing: 6) {
+            ForEach(ReplyGoal.allCases, id: \.self) { goal in
+                let selected = activeGoal == goal
+                Button {
+                    state.refineReply(goal.direction)
+                } label: {
+                    Text(goal.compactTitle)
+                        .font(.footnote.weight(.semibold))
+                        .multilineTextAlignment(.center).fixedSize()
+                        .foregroundStyle(selected ? Style.onPrimary : Style.accent)
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(selected ? Style.primaryFill : Style.accentWash,
+                                    in: RoundedRectangle(cornerRadius: 13))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(selected)
+                .accessibilityLabel(goal.rawValue)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityHint("Ask for three replies using this conversation")
+            }
+        }
+    }
+
     private var replyGoals: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(ReplyGoal.allCases, id: \.self) { goal in
-                            let selected = activeGoal == goal
-                            Button {
-                                state.refineReply(goal.direction)
-                            } label: {
-                                Text(goal.rawValue).fixedSize()
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(selected ? Style.onPrimary : Style.accent)
-                                    .padding(.horizontal, 12).padding(.vertical, 8)
-                                    .background(selected ? Style.primaryFill : Style.accentWash, in: Capsule())
-                                    .frame(minHeight: 44).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(selected)
-                            .accessibilityAddTraits(selected ? .isSelected : [])
-                            .accessibilityHint("Ask for three replies using this conversation")
-                        }
-                    }
+                ViewThatFits(in: .horizontal) {
+                    goalButtons
+                    ScrollView(.horizontal) { goalButtons }
                 }
                 Button {
                     draftingDirection = true
