@@ -75,8 +75,13 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
     probing?.resolve()
     probing=undefined
   }
-  async function reserve(domain,periodic) {
-    let spacing=1250, burst=periodic ? 4 : 10
+  async function reserve(domain,priority) {
+    // All three tiers advance the same clock. A refresh that could wait
+    // must leave headroom for a request blocked on proof. Restores and
+    // webhooks retain their own headroom above both.
+    check(['background','required','interactive'].includes(priority))
+    const background=priority==='background', interactive=priority==='interactive'
+    let spacing=1250, burst=interactive ? 10 : background ? 2 : 4
     if (domain==='customer') {
       // Only a higher-capacity deployment has a cold-start probe. Reuse
       // the first normal lookup, without a separate customer or API call.
@@ -94,7 +99,9 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
       }
       const rate=Math.min(customerCeiling,now()<until ? confirmed : 480)
       spacing=Math.ceil(72000/rate)
-      burst=Math.max(1,Math.min(periodic ? 128 : 256,Math.floor((periodic ? 3600 : 9000)/spacing)))
+      const window=interactive ? 9000 : background ? 1800 : 3600
+      const ceiling=interactive ? 256 : background ? 64 : 128
+      burst=Math.max(1,Math.min(ceiling,Math.floor(window/spacing)))
     }
     const {rowCount}=await pool.query(`UPDATE rc_limits SET
       scheduled_until=greatest(statement_timestamp(),scheduled_until)+$2*interval '1 millisecond'
@@ -137,9 +144,9 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
   const root = origin+'/v2/projects/'+projectID
   const verifiedUntil = new Map()
   const catalogueReads = new Map()
-  async function get(url, signal, domain, periodic) {
+  async function get(url, signal, domain, priority) {
     signal.throwIfAborted()
-    await budget?.reserve(domain,periodic)
+    await budget?.reserve(domain,priority)
     signal.throwIfAborted()
     const response = await request(url, {redirect:'error', signal,
       headers:{authorization:'Bearer '+apiKey, accept:'application/json'}})
@@ -157,7 +164,7 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
     return result
   }
 
-  async function matchesProduct(entitlement, productID, signal, periodic) {
+  async function matchesProduct(entitlement, productID, signal, priority) {
     // The customer endpoint need not expand entitlement.products. Cache
     // successful catalogue checks only. Never cache a customer's access.
     let product
@@ -171,7 +178,7 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
       // waiter keeps its own deadline, independent of the first subscriber.
       let read = catalogueReads.get(productID)
       if (!read) {
-        read = get(root+'/products/'+productID, AbortSignal.timeout(5000), 'catalogue', periodic)
+        read = get(root+'/products/'+productID, AbortSignal.timeout(5000), 'catalogue', priority)
           .finally(()=>catalogueReads.delete(productID))
         catalogueReads.set(productID,read)
       }
@@ -193,7 +200,7 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
     return true
   }
 
-  async function candidate(sub, customerID, signal, periodic) {
+  async function candidate(sub, customerID, signal, priority) {
     // On transfer, original_customer_id can refer to the former owner.
     if (sub.customer_id !== customerID || sub.environment !== 'sandbox' ||
         sub.store !== 'app_store' || sub.ownership !== 'purchased' || !plans.has(sub.product_id)) return null
@@ -216,12 +223,12 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
     }
     check(entitlement.object === 'entitlement')
     if (!active(entitlement) || entitlement.project_id !== projectID ||
-        !await matchesProduct(entitlement,sub.product_id,signal,periodic)) return null
+        !await matchesProduct(entitlement,sub.product_id,signal,priority)) return null
     return {subscriptionID:sub.id, plan:plans.get(sub.product_id).plan, period:kind,
       renews:renewal(sub.auto_renewal_status), expiresAt:new Date(end)}
   }
 
-  return async (customerID, signal, periodic=false) => {
+  return async (customerID, signal, priority='interactive') => {
     try {
       check(typeof customerID === 'string' && customer.test(customerID))
       const timeout = AbortSignal.timeout(5000)
@@ -230,13 +237,13 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
       const seen = new Set()
       let best = null, after = ''
       for (let page=0;page<5;page++) {
-        const list = await get(endpoint+'?environment=sandbox&limit=100'+after,deadline,'customer',periodic)
+        const list = await get(endpoint+'?environment=sandbox&limit=100'+after,deadline,'customer',priority)
         const records = items(list)
         check(records.length <= 100)
         for (const sub of records) {
           check(sub?.object === 'subscription' && subscriptionID(sub.id) && !seen.has(sub.id))
           seen.add(sub.id)
-          const next = await candidate(sub,customerID,deadline,periodic)
+          const next = await candidate(sub,customerID,deadline,priority)
           if (next && (!best || next.expiresAt > best.expiresAt)) best = next
         }
         if (!list.next_page) return best?.expiresAt > Date.now() ? best : null

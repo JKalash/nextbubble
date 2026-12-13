@@ -39,7 +39,7 @@ test('erasure requires exact ownership, no production history, no other aliases 
     ['GET',url+'/purchases?environment=production&limit=1'],['GET',url+'/aliases?limit=100'],
     ['DELETE',url],['GET',url],['GET',url],['GET',root+'?search='+customer+'&limit=1']
   ])
-  assert.deepEqual(slots,calls.map(()=>['customer',true]))
+  assert.deepEqual(slots,calls.map(()=>['customer','required']))
 })
 
 test('cross-project, production, aliased or incomplete customer checks never reach deletion',async()=>{
@@ -79,7 +79,7 @@ test('no redirects, sensitive diagnostics, invalid targets, unbounded payloads o
   await assert.rejects(erase(customer,false,AbortSignal.abort()),unavailable)
   assert.equal(calls.length,0)
   await assert.rejects(erase(customer,false),unavailable)
-  assert.deepEqual(slots,[['customer',true],['customer','90']])
+  assert.deepEqual(slots,[['customer','required'],['customer','90']])
   const budget={reserve:()=>{},pause:()=>{}}
   assert.throws(()=>erasureProvider(config,()=>{}))
   assert.throws(()=>erasureProvider({...config,apiKey:'appl_invalid'},()=>{},budget))

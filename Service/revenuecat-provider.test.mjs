@@ -112,14 +112,14 @@ test('Invalid, partial, aborted and oversized responses fail closed without leak
 
 test('pagination, product checks and provider cooldowns use the matching quota',async()=>{
   const events=[]
-  const budget={reserve:async(domain,periodic)=>events.push([domain,periodic]),
+  const budget={reserve:async(domain,priority)=>events.push([domain,priority]),
     pause:async(domain,seconds)=>events.push([domain,seconds])}
   const responses=[Response.json(list([{...subscription,product_id:'prodB',entitlements:inline(year)}],'next')),
     Response.json(list([{...subscription,id:'other',entitlements:list([plus])}])),
     new Response(null,{status:429,headers:{'Retry-After':'70'}})]
   const read=revenueCatProvider(config,async()=>responses.shift(),budget)
-  await assert.rejects(read(customer,undefined,true),unavailable)
-  assert.deepEqual(events,[['customer',true],['customer',true],['catalogue',true],['catalogue','70']])
+  await assert.rejects(read(customer,undefined,'required'),unavailable)
+  assert.deepEqual(events,[['customer','required'],['customer','required'],['catalogue','required'],['catalogue','70']])
 })
 
 test('increased capacity requires operator and recent customer endpoint confirmation',async()=>{
@@ -128,11 +128,11 @@ test('increased capacity requires operator and recent customer endpoint confirma
   const pool={query:async(sql,values)=>{calls.push(values);return {rowCount:1}}}
   const defaultBudget=providerBudget(pool)
   defaultBudget.observe('customer','24000')
-  await defaultBudget.reserve('customer',true)
+  await defaultBudget.reserve('customer','required')
   assert.deepEqual(calls.pop(),['customer',150,3450])
   const budget=providerBudget(pool,24000,()=>now)
   const reserve=async()=>{
-    await budget.reserve('customer',true)
+    await budget.reserve('customer','required')
     return calls.pop()[1]
   }
   assert.equal(await reserve(),150)
@@ -159,7 +159,7 @@ test('increased capacity requires operator and recent customer endpoint confirma
     'RevenueCat-Rate-Limit-Current-Limit':'18000'}}),budget)
   await read(customer)
   assert.equal(await reserve(),4)
-  await budget.reserve('catalogue',true)
+  await budget.reserve('catalogue','required')
   assert.deepEqual(calls.pop(),['catalogue',1250,3750])
 })
 

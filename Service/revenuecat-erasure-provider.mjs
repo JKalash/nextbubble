@@ -23,7 +23,7 @@ export function erasureProvider({projectID,apiKey},request,budget) {
 
   async function call(path,signal,method='GET',allowMissing=false) {
     signal.throwIfAborted()
-    await budget.reserve('customer',true)
+    await budget.reserve('customer','required')
     signal.throwIfAborted()
     const response=await request(root+path,{method,signal,redirect:'error',
       headers:{authorization:'Bearer '+apiKey,accept:'application/json'}})

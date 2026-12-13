@@ -521,35 +521,74 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     assert.equal(after.billingVerificationPending,undefined)
     assert.deepEqual(after.cap,free)
   })
+  await t.test('a discretionary check cannot consume the cooldown just before the grant ends',async()=>{
+    const session=await login('near-expiry')
+    const {incarnation}=await db.account(session)
+    const priorities=[]
+    const billing=sandboxBilling(pool,config,async(id,signal,priority)=>{
+      priorities.push(priority)
+      return {...grant,subscriptionID:'near-expiry'}
+    })
+    await billing.refresh(incarnation,true)
+    for (const [age,remaining] of [[290,3600],[180,10]]) {
+      const before=priorities.length
+      await pool.query(`UPDATE rc_access SET checked_at=now()-$2*interval '1 second',
+        attempted_at=now()-interval '3 minutes',expires_at=now()+$3*interval '1 second'
+        WHERE profile=$1`,[incarnation,age,remaining])
+      await billing.refresh(incarnation)
+      assert.equal((await db.status(session)).paid,true)
+      assert.equal(priorities.length,before)
+      // Advance the same deadline across expiry, without aging attempted_at.
+      await pool.query(`UPDATE rc_access SET checked_at=checked_at-interval '12 seconds',
+        expires_at=expires_at-interval '12 seconds' WHERE profile=$1`,[incarnation])
+      assert.equal((await db.status(session)).paid,false)
+      await billing.verifyAllowance(incarnation,new AbortController().signal)
+      assert.equal((await db.status(session)).paid,true)
+    }
+    await pool.query(`UPDATE rc_access SET checked_at=now()-interval '3 minutes',
+      attempted_at=now()-interval '3 minutes' WHERE profile=$1`,[incarnation])
+    await billing.refresh(incarnation)
+    assert.deepEqual(priorities,['interactive','required','required','background'])
+  })
   await t.test('replicas reserve provider capacity for restores and share Retry-After by domain',async()=>{
     const reset=async()=>pool.query("UPDATE rc_limits SET scheduled_until='-infinity',paused_until='-infinity'")
     await reset()
     const a=providerBudget(pool), b=providerBudget(pool)
+    // Both workers debit one shared schedule. Simulate a full background
+    // burst before the required and interactive checks arrive.
+    await pool.query("UPDATE rc_limits SET scheduled_until=now()+interval '2.5 seconds'")
+    await assert.rejects(a.reserve('customer','background'))
+    await b.reserve('customer','required')
+    await assert.rejects(b.reserve('catalogue','background'))
+    await a.reserve('catalogue','required')
+    await reset()
     const begin=performance.now()
     const batch=await Promise.allSettled(Array.from({length:96},(_,i)=>
-      (i%2 ? a : b).reserve('customer',true)))
+      (i%2 ? a : b).reserve('customer','required')))
     const passed=batch.filter(r=>r.status==='fulfilled').length
     assert.ok(passed>=24 && passed<=24+Math.floor((performance.now()-begin)/150))
-    await a.reserve('customer',false)
-    await b.reserve('catalogue',true)
+    await a.reserve('customer','interactive')
+    await b.reserve('catalogue','required')
     let calls=0
     const read=revenueCatProvider(config,async()=>{
       calls++
       return new Response('private response',{status:429,headers:{'retry-after':'90'}})
     },a)
     await assert.rejects(read(customer),/verification unavailable/)
-    await assert.rejects(b.reserve('customer',false))
+    for (const priority of ['interactive','required','background']) {
+      await assert.rejects(b.reserve('customer',priority))
+    }
     await b.pause('customer','2')
     const {rows:[row]}=await pool.query(`SELECT paused_until > now()+interval '80 seconds' AS held
       FROM rc_limits WHERE domain='customer'`)
     assert.equal(row.held,true)
-    await b.reserve('catalogue',false)
+    await b.reserve('catalogue','interactive')
     await assert.rejects(read(customer))
     assert.equal(calls,1)
     await reset()
-    await a.reserve('customer',false)
+    await a.reserve('customer','interactive')
     await b.pause('catalogue',null)
-    await assert.rejects(a.reserve('catalogue',false))
+    await assert.rejects(a.reserve('catalogue','interactive'))
     await reset()
   })
 })

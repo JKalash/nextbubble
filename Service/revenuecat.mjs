@@ -49,19 +49,25 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
   async function check({customer,profile,periodic=false}, signal) {
     // Update and claim work atomically. The second replica re-evaluates the
     // cooldown after acquiring the row lock. No lock is held for network I/O.
+    // Avoid starting a discretionary cooldown that would straddle expiry.
+    // Once either deadline passes, a check can unblock a paid request.
     const {rows:[owner]} = await pool.query(`UPDATE rc_access
       SET attempt=attempt+1, attempted_at=clock_timestamp(), connected=true, checking=true
       WHERE (profile=$1 OR customer=$2) AND
         (NOT $3::boolean OR (subscription IS NOT NULL AND attempted_at < statement_timestamp()-interval '15 seconds'
+        AND least(expires_at,checked_at+interval '5 minutes')-clock_timestamp()
+          NOT BETWEEN interval '0 seconds' AND interval '15 seconds'
         AND (checked_at < statement_timestamp()-interval '2 minutes'
           OR (expires_at<=statement_timestamp() AND checked_at<expires_at))))
-      RETURNING customer,attempt,attempted_at`,[profile,customer,periodic])
+      RETURNING customer,attempt,attempted_at,
+        least(expires_at,checked_at+interval '5 minutes') > attempted_at AS current_grant`,[profile,customer,periodic])
     if (!owner) {
       if (profile && !periodic) throw unavailable()
       return false
     }
     try {
-      await verify(owner,signal,periodic)
+      const priority=!periodic ? 'interactive' : owner.current_grant ? 'background' : 'required'
+      await verify(owner,signal,priority)
       return true
     } catch (error) {
       // Do not clear the flag for a newer restore or webhook. A failed
@@ -72,9 +78,9 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
     }
   }
 
-  async function verify(owner,signal,periodic) {
+  async function verify(owner,signal,priority) {
     const {customer}=owner
-    const verified = await lookup(customer,signal,periodic)
+    const verified = await lookup(customer,signal,priority)
     signal.throwIfAborted()
     if (verified === undefined) throw unavailable()
     await pool.query(`UPDATE rc_access SET subscription=$2, plan=$3, period=$4, renews=$5,
