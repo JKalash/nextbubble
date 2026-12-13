@@ -45,6 +45,35 @@ import XCTest
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
     }
 
+    func testKeyboardSignOutClosesSavedConversation() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "saved-end-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(true)
+        tap("Saved conversations")
+        tap("Morgan")
+        let privateLine = app.staticTexts["I got the job"]
+        XCTAssertTrue(privateLine.waitForExistence(timeout:5))
+        let field = app.descendants(matching:.any)["saved.message"].firstMatch
+        field.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout:5))
+        XCTAssertFalse(privateLine.exists)
+        XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout:5))
+        tap("Saved conversations")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Morgan'")).firstMatch.exists)
+    }
+
+    func testKeyboardSignOutClosesPersonalExamples() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "saved-end-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(true)
+        tap("Your voice")
+        tap("Morgan")
+        let field = app.descendants(matching:.any)["Something you’d say to Morgan"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout:5))
+        field.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout:5))
+        XCTAssertFalse(app.buttons["Add example"].exists)
+        XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout:5))
+    }
+
     func testLongSavedMessageKeepsItsEnding() {
         let id = UUID().uuidString
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "messages-" + id.lowercased() + ".invalid"

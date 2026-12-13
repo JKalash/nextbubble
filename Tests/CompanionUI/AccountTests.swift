@@ -313,6 +313,26 @@ import XCTest
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
     }
 
+    func testGroupRevocationClosesThePrivateReview() {
+        openAccount("group-expired")
+        toggleConsent(true)
+        app.terminate()
+        app.launch()
+        tap("Review screenshot")
+        tap("Draft a request for a group")
+        tap("Main building front desk")
+        tap("Create group drafts")
+        XCTAssertTrue(app.buttons["Back to messages"].waitForNonExistence(timeout:5))
+        XCTAssertFalse(app.buttons["I have a job interview and need cover"].exists)
+        XCTAssertFalse(app.staticTexts["Private Person"].exists)
+        XCTAssertFalse(app.buttons["Review screenshot"].exists)
+        XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout:5))
+        let ended = app.buttons.matching(NSPredicate(format:"label CONTAINS 'Your session ended'")).firstMatch
+        XCTAssertTrue(ended.waitForExistence(timeout:5))
+        ended.tap()
+        XCTAssertTrue(app.buttons["Simulate sign-in"].waitForExistence(timeout:5))
+    }
+
     func testRevocation() {
         openAccount("revoke")
         tap("Refresh allowance")

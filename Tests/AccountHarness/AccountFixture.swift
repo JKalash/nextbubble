@@ -2,6 +2,7 @@
 #error("Test account fixtures belong only in the isolated simulator host")
 #endif
 import Foundation
+import UIKit
 
 // Each test chooses a distinct host. Its fake session can survive a relaunch in
 // that test while other tests see no account. Never contact an external service.
@@ -44,6 +45,24 @@ final class AccountFixture: URLProtocol {
            let key = ProcessInfo.processInfo.environment["LONG_CHAT_ID"], let id = UUID(uuidString:key) {
             precondition(LiveSession.current() == nil)
             try! SavedChatStore.keychain.save(SavedChat(id:id,name:"Weekend " + key.prefix(6)))
+            return
+        }
+        if host.hasPrefix("saved-end-") {
+            // Simulate the keyboard clearing the shared login while its host
+            // stays in the foreground. Only the simulator fixture does this.
+            let limits = Allowance(reply:3,guidance:1,translation:2)
+            let account = LiveAccount(accountID:UUID(), paid:false, productID:nil,
+                                      remaining:limits, cap:limits, plus:limits,
+                                      expires:Date().addingTimeInterval(3600), reset:Date().addingTimeInterval(900))
+            let session = LiveSession(token:token, account:account, host:host)
+            try! session.save()
+            var chat = SavedChat(name:"Morgan")
+            chat.add(.them,"I got the job",language:.en)
+            try! SavedChatStore.keychain.save(chat)
+            _ = NotificationCenter.default.addObserver(forName:UIResponder.keyboardWillShowNotification,
+                                                        object:nil, queue:.main) { _ in
+                try! session.remove()
+            }
             return
         }
         guard host.hasPrefix("firstshare-") else { return }
@@ -123,6 +142,10 @@ final class AccountFixture: URLProtocol {
                 send(Self.account(resumed || Self.reads > 1 ? 1 : 3))
             }
         case ("POST", "/v1/assist") where authorized && Self.host.hasPrefix("group-"):
+            if Self.host.hasPrefix("group-expired-") {
+                send(["error":"sign_in"], status:401)
+                return
+            }
             let json: Any
             if let data = request.httpBody {
                 json = try! JSONSerialization.jsonObject(with:data)
