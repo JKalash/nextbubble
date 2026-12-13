@@ -20,6 +20,17 @@ For a single pre-release phone session covering Apple sign-in and sponsorship, w
 
 Use the [private practice checklist](../Service/practice.md#pilot-acceptance) on the same TestFlight visit. Include a relaunch and one attempt past the cap. A blocked request keeps the draft offline without spending signed-in replies. Check Apple sign-in, explicit sharing consent, live generation, revocation and deletion with a disposable test identity. Keep sales disabled. Record which steps used genuine service responses.
 
+### Additional hosted checks in the same visit
+
+Only use these with the corresponding signed candidates. Keep the personal installation intact. Record missing configurations as unverified. Keep real names, IDs, receipts, chat content and keys out of test notes.
+
+- [ ] **Private pilot.** After choosing the recommended mode and signing in, check nothing is shared before consent. Choose **Keep live replies off** and confirm typing still works. On a fresh disposable profile try **Choose individually** → **Use my choices** without enabling extras. Check manual assistance works and learning stays off. On a separate test profile choose **Allow all** and verify copies, paused drafts, clear captures, highlighted text, voice learning and configured diagnostics. Turn off highlighted text and ensure the other choices persist after relaunch.
+- [ ] **Free tester access.** With an operator and a temporary fictional account, reveal the Tester ID privately. Refresh before and after a [grant and revocation](subscriptions.md#granting-free-private-pilot-access). The end date and higher limits should appear and disappear without changing sharing or showing a purchase prompt.
+- [ ] **Separate purchase QA only.** Wait for [approved Apple and RevenueCat sandbox configuration](revenuecat-sandbox.md). Verify the QA app identity and sandbox tester before initiating any purchase. Stop if a real charge is possible. Check the keyboard and share extension have no purchase controls.
+- [ ] Check the full localized monthly and yearly price, trial duration for eligible accounts, terms and privacy. Cancel checkout first. No increased allowance should appear. Verify one simulated trial, Manage subscription, disabling auto-renewal with access until expiry, return to free limits and an ineligible account without a promised trial.
+- [ ] Interrupt verification after checkout. Try **Check purchase status** and **Restore purchases**. No second charge should be requested during recovery. Repeat after relaunch and on a second device if available. Check the same account receives access once, a different account starts without access and the old account’s status is hidden after logout.
+- [ ] Have the operator verify sandbox billing retry, grace, refund and duplicate event handling. Use only a disposable account for deletion. Confirm the warning about Apple billing, local erasure and removal of the old server mapping. Record provider record deletion separately. A recreated profile must not inherit the previous grant silently.
+
 ## Walkthrough
 
 - [ ] Start in Airplane Mode. Lucía’s invitation plays through to the sent bubble. Only Welcome offers **Skip to setup**.
