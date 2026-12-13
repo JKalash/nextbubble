@@ -5,13 +5,16 @@ import XCTest
 @MainActor final class SetupTests: XCTestCase {
     let app = XCUIApplication()
 
-    private func start(_ fixture: String) {
+    private func start(_ fixture: String, largerText: Bool = false) {
         continueAfterFailure = false
         let trial = UUID().uuidString.lowercased()
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + trial + ".invalid"
         app.launchEnvironment["SETUP_FIXTURE"] = fixture
         app.launchEnvironment["SETUP_TRIAL"] = trial
         app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
+        if largerText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXL"]
+        }
         app.launch()
     }
 
@@ -124,6 +127,28 @@ import XCTest
         tap("I chose Allow")
         tap("Continue")
         see("Pin NextBubble to your share sheet")
+    }
+
+    func testLeavingPasteHelpResumesAtSampleWithLargerText() {
+        start("retryPaste", largerText: true)
+        tap("Finish setup")
+        tap("Copy message")
+        tap("Paste didn’t work?")
+        see("Try the practice paste again")
+        tap("Open Settings")
+        XCTAssertTrue(app.buttons["Open Settings again"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launchArguments = ["-companionSeenDemo", "YES",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXL"]
+        app.launch()
+        see("Let NextBubble read what you copy")
+        XCTAssertFalse(app.buttons["I chose Allow"].exists)
+        XCTAssertFalse(app.buttons["Copy again"].exists)
+        tap("Copy message")
+        see("Practice message read by NextBubble.")
+        tap("Stop iOS asking every time")
+        see("Make it automatic")
+        XCTAssertFalse(app.buttons["Continue"].exists)
     }
 
     func testFinishingSkippedPermissionReturnsToChecklist() {

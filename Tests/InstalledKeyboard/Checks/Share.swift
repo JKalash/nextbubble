@@ -128,11 +128,22 @@ import XCTest
         tap("Continue")
         tap("Copy message")
         let pasted = companion.staticTexts["Practice message read by NextBubble."]
-        if !pasted.waitForExistence(timeout: 2) {
-            tap("Paste message and suggest replies")
-            let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow Paste"]
-            if allow.waitForExistence(timeout: 2) { allow.tap() }
-        }
+        // A fresh install is tap-only. Leave the first copy unread,
+        // visit Settings via help and return without changing permissions.
+        // None of those actions may earn a paste or an Allow check.
+        tap("Paste didn’t work?")
+        tap("Open Settings")
+        XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 5))
+        companion.activate()
+        XCTAssertTrue(companion.buttons["Copy and try again"].waitForExistence(timeout: 6))
+        XCTAssertFalse(pasted.exists)
+        XCTAssertFalse(companion.buttons["I chose Allow"].exists)
+        tap("Copy and try again")
+        XCTAssertTrue(companion.buttons["Paste message and suggest replies"].waitForExistence(timeout: 8))
+        XCTAssertFalse(pasted.exists)
+        tap("Paste message and suggest replies")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow Paste"]
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
         XCTAssertTrue(pasted.waitForExistence(timeout: 8))
         tap("Stop iOS asking every time")
         XCTAssertFalse(companion.buttons["Continue"].exists)
