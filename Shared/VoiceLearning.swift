@@ -226,7 +226,7 @@ struct PracticeFeedback: Sendable {
 
     init(versions: [String], selected: Int?, rewrite: String, language: ChatLanguage) {
         self.language = language
-        guard versions.count == 2, versions[0] != versions[1] else { return }
+        guard versions.count == 2 else { return }
         let own = rewrite.trimmingCharacters(in: .whitespacesAndNewlines)
         if !own.isEmpty {
             // Neither can be followed by original wording. Never credit a
@@ -240,7 +240,9 @@ struct PracticeFeedback: Sendable {
             }
             return
         }
-        guard let selected, versions.indices.contains(selected),
+        // The model may return identical wording. An explicit edit above
+        // still teaches a correction, but there is no comparison to vote on.
+        guard versions[0] != versions[1], let selected, versions.indices.contains(selected),
               versions.allSatisfy(EditMemory.safe),
               let picked = DraftStyle(versions[selected]), let other = DraftStyle(versions[1 - selected]),
               !picked.arabizi, !other.arabizi else { return }

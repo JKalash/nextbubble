@@ -1383,7 +1383,31 @@ struct CoreChecks {
               "Reply suggestions can use saved history without running translation")
     }
 
+    static func identicalPracticeOptions() {
+        let line = "Let me check and get back to you."
+        func decide(_ rewrite: String) -> PracticeFeedback {
+            PracticeFeedback(versions: [line, line], selected: 0, rewrite: rewrite, language: .en)
+        }
+        for text in ["", line, " " + line + " ", "call me at 123456"] {
+            let item = decide(text)
+            check(item.correction == nil && item.sample == nil && !item.hasPreference,
+                  "Identical versions cannot create a preference, copy or private example")
+        }
+        let revised = decide("lemme check and get back to you")
+        check(revised.correction?.before == line && revised.correction?.after == "lemme check and get back to you"
+              && !revised.hasPreference && revised.sample == nil,
+              "An edit of the one shared version is a correction, never a vote")
+        var state = EditMemory()
+        state.learnPractice([], feedback: revised)
+        check(state.pairs.isEmpty, "A single-version edit requires consent")
+        state.setEnabled(true)
+        state.learnPractice([], feedback: revised)
+        check(state.pairs.count == 1 && state.pairs.first?.source == .practice && !state.hasPractice,
+              "The exercise saves only the eligible correction")
+    }
+
     static func main() async throws {
+        identicalPracticeOptions()
         try checkSettings()
         checkDetection()
         try await checkClipboardAndDrafts()

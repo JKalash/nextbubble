@@ -17,7 +17,8 @@ import XCTest
         guard item.waitForExistence(timeout: 5) else { shot("missing" + text); XCTFail(app.debugDescription); return }
         item.tap()
     }
-    private func openPracticeComparison(fromSettings: Bool) {
+    private func openPracticeComparison(fromSettings: Bool, same: Bool = false) {
+        if same { app.launchEnvironment["PRACTICE_SAME"] = "1" }
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
         launch(fromSettings)
@@ -31,7 +32,10 @@ import XCTest
         tap("A match in Madrid")
         if !fromSettings { shot("PracticeScene") }
         tap("Start with OpenAI")
-        tap("See meaning")
+        let meaning = app.buttons["See meaning"].firstMatch
+        XCTAssertTrue(meaning.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(meaning.frame.height, 44)
+        meaning.tap()
         XCTAssertTrue(app.staticTexts["still around?"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Write your reply in your own language."].waitForExistence(timeout: 3))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Tap See meaning'")).firstMatch.exists)
@@ -50,6 +54,10 @@ import XCTest
             field.typeText(message)
             app.buttons["voice.send"].tap()
         }
+        if same {
+            XCTAssertTrue(app.staticTexts["voice.same"].waitForExistence(timeout: 6))
+            return
+        }
         let first = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Let me check'")).firstMatch
         guard first.waitForExistence(timeout: 6) else {
             shot("MissingPracticeChoices")
@@ -59,6 +67,30 @@ import XCTest
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'lemme check'")).firstMatch.exists)
         first.tap()
         XCTAssertTrue(app.staticTexts["voice.preference"].waitForExistence(timeout: 3))
+    }
+
+    func testIdenticalPracticeWordingAllowsAnEditWithoutVoting() {
+        openPracticeComparison(fromSettings: true, same: true)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Neither'")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["voice.preference"].exists)
+        let rewrite = app.descendants(matching: .any)["voice.rewrite"].firstMatch
+        XCTAssertTrue(rewrite.waitForExistence(timeout: 4))
+        shot("PracticeSameWording")
+        rewrite.tap()
+        rewrite.typeText("lemme check and get back to you")
+        XCTAssertTrue(app.staticTexts["voice.correction"].waitForExistence(timeout: 4))
+        app.swipeUp()
+        let optIn = app.switches["voice.optin"].firstMatch
+        XCTAssertEqual(optIn.value as? String, "0")
+        optIn.switches.firstMatch.tap()
+        tap("Save habits")
+        XCTAssertTrue(app.staticTexts["Habits saved to this profile"].waitForExistence(timeout: 5))
+        app.buttons["voice.done"].tap()
+        let group = app.buttons["English · 1 edit"]
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        group.tap()
+        XCTAssertTrue(app.staticTexts["lemme check and get back to you"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["voice.preference.saved"].exists)
     }
 
     func testPreferenceIsOptionalAndForgettable() {

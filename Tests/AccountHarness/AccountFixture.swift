@@ -203,6 +203,9 @@ final class AccountFixture: URLProtocol {
                 precondition(input["language"] as? String == input["primary"] as? String)
                 value = ["text1":"Let me check and get back to you.", "meaning1":"",
                          "text2":"lemme check and get back to u", "meaning2":""]
+                if ProcessInfo.processInfo.environment["PRACTICE_SAME"] == "1" {
+                    value["text2"] = value["text1"]
+                }
             } else {
                 precondition(action == "partner" && input["draft"] as? String == "")
             }

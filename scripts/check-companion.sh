@@ -81,6 +81,7 @@ if [[ "${GROUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/Acco
 if [[ "${PRACTICE_ONLY:-}" == 1 ]]; then
   set -- -only-testing:CompanionUITests/UX/testPersonalPractice \
     -only-testing:CompanionUITests/UX/testSponsoredPractice \
+    -only-testing:CompanionUITests/UX/testIdenticalPracticeWordingAllowsAnEditWithoutVoting \
     -only-testing:CompanionUITests/UX/testPreferenceIsOptionalAndForgettable \
     -only-testing:CompanionUITests/UX/testPracticeLimitPreservesDraftAndFinishesOffline \
     -only-testing:CompanionUITests/SetupTests/testGuidedSetupAndResume \

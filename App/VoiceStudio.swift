@@ -244,9 +244,14 @@ struct VoiceStudio: View {
                                     if revealed.contains(line.id) {
                                         Text(meaning).font(Tour.serif(16, italic: true)).foregroundStyle(Tour.peach)
                                     } else {
-                                        Button("See meaning", systemImage: "eye") {
+                                        Button {
                                             withAnimation(changes) { _ = revealed.insert(line.id) }
-                                        }.font(Tour.body(14, .semibold)).frame(minHeight: 40)
+                                        } label: {
+                                            Label("See meaning", systemImage: "eye")
+                                                .font(Tour.body(14, .semibold))
+                                                .frame(minHeight: 44)
+                                                .contentShape(Rectangle())
+                                        }
                                     }
                                 }
                             }
@@ -257,8 +262,13 @@ struct VoiceStudio: View {
                         Color.clear.frame(height: 1).id("end")
                     }.padding(.horizontal, 18)
                 }.scrollDismissesKeyboard(.interactively)
-                .onChange(of: lines.count + revealed.count + (request == nil ? 0 : 1)) { _, _ in
+                .onChange(of: lines.count) { _, count in
+                    // Keep the first incoming bubble and its button still.
+                    guard count > 1 else { return }
                     withAnimation(changes) { reader.scrollTo("end", anchor: .bottom) }
+                }
+                .onChange(of: request) { _, action in
+                    if action != nil && !lines.isEmpty { reader.scrollTo("end", anchor: .bottom) }
                 }
                 .onChange(of: writing) { _, _ in reader.scrollTo("end", anchor: .bottom) }
             }
@@ -417,7 +427,9 @@ struct VoiceStudio: View {
                     lines.append(.init(mine: false, text: first.text, meaning: first.meaning))
                 }
             } else if action == .compare && Set(result.map(\.text)).count == 1 {
-                issue = "Both versions came out the same. Keep your wording."
+                suggestions = result
+                // The rewrite field edits this single result. There is no vote.
+                choice = 0
             } else if action == .compare {
                 suggestions = result.shuffled()
             } else { suggestions = result }
@@ -445,9 +457,16 @@ struct VoiceStudio: View {
     private var reviewPanel: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("What sounds like you?").font(Tour.serif(32)).accessibilityAddTraits(.isHeader)
+                let same = suggestions.count == 2 && suggestions[0].text == suggestions[1].text
+                Text(same ? "How would you say it?" : "What sounds like you?")
+                    .font(Tour.serif(32)).accessibilityAddTraits(.isHeader)
                 if request != nil { TourDots() }
-                if suggestions.count == 2 {
+                if same {
+                    Text("You need a moment to check. Both drafts came out the same, so here’s just one.")
+                        .foregroundStyle(Tour.muted).accessibilityIdentifier("voice.same")
+                    optionText(suggestions[0]).padding(16).tourCard()
+                    rewriteField
+                } else if suggestions.count == 2 {
                     Text("A new message. You need a moment to check and will get back to them. Which is closer to how you’d say it?").foregroundStyle(Tour.muted)
                     ForEach(suggestions.indices, id: \.self) { index in
                         Button {
@@ -464,13 +483,7 @@ struct VoiceStudio: View {
                     Button("Neither, let me write it") { choice = nil; writingOwn = true }.disabled(kept)
                     if writingOwn {
                         Text("How would you actually say it?").font(Tour.body(16, .bold))
-                        TextField("Write it your way", text: $ownVersion, axis: .vertical)
-                            .accessibilityIdentifier("voice.rewrite").lineLimit(1...4)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .padding(14).tourCard().disabled(kept)
-                            .onChange(of: ownVersion) { _, value in ownVersion = String(value.prefix(240)) }
-                        Text("Optional. Your version counts more and stays on this iPhone.")
-                            .font(Tour.body(13)).foregroundStyle(Tour.muted)
+                        rewriteField
                         if feedback.hasPreference {
                             Text("Your pick can confirm patterns in your own writing. We won’t save either option.")
                                 .accessibilityIdentifier("voice.preference")
@@ -548,6 +561,24 @@ struct VoiceStudio: View {
                 }
             }.padding(22)
         }.scrollDismissesKeyboard(.interactively)
+    }
+
+    @ViewBuilder private var rewriteField: some View {
+        TextField("Write it your way", text: $ownVersion, axis: .vertical)
+            .accessibilityIdentifier("voice.rewrite").lineLimit(1...4)
+            .textInputAutocapitalization(.never).autocorrectionDisabled()
+            .padding(14).tourCard().disabled(kept)
+            .onChange(of: ownVersion) { _, value in ownVersion = String(value.prefix(240)) }
+        if feedback.correction != nil {
+            Text(kept ? "Edit saved on this iPhone." : "Save habits below to remember this edit on your iPhone.")
+                .font(Tour.body(13)).foregroundStyle(Tour.muted).accessibilityIdentifier("voice.correction")
+        } else if rewrite.isEmpty {
+            Text("Optional. Your version stays on this iPhone.")
+                .font(Tour.body(13)).foregroundStyle(Tour.muted)
+        } else if feedback.sample == nil {
+            Text("This line won’t count as a new example.")
+                .font(Tour.body(13)).foregroundStyle(Tour.muted)
+        }
     }
 
     private var rewrite: String { ownVersion.trimmingCharacters(in: .whitespacesAndNewlines) }
