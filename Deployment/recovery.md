@@ -42,7 +42,7 @@ SELECT (SELECT count(*) FROM accounts) AS accounts,
        (SELECT count(*) FROM usage) AS usage;
 ```
 
-The login limit uses temporary counts per source and minute. Exclude the rows from logical dumps with `--exclude-table-data=public.login_windows`. Keep the table definition. On a recovered candidate, confirm zero rows before taking traffic. Account deletion retries and the daily budget must survive a complete recovery. Temporary login counts can reset.
+The login limit uses temporary counts per source and minute. Exclude temporary counters and one-use practice challenges from logical dumps with `--exclude-table-data=public.login_windows --exclude-table-data=public.practice_challenges`. Keep both table definitions. On a recovered candidate, confirm zero rows before taking traffic. Account deletion retries and the daily budget must survive a complete recovery. Temporary login counts can reset. For complete recovery, preserve `practice_keys` and `practice_budget` at the verified cutoff. Quarantine clears `practice_challenges`. If continuity of signed counters or budget rows is uncertain, keep sponsorship off. Do not bring stale registrations or spend windows into a fresh empty candidate.
 
 ## Recovery with current account state
 

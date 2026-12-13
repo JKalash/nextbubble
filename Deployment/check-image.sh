@@ -90,7 +90,9 @@ function expect_startup_refusal() {
 }
 expect_startup_refusal APPLE_PRODUCT_ID=synthetic 'Remove APPLE_PRODUCT_ID'
 expect_startup_refusal NB_EU_PROJECT_CONFIRMED=false 'Confirm the EU project'
-echo 'PASS  Billing and missing EU confirmation each blocked startup'
+expect_startup_refusal MAX_DAILY_PRACTICE=1 'Set PRACTICE_BUILDS'
+expect_startup_refusal MAX_DAILY_PRACTICE=101 'cap within the global budget'
+echo 'PASS  Billing, missing EU confirmation and unreviewed sponsorship blocked startup'
 docker exec "$database" psql -X -U postgres -v ON_ERROR_STOP=1 \
   -c 'REVOKE INSERT ON pending_revocations FROM nb_runtime' >/dev/null
 expect_startup_refusal NB_STAGE=eu-staging 'Check database binding'
@@ -127,6 +129,8 @@ assert.equal(response.headers.get('cache-control'),'no-store')
 assert.equal((await response.json()).nonce.length,43)
 assert.equal((await call('v1/challenge','POST',{'x-forwarded-for':'192.0.2.35'})).status,200)
 assert.equal((await call('v1/assist','POST')).status,401)
+assert.equal((await call('v1/practice/challenge','POST')).status,404)
+assert.equal((await call('v1/practice','POST')).status,404)
 JS
 # The request missing its trusted source and the anonymous inference call
 # must not consume sign-in attempts. The other two pass through the writer.
