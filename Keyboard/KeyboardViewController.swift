@@ -169,6 +169,7 @@ final class KeyboardState: ObservableObject {
             profile = latest
             if latest != nil {
                 preferences = (try? Vault.load()) ?? Preferences()
+                refreshStyleGrant()
                 // A copy in flight during a switch belongs to neither new context nor user.
                 if preferences.suggestsRepliesAutomatically { markClipboardHandled() }
             }
@@ -504,6 +505,90 @@ final class KeyboardState: ObservableObject {
         clearAssist()
     }
 
+    // Reuse the draft already being tracked for editing. No keystroke log,
+    // draft archive or inference that a cleared field means a sent message.
+    private var styleGrant: UUID?
+    private var styleOwner: Vault.CaptureContext?
+    private var styleDocument: UUID?
+    private var stylePending = false
+    private var styleJob: Task<Void, Never>?
+
+    private func stopObservingDraft() {
+        styleJob?.cancel()
+        styleJob = nil
+        styleDocument = nil
+        stylePending = false
+    }
+
+    private func refreshStyleGrant() {
+        guard owner?.hasFullAccess == true, let context = try? Vault.captureContext(),
+              let grant = try? context.withCurrent({ try TypingStyle.load().permission }) else {
+            stopObservingDraft()
+            styleGrant = nil
+            styleOwner = nil
+            return
+        }
+        if grant != styleGrant || context != styleOwner { stopObservingDraft() }
+        styleGrant = grant
+        styleOwner = context
+    }
+
+    private var canObserveDraft: Bool {
+        guard isVisible, styleGrant != nil, owner?.hasFullAccess == true,
+              let proxy = owner?.textDocumentProxy, proxy.isSecureTextEntry != true,
+              (proxy.textContentType ?? nil) == nil,
+              (proxy.keyboardType ?? .default) == .default,
+              proxy.returnKeyType != .search, proxy.returnKeyType != .go,
+              practiceField == nil, !reviewing, !hasWaitingCapture, !showsInlineReplies
+        else { return false }
+        return true
+    }
+
+    /// Count a composition at most once, on a pause, replacement with its
+    /// translation, or a fast clear. All storage work happens off the key path.
+    private func countTypedDraft() {
+        defer { stopObservingDraft() }
+        guard stylePending, canObserveDraft, let grant = styleGrant, let scope = styleOwner,
+              let field = draftAnchor, field.document == styleDocument,
+              let sample = DraftStyle(field.source) else { return }
+        Task.detached(priority: .utility) {
+            _ = try? TypingStyle.update(owner: scope, permission: grant) { $0.record(sample) }
+        }
+    }
+
+    private func observeDraft(_ field: DraftExcerpt?, key: TypingCorrection.Change?) {
+        guard styleGrant != nil else { return }
+        if correctingWord { return } // finishCorrection verifies the final replacement
+        guard canObserveDraft, !editing, let field, !field.hasSelection,
+              (field.after ?? "").isEmpty else { stopObservingDraft(); return }
+        if (field.before ?? "").isEmpty {
+            if key == nil, field.document == styleDocument { countTypedDraft() }
+            stopObservingDraft()
+            if owner?.textDocumentProxy.hasText == false { styleDocument = field.document }
+            return
+        }
+        guard field.document == styleDocument, let previous = draftAnchor,
+              previous.document == field.document, !previous.hasSelection else {
+            stopObservingDraft()
+            return
+        }
+        if key == nil && field == previous { return }
+        // Reject paste, host replacements, cursor moves and truncated windows.
+        let before = previous.before ?? ""
+        guard let key, before.hasSuffix(key.remove), (previous.after ?? "").isEmpty,
+              let text = field.before, text.utf16.count <= 600,
+              text == String(before.dropLast(key.remove.count)) + key.insert,
+              !key.insert.contains(where: \.isNewline)
+        else { stopObservingDraft(); return }
+        stylePending = true
+        styleJob?.cancel()
+        styleJob = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard let self, !Task.isCancelled, self.capture() == self.draftAnchor else { return }
+            self.countTypedDraft()
+        }
+    }
+
     func sync(after key: TypingCorrection.Change? = nil, offerWords: Bool = false) {
         guard !writingKey else { return }
         if reviewing || showsInlineReplies || hasWaitingCapture || highlight != nil {
@@ -516,6 +601,7 @@ final class KeyboardState: ObservableObject {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
         let field = capture()
+        observeDraft(field, key: key)
         let afterKeyEdit: Bool
         if let key, contextStarted != nil || undoAnchor != nil || !pendingKeys.isEmpty {
             if let previous = draftAnchor ?? anchor ?? undoAnchor, let field {
@@ -692,6 +778,7 @@ final class KeyboardState: ObservableObject {
         guard (1...6_000).contains(message.count) else { return }
         let candidate = recentCandidate(for: message, field: current)
         markClipboardHandled(version: automaticVersion)
+        stopObservingDraft()
         clearReplyEdit()
         close()
         document = current.document
@@ -1066,10 +1153,12 @@ final class KeyboardState: ObservableObject {
               manualDraftPreview || canReuseMessage() else { return }
         anchor = draftAnchor
         pasted = false
+        countTypedDraft()
         apply(outgoing.translation)
     }
 
     private func clearAssist() {
+        stopObservingDraft()
         if undoEdit != nil { clearUndo() }
         if followUp != nil { followUp = nil }
         if replyEdit != nil { clearReplyEdit() }
@@ -2125,6 +2214,9 @@ final class KeyboardState: ObservableObject {
     }
 
     private func clearSession() {
+        stopObservingDraft()
+        styleGrant = nil
+        styleOwner = nil
         profileRevision &+= 1
         chat.discardInsertion()
         automaticPastePaused = false
@@ -2147,6 +2239,7 @@ final class KeyboardState: ObservableObject {
 
     func refreshPreferences() {
         guard isVisible, profileIsCurrent() else { return }
+        refreshStyleGrant()
         let current = (try? Vault.load()) ?? Preferences()
         if current != preferences { preferences = current }
         if !current.suggestsRepliesAutomatically {

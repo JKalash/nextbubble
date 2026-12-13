@@ -138,6 +138,57 @@ private final class SelectionAI: URLProtocol {
 }
 
 final class SelectionTests: XCTestCase {
+    @MainActor func testOrdinaryTypingFeedsOnlyAggregateStyleAndRespectsRevocation() async throws {
+        let context = try Vault.captureContext()
+        let old = try TypingStyle.load()
+        defer { _ = try? TypingStyle.update(owner:context) { $0 = old } }
+        try TypingStyle.update(owner:context) { $0 = TypingStyle() }
+        let f = try HighlightFixture()
+        defer { f.close() }
+        func compose(_ text: String) {
+            for letter in text { f.state.type(String(letter)) }
+            f.host.proxy.field.text = ""
+            f.state.sync()
+        }
+        compose("not enabled")
+        XCTAssertEqual(try TypingStyle.load().samples,0)
+        let grant = try TypingStyle.update(owner:context) { $0.setEnabled(true) }
+        f.state.refreshPreferences()
+        f.state.sync()
+        compose("marigold pls")
+        compose("on my way")
+        compose("where r u")
+        try await f.settle { (try? TypingStyle.load().samples) == 3 }
+        XCTAssertTrue(f.requests.isEmpty)
+        let client = AIClient(settings: Preferences(preferredLanguages: ["en","es"]),voice:nil)
+        let outgoing = client.translationPrompt(Direction(from:.en,to:.es), text:"come in")
+        XCTAssertTrue(outgoing.contains("lowercase starts"))
+        XCTAssertFalse(outgoing.contains("marigold"))
+        XCTAssertFalse(client.translationPrompt(Direction(from:.es,to:.en)).contains("lowercase starts"))
+        f.host.proxy.field.text = "pasted content"
+        f.state.sync()
+        compose(" more")
+        f.host.proxy.isSecureTextEntry = true
+        compose("my password")
+        f.host.proxy.isSecureTextEntry = false
+        f.host.proxy.keyboardType = .emailAddress
+        compose("sensitive field")
+        f.host.proxy.keyboardType = .default
+        f.state.sync()
+        compose("passcode 9876")
+        f.host.access = false
+        compose("disabled access")
+        f.host.access = true
+        f.state.sync()
+        try await Task.sleep(for:.milliseconds(150))
+        XCTAssertEqual(try TypingStyle.load().samples,3)
+        try TypingStyle.update(owner:context) { $0 = TypingStyle() }
+        try TypingStyle.update(owner:context,permission:grant.permission) { $0.record(DraftStyle("previous login")!) }
+        XCTAssertEqual(try TypingStyle.load().samples,0)
+        XCTAssertTrue(client.typingCues.isEmpty)
+    }
+
+
     @MainActor private func startSpanishChat() async throws -> HighlightFixture {
         let f = try HighlightFixture()
         f.state.pasteAndSuggest("¿Estás libre mañana?")
