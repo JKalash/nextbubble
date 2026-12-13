@@ -82,6 +82,7 @@ struct VoiceStudio: View {
     @State private var confirmDiscard = false
     @State private var original: String?
     @State private var inserted: String?
+    @State private var ideaIndex = 0
     @State private var suggestions: [Rehearsal.Option] = []
     @State private var revealed = Set<UUID>()
     @State private var addingOther = false
@@ -114,7 +115,7 @@ struct VoiceStudio: View {
                     Image(systemName: "xmark").frame(width: 44, height: 44)
                 }.accessibilityLabel("Close practice")
                 Spacer()
-                Text(page == .chat ? "\(count) of 3" : "NextBubble").font(Tour.body(14, .bold))
+                Text(page == .chat ? "\(count) of 3 messages" : "NextBubble").font(Tour.body(14, .bold))
                 Spacer()
                 if page == .chat && count > 0 {
                     Button("Finish") {
@@ -273,50 +274,64 @@ struct VoiceStudio: View {
                     .font(Tour.body(12)).foregroundStyle(Tour.muted)
             }
             ScrollViewReader { reader in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if lines.isEmpty && !live {
-                            Text("What do you want to say? Or tap “Their line” to add the message you’re answering.")
-                                .foregroundStyle(Tour.muted)
-                        }
-                        ForEach(lines) { line in
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(line.text)
-                                    .foregroundStyle(line.mine ? Quiet.paper : Tour.ink)
-                                    .padding(.horizontal, 15).padding(.vertical, 11)
-                                    .background(line.mine ? Tour.deep : Quiet.card, in: RoundedRectangle(cornerRadius: 19))
-                                    .accessibilityLabel((line.mine ? "You. " : "Them. ") + line.text)
-                                if let meaning = line.meaning {
-                                    if revealed.contains(line.id) {
-                                        Text(meaning).font(Tour.meaning(16)).foregroundStyle(Tour.peach)
-                                    } else {
-                                        Button {
-                                            withAnimation(changes) { _ = revealed.insert(line.id) }
-                                        } label: {
-                                            Label("See meaning", systemImage: "eye")
-                                                .font(Tour.body(14, .semibold))
-                                                .frame(minHeight: 44)
-                                                .contentShape(Rectangle())
+                GeometryReader { viewport in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if lines.isEmpty && !live {
+                                Text("What do you want to say? Or tap “Their line” to add the message you’re answering.")
+                                    .foregroundStyle(Tour.muted)
+                            }
+                            ForEach(lines) { line in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(line.text)
+                                        .foregroundStyle(line.mine ? Quiet.paper : Tour.ink)
+                                        .padding(.horizontal, 15).padding(.vertical, 11)
+                                        .background(line.mine ? Tour.deep : Quiet.card, in: RoundedRectangle(cornerRadius: 19))
+                                        .accessibilityLabel((line.mine ? "You. " : "Them. ") + line.text)
+                                    if let meaning = line.meaning {
+                                        if revealed.contains(line.id) {
+                                            Text(meaning).font(Tour.meaning(16)).foregroundStyle(Tour.peach)
+                                        } else {
+                                            Button {
+                                                withAnimation(changes) { _ = revealed.insert(line.id) }
+                                            } label: {
+                                                Label("See meaning", systemImage: "eye")
+                                                    .font(Tour.body(14, .semibold))
+                                                    .frame(minHeight: 44)
+                                                    .contentShape(Rectangle())
+                                            }
                                         }
                                     }
                                 }
+                                .frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
+                                .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
                             }
-                            .frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
-                            .transition(reduce ? .opacity : .move(edge: .top).combined(with: .opacity))
+                            if request != nil { TourDots().padding(12).tourCard() }
+                            if !suggestions.isEmpty {
+                                Spacer(minLength: 0)
+                                preview.id("preview")
+                            }
+                            Color.clear.frame(height: 1).id("end")
                         }
-                        if request != nil { TourDots().padding(12).tourCard() }
-                        Color.clear.frame(height: 1).id("end")
-                    }.padding(.horizontal, 18)
-                }.scrollDismissesKeyboard(.interactively)
-                .onChange(of: lines.count) { _, count in
-                    // Keep the first incoming bubble and its button still.
-                    guard count > 1 else { return }
-                    withAnimation(changes) { reader.scrollTo("end", anchor: .bottom) }
+                        .frame(minHeight: viewport.size.height, alignment: .top)
+                        .padding(.horizontal, 18)
+                    }.scrollDismissesKeyboard(.interactively)
+                    .onChange(of: suggestions) { _, options in
+                        if !options.isEmpty { reader.scrollTo("preview", anchor: .top) }
+                    }
+                    .onChange(of: ideaIndex) { _, _ in
+                        if !suggestions.isEmpty { reader.scrollTo("preview", anchor: .top) }
+                    }
+                    .onChange(of: lines.count) { _, count in
+                        // Keep the first incoming bubble and its button still.
+                        guard count > 1 else { return }
+                        withAnimation(changes) { reader.scrollTo("end", anchor: .bottom) }
+                    }
+                    .onChange(of: request) { _, action in
+                        if action != nil && !lines.isEmpty { reader.scrollTo("end", anchor: .bottom) }
+                    }
+                    .onChange(of: writing) { _, _ in reader.scrollTo("end", anchor: .bottom) }
                 }
-                .onChange(of: request) { _, action in
-                    if action != nil && !lines.isEmpty { reader.scrollTo("end", anchor: .bottom) }
-                }
-                .onChange(of: writing) { _, _ in reader.scrollTo("end", anchor: .bottom) }
             }
             if !style.cues.isEmpty {
                 Text(style.cues.map(\.rawValue).joined(separator: " · ")).font(Tour.body(12, .semibold))
@@ -352,24 +367,39 @@ struct VoiceStudio: View {
         return "One last message. Say what you want to happen next."
     }
 
+    private func insertPreview(_ value: String) {
+        original = draft
+        inserted = value
+        draft = value
+        suggestions = []
+    }
+
+    // Keep the full suggestion and meaning scrollable, even at large text
+    // sizes. The original draft remains in the field until an explicit tap.
+    @ViewBuilder private var preview: some View {
+        if suggestions.count > 1 {
+            IdeaCarousel(title: "Reply idea", prefix: "voice", index: $ideaIndex,
+                         options: suggestions, insert: insertPreview)
+        } else if let option = suggestions.first {
+            Button { insertPreview(option.text) } label: {
+                HStack {
+                    optionText(option)
+                    Spacer()
+                    Text("Use").font(Quiet.action).foregroundStyle(Quiet.paper)
+                        .padding(.horizontal, 16).frame(minHeight: 44)
+                        .background(Quiet.teal, in: Capsule())
+                }.padding(12).background(Tour.wash, in: RoundedRectangle(cornerRadius: 14))
+            }.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var composer: some View {
         VStack(spacing: 8) {
             if !suggestions.isEmpty {
-                ForEach(suggestions.indices, id: \.self) { i in
-                    Button {
-                        original = text
-                        inserted = suggestions[i].text
-                        draft = suggestions[i].text
-                        suggestions = []
-                    } label: {
-                        HStack {
-                            optionText(suggestions[i])
-                            Spacer()
-                            Text("Use").font(Tour.body(13, .bold))
-                        }.padding(12).background(Tour.wash, in: RoundedRectangle(cornerRadius: 14))
-                    }
-                }
-                Button(text.isEmpty ? "Write my own" : "Keep mine") { suggestions = [] }
+                Button(text.isEmpty ? "Write my own" : "Keep mine") {
+                    suggestions = []
+                    writing = true
+                }.frame(minHeight: 44).foregroundStyle(Quiet.deep)
             } else if let original {
                 Button("Undo", systemImage: "arrow.uturn.backward") {
                     draft = original
@@ -482,7 +512,10 @@ struct VoiceStudio: View {
                 choice = 0
             } else if action == .compare {
                 suggestions = result.shuffled()
-            } else { suggestions = result }
+            } else {
+                ideaIndex = 0
+                suggestions = result
+            }
         } catch {
             guard !Task.isCancelled, request == action else { return }
             if let reason = error as? Rehearsal.SponsorshipError {

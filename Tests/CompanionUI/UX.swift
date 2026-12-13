@@ -1,9 +1,10 @@
 import XCTest
 @MainActor final class UX: XCTestCase {
     let app = XCUIApplication()
-    func launch(_ home: Bool) {
+    func launch(_ home: Bool, large: Bool = false) {
         continueAfterFailure = false
         app.launchArguments = ["-companionSeenDemo", home ? "YES" : "NO", "-onboardingSetupActive", "NO", "-nextBubbleTourMoment", "0"]
+        if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"] }
         app.launch()
     }
     func shot(_ name: String) {
@@ -165,6 +166,72 @@ import XCTest
         XCTAssertFalse(app.buttons["Forget all automatic learning"].exists)
     }
 
+    private func openPracticeIdeas(large: Bool = false) -> XCUIElement {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        launch(false, large: large)
+        tap("Start my own chat")
+        tap("A match in Madrid")
+        tap("Start with OpenAI")
+        tap("See meaning")
+        tap("stuck")
+        let card = app.descendants(matching: .any)["voice.idea"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        return card
+    }
+
+    func testBrowsePracticeIdeasWithLargerText() {
+        let card = openPracticeIdeas(large: true)
+        XCTAssertTrue(card.label.contains("yeah, what did you have in mind?"))
+        shot("PracticeIdeasLarge")
+        app.buttons["voice.next"].tap()
+        XCTAssertTrue(card.label.contains("2 of 3"))
+        tap("Write my own")
+        XCTAssertTrue(card.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let draft = app.descendants(matching: .any)["voice.message"].firstMatch
+        draft.typeText("on my way")
+        XCTAssertEqual(draft.value as? String, "on my way")
+        XCTAssertTrue(app.staticTexts["0 of 3 messages"].exists)
+    }
+
+    func testBrowsePracticeIdeasBeforeInserting() {
+        let card = openPracticeIdeas()
+        let draft = app.descendants(matching: .any)["voice.message"].firstMatch
+        let send = app.buttons["voice.send"]
+        XCTAssertTrue(card.label.contains("1 of 3"))
+        XCTAssertTrue(card.label.contains("yeah, what did you have in mind?"))
+        XCTAssertFalse(card.label.contains("puede ser"))
+        XCTAssertFalse(send.isEnabled)
+        shot("PracticeIdeas")
+        card.swipeLeft()
+        XCTAssertTrue(card.label.contains("2 of 3"))
+        app.buttons["voice.next"].tap()
+        XCTAssertTrue(card.label.contains("3 of 3"))
+        app.buttons["voice.previous"].tap()
+        XCTAssertTrue(card.label.contains("maybe, where are you?"))
+        XCTAssertFalse(send.isEnabled)
+        app.buttons["voice.insert"].tap()
+        XCTAssertEqual(draft.value as? String, "puede ser, dónde estás?")
+        XCTAssertFalse(card.exists)
+        XCTAssertTrue(app.staticTexts["0 of 3 messages"].exists)
+        tap("Close practice")
+        app.alerts.buttons["Keep editing"].tap()
+        XCTAssertEqual(draft.value as? String, "puede ser, dónde estás?")
+        tap("Undo")
+        XCTAssertFalse(send.isEnabled)
+        tap("stuck")
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.label.contains("1 of 3"))
+        app.buttons["voice.next"].tap()
+        app.buttons["voice.insert"].tap()
+        send.tap()
+        XCTAssertTrue(app.staticTexts["Them. en el parque"].waitForExistence(timeout: 5))
+        tap("Close practice")
+        app.alerts.buttons["Discard and close"].tap()
+        XCTAssertTrue(app.buttons["voice.start"].waitForExistence(timeout: 5))
+    }
+
     func testFinishPracticeProtectsUnsentDraft() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
@@ -193,7 +260,7 @@ import XCTest
         shot("PracticeUnsent")
         cancel.tap()
         XCTAssertEqual(field.value as? String, draft)
-        XCTAssertTrue(app.staticTexts["2 of 3"].exists)
+        XCTAssertTrue(app.staticTexts["2 of 3 messages"].exists)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
         field.typeText(" again")
         XCTAssertEqual(field.value as? String, draft + " again")

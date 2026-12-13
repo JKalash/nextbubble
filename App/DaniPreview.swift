@@ -1,4 +1,3 @@
-import Accessibility
 import SwiftUI
 
 /// The shift and relationship are fictional. Nothing in this strip touches
@@ -69,7 +68,11 @@ struct DaniPreview: View {
                     }.accessibilityIdentifier("dani.\(choice)")
                 }
             }
-            if let intent { carousel(intent) }
+            if let intent {
+                IdeaCarousel(title: intent.rawValue, prefix: "dani", index: $index,
+                             options: intent.replies(for: relationship).map { .init(text: $0, meaning: nil) },
+                             insert: insert)
+            }
         }
         .buttonStyle(.plain).foregroundStyle(Quiet.ink)
         .fixedSize(horizontal: false, vertical: true)
@@ -84,52 +87,6 @@ struct DaniPreview: View {
                 .background(selected ? Quiet.ink : Quiet.card, in: Capsule())
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func carousel(_ choice: Intent) -> some View {
-        let options = choice.replies(for: relationship)
-        let count = "\(index + 1) of \(options.count)"
-        func move(_ step: Int) { index = (index + step + options.count) % options.count }
-
-        return VStack(alignment: .leading, spacing: 4) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(choice.rawValue)
-                    Spacer()
-                    Text(count)
-                }.font(Quiet.kicker).textCase(.uppercase).foregroundStyle(Quiet.deep)
-                Text(options[index]).font(Quiet.text)
-            }
-            .contentShape(Rectangle())
-            .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { event in
-                let delta = event.translation
-                if abs(delta.width) > 40, abs(delta.width) > 1.5 * abs(delta.height) {
-                    move(delta.width < 0 ? 1 : -1)
-                }
-            })
-            .accessibilityElement(children: .ignore)
-            .accessibilityIdentifier("dani.idea")
-            .accessibilityLabel("\(choice.rawValue), \(count). \(options[index])")
-            .accessibilityAdjustableAction { direction in move(direction == .increment ? 1 : -1) }
-            .onChange(of: index) { _, _ in
-                AccessibilityNotification.Announcement("\(count). \(options[index])").post()
-            }
-
-            row {
-                Button("‹ Prev") { move(-1) }.frame(minWidth: 56, minHeight: 44)
-                    .accessibilityLabel("Previous idea").accessibilityIdentifier("dani.previous")
-                if size < .xxLarge { Spacer(minLength: 0) }
-                Button("Next ›") { move(1) }.frame(minWidth: 56, minHeight: 44)
-                    .accessibilityLabel("Next idea").accessibilityIdentifier("dani.next")
-                if size < .xxLarge { Spacer(minLength: 0) }
-                Button("Insert") { insert(options[index]) }.buttonStyle(QuietPill())
-                    .accessibilityHint("Adds this idea to your draft without sending")
-                    .accessibilityIdentifier("dani.insert")
-            }.font(Quiet.action).foregroundStyle(Quiet.deep)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).stroke(Quiet.teal) }
     }
 
     private var advice: String {

@@ -237,6 +237,11 @@ final class AccountFixture: URLProtocol {
             if action == "translate" {
                 precondition(input["draft"] as? String == "maybe later")
                 value = ["text1":"igual luego", "meaning1":"maybe later"]
+            } else if action == "ideas" {
+                precondition(input["draft"] as? String == "" && history.count == 1)
+                value = ["text1":"sí, qué tienes en mente?", "meaning1":"yeah, what did you have in mind?",
+                         "text2":"puede ser, dónde estás?", "meaning2":"maybe, where are you?",
+                         "text3":"ya me fui, otro día", "meaning3":"I’ve left, another day"]
             } else if action == "compare" {
                 precondition(history.count == 6 && history[1]["speaker"] == "assisted")
                 precondition(input["language"] as? String == input["primary"] as? String)
@@ -259,6 +264,9 @@ final class AccountFixture: URLProtocol {
                     precondition(history.last?["speaker"] == "me" && history.map { $0["text"] } ==
                         ["sigues por aquí?", "meet at 6", "a las seis sigo en el curro", "maybe 7"])
                     value = ["text1":"a las siete sí, te va bien?", "meaning1":"seven works for me, does that suit you?"]
+                case "puede ser, dónde estás?":
+                    precondition(history.last?["speaker"] == "assisted" && history.count == 2)
+                    value = ["text1":"en el parque", "meaning1":"in the park"]
                 case "igual luego":
                     precondition(history.last?["speaker"] == "assisted")
                     value = ["text1":"vale, voy saliendo?", "meaning1":"ok, should I head out?"]
