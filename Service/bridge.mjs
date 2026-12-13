@@ -50,6 +50,7 @@ const identity = {
       if (code === 'synthetic-resume') continueTranslation.resolve()
       return {subject:'interrupted-stream',refreshToken:'test'}
     }
+    if (code === 'synthetic-reactions') return {subject:'reactions',refreshToken:'test'}
     if (code === 'synthetic-wording') return {subject:'wording',refreshToken:'test'}
     if (code === 'synthetic-recovery') return {subject:'retry-both',refreshToken:'test'}
     if (code === 'synthetic-long') return {subject:'long-messages',refreshToken:'test'}
@@ -125,6 +126,15 @@ async function generate(body, signal) {
     if (input.text !== '¿Un café?') throw Error()
     const bytes = frame({delta:{content:'Cof'}})+frame({delta:{content:'fee?'}})+frame({delta:{},finish_reason:'stop'})
     return new Response(bytes+'data: [DONE]\n\n')
+  }
+  if (input.history.at(-1)?.text === 'Can we reschedule the studio session?') {
+    // Observe the final provider prompt. Never echo or log the underlying edit pairs.
+    const active = body.messages[0].content.includes('rarely use emoji')
+    if (/marigolds|dahlias|😅|❤️/u.test(JSON.stringify(body)) ||
+        JSON.stringify(input.styleHints ?? []) !== JSON.stringify(active ? ['rarely use emoji'] : [])) throw Error()
+    const content = JSON.stringify({read:active ? 'Fewer emoji' : 'No reaction preference',next_move:'Check',
+      replies:['Let me check','What time?','I can’t'].map(reply=>({style:'short',reply,meaning:''}))})
+    return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
   }
   if (input.history.at(-1)?.text === 'Can you cover the early shift?') {
     // Observe the actual provider payload without echoing any example text.

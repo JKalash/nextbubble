@@ -274,6 +274,38 @@ final class ServiceContractTests: XCTestCase {
         XCTAssertEqual(conversation.coaching?.nextMove,"guidance")
     }
 
+    func testReactionHintReachesProviderWithoutEditsAndDisappearsAfterDeletion() async throws {
+        let challenge: Challenge = try await LiveService.call("challenge")
+        let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-reactions"])
+        let current = LiveSession(token:login.token,account:login.account,host:LiveService.host,consent:true)
+        try current.save()
+        defer {
+            try? Vault.eraseAccountData(host:current.host,id:login.account.accountID)
+            try? current.remove()
+        }
+        let owner = try Vault.captureContext()
+        let client = AIClient(settings: Preferences(preferredLanguages: ["en"]))
+        var thread = ChatThread()
+        thread.add(.them,"Can we reschedule the studio session?",language:.en)
+        let first = try XCTUnwrap(EditMemory.Pair(source:.reply, language:.en,
+            before:"check the marigolds 😅", after:"check the marigolds"))
+        let second = try XCTUnwrap(EditMemory.Pair(source:.polish, language:.en,
+            before:"try the dahlias ❤️", after:"try the dahlias"))
+        try EditMemory.update(owner: owner) { memory in
+            memory.setEnabled(true)
+            memory.learn(first)
+        }
+        func expect(_ label: String) async throws {
+            let result = try await client.coaching(for:thread, language:.en, guidance:false)
+            XCTAssertEqual(result.read,label)
+        }
+        try await expect("No reaction preference")
+        try EditMemory.update(owner: owner) { $0.learn(second) }
+        try await expect("Fewer emoji")
+        try EditMemory.update(owner: owner) { $0.remove(first.id) }
+        try await expect("No reaction preference")
+    }
+
     func testLongCorrectionsSurviveStorageAndReachReplyAndGuidanceIntact() async throws {
         let challenge: Challenge = try await LiveService.call("challenge")
         let login: Login = try await LiveService.call("sign-in",data:["nonce":challenge.nonce,"code":"synthetic-long"])
