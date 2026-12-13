@@ -2,6 +2,12 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Changes after build 279
+
+- [Personal wording study](../Evaluation/profile-study.md). 162 live generations and 162 independent checker calls used fictional data only. The three stress routes drew eight, five and one review flags on 30 contrasts. The same checker gave conflicting grades for identical development answers twice. No production translation change or preference win is claimed. Forty offline evaluation tests passed.
+- `f742380` adds fixed phrase shortcuts to opt-in reply and Polish learning. Five new checks failed before the change. All 212 voice, 1,241 typing and 61 diagnostic checks plus core, analytics and hosted inputs passed after it. The native formatter was also exercised with fictional edits.
+- `07922ef` clarifies practice, editing and typing consent. Three focused simulator journeys passed, including filtered practice, guest handoff and optional preference removal, on the pre-shortcut source plus these copy changes. The test fixture omitted Sentry. These changes are not installed or present in build 279. Repeat the combined build before the one phone session.
+
 ## Local build 279
 
 Personal build `iphone-build-279` at `69fc36c11075` is signed and saved locally. All three bundles match the source, device coverage and shared Keychain. Earliest development profile expiry is 18 December 2026 at 19:32:33 UTC. No installation. The same revision passed hosted simulator Release package inspection and Sentry scrubbing with a fictional host. Thirteen export tests passed. Keep the [single phone session](onboarding-device-check.md) for a configured pilot.

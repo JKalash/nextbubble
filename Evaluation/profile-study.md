@@ -1,0 +1,69 @@
+# Personal wording experiment · 13 December 2026
+
+**Decision.** Keep production translation unchanged. Try the less expensive model with relevant writing examples in a blind review before considering model upgrades. The development cases test whether wording can change. They cannot establish preference, safety or retention. Use only material authorized for that request. Automatic correction pairs and ordinary typing stay local.
+
+## What ran
+
+The [development set](profile-study.mjs) contains four drafts in each of Spanish to English, English to Spanish, and English to Lebanese Arabizi mixed with English. The same 12 texts went through six configurations, one sample per cell. All writers, example pairs and inputs are fictional. No saved user text, real rewrites or app storage was used. No fine-tuned model was visible to this project key.
+
+The base is the hosted translation request with a common test harness. Every variant specifies the mixed-language target explicitly where applicable, uses reasoning effort none, turns off streaming and caps the answer at 128 tokens. Profile descriptions come from repeated patterns in ten output examples per writer. Worked examples add the five closest source phrases from the same writer by token overlap and question form. They are worked translations. The production keyboard does not have a collection of these pairs. This measures a possible upper bound on useful context, not what three chat messages can supply.
+
+| Configuration | Median ms | Paired median added ms vs base | Est. USD / 1,000 drafts | Drafts changed by local spelling pass |
+| --- | ---: | ---: | ---: | ---: |
+| Luna | 816 | 0 | 0.032 | 5 |
+| Luna + profile | 765 | −20 | 0.037 | 4 |
+| Luna + profile + examples | 793 | 71 | 0.055 | 2 |
+| Terra | 1,211 | 407 | 0.309 | 6 |
+| Terra + profile | 1,291 | 520 | 0.364 | 5 |
+| Terra + profile + examples | 1,282 | 454 | 0.539 | 0 |
+
+Luna is `gpt-6-luna`. Terra is `gpt-6.1-terra`. The cost column covers generation only. The optional [formatter](VoiceStudyFormatter.swift) used the actual in-memory Swift learner trained with 18 fictional edits. The table keeps that formatting separate from all model checks. No change was applied to the user's translator.
+
+- Adding examples changed words in 12/12 Luna and 11/12 Terra results versus the same model with profile alone. With examples, the models gave the same words on four items, including one formatting-only difference. These counts ignore punctuation and case.
+- A draft that meant “maybe tomorrow” became a definite statement of availability in both Luna responses without examples. Both models with examples preserved that uncertainty. The identical response passed one model check and was marked critical in the other. The same mismatch occurred on a second case. Do not select a winner from judge scores.
+- The separate development quality check used Luna and took about 1.3–1.6 seconds in median time depending on the arm. It saw the source and answer only. Do not place that extra round trip in the default path on this evidence.
+
+## Meaning contrasts
+
+The [30 independent requests](voice-fidelity.mjs) form 15 contrast pairs. Eighteen are English to Lebanese Arabizi with English, six English to Spanish and six Spanish to English. A separate Terra call per result saw the source and answer without the writing profile, grading cues or sibling request. It checked speaker, action, polarity, commitment, timing, consent and language. Counts below are flags to investigate. They are not confirmed error rates.
+
+| Configuration | Median ms | Paired median added ms | Critical flags | Uncertain | No flag |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Luna | 802 | 0 | 8 | 0 | 22 |
+| Luna + profile + examples | 803 | 28 | 3 | 2 | 25 |
+| Terra + profile + examples | 1,319 | 482 | 1 | 0 | 29 |
+
+All flags here concerned Arabizi. Seven baseline flags concerned language or script. Luna with examples still drew a speaker flag on the pickup question and an action flag on the photo permission. The sole Terra flag concerned unlocking versus opening a door. The grader shared a model family with the candidates and used the same Terra model as the strongest generation route. It can miss an error or disagree with itself. No arm cleared the stress gate.
+
+These 30 cases are **not** the blind acceptance set. Freeze a candidate first, then use 30 unseen drafts, the [original bar](voice-trial.md#original-evaluation-criteria), blind fluent readers for each language and a separate sendability question. No independent preference, launch or promotion pass has been established. If the learned examples cannot be sourced without sharing automatic edits, keep that arm experimental.
+
+## Measurement and reproduction
+
+The measured study used two simultaneous requests at most within each run. Development model calls rotated through the first five configurations, followed by a matched Luna-with-examples control collected later. The same later control was added to the two initial stress routes. The re-usable runner rotates all configurations together and separates generation and audit phases. Single measurements are noisy. Paired medians subtract times for the same draft before taking the median. These are completed network calls from a Mac, excluding the checker and local formatter. They do not measure first-token or device latency.
+
+All 162 generations and 162 model checks together cost approximately **$0.10735** at the [standard short-context rates](https://developers.openai.com/api/docs/pricing/) on the test date, using recorded token counts, excluding cache savings and premiums. Input/output USD per million tokens were 0.10/0.50 for Luna and 1/5 for Terra. This is an estimate, not a billing statement.
+
+From the repo root, using Node 24, these commands run without a key or paid calls.
+
+```sh
+node --test Evaluation/*.test.mjs Evaluation/promptfoo/*.test.mjs
+node Evaluation/profile-study-run.mjs development
+node Evaluation/profile-study-run.mjs stress
+```
+
+A new paid run requires authorization, current price verification, an evaluation project key and the explicit live flag. The runner never reads a source file supplied by the caller. It only accepts the fixed fictional sets. Use fresh output filenames outside Git. The estimated $0.30 guard per run cannot enforce a provider invoice limit.
+
+```sh
+work=$(mktemp -d)
+for stage in development stress; do
+  NEXTBUBBLE_LIVE_EVAL=1 node --env-file=Evaluation/.env Evaluation/profile-study-run.mjs "$stage" "$work/$stage.jsonl"
+  node Evaluation/profile-study-report.mjs "$stage" "$work/$stage.jsonl"
+done
+```
+
+To add the local comparison on a Mac, compile the same sources as the Swift checks and pass the binary as the report's last argument.
+
+```sh
+xcrun swiftc Shared/{ReplyKeyboard,AIClient,Models,Detection,ChatMemory,ChatCapture,ChatScreenshotOCR,Vault,Conversation,VoiceBank,VoiceLearning,VoiceReplies}.swift App/ReplyComparison.swift App/PracticeChat.swift Evaluation/VoiceStudyFormatter.swift -o "$work/formatter"
+node Evaluation/profile-study-report.mjs development "$work/development.jsonl" "$work/formatter"
+```

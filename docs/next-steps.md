@@ -34,6 +34,8 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 
 ## Release and business
 
+- After build 279, [the profile experiment](../Evaluation/profile-study.md) tested six configurations. Relevant worked examples changed wording but no candidate passed the meaning stress test. Keep automatic edits local and production translation unchanged. Require a deployable source of style examples before a fresh blind comparison.
+
 - [Build 279 evidence](release-readiness.md#local-build-279) covers the reply prompt revision, saved-answer review and sponsored budget checks. Use the live suite after relevant changes, offline tests on every commit and blind review for sendability. The practice exercise collects preferences. It does not establish that personalized translation works.
 
 - [Build 278 evidence](release-readiness.md#local-build-278) covers the practice rewrite, reply direction, hidden questions and the stricter private pilot activation check. Review the combined build before considering distribution.
