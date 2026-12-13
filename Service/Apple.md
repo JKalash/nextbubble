@@ -2,6 +2,8 @@
 
 The hosted service can run with Sign in with Apple alone. Leave `APPLE_PRODUCT_ID` unset for a free beta. All keys belong in the service's secret store. Mount files read-only, restrict access to the service identity and keep them outside the repository and app bundle.
 
+The [free pilot image](Dockerfile) deliberately omits optional packages. It cannot verify purchases. Billing integration tests use a full installation with `npm ci --include=optional --ignore-scripts`. If a product is configured, startup requires Apple's server library. A separate reviewed billing build must include it. Version 3.1.0 still installs the deprecated jsrsasign 11.1.5 dependency. Reassess the library and scan that build before enabling any sale.
+
 ## Sign in with Apple
 
 | Variable | Value |

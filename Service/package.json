@@ -10,10 +10,12 @@
     "start": "node server.mjs"
   },
   "dependencies": {
-    "@apple/app-store-server-library": "3.1.0",
     "cbor2": "2.4.2",
     "jose": "6.3.1",
     "node-app-attest": "2.2.0",
     "pg": "8.23.1"
+  },
+  "optionalDependencies": {
+    "@apple/app-store-server-library": "3.1.0"
   }
 }

@@ -2,10 +2,7 @@ import { decodeSecret } from './config.mjs'
 import { createPrivateKey } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRemoteJWKSet, errors, jwtVerify, SignJWT } from 'jose'
-import {
-  APIError, APIException, AppStoreServerAPIClient, Environment, InAppOwnershipType,
-  SignedDataVerifier, Status, Type, VerificationException, VerificationStatus
-} from '@apple/app-store-server-library'
+import { createRequire } from 'node:module'
 
 const issuer = 'https://appleid.apple.com'
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
@@ -37,14 +34,13 @@ class AppleUnavailable extends Error {
 }
 
 // Avoid passing Apple response bodies, nested errors or transaction IDs to the HTTP layer.
-function guarded(operation) {
+function guarded(operation, retryable) {
   return async input => {
     try {
       return await operation(input)
     } catch (error) {
       if (error instanceof AppleUnavailable) throw error
-      if (error instanceof VerificationException &&
-          error.status === VerificationStatus.RETRYABLE_VERIFICATION_FAILURE) throw new AppleUnavailable()
+      if (retryable?.(error)) throw new AppleUnavailable()
       throw new Error('Apple verification failed')
     }
   }
@@ -147,24 +143,30 @@ export function apple(env) {
       check(store && nonempty(transaction, 65536))
       const purchase = await store.verify(transaction, accountID)
       return store.refresh({ originalID: purchase.originalTransactionId, accountID })
-    }),
+    }, store?.retryable),
     refreshSubscription: guarded(async input => {
       check(store)
       return store.refresh(input)
-    })
-  }
-}
-
-// Keep the library's API signing and response validation while bounding transport time.
-class StoreClient extends AppStoreServerAPIClient {
-  async makeFetchRequest(path, query, method, body, headers) {
-    return fetch(this.urlBase + path + '?' + query, {
-      method, body, headers, redirect: 'error', signal: AbortSignal.timeout(8000)
-    })
+    }, store?.retryable)
   }
 }
 
 function subscriptions(env, bundle) {
+  // The free pilot omits StoreKit dependencies. Paid configurations require them at startup.
+  const {
+    APIError, APIException, AppStoreServerAPIClient, Environment, InAppOwnershipType,
+    SignedDataVerifier, Status, Type, VerificationException, VerificationStatus
+  } = createRequire(import.meta.url)('@apple/app-store-server-library')
+
+  // Keep the library's API signing and response validation while bounding transport time.
+  class StoreClient extends AppStoreServerAPIClient {
+    async makeFetchRequest(path, query, method, body, headers) {
+      return fetch(this.urlBase + path + '?' + query, {
+        method, body, headers, redirect: 'error', signal: AbortSignal.timeout(8000)
+      })
+    }
+  }
+
   const product = required(env, 'APPLE_PRODUCT_ID')
   const environment = required(env, 'APPLE_STORE_ENVIRONMENT')
   if (![Environment.PRODUCTION, Environment.SANDBOX].includes(environment)) {
@@ -227,5 +229,7 @@ function subscriptions(env, bundle) {
     check(Number.isSafeInteger(end) && end >= 0 && end <= 8640000000000000)
     return { originalID, expiresAt: new Date(end) }
   }
-  return { verify, refresh }
+  const retryable = error => error instanceof VerificationException &&
+    error.status === VerificationStatus.RETRYABLE_VERIFICATION_FAILURE
+  return { verify, refresh, retryable }
 }

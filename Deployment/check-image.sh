@@ -36,6 +36,9 @@ for (const tool of ['npm', 'npx', 'yarn', 'corepack']) {
   assert.ok(!process.env.PATH.split(':').some(dir => existsSync(dir + '/' + tool)), tool)
 }
 assert.ok(!existsSync('/usr/local/lib/node_modules'))
+for (const name of ['@apple/app-store-server-library', 'jsrsasign']) {
+  assert.throws(() => import.meta.resolve(name), {code:'ERR_MODULE_NOT_FOUND'})
+}
 assert.equal(process.env.NODE_ENV,'production')
 assert.deepEqual(readdirSync('/app').sort(),['ai.mjs','apple.mjs','config.mjs','free-allowance.json','http.mjs','node_modules',
   'package-lock.json','package.json','practice-proof.mjs','server.mjs','store.mjs'])

@@ -1,7 +1,8 @@
 FROM node:24-alpine3.25@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+# The private pilot has no sales. Exclude the optional StoreKit verifier.
+RUN npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 
 # Keep build tooling and its dependency tree out of the serving image.
 FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
