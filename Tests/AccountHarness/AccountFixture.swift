@@ -275,6 +275,30 @@ final class AccountFixture: URLProtocol {
                 try! ChatCaptureInbox.publish(capture)
             }
             Self.reads += 1
+            if Self.host.hasPrefix("quota-"), LiveSession.current()?.consent == true {
+                var account = Self.account(8)
+                account.removeValue(forKey: "productID")
+                account["pilotEligible"] = true
+                if Self.host.hasPrefix("quota-unverified-") {
+                    account.removeValue(forKey: "pilotEligible")
+                    account["billingVerificationPending"] = true
+                    account["remaining"] = ["reply":0, "guidance":0, "translation":0]
+                } else if Self.host.hasPrefix("quota-language-") {
+                    account["remaining"] = ["reply":10, "guidance":2, "translation":0]
+                } else if Self.host.hasPrefix("quota-pending-") {
+                    let pending = Self.reads == 1
+                    account["remaining"] = ["reply":8, "guidance":pending ? 0 : 1, "translation":pending ? 0 : 1]
+                    account["held"] = ["reply":0, "guidance":pending ? 1 : 0, "translation":pending ? 1 : 0]
+                } else if Self.host.hasPrefix("quota-mixed-") {
+                    account["remaining"] = ["reply":1, "guidance":0, "translation":0]
+                    account["held"] = ["reply":0, "guidance":0, "translation":1]
+                } else {
+                    precondition(Self.host.hasPrefix("quota-guidance-"))
+                    account["remaining"] = ["reply":8, "guidance":0, "translation":35]
+                }
+                send(account)
+                return
+            }
             let heldReads = Self.host.hasPrefix("held-") ? 2 : Self.host.hasPrefix("released-") ? 1 : 0
             if Self.reads <= heldReads, LiveSession.current()?.consent == true {
                 var account = Self.account(0)

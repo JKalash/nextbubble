@@ -57,6 +57,27 @@ extension LiveSession {
     }
 }
 
+// These are independent daily limits, shared by every account type.
+enum AllowanceKind: String, CaseIterable {
+    case reply, translation, guidance
+
+    var label: String {
+        switch self {
+        case .reply: return "reply requests"
+        case .translation: return "language previews"
+        case .guidance: return "Think it through"
+        }
+    }
+
+    var pending: String {
+        switch self {
+        case .reply: return "Reply request in progress"
+        case .translation: return "Language preview in progress"
+        case .guidance: return "Think it through request in progress"
+        }
+    }
+}
+
 enum LiveService {
     static let host = Vault.host
     static var privacy: URL? {
@@ -83,17 +104,26 @@ enum LiveService {
         return request
     }
 
+    private static let allowanceKey = "NextBubble.allowanceKind"
+
     fileprivate static func assist(_ data: [String: Any], using approved: LiveSession.Approval?) throws -> URLRequest {
         guard let approved, approved == LiveSession.approvedToken else { throw TranslateIssue(signIn) }
         var result = try request("assist", data: data, token: approved.token)
         result.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
-        return result
+        // Preserve the operation on the original request for local error handling.
+        // No new HTTP header, shared state or need to read a private message back.
+        guard let raw = data["kind"] as? String, let kind = AllowanceKind(rawValue: raw),
+              let marked = (result as NSURLRequest).mutableCopy() as? NSMutableURLRequest else { return result }
+        URLProtocol.setProperty(kind.rawValue, forKey: allowanceKey, in: marked)
+        return marked as URLRequest
     }
 
     static func check(_ response: URLResponse, _ body: Data, request: URLRequest? = nil) throws {
         guard let http = response as? HTTPURLResponse else { throw TranslateIssue("Check your connection.") }
         if (200..<300).contains(http.statusCode) { return }
         let error = try? JSONDecoder().decode([String:String].self, from: body)["error"]
+        let kind = request.flatMap { URLProtocol.property(forKey: allowanceKey, in: $0) as? String }
+            .flatMap(AllowanceKind.init(rawValue:))
         switch (http.statusCode, error) {
         case (503, "capacity"):
             throw TranslateIssue("NextBubble is busy. Try again shortly.")
@@ -108,9 +138,11 @@ enum LiveService {
         case (503, "allowance_unverified"):
             throw TranslateIssue("Couldn’t check your allowance. Try again shortly or open NextBubble.")
         case (429, "allowance_pending"):
-            throw TranslateIssue("Another request is still in progress. Try again shortly.")
+            let pending = kind?.pending ?? "Another request is still in progress"
+            throw TranslateIssue("\(pending). Try again shortly.")
         case (_, "daily_limit"):
-            throw TranslateIssue("Daily limit reached. Open NextBubble to see when it resets.", retryable: false)
+            let scope = kind.map { " for " + $0.label } ?? ""
+            throw TranslateIssue("Daily limit reached\(scope). Open NextBubble to see when it resets.", retryable: false)
         case (_, "verify_purchase"):
             throw TranslateIssue("Couldn’t confirm this purchase for this account. Check your Apple Account and restore purchases.")
         case (_, "apple_sign_in"), (_, "invalid_challenge"):

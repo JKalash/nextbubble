@@ -32,6 +32,16 @@ enum StoreAccess {
     }
 }
 
+private extension AllowanceKind {
+    var count: KeyPath<Allowance, Int> {
+        switch self {
+        case .reply: return \.reply
+        case .translation: return \.translation
+        case .guidance: return \.guidance
+        }
+    }
+}
+
 private extension LiveAccount {
     var isFreePilot: Bool {
         #if NEXTBUBBLE_SALES
@@ -42,6 +52,29 @@ private extension LiveAccount {
     }
 
     var pilotEnd: Date? { isFreePilot ? testerUntil : nil }
+
+    private func isPending(_ kind: AllowanceKind) -> Bool {
+        remaining[keyPath: kind.count] == 0 && (held?[keyPath: kind.count] ?? 0) > 0
+    }
+
+    var pendingAllowance: AllowanceKind? { AllowanceKind.allCases.first(where: isPending) }
+
+    var allowanceNotice: (title: String, detail: String)? {
+        guard reset > Date(), (pilotEnd ?? .distantFuture) > Date() else { return nil }
+        if billingVerificationPending == true {
+            return ("Check your allowance", "Free limits apply until access is verified.")
+        }
+        // A settled limit outranks another request in flight or a low balance.
+        let exhausted = AllowanceKind.allCases.filter { remaining[keyPath: $0.count] == 0 && !isPending($0) }
+        let resetTime = "Resets at \(reset.formatted(date: .omitted, time: .shortened))"
+        if !exhausted.isEmpty {
+            let names = exhausted.map(\.label).formatted(.list(type: .and))
+            return ("Daily limit reached for " + names, resetTime)
+        }
+        if let pendingAllowance { return (pendingAllowance.pending, "Checking your allowance…") }
+        guard remaining.reply <= 5 else { return nil }
+        return (remaining.reply == 1 ? "1 reply request left today" : "\(remaining.reply) reply requests left today", resetTime)
+    }
 }
 
 struct AllowanceNotice: View {
@@ -50,14 +83,9 @@ struct AllowanceNotice: View {
 
     var body: some View {
         Group {
-            if let balance, balance.remaining.reply <= 5, (balance.pilotEnd ?? .distantFuture) > Date() {
-                let left = balance.remaining.reply
-                let pending = left == 0 && (balance.held?.reply ?? 0) > 0
+            if let notice = balance?.allowanceNotice {
                 NavigationLink(value: CompanionRoute.connection) {
-                    CompanionRow(pending ? "Reply request in progress" :
-                                  left == 0 ? "Daily reply limit reached" :
-                                  left == 1 ? "1 reply request left today" : "\(left) reply requests left today",
-                                 icon:"clock", detail:pending ? "Checking your allowance…" : "View your allowance and reset time")
+                    CompanionRow(notice.title, icon:"clock", detail:notice.detail)
                 }.buttonStyle(.plain).cardSurface()
             } else { Color.clear.frame(height: 0).accessibilityHidden(true) }
         }
@@ -88,7 +116,7 @@ struct AllowanceNotice: View {
                     return
                 }
                 balance = refreshed.account
-                guard refreshed.account.remaining.reply == 0, (refreshed.account.held?.reply ?? 0) > 0 else { return }
+                guard refreshed.account.pendingAllowance != nil else { return }
             }
             balance = nil
         }
@@ -433,6 +461,9 @@ struct AccountView: View {
             if stale {
                 Text("Refresh to check your current allowance.")
             } else {
+                if account.billingVerificationPending == true {
+                    Text("Free limits apply until access is verified.").font(.subheadline)
+                }
                 if let end {
                     Text("Free tester access until \(end.formatted(date:.abbreviated, time:.shortened)). No charge when it ends.")
                         .font(.subheadline)
@@ -457,6 +488,7 @@ struct AccountView: View {
                     if let held = account.held, held.reply > 0 || held.translation > 0 || held.guidance > 0 {
                         Text("A pending use is returned if the service receives your cancellation before sending any text back.")
                     }
+                    Text("Translations and Polish share the language preview allowance.")
                     Text("Resets at \(account.reset.formatted(date:.omitted,time:.shortened)). Swiping through the same options costs nothing extra.")
                 }
                 .fixedSize(horizontal: false, vertical: true)

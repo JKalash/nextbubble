@@ -261,6 +261,61 @@ import XCTest
         XCTAssertTrue(app.staticTexts["When should I help?"].waitForExistence(timeout: 5))
     }
 
+    private func openQuotaNotice(_ scenario: String, _ title: String) -> XCUIElement {
+        openAccount("quota-" + scenario)
+        toggleConsent(true)
+        app.terminate()
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format:"label CONTAINS %@", title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout:8), app.debugDescription)
+        return row
+    }
+
+    func testUnverifiedAccessIsNotADailyLimit() {
+        let row = openQuotaNotice("unverified", "Check your allowance")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Daily limit'")).firstMatch.exists)
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Free limits apply until access is verified."].waitForExistence(timeout:5))
+        assertNoSales()
+    }
+
+    func testGuidanceLimitWithRepliesLeft() {
+        let row = openQuotaNotice("guidance", "Daily limit reached for Think it through")
+        XCTAssertTrue(row.label.contains("Resets at"))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Think it through, 0 of 2 left"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.staticTexts["Reply requests, 8 of 10 left"].exists)
+        assertNoSales()
+    }
+
+    func testTranslationAndPolishLimitWithAllRepliesLeft() {
+        let row = openQuotaNotice("language", "Daily limit reached for language previews")
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Language previews, 0 of 40 left"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.staticTexts["Reply requests, 10 of 10 left"].exists)
+        XCTAssertTrue(app.staticTexts["Translations and Polish share the language preview allowance."].exists)
+        assertNoSales()
+    }
+
+    func testExhaustedGuidanceOutranksPendingPreviewAndLowReplies() {
+        let row = openQuotaNotice("mixed", "Daily limit reached for Think it through")
+        XCTAssertFalse(row.label.contains("language previews"))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Language previews, 0 left · 1 pending"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.staticTexts["Think it through, 0 of 2 left"].exists)
+        XCTAssertTrue(app.staticTexts["Reply requests, 1 of 10 left"].exists)
+    }
+
+    func testPendingLanguagePreviewAndGuidanceRecover() {
+        let row = openQuotaNotice("pending", "Language preview in progress")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Daily limit'")).firstMatch.exists)
+        XCTAssertTrue(row.waitForNonExistence(timeout:8))
+        tap("Settings")
+        app.openAccountRow()
+        XCTAssertTrue(app.staticTexts["Language previews, 1 of 40 left"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.staticTexts["Think it through, 1 of 2 left"].exists)
+    }
+
     func testPendingAllowanceDoesNotClaimDailyLimit() {
         openAccount("held")
         toggleConsent(true)
@@ -268,7 +323,7 @@ import XCTest
         app.launch()
         let pending = app.buttons.matching(NSPredicate(format:"label CONTAINS 'Reply request in progress'")).firstMatch
         XCTAssertTrue(pending.waitForExistence(timeout:8))
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Daily reply limit reached'")).firstMatch.exists)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Daily limit'")).firstMatch.exists)
         shot("PendingHome")
         pending.tap()
         let row = app.staticTexts["Reply requests, 0 left · 1 pending"]

@@ -748,6 +748,34 @@ final class HostedAccountTests: XCTestCase {
         }
     }
 
+    func testPerToolAllowanceErrorsStayLocalAndIndependent() throws {
+        let session = fixture(consent:true)
+        try session.save()
+        defer { try? session.remove() }
+        let client = AIClient(settings:Preferences())
+        let labels = [("translation","language previews","Language preview"),
+                      ("reply","reply requests","Reply request"),
+                      ("guidance","Think it through","Think it through request")]
+        let baseline = try client.approvedRequest([:])
+        let requests = try labels.map { try client.approvedRequest(["kind":$0.0]) }
+        for (request, (kind, label, pending)) in zip(requests, labels) {
+            XCTAssertEqual(Set((request.allHTTPHeaderFields ?? [:]).keys),
+                           Set((baseline.allHTTPHeaderFields ?? [:]).keys))
+            XCTAssertEqual(try JSONDecoder().decode([String:String].self, from:XCTUnwrap(request.httpBody)),
+                           ["kind":kind])
+            let response = try XCTUnwrap(HTTPURLResponse(url:XCTUnwrap(request.url), statusCode:429,
+                                                          httpVersion:nil, headerFields:nil))
+            XCTAssertThrowsError(try LiveService.check(response, Data(#"{"error":"daily_limit"}"#.utf8), request:request)) {
+                XCTAssertTrue($0.localizedDescription.contains(label))
+                XCTAssertEqual(($0 as? TranslateIssue)?.retryable, false)
+            }
+            XCTAssertThrowsError(try LiveService.check(response, Data(#"{"error":"allowance_pending"}"#.utf8), request:request)) {
+                XCTAssertTrue($0.localizedDescription.contains(pending))
+                XCTAssertEqual(($0 as? TranslateIssue)?.retryable, true)
+            }
+        }
+    }
+
     func testDailyLimitUsesConsumerWording() throws {
         let response = HTTPURLResponse(url:URL(string:"https://synthetic.invalid")!,statusCode:429,
                                       httpVersion:nil,headerFields:nil)!
