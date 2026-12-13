@@ -154,6 +154,16 @@ The private template now specifies [least outstanding requests](https://docs.aws
 
 A separate saturation test filled the pilot with six bilingual copies. Logout, account deletion and an Apple revocation succeeded while model responses were held. The six affected requests returned 401 before delivering content and the remaining six completed. Already delivered text cannot be recalled. Overlapping readiness probes shared one database check and recovered after a simulated failure. Staging alarms use peak activity during the reporting interval so brief saturation is visible.
 
+### When the last line changes the plan
+
+Before `d50874f`, the simulator recovered only 2,400 of 6,000 Unicode scalars from a saved emoji-heavy message. Two messages with identical first 1,200 characters and different endings could collapse into one. Saved conversations now keep up to 100 turns and reject messages above 6,000 scalars before writing. Some emoji take several scalars. **Previously clipped endings cannot be recovered automatically.** Add the original message again if the ending matters.
+
+A request takes at most 48 turns and 24,000 scalars, dropping whole oldest messages first. Screenshot review keeps its separate limits of 24 lines and 600 characters per line. When the included lines exceed the scalar budget, the user must shorten or exclude a message before approval.
+
+On 13 December 2026 the local service received four complete 6,000-scalar messages in order for both reply and guidance. The last copy changed Friday at 7 to Friday at 8. The earlier out-of-budget turn was absent and the saved thread still ended at 7. The test used simulator Keychain, disposable PostgreSQL, fictional messages and simulated Apple and model endpoints. It measures the data delivered to the model. Live answer quality and device performance still need validation.
+
+The simulator test in `45b02c4` opened a fictional 6,001-character draft, verified the warning and disabled save button, deleted one character using the keyboard, saved and relaunched. All 6,000 characters were present, including “Friday 8pm”. The companion test passed in 28 seconds. The same change set passed 126 service tests, 63 hosted checks, 128 development keyboard tests and the local StoreKit lifecycle. Both unsigned app builds passed with hosted sales disabled.
+
 ### Reviewing a reply before insertion
 
 At `90ed204` and `291933b`, a simulated iPhone 18 Pro exercised nine keyboard flows across two runs. Three new cases covered a short suggestion with a long meaning, a long third option, draft placement and replacing selected text. The test service rejected any repeat request for replies or translation. Opening a clipped option, returning to the same page and reopening it required no new request. An explicit tap inserted the complete option. Cancel left the original draft unchanged, and Undo restored it after insertion or replacement. The other cases covered an isolated answer, a failed revision, an incoming translation retry, a foreign selection, screenshot placement and Spanish practice.
