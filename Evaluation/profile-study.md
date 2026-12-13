@@ -98,3 +98,31 @@ node Evaluation/profile-study-run.mjs practice
 ```
 
 With a separately authorized live run, use the same runner and reporting commands as above with stage `practice` and a fresh output file. The estimate guard for this stage is $0.04. It is not a provider billing cap.
+
+## Meaning contrasts
+
+**13 December 2026. Hold both candidates.** We need to preserve the sender’s decision even when it takes one extra word. A stronger model on every message adds delay and still made mistakes. The automatic reader helps find cases to inspect and cannot approve a release.
+
+We tested 24 pairs of fictional texts, each with one important difference in meaning. Fifteen pairs came from the existing stress set. Nine more covered the observed uncertainty and speaker failures, new paraphrases, and controls for when similar expressions mean something else. These are development and regression cases. They do not consume the 30 unseen blind preference cases.
+
+Each of the 48 sources was translated three times in a rotated order, once per configuration. Only general instructions changed for the second configuration. They ask for a silent clause check, preserving certainty as well as doubt, and extra care with conversational Spanish and Latin-script Lebanese Arabizi. The third used the same instructions on Terra. No style examples, automatic edits or additional user history were supplied. As in earlier studies, 24 mixed-language outputs had an explicit target in the harness. The app does not expose a separate Arabizi translation target.
+
+A separate Terra request saw only one output and two possible interpretations, with ambiguous and neither also available. It did not receive the source text, the answer key or the other generation. We recorded script, normalized text collisions, and disagreements on identical reader inputs separately.
+
+| Configuration | Median generation ms | Paired median added ms | Opposite reading / 48 | Unclear / 48 | Wrong script / 24 | Collapsed pairs / 24 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna control | 757 | 0 | 3 | 2 | 8 | 1 |
+| Luna with clause check | 787 | 1.5 | 1 | 0 | 5 | 0 |
+| Terra with clause check | 1,341 | 593 | 2 | 0 | 2 | 0 |
+
+**Review of the actual messages**
+
+- The control wrote the same definite “I can't go today, but I can tomorrow” for both possible and definite availability. Both candidates restored uncertainty on the first and kept the second definite.
+- The inverse problem appeared too. Both candidates introduced “probably” in the confident forecast. There was no gender in the source and both supplied “he.” The intended source certainty is a fixture assumption. Informal Spanish can make this nuanced.
+- A translation of a station pickup changed picking someone up **from** the station to taking them **to** it. The reader only checked which person drove. A correctly identified contrast cannot certify the rest of the sentence.
+- The Luna candidate used a first-person form for the addressee in the stay question. The automatic reader missed it. All three routes also had at least two mixed outputs containing non-Latin letters. A fluent reviewer is still required.
+- The reader interpreted the exact same “I told you I could transfer the money” and choices differently on separate calls. Two of the three judgments were reversed. The table retains those flags verbatim.
+
+144 generations and 144 independent readings cost an estimated $0.05539 at the [standard short-context rates](https://developers.openai.com/api/docs/pricing/) above. No request failed. The timing excludes the reader, phone and streaming. The stronger model exceeded the 500 ms added median target in this run.
+
+Reproduce with stage `meaning` in the same runner and reporter as above, without a local formatter. The runner estimates at most $0.14 for this stage. The untracked recording has SHA-256 `d441c05b56a1a4a7470538a4eaa4af875b4cd1effc7e1c5d65f543d49921dc83`. Never reroll this set until its numbers look good. Check fidelity and uncertainty with fluent readers separately from personal preference.
