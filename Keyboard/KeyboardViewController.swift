@@ -1891,6 +1891,9 @@ final class KeyboardState: ObservableObject {
             }
             let latest = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !latest.isEmpty else { return }
+            // This paste is for one reply. Closing the panel must not
+            // restore a previous copy alongside the newly chosen chat.
+            latestIncoming = nil
             replyInput = latest
             markClipboardHandled()
         }

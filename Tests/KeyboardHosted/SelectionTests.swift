@@ -138,6 +138,41 @@ private final class SelectionAI: URLProtocol {
 }
 
 final class SelectionTests: XCTestCase {
+    @MainActor func testSavedChatPasteDoesNotReviveAnOlderCopyAfterClosing() async throws {
+        let f = try HighlightFixture()
+        var person = recentPerson()
+        person.add(.them, "Are the doors open?", language: .en)
+        let store = SavedChatStore.keychain
+        defer { try? store.remove(id: person.id); f.close() }
+        try store.save(person)
+        let old = "Coffee at five?"
+        let latest = "Which entrance should I use?"
+        f.host.proxy.field.text = "My draft"
+        f.state.sync()
+        f.board.string = old
+        f.state.openClipboardIfEnabled()
+        XCTAssertEqual(f.state.latestIncoming, old)
+        XCTAssertFalse(f.state.showsInlineReplies)
+
+        f.state.openReply()
+        f.state.loadSavedChats()
+        f.board.string = latest
+        XCTAssertTrue(f.state.acceptsPaste(f.state.pasteRevision))
+        f.state.reply(to: latest, savedChat: person.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.replyAnchorText, latest)
+        f.state.backToKeys()
+        XCTAssertNil(f.state.latestIncoming)
+        f.state.openReply()
+        XCTAssertNil(f.state.replyInput)
+        XCTAssertEqual(f.state.preferredChat?.id, person.id)
+        f.state.reply(savedChat: person.id)
+        try await f.settle { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.state.chat.replyContext?.turns, person.thread.turns)
+        XCTAssertFalse(f.requests.contains { $0.contains(old) })
+        XCTAssertEqual(f.host.proxy.field.text, "My draft")
+    }
+
     @MainActor func testPasteReviewKeepsExplicitChoiceButRejectsANewNamesake() async throws {
         for addedDuringReview in [true, false] {
             let f = try HighlightFixture()
