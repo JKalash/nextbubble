@@ -192,11 +192,11 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     assert.equal((await db.status(token)).billingVerificationPending,undefined)
   })
   await t.test('a valid grant delivers a reply before a stalled recheck and drains the late refund',async()=>{
-    const stall=Promise.withResolvers()
+    const stall=Promise.withResolvers(), checking=Promise.withResolvers()
     const content=JSON.stringify({read:'Invitation',next_move:'Decide',
       replies:['let me check','sounds good','no thanks'].map(reply=>({style:'Option',reply,meaning:''}))})
     let checks=0
-    const billing=sandboxBilling(pool,config,async()=>{checks++;return stall.promise})
+    const billing=sandboxBilling(pool,config,async()=>{checks++;checking.resolve();return stall.promise})
     const server=api({db:store(pool,master,{...limits,revenueCat:billing}),identity,plus,revenueCat:billing,
       generate:async()=>Response.json({choices:[{finish_reason:'stop',message:{content}}]})})
     server.listen(0,'127.0.0.1')
@@ -210,6 +210,11 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
       const result=await assist()
       assert.equal(result.status,200)
       assert.match(await result.text(),/let me check/)
+      // Even the database claim is asynchronous. Delivery and the start
+      // of the provider call can arrive in either order. Both must happen
+      // while the proof is stalled, and shutdown must still drain it.
+      await Promise.race([checking.promise,
+        delay(1800,null,{ref:false}).then(()=>assert.fail('provider check did not start'))])
       assert.equal(checks,1)
       let stopped=false
       const closing=server.shutdown().then(()=>{stopped=true})

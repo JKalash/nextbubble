@@ -12,12 +12,16 @@ import {providerBudget,revenueCatProvider} from './revenuecat-provider.mjs'
 
 // Deliberate synchronization stress, not a forecast of the normal subscriber mix.
 // All accounts have one free use. Every second use requires fresh Plus access.
-if (process.env.BILLING_BENCH==='1') test('10,000 QA subscribers at the verification boundary',{timeout:240000},async t=>{
+const mixed=process.env.BILLING_PAIRED_BENCH==='1'
+if (mixed || process.env.BILLING_BENCH==='1') test(mixed ? '10,000 paired keyboard copies on two replicas'
+  : '10,000 QA subscribers at the verification boundary',{timeout:240000},async t=>{
   const host=process.env.NB_TEST_SOCKET
   assert.match(host,/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/)
   const n=10000, parallel=32
   // Only the artificial provider reports this rate. No live quota is assumed.
   const elevated=process.env.BILLING_CONFIRMED_BENCH==='1'
+  if (mixed) assert.ok(!elevated && process.env.BILLING_BENCH!=='1','run paired and synchronized tests separately')
+  const sent=[], checked=new Set()
   const rpm=elevated ? 24000 : 480
   const master=randomBytes(32)
   const free={reply:1,guidance:1,translation:1}, plus={reply:3,guidance:2,translation:2}
@@ -39,6 +43,7 @@ if (process.env.BILLING_BENCH==='1') test('10,000 QA subscribers at the verifica
     }
     providerCalls++
     const id=new URL(url).pathname.split('/').at(-2)
+    if (mixed) checked.add(id)
     const now=Date.now()
     await delay(100)
     return Response.json(list([{object:'subscription',id:'sub-'+id,customer_id:id,product_id:'prodtest1',
@@ -47,8 +52,9 @@ if (process.env.BILLING_BENCH==='1') test('10,000 QA subscribers at the verifica
       entitlements:list([{object:'entitlement',id:config.entitlementID,project_id:config.projectID}])}]),
       {headers:{'RevenueCat-Rate-Limit-Current-Limit':String(rpm)}})
   }
-  const generate=async()=>{
+  const generate=async body=>{
     modelCalls++
+    if (body.stream) return new Response('data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":"stop"}]}\n\n')
     const content=JSON.stringify({read:'Invitation',next_move:'Decide',
       replies:['let me check','sounds good','no thanks'].map(reply=>({style:'Option',reply,meaning:''}))})
     return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
@@ -67,16 +73,21 @@ if (process.env.BILLING_BENCH==='1') test('10,000 QA subscribers at the verifica
     // Each burst starts with empty process caches and no confirmed quota.
     for (const pool of pools) {
       const revenueCat=sandboxBilling(pool,config,revenueCatProvider(config,synthetic,providerBudget(pool,rpm)))
-      const db=store(pool,master,{salesEnabled:false,revenueCat,free,plus,global:n*2})
+      const db=store(pool,master,{salesEnabled:false,revenueCat,free,plus,global:mixed ? n*3 : n*2})
       await db.bind({stage:'global',bundle:'org.example.offline',team:'synthetic'})
       const server=api({db,identity:{},generate,plus,revenueCat})
       servers.push(server)
       server.listen(0,'127.0.0.1')
       await once(server,'listening')
       const url='http://127.0.0.1:'+server.address().port+'/v1/assist'
-      clients.push({db,assist:token=>fetch(url,{method:'POST',
-        headers:{authorization:'Bearer '+token,'content-type':'application/json','idempotency-key':randomUUID()},
-        body:JSON.stringify({kind:'reply',primary:'en',language:'en',history:[{speaker:'them',text:'free on Friday?'}]})})})
+      clients.push({db,assist:(token,kind='reply')=>{
+        const key=randomUUID()
+        if (mixed) sent.push(key)
+        const fields=kind==='reply' ? {history:[{speaker:'them',text:'free on Friday?'}]} : {text:'Hola'}
+        return fetch(url,{method:'POST',
+          headers:{authorization:'Bearer '+token,'content-type':'application/json','idempotency-key':key},
+          body:JSON.stringify({kind,primary:'en',language:'en',...fields})})
+      }})
     }
   }
   async function batch(fn) {
@@ -92,6 +103,78 @@ if (process.env.BILLING_BENCH==='1') test('10,000 QA subscribers at the verifica
   const pool=pools[0]
   await pool.query(`UPDATE rc_access SET connected=true,subscription='sub-'||customer,plan='monthly',period='paid',
     expires_at=now()+interval '1 hour',checked_at=now()-interval '3 minutes',attempted_at=now()-interval '3 minutes'`)
+  if (mixed) {
+    // All proofs are stale. A bilingual copy uses both tools across replicas.
+    // 1 in 20 has already spent the free reply. Half of those also spent the
+    // free translation. No product mix or live quota is implied by this input.
+    await pool.query(`UPDATE rc_access SET checked_at=now()-interval '6 minutes',
+      attempted_at=now()-interval '6 minutes'`)
+    const required=new Set()
+    let seeded=0
+    await batch(async i=>{
+      if (i%20) return
+      const {db}=clients[i%2]
+      const owner=await db.account(tokens[i])
+      for (const kind of (i%40 ? ['reply'] : ['reply','translation'])) {
+        const key=randomUUID()
+        const info=await db.reserve(tokens[i],key,kind)
+        assert.equal(info.paid,false)
+        required.add(info.billingCustomerID)
+        await db.complete(owner,key)
+        seeded++
+      }
+    })
+    assert.equal(required.size,500)
+    assert.equal(seeded,750)
+    const start=performance.now(), lag=[], freeTimes=[], paidTimes=[]
+    let served=0, deferred=0
+    await batch(async i=>{
+      // Start 100 pairs per second. Vary which worker gets the paid reply.
+      const due=start+i*10
+      await delay(Math.max(0,due-performance.now()))
+      const then=performance.now()
+      lag.push(then-due)
+      const side=Math.floor(i/20)%2
+      const pair=await Promise.all(['reply','translation'].map(async(kind,j)=>{
+        const res=await clients[side^j].assist(tokens[i],kind)
+        if (res.status===503) {
+          assert.equal((await res.json()).error,'allowance_unverified')
+          return false
+        }
+        assert.equal(res.status,200)
+        if (j) assert.match(await res.text(),/Hello/)
+        else assert.match((await res.json()).choices[0].message.content,/let me check/)
+        return true
+      }))
+      if (pair.every(Boolean)) served++
+      deferred+=pair.filter(success=>!success).length
+      const times=i%20 ? freeTimes : paidTimes
+      times.push(performance.now()-then)
+    })
+    await Promise.all(servers.map(server=>server.shutdown()))
+    const percentile=values=>Math.round(values.sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1])
+    const {rows:[result]}=await pool.query(`SELECT count(*)::int AS owners,
+        sum(uses)::int AS settled,count(*) FILTER (WHERE replies<>1 OR translations<>1)::int AS incomplete
+      FROM (SELECT account,count(*) AS uses,
+          count(*) FILTER(WHERE kind='reply') AS replies,
+          count(*) FILTER(WHERE kind='translation') AS translations
+        FROM usage WHERE billable AND NOT pending AND request=ANY($1::uuid[]) GROUP BY account) pairs`,[sent])
+    const {rows:[budget]}=await pool.query(`SELECT sum(requests)::int AS spent FROM daily_budget`)
+    console.log(JSON.stringify({phase:'paired',rpm,parallel,served,deferred,providerCalls,catalogueCalls,
+      modelCalls,seeded,...result,seconds:Math.round((performance.now()-start)/100)/10,
+      dispatchP95ms:percentile(lag),freeP95ms:percentile(freeTimes),paidP95ms:percentile(paidTimes)}))
+    assert.equal(sent.length,n*2)
+    assert.equal(result.settled,modelCalls)
+    assert.equal(budget.spent,modelCalls+seeded)
+    assert.equal(served,n)
+    assert.equal(deferred,0)
+    assert.equal(result.owners,n)
+    assert.equal(result.incomplete,0)
+    assert.equal(modelCalls,n*2)
+    assert.equal(providerCalls,required.size)
+    assert.deepEqual(checked,required)
+    return
+  }
   for (const phase of ['valid','stale']) {
     if (phase==='stale') {
       await startWorkers()
