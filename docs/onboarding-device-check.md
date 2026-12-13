@@ -4,7 +4,7 @@ Start with the short pass below. Run the longer checks during the same session i
 
 ## Short acceptance pass
 
-Use a single candidate throughout. The personal build is **274** at `0ed24966d128`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
+Use a single candidate throughout. The personal build is **275** at `fb5f6cc8803c`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
 
 For a single pre-release phone session covering Apple sign-in and sponsorship, wait for the separately configured private TestFlight export. The personal build can verify the keyboard and practice experience. It cannot verify the hosted pilot. For each issue record the step, expected result and what actually happened. Omit real chats and account details.
 
@@ -13,7 +13,7 @@ For a single pre-release phone session covering Apple sign-in and sponsorship, w
 3. **Set up in one visit.** Enable the keyboard and Full Access together. Use the globe in the practice field. Copy the practice word from Notes. Try denying paste once, then retry. Confirm permanent permission separately in Settings. Defer screenshot practice and relaunch. Check that setup remembers your progress.
 4. **Type at speed.** Switch between English, emoji and NextBubble. Type with both thumbs. Try backspace, a long press and undoing autocorrection. Preview a translation, insert and undo it. Highlight only part of a line, try Polish and check the surrounding words.
 5. **Test context.** Use two fictional chats with similar names. A vague “yeah 😅” should prompt for context. Share a screenshot, check the last speaker and fix a line. No saved history should apply before you choose a chat. Compare **Make plans** and **Wrap it up**. Change the chat or draft while an answer loads. An old answer must never overwrite it.
-6. **Check control.** With edit learning on, insert a suggestion, change a word and pause for two seconds. Inspect it in **Your voice** and delete it. Try a change with a number, then one with learning off. Neither should be kept. Leave messages unsent if you prefer. Test bulk deletion only on a disposable profile.
+6. **Check control.** With edit learning on, insert a suggestion, change a word and pause for two seconds. Inspect it in **Your voice** and delete it. Try adding a reply to a draft that already has text. Edit the new words. Only the reply and your change should appear in its saved pair. Try a change with a number, then one with learning off. Neither should be kept. Leave messages unsent if you prefer. Test bulk deletion only on a disposable profile.
 
 ### Hosted pilot only
 
