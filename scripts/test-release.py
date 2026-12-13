@@ -166,6 +166,52 @@ class ArchiveTests(unittest.TestCase):
                 self.assertIn("Unexpected fixture, billing or developer API code", self.check())
             executable.write_bytes(b"fixture")
 
+    def test_both_artifacts_reject_server_credentials_without_echoing_them(self):
+        from bundle_resources import inspect_resources
+        secret = "sk_" + "fictional" * 4
+        for parent in (self.app, self.keyboard, self.share):
+            for name, data in [
+                ("Options.plist", plistlib.dumps({"nested":[{"note":"é " + secret}]}, fmt=plistlib.FMT_BINARY)),
+                ("Values.json", ('{"value":"\\u0073' + secret[1:] + '"}').encode()),
+                ("Embedded", b"\x00" + secret.encode() + b"\x00"),
+                ("Extra.txt", b"REVENUECAT_WEBHOOK_SECRET=fictional"),
+                ("Other.plist", plistlib.dumps({"OPENAI_API_KEY":"fixture"})),
+                (".env.staging", b""),
+                ("Notes.md", b"-----BEGIN PRIVATE KEY-----"),
+                ("Settings.xcconfig", b""),
+            ]:
+                path = parent / name
+                path.write_bytes(data)
+                self.assertIn("Unexpected private resource", self.check())
+                self.assertEqual(inspect_resources(self.app, purchase=True), {"Unexpected private resource"})
+                path.unlink()
+
+    def test_storekit_event_names_are_not_a_secret_prefix_exemption(self):
+        from bundle_resources import inspect_resources
+        resource = self.app / "fixture"
+        resource.write_bytes(b"sk_receipt_request_started\0sk_receipt_request_finished")
+        self.assertEqual(inspect_resources(self.app, purchase=True), set())
+        resource.write_bytes(b"sk_receipt_request_startedExtra")
+        self.assertIn("Unexpected private resource", inspect_resources(self.app, purchase=True))
+
+    def test_public_sdk_key_allowed_only_in_purchase_companion(self):
+        from bundle_resources import inspect_resources
+        p = self.app / "options.json"
+        p.write_text('{"options":["appl_synthetic"]}')
+        self.assertIn("Unexpected purchase SDK configuration", self.check())
+        self.assertEqual(inspect_resources(self.app, purchase=True), set())
+        p.rename(self.share / p.name)
+        self.assertIn("Unexpected purchase SDK configuration", inspect_resources(self.app, purchase=True))
+
+    def test_bundle_does_not_follow_external_files_or_skip_malformed_config(self):
+        from bundle_resources import inspect_resources
+        path = self.keyboard / "services.json"
+        path.write_text("{")
+        self.assertIn("Could not safely inspect a bundled resource", self.check())
+        path.unlink()
+        path.symlink_to(self.app.parent / "uninspected")
+        self.assertIn("Could not safely inspect a bundled resource", inspect_resources(self.app, purchase=True))
+
     def test_capture_handoff_requires_same_profile_host(self):
         path = self.share / "Info.plist"
         fields = plistlib.loads(path.read_bytes())

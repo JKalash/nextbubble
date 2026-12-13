@@ -1,5 +1,6 @@
 """Check the actual hosted app bundle before beta upload. Does not publish."""
 import argparse
+from bundle_resources import inspect_resources
 import json
 from pathlib import Path
 import plistlib
@@ -193,8 +194,7 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
     for path in app.rglob("*"):
         require("revenuecat" not in path.name.lower(), "Unexpected RevenueCat resource in the free pilot")
         require(path.suffix.lower() != ".storekit", "Unexpected test catalogue in the free pilot")
-        require(path.name not in {"VoiceBank.json","PrivateData",".env"} and
-                path.suffix not in {".p8",".key",".pem",".jsonl",".p12"}, "Unexpected private resource")
+    issues.extend(inspect_resources(app))
     return sorted(set(issues))
 
 

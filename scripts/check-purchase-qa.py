@@ -1,5 +1,6 @@
 """Inspect a Release simulator build with the synthetic settings in docs/revenuecat-sandbox.md."""
 import argparse
+from bundle_resources import inspect_resources
 from pathlib import Path
 import plistlib
 
@@ -10,6 +11,7 @@ def require(ok, message):
 
 
 def inspect(app):
+    require(not inspect_resources(app, purchase=True), "Unexpected or unreadable purchase QA resource")
     extensions = list(app.glob("PlugIns/*.appex"))
     require(len(extensions) == 2, "Expected both extensions")
     expected = {"org.example.nextbubble.purchaseqa" + suffix for suffix in ("", ".keyboard", ".capture")}
@@ -22,7 +24,9 @@ def inspect(app):
                 "Unexpected bundle identifier")
         expected.remove(identifier)
         settings = {key: value for key, value in info.items() if key.startswith("NBRevenueCat")}
-        binary = (bundle / info["CFBundleExecutable"]).read_bytes()
+        executable = bundle / info["CFBundleExecutable"]
+        require(executable.parent == bundle and executable.is_file(), "Invalid bundle executable")
+        binary = executable.read_bytes()
         if bundle == app:
             require(settings == fixture, "Expected only synthetic QA settings")
             require(all(marker in binary for marker in (b"RevenueCatSandbox", b"api.revenuecat.com",
