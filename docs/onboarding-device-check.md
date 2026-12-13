@@ -4,7 +4,7 @@ Start with the short pass below. Run the longer checks during the same session i
 
 ## Short acceptance pass
 
-Use a single candidate throughout. The personal build is **284** at `4d84e6540425`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
+Use a single candidate throughout. The last installed personal build was **284** at `4d84e6540425`. The new companion needs a later build. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **How do I…? → Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
 
 For a single pre-release phone session covering Apple sign-in and sponsorship, wait for the separately configured private TestFlight export. The personal build can verify the keyboard and practice experience. It cannot verify the hosted pilot. For each issue record the step, expected result and what actually happened. Omit real chats and account details.
 
@@ -14,7 +14,7 @@ For a single pre-release phone session covering Apple sign-in and sponsorship, w
 4. **Type at speed.** Switch between English, emoji and NextBubble. Type with both thumbs. Try backspace, a long press and undoing autocorrection. For the translation check, use a fictional chat in another language. Try writing “I might be free after work but don’t wait for me” in your own words. See if you can preview the result, insert and undo it without leaving the chat. Record any hesitation or switch to another app. Leave language accuracy to a fluent reviewer. Highlight only part of a line, try Polish and check the surrounding words.
 5. **Test context.** Use two fictional chats with similar names. A vague “yeah 😅” should prompt for context. Share a screenshot, check the last speaker and fix a line. No saved history should apply before you choose a chat. In an English chat, try “I’d like to see you again but I’m not looking for anything serious.” Compare **Make plans** and **Wrap it up**. Would you keep a suggestion, edit it, write your own or leave it there? Change the chat or draft while an answer loads. An old answer must never overwrite it.
    - With English as your primary language, share a fresh two-line screenshot. Use “alguna novedad con la persona que te gusta?” as your message and “tengo una cita” as theirs. Check the speakers and open the replies without attaching a saved chat. When **Meaning in context** appears, expand it. The translation stays visible, the interpretation is labelled **One possible reading**, and the text field stays empty. Record if the option is missing. You only need to check the controls.
-6. **Check control.** With edit learning on, insert a suggestion, change a word and pause for two seconds. Inspect it in **Your voice** and delete it. Try adding a reply to a draft that already has text. Edit the new words. Only the reply and your change should appear in its saved pair. Try a change with a number, then one with learning off. Neither should be kept. Leave messages unsent if you prefer. Test bulk deletion only on a disposable profile.
+6. **Check control.** With edit learning on, insert a suggestion, change a word and pause for two seconds. Inspect it in **What it knows** and delete it. Try adding a reply to a draft that already has text. Edit the new words. Only the reply and your change should appear in its saved pair. Try a change with a number, then one with learning off. Neither should be kept. Leave messages unsent if you prefer. Test bulk deletion only on a disposable profile.
 
 ### Hosted pilot only
 
@@ -36,7 +36,9 @@ Only use these with the corresponding signed candidates. Keep the personal insta
 
 ## Walkthrough
 
-- [ ] Start in Airplane Mode. Lucía’s invitation plays through to the sent bubble. Only Welcome offers **Skip to setup**.
+- [ ] Start in Airplane Mode. Open Lucía. Copy, choose a sample, check the Spanish, undo and keep your English. Send in practice. Try one more turn and confirm the preview ends there.
+- [ ] In Sam’s example correct the speaker, exclude the door code and decline saved history. For Dani, choose a decision and browse three wordings. Edit before sending. Verify none of these examples change your real clipboard or learning.
+- [ ] Choose **Just look around first**. Look up “highlight” with **Find something**. Check **What it does** has separate learning controls. **What it needs** shows what remains. Open **How do I…?** and try one lesson. Return to Welcome via **Replay the tour** and choose **Show me how it works**.
 - [ ] Copy Noor’s last message, browse all three replies, pick one and send it. Restart the app in the next lesson. It should reopen that lesson.
 - [ ] Guess Marta’s request before seeing its meaning. Insert a suggestion. The English explanation stays out of the draft.
 - [ ] Choose your own wording. Check **Use**, **Undo** and **Keep mine**. Confirm that Undo restores the original English.
@@ -63,7 +65,7 @@ Only use these with the corresponding signed candidates. Keep the personal insta
 
 ## Private views after setup
 
-- [ ] Open **Privacy and data** on a fresh install. Check that crash and usage sharing both start off. Local measurement must work with both off. If configured for testing, enable usage sharing alone and verify **Share these three counts** appears with local measurement. Check that counts reach the test project only after tapping. Turn sharing off again and check that local measurement still works. Record disabled integrations as unverified. Follow the [operator checks](integrations.md) for event and crash delivery.
+- [ ] Open **What it does → Privacy and data** on a fresh install. Check that crash and usage sharing both start off. Local measurement must work with both off. If configured for testing, enable usage sharing alone and verify **Share these three counts** appears with local measurement. Check that counts reach the test project only after tapping. Turn sharing off again and check that local measurement still works. Record disabled integrations as unverified. Follow the [operator checks](integrations.md) for event and crash delivery.
 - [ ] Using only fictional messages on a hosted test account, open a saved conversation, its wording editor and a screenshot review in turn. Check the app switcher hides the text. After the keyboard detects a session ending, confirm the prior view closes, Home offers sign-in and the previous name and messages are gone. Repeat with VoiceOver. Repeat while replaying a signed-in practice chat. The practice should close when the keyboard invalidates the login.
 - [ ] While signed in, choose a few details for a group draft. Interrupt connectivity and retry. Confirm the same details stay selected, the private reason remains excluded and no draft is copied until you choose one.
 
@@ -71,11 +73,11 @@ Only use these with the corresponding signed candidates. Keep the personal insta
 
 - [ ] With Full Access granted and NextBubble previously active in another app, start a new practice chat. Check that the scene, offline draft and final rewrite use the system keyboard. Selecting an unsent rewrite must not offer keyboard translation or create a live request. In keyboard setup, verify the globe allows NextBubble. Reopen practice after setup and check the same fields again.
 
-- [ ] With learning enabled, try two distinct edits of a reply or Polish result from “let me” to “lemme”, changing only those words. Check a later eligible result and then remove one edit in **Your voice**. The local replacement should stop. The model may still use the same word on its own. This check does not apply to translation.
+- [ ] With learning enabled, try two distinct edits of a reply or Polish result from “let me” to “lemme”, changing only those words. Check a later eligible result and then remove one edit in **What it knows**. The local replacement should stop. The model may still use the same word on its own. This check does not apply to translation.
 
-- [ ] On a disposable profile with the changes after 284, keep a practice correction and a separate keyboard edit. Forget practice in **Your voice**. Relaunch and verify only the keyboard edit remains. When a spelling is learned, compare its distinct draft count with the supporting edit count in the confirmation. Cancel first. If you confirm, only supporting edits should disappear. The same edits can support several spellings.
+- [ ] On a disposable profile with the changes after 284, keep a practice correction and a separate keyboard edit. Forget practice in **What it knows**. Relaunch and verify only the keyboard edit remains. When a spelling is learned, compare its distinct draft count with the supporting edit count in the confirmation. Cancel first. If you confirm, only supporting edits should disappear. The same edits can support several spellings.
 
-- [ ] If two different suggestions in a mixed Arabizi conversation contain “habibi”, shorten only that word to “hbb” in both, pausing for two seconds each time. Check **Your voice** for the shortcut. A later mixed reply containing the same word should use the shortcut. Mark this untested if the words never occur. No need to ask the AI repeatedly.
+- [ ] If two different suggestions in a mixed Arabizi conversation contain “habibi”, shorten only that word to “hbb” in both, pausing for two seconds each time. Check **What it knows** for the shortcut. A later mixed reply containing the same word should use the shortcut. Mark this untested if the words never occur. No need to ask the AI repeatedly.
 
 - [ ] Give a fictional contact two style examples that mention a place and meeting later. Ask for replies to a separate vague delay with no agreed plans. Check that the suggestions keep the tone without copying the venue or promising a meeting. If languages differ, verify the explanation is readable in your own language. Ask a fluent reviewer to check the other language separately.
 
@@ -85,7 +87,7 @@ Only use these with the corresponding signed candidates. Keep the personal insta
 - [ ] With an existing draft, copy one fictional message, then use Paste on a saved conversation for a different message. Return to the keys and reopen replies. The first message must stay gone. Check that the draft survived.
 - [ ] In the same English session, copy “Any chance you could cover my Saturday shift?” and open the pencil beside the reply goals. Try “Say no kindly.” All three options should decline without an invented excuse, promise to check, or offer to work another day. Change **Your direction** to “Decline Saturday and offer Sunday.” All three should now offer Sunday. Check any advice agrees. No need to send a message.
 
-- [ ] When available, remove only the trailing reaction from two different suggestions in one language. Pause for the edits to register. Check **Your voice** → the language → **Suggest fewer emoji**. Pause learning, resume, then delete one of the two edits. With no other evidence, the hint must disappear and stay gone after relaunch. Skip if no suitable suggestions appear.
+- [ ] When available, remove only the trailing reaction from two different suggestions in one language. Pause for the edits to register. Check **What it knows** → the language → **Suggest fewer emoji**. Pause learning in **What it does**, resume, then delete one of the two edits. With no other evidence, the hint must disappear and stay gone after relaunch. Skip if no suitable suggestions appear.
 
 ## Simulator rehearsal
 

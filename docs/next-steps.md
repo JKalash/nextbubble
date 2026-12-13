@@ -17,7 +17,8 @@ Keep Lebanese Arabizi as a separate stress test for code-switching, script and s
 
 ## Quiet companion follow-up · local changes after 284
 
-- [Quiet companion](quiet-companion/README.md) at `02f4cf7` gives the writer three different first moves, one optional follow-up and a direct route to their allowance and plan. It is an interactive design study. The native app still uses its existing visual design. Translation previews use scripted examples. The earlier certainty check is out. Activity and billing remain simulated.
+- [Quiet companion](quiet-companion/README.md) is now in the native app. Home and account landed in `570168e`, three interactive first conversations in `5511f40`, and the type, dark appearance and concealed message previews in `d684739`. The first three examples are offline. Live practice is a separate choice. See the [phone checklist](onboarding-device-check.md) for a single acceptance session on a build after 284.
+- Home points to the next unfinished check. **What it knows** holds evidence and saved context. **What it does** controls automatic help and learning. **What it needs** checks setup and access. **Account & plan** owns sign-in, allowances and plan status. No purchase is required to try the examples.
 - The personal and hosted reply instructions now distinguish a polite refusal from an explicit counteroffer. Validate the generated options in the existing English phone check. The translation path is unchanged.
 - Forgetting practice removes practice corrections as well as votes and patterns from the current profile. Automatic expiry still ages each correction separately. The spelling list groups accepted changes by distinct draft and can remove their supporting edits together after confirmation. A change to the supporting set requires a fresh confirmation.
 
