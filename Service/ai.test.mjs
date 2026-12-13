@@ -154,7 +154,7 @@ test('mixed reply style cannot supply plans and applies only to the reply field'
     assert.doesNotMatch(rules,/on se voit|3layye|Use my wording and examples first/)
     assert.match(rules,/without examples or personal/)
     assert.match(rules,/plans, times, participants or promises/)
-    assert.match(rules,/every reply.*established mix/)
+    assert.match(rules,/established mix across the options.*can stay in one language/)
     assert.match(rules,/read, next_move, style and all nonempty meanings in French only/)
     assert.match(rules,/nonempty plain-language meaning for every option in French/)
     assert.match(completion({...message,primary:'en',personal:[]}).messages[0].content,/If unknown, prefer English/)

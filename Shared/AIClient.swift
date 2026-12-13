@@ -345,7 +345,7 @@ struct AIClient {
     static let mixedRule = "The incoming message may mix Lebanese Arabizi with English or French. "
         + "Read consecutive bubbles from the same person together. Preserve times and negation across message breaks. "
         + "Read digits inside words as possible Arabic sounds. "
-        + "If my own messages or personal samples consistently mix languages, write every reply in that established mix using Latin script. "
+        + "If my own messages or personal samples mix languages, reflect that established mix across the options in Latin script. A short reply can stay in one language. Follow explicit language requests. "
         + "Their language alone cannot establish mine. If unknown, prefer my base language. Never force a dialect or endearment."
 
     static let guidanceRule = "I asked for help thinking this through. In read, separate what they explicitly said "

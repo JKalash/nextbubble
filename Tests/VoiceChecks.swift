@@ -289,7 +289,7 @@ struct VoiceChecks {
                   !rules.contains("Use my wording and examples first") &&
                   rules.contains("plans, times, participants or promises"),
                   "Manual wording stays separate from plans (planning \(planFirst), guidance \(guidance))")
-            check(rules.contains("every reply") && rules.contains("established mix") &&
+            check(rules.contains("established mix across the options") && rules.contains("can stay in one language") &&
                   rules.contains("nonempty") && rules.contains("French only"),
                   "Each mixed draft has a separate French meaning (planning \(planFirst), guidance \(guidance))")
             if planFirst {
