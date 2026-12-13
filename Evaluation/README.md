@@ -52,3 +52,19 @@ Signed-in exercises use `practice` and sponsored introductions use `sponsored`. 
 ## Automated Promptfoo runs
 
 `npm ci --prefix Evaluation --ignore-scripts` installs the pinned evaluation tool (Node 24.15+ within the 24 series, or another supported version). `npm run eval:smoke --prefix Evaluation` checks all 22 production request contracts without a key. `NEXTBUBBLE_LIVE_EVAL=1 npm run eval:live --prefix Evaluation` runs generation and model-graded rubrics with `OPENAI_API_KEY` from the environment and incurs provider charges. See [configuration, privacy and limitations](../docs/integrations.md#promptfoo).
+
+### Review a previous live run offline
+
+Each new paid run writes a fresh `promptfoo/generated/live-*/results.json` file. Keep the original result, including failures. To inspect an earlier run without sending anything, provide its local report path. For example, from the repository root with the initial baseline present
+
+```sh
+work=$(mktemp -d)
+node Evaluation/promptfoo/replay.mjs Evaluation/promptfoo/generated/live-results.json "$work/first.json"
+```
+
+Omit the last argument to print counts and case IDs only. The optional new file contains the synthetic answers without ratings for the blind review above. Replay a different run to `"$work/second.json"` before grading. The importer requires one result for every original story and checks the embedded scenario and expectation. Do not mix runs with changed fixtures.
+
+- **Original verdict** records the original judge and checks. Changing the rubric does not rescore an old run.
+- **Contract failures** use the current deterministic rules. A failed request counts as missing. A forbidden reply remains visible to a blind reviewer.
+- **Review flags** highlight potential changes in time, four consecutive words shared with a style sample, unresolved alternatives and phrases about the chat interface. Inspect these in context. A familiar greeting can be a good match. A copied commitment may be a serious mistake. These signals never change the grade.
+- **Ready to send** comes from fluent blind review. Distinguish a draft worth sending unchanged from an accurate draft that still needs editing. Never interpret local insertion counts as confirmed sends.
