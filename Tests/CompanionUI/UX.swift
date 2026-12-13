@@ -130,6 +130,7 @@ import XCTest
             app.buttons["voice.send"].tap()
         }
         XCTAssertTrue(ready.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Them. a las siete sí, te va bien?"].waitForExistence(timeout: 4))
         let draft = "let me check"
         field.tap()
         field.typeText(draft)
@@ -137,6 +138,7 @@ import XCTest
         finish.tap()
         let cancel = app.alerts.buttons["Keep editing"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 4))
+        shot("PracticeUnsent")
         cancel.tap()
         XCTAssertEqual(field.value as? String, draft)
         XCTAssertTrue(app.staticTexts["2 of 3"].exists)
@@ -448,9 +450,52 @@ import XCTest
         XCTAssertTrue(app.staticTexts["should I invite jake?"].waitForExistence(timeout: 4))
         tap("Done")
     }
+    func testWordingStaysWithOneOfTwoChatsNamedAlex() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "namesakes-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchEnvironment["SEED_NAMESAKES"] = "1"
+        let line = "yess bring the guitar"
+        let example = app.staticTexts[line]
+        let forget = app.buttons["Forget example " + line]
+        func openChat(_ clue: String) {
+            launch(true)
+            tap("Your voice")
+            let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Alex' AND label CONTAINS %@", clue)).firstMatch
+            if !row.waitForExistence(timeout: 3) || !row.isHittable { app.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 4))
+            row.tap()
+            XCTAssertTrue(app.buttons["Add example"].waitForExistence(timeout: 4))
+        }
+
+        openChat("rehearsing")
+        app.launchEnvironment["SEED_NAMESAKES"] = nil
+        let input = app.descendants(matching: .any)["Something you’d say to Alex"].firstMatch
+        input.tap()
+        input.typeText(line)
+        app.buttons["Add example"].tap()
+        XCTAssertTrue(example.waitForExistence(timeout: 4))
+        app.terminate()
+
+        openChat("contract")
+        XCTAssertFalse(example.exists)
+        XCTAssertFalse(forget.exists)
+        app.terminate()
+
+        openChat("rehearsing")
+        XCTAssertTrue(forget.waitForExistence(timeout: 4))
+        shot("PerPerson")
+        forget.tap()
+        XCTAssertTrue(example.waitForNonExistence(timeout: 4))
+        app.terminate()
+        openChat("rehearsing")
+        XCTAssertFalse(example.exists)
+        XCTAssertFalse(forget.exists)
+    }
+
     func testHostedAccountUnavailable() {
         launch(true)
         tap("Settings")
+        XCTAssertTrue(app.switches["Automatic suggestions"].firstMatch.waitForExistence(timeout: 4))
+        shot("Settings")
         app.openAccountRow()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'configured in this build'")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.secureTextFields.firstMatch.exists)

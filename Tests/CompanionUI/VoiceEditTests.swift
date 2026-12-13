@@ -1,6 +1,13 @@
 import XCTest
 
 @MainActor final class VoiceEditTests: XCTestCase {
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIApplication().screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testInspectPauseAndDeleteReactionPreference() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -24,10 +31,7 @@ import XCTest
         XCTAssertTrue(hint.waitForNonExistence(timeout: 3))
         toggle.tap()
         XCTAssertTrue(hint.waitForExistence(timeout: 3))
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "VoiceEditPreference"
-        shot.lifetime = .keepAlways
-        add(shot)
+        shot("VoiceEditPreference")
         app.buttons["Delete edit"].firstMatch.tap()
         XCTAssertTrue(hint.waitForNonExistence(timeout: 3))
         app.terminate()

@@ -26,6 +26,17 @@ final class AccountFixture: URLProtocol {
             UserDefaults.standard.set(false, forKey: "companionSeenDemo")
             UserDefaults.standard.set(false, forKey: "onboardingSetupActive")
         }
+        if host.hasPrefix("namesakes-") {
+            precondition(LiveSession.current() == nil)
+            if ProcessInfo.processInfo.environment["SEED_NAMESAKES"] == "1" {
+                for line in ["Are we still rehearsing?", "Did the contract arrive?"] {
+                    var chat = SavedChat(name: "Alex")
+                    chat.add(.them, line, language: .en)
+                    try! SavedChatStore.keychain.save(chat)
+                }
+            }
+            return
+        }
         if host.hasPrefix("reaction-edits-") {
             precondition(LiveSession.current() == nil)
             if ProcessInfo.processInfo.environment["SEED_EDITS"] == "1" {
@@ -208,6 +219,28 @@ final class AccountFixture: URLProtocol {
                 }
             } else {
                 precondition(action == "partner" && input["draft"] as? String == "")
+                // The next fictional turn depends on the conversation the app
+                // actually submitted. A missing or misattributed line must fail.
+                switch history.last?["text"] {
+                case nil:
+                    precondition(history.isEmpty)
+                case "meet at 6":
+                    precondition(history.last?["speaker"] == "me")
+                    value = ["text1":"a las seis sigo en el curro", "meaning1":"I’m still at work at six"]
+                case "maybe 7":
+                    precondition(history.last?["speaker"] == "me" && history.map { $0["text"] } ==
+                        ["sigues por aquí?", "meet at 6", "a las seis sigo en el curro", "maybe 7"])
+                    value = ["text1":"a las siete sí, te va bien?", "meaning1":"seven works for me, does that suit you?"]
+                case "igual luego":
+                    precondition(history.last?["speaker"] == "assisted")
+                    value = ["text1":"vale, voy saliendo?", "meaning1":"ok, should I head out?"]
+                case "can u wait":
+                    precondition(history.last?["speaker"] == "me" && history.map { $0["text"] } ==
+                        ["sigues por aquí?", "igual luego", "vale, voy saliendo?", "can u wait"])
+                    value = ["text1":"sí, avísame cuando sepas", "meaning1":"sure, let me know when you know"]
+                default:
+                    preconditionFailure("Unexpected fictional conversation")
+                }
             }
             let content = String(decoding: try! JSONSerialization.data(withJSONObject: value), as: UTF8.self)
             send(["choices":[["message":["content":content]]]])
