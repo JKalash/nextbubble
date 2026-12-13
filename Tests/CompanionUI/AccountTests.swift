@@ -485,6 +485,29 @@ import XCTest
         XCTAssertTrue(app.buttons["Simulate sign-in"].waitForExistence(timeout:5))
     }
 
+    func testLoginExpiresWhileAccountStaysOpen() {
+        openAccount("loginexpiry")
+        let testerID = app.descendants(matching: .any)["Tester ID"].firstMatch
+        let identifier = app.staticTexts["01234567-1234-4567-89ab-cdef12345678"]
+        testerID.tap()
+        XCTAssertTrue(identifier.waitForExistence(timeout: 3))
+
+        // Stay on the page. No refresh, backgrounding or account request.
+        XCTAssertTrue(app.buttons["Simulate sign-in"].waitForExistence(timeout: 13))
+        XCTAssertTrue(app.staticTexts["Your session ended. Sign in again to use live replies."].exists)
+        XCTAssertFalse(identifier.exists)
+        XCTAssertFalse(testerID.exists)
+        XCTAssertFalse(app.staticTexts["Reply requests, 3 of 10 left"].exists)
+        XCTAssertFalse(app.buttons["Delete account"].exists)
+        XCTAssertFalse(consent.exists)
+        assertNoSales()
+
+        tap("Simulate sign-in")
+        XCTAssertTrue(consent.waitForExistence(timeout: 5))
+        XCTAssertEqual(consent.value as? String, "0")
+        XCTAssertFalse(identifier.exists)
+    }
+
     func testRevocation() {
         openAccount("revoke")
         tap("Refresh allowance")

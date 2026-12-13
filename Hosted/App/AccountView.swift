@@ -176,6 +176,47 @@ struct AccountView: View {
     #endif
     @Environment(\.colorScheme) private var appearance
 
+    // Home suspends its profile watcher here. While a sign-in, purchase or
+    // deletion is in flight, that operation owns the transition instead.
+    private var watchedToken: String? {
+        phase == .active && !busy ? session?.token : nil
+    }
+
+    private func watchLogin() async {
+        guard let token = watchedToken else { return }
+        while !Task.isCancelled, watchedToken == token {
+            // Snapshot before checking the token so an extension revoking
+            // access between those reads cannot leave us watching the guest.
+            let owner = try? Vault.captureContext()
+            let active = LiveSession.current()
+            if active?.token != token {
+                session = active
+                attempt = nil
+                carry.clear()
+                chooseMode = false
+                confirmErase = false
+                confirmDelete = false
+                deleteTarget = nil
+                deletionUnconfirmed = false
+                checkedPilot = false
+                message = nil
+                if active == nil, LiveService.ready {
+                    // Changing session cancels the watcher. Let the usual
+                    // account operation prepare the new sign-in challenge.
+                    run {
+                        try await load()
+                        if session == nil { message = "Your session ended. Sign in again to use live replies." }
+                    }
+                }
+                return
+            }
+            do {
+                if let owner { try await owner.waitForChange() }
+                else { try await Task.sleep(for: .seconds(1)) }
+            } catch { return }
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -205,9 +246,19 @@ struct AccountView: View {
         .background(Quiet.paper.ignoresSafeArea())
         .tint(Quiet.teal)
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: watchedToken) { await watchLogin() }
         .onChange(of:session?.token, initial:true) { previous, current in
             if previous != nil && previous != current {
                 proposedMode = nil
+                offerAll = false
+                #if NEXTBUBBLE_SALES || NEXTBUBBLE_REVENUECAT
+                manage = false
+                #endif
+                #if NEXTBUBBLE_SALES
+                product = nil
+                storeMessage = nil
+                awaitingDelivery = false
+                #endif
                 #if NEXTBUBBLE_REVENUECAT
                 RevenueCatSandbox.shared.clear()
                 #endif

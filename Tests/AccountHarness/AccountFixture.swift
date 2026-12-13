@@ -439,6 +439,11 @@ final class AccountFixture: URLProtocol {
                                      "expiresAt":formatter.string(from:Date().addingTimeInterval(3600)),
                                      "verifiedUntil":formatter.string(from:Date().addingTimeInterval(4))]
         }
+        if host.hasPrefix("loginexpiry-") {
+            account.removeValue(forKey:"productID")
+            account["pilotEligible"] = true
+            account["expires"] = formatter.string(from:Date().addingTimeInterval(8))
+        }
         if host.hasPrefix("pilot-") {
             account.removeValue(forKey:"productID")
             account["pilotEligible"] = true
