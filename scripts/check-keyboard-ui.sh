@@ -4,18 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 device=${1:?Specify a dedicated iPhone simulator UDID}
-# Xcode serializes cases within one suite, but two invocations can replace
-# one another's app mid-gesture. Keep an advisory lock for this simulator.
-[[ "$device" =~ ^[0-9a-fA-F-]+$ ]] || { echo "Expected a simulator UDID" >&2; exit 2; }
-lock=$(printf '%s' "$device" | tr '[:lower:]' '[:upper:]')
-exec 9>>"${TMPDIR:-/tmp}/nextbubble-ui-$lock.lock"
-python3 - <<'PY'
-import fcntl
-try:
-    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
-except BlockingIOError:
-    raise SystemExit("Keyboard UI tests already running on this simulator")
-PY
+source scripts/lock-simulator.sh "$device"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir "$out/Host"

@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 device=${1:?Specify a dedicated iPhone simulator UDID}
+source scripts/lock-simulator.sh "$device"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 cp -R App CaptureShare Hosted Keyboard Shared Tests/CompanionUI project.yml hosted.yml "$out/"

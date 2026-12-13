@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 device=${1:?Specify the UDID of an iPhone simulator}
+source scripts/lock-simulator.sh "$device"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir "$out/Host"

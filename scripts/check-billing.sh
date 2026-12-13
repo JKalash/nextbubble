@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 device=${1:?Specify the UDID of a disposable iPhone simulator}
 [[ "$device" =~ ^[0-9A-Fa-f-]{36}$ ]] || exit 1
+source scripts/lock-simulator.sh "$device"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 cp -R App Shared Hosted Tests/Billing "$out/"
