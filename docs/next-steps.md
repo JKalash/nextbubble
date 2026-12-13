@@ -6,7 +6,7 @@ The current decisions below supersede the original beta sketch. Start with a con
 
 ## Development build under test
 
-Personal development build **280**, source `e051ff213f9e`, tagged locally as `iphone-build-280`. The app and both extensions carry that revision. The signed copy is saved locally and has not been installed. Public deployment, pricing, trial offers and production translation changes are on hold.
+Personal development build **281**, source `39abb4b886f8`, tagged locally as `iphone-build-281`. The app and both extensions carry that revision. The signed copy is saved locally and has not been installed. Public deployment, pricing, trial offers and production translation changes are on hold.
 
 | Phase | In this build | Remaining decision or verification |
 | --- | --- | --- |
@@ -33,6 +33,8 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 7. **Measure real usefulness.** Separate readiness, preference and fidelity. Count insertions, observed edits and approximate edit size without text in diagnostics. Measure time to first useful output, cost per insertion and repeat use. Check normal-speed typing, two thumbs, globe, emoji, autocorrection, selection and copy in real apps.
 
 ## Release and business
+
+- [Build 281 evidence](release-readiness.md#local-build-281) covers private practice fields, the unsent draft check and safer local shortcuts. The [48-source comparison](../Evaluation/profile-study.md#speaker-and-commitment-checks) found speaker, uncertainty and script errors across the tested routes. Leave the production translator unchanged. Preserve the fresh blind set for a candidate that has first cleared meaning checks.
 
 - [Build 280 evidence](release-readiness.md#local-build-280) covers the privacy fix and combined keyboard, practice and service checks. The [three-message experiment](../Evaluation/profile-study.md#three-message-practice-comparison) used only closed style labels and fictional material. The next quality gate is preserving uncertainty, speaker and language across contrasting messages. Check even the outputs that the grader accepted before asking people about style.
 

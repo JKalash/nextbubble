@@ -2,6 +2,17 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Local build 281
+
+Personal development build `iphone-build-281` at `39abb4b886f8` is signed and saved locally. The app, keyboard and share extension have matching revisions, shared Keychain access and previous device coverage. Earliest development profile expiry is 18 December 2026 at 19:32:33 UTC. No installation on a phone or upload. The unsigned hosted simulator Release package from the same commit passed structure, revision, allowance and Sentry scrubbing checks with a fictional host.
+
+- **Private practice.** The companion limits third-party keyboards to the setup exercise. This keeps private drafts and screenshot corrections out of keyboard automation. Finish asks before discarding an unfinished draft. Three simulator tests passed, including returning to the field and typing again after cancel.
+- **Installed simulator.** A fresh iOS 27.2 simulator opened the system keyboard for the private scene and switched to NextBubble with Full Access in setup. The exercise checked paste help, opening Settings, retry, and a cross-app test word. A programmatic read did not succeed. System Paste worked and earned a one-time receipt only. Sharing the fictional screenshot returned four messages. Relaunch resumed at the unconfirmed paste permission. Test actual permission prompts on the phone.
+- **Voice.** Local shortcuts in replies and Polish are more conservative in quotes and ambiguous mid-sentence phrases. Expanding one next to punctuation or emoji can retire it. Automatic correction pairs stay on the device.
+- **Translation hold.** The [48-source comparison](../Evaluation/profile-study.md#speaker-and-commitment-checks) used fictional data. One route turned tentative availability into a promise, a reader missed an incorrect speaker and the stronger model added 593 ms at the paired median. No candidate qualifies for promotion. The 45 offline evaluation tests and 22 simulated cases passed. Human preference remains unmeasured on a qualifying candidate.
+- **Regression checks.** Core, 261 voice, 1,241 typing, 61 local diagnostics, hosted inputs, analytics consent, account privacy, 27 Vision screenshots and 13 export tests passed. The PostgreSQL suite passed 147 tests with no skips. Both recovery rehearsals passed. The archive test seeded 10,000 synthetic accounts and recovered 9,998 after changes including deletions, rejecting old sessions and replayed practice requests.
+- **Still required.** Configured private EU staging, live Apple and provider checks, deployed load and recovery results, fluent review and [one consolidated iPhone session](onboarding-device-check.md). Keep sales disabled.
+
 ## Local build 280
 
 Personal development build `iphone-build-280` at `e051ff213f9e` is signed and saved locally. The app, keyboard and share extension match the requested build and revision, share the Keychain group and retain previous device coverage. Earliest development profile expiry is 18 December 2026 at 19:32:33 UTC. No installation or upload. A separate unsigned hosted simulator Release package from the same revision passed bundle checks with a fictional host. Sentry payload scrubbing passed.

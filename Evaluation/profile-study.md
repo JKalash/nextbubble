@@ -1,6 +1,6 @@
 # Personal wording experiment · 13 December 2026
 
-**Decision.** Keep production translation unchanged. Try the less expensive model with relevant writing examples in a blind review before considering model upgrades. The development cases test whether wording can change. They cannot establish preference, safety or retention. Use only material authorized for that request. Automatic correction pairs and ordinary typing stay local.
+**Decision.** Keep production translation unchanged. Across the [48-source comparison](#speaker-and-commitment-checks), even the stronger model made mistakes. Check speaker, action, uncertainty and language before running a blind preference study. The development cases show whether wording can change. They cannot establish preference, safety or retention. Use only material authorized for that request. Automatic correction pairs and ordinary typing stay local.
 
 ## What ran
 
@@ -99,7 +99,7 @@ node Evaluation/profile-study-run.mjs practice
 
 With a separately authorized live run, use the same runner and reporting commands as above with stage `practice` and a fresh output file. The estimate guard for this stage is $0.04. It is not a provider billing cap.
 
-## Meaning contrasts
+## Speaker and commitment checks
 
 **13 December 2026. Hold both candidates.** We need to preserve the sender’s decision even when it takes one extra word. A stronger model on every message adds delay and still made mistakes. The automatic reader helps find cases to inspect and cannot approve a release.
 
