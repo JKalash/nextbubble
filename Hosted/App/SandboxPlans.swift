@@ -64,6 +64,11 @@ struct SandboxPlans: View {
                             offers = try await RevenueCatSandbox.shared.load(for:current, catalog:catalog)
                         }
                     }
+                    if let daily = offers.first?.daily {
+                        Text("Plus daily allowance").bold()
+                        Text("\(daily.reply) reply requests, \(daily.guidance) second opinions and \(daily.translation) translations or Polish requests.")
+                        Text("Both plans have the same limits. Today’s usage counts toward them.").font(.footnote)
+                    }
                     ForEach(offers, id:\.sku) { offer in
                         VStack(alignment:.leading, spacing:8) {
                             Text(offer.plan == .annual ? "Annual" : "Monthly").bold()

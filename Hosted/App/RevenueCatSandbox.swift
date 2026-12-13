@@ -19,7 +19,15 @@ final class RevenueCatSandbox {
         let annualSKU: String
     }
 
+    private struct Connection: Decodable {
+        let billingCustomerID: UUID
+        let monthlySKU, annualSKU: String
+        let knownPurchase: Bool
+        let plus: Allowance
+    }
+
     struct Offer: Equatable {
+        let daily: Allowance
         enum Plan { case monthly, annual }
         let plan: Plan
         let sku: String
@@ -37,7 +45,7 @@ final class RevenueCatSandbox {
     }
 
     enum Issue: LocalizedError {
-        case unavailable, accountChanged, busy, pending, verification, changedOffer
+        case unavailable, accountChanged, busy, pending, verification, changedOffer, existingPurchase
 
         var errorDescription: String? {
             switch self {
@@ -46,7 +54,8 @@ final class RevenueCatSandbox {
             case .busy: return "Another subscription check is still running."
             case .pending: return "Your purchase is awaiting approval. Access starts after verification."
             case .verification: return "We couldn’t verify access. Try restoring purchases before buying again."
-            case .changedOffer: return "The offer changed. Reload the current prices before continuing."
+            case .changedOffer: return "The offer changed. Refresh your allowance and check the offers again."
+            case .existingPurchase: return "This account has a previous purchase. Check purchase status before continuing."
             }
         }
     }
@@ -131,7 +140,7 @@ final class RevenueCatSandbox {
         return active
     }
 
-    private func connect(_ session: LiveSession, _ catalog: Catalog, _ stamp: UUID) async throws {
+    private func connect(_ session: LiveSession, _ catalog: Catalog, _ stamp: UUID, restoring: Bool = false) async throws {
         guard let id = try current(session, stamp).account.billingCustomerID?.uuidString.lowercased(),
               catalog.publicKey.hasPrefix("appl_"), !catalog.monthlySKU.isEmpty,
               !catalog.annualSKU.isEmpty, catalog.monthlySKU != catalog.annualSKU,
@@ -142,9 +151,18 @@ final class RevenueCatSandbox {
         // Let the server record a possible vendor record before SDK activity.
         // A deleted or switched account must never start a fresh connection.
         let active = try current(session, stamp)
-        let connection: [String:UUID] = try await LiveService.call("billing/connect", data:[:], token:active.token)
-        guard connection["billingCustomerID"]?.uuidString.lowercased() == id else { throw Issue.accountChanged }
-        _ = try current(session, stamp)
+        let connection: Connection = try await LiveService.call("billing/connect", data:[:], token:active.token)
+        guard connection.billingCustomerID.uuidString.lowercased() == id else { throw Issue.accountChanged }
+        let latest = try current(session, stamp)
+        // Recover an existing subscription even if today's offer changed.
+        if !restoring {
+            guard !connection.knownPurchase else { throw Issue.existingPurchase }
+            let free = latest.account.cap, paid = connection.plus
+            guard connection.monthlySKU == catalog.monthlySKU, connection.annualSKU == catalog.annualSKU,
+                  paid == latest.account.plus, paid == session.account.plus,
+                  paid.reply >= free.reply, paid.translation >= free.translation,
+                  paid.guidance >= free.guidance, paid != free else { throw Issue.changedOffer }
+        }
         if Purchases.isConfigured {
             guard configured == catalog else { throw Issue.unavailable }
             if Purchases.shared.appUserID != id {
@@ -213,7 +231,7 @@ final class RevenueCatSandbox {
                     continue
                 }
             }
-            list.append((Offer(plan: yearly ? .annual : .monthly, sku: product.productIdentifier,
+            list.append((Offer(daily: session.account.plus, plan: yearly ? .annual : .monthly, sku: product.productIdentifier,
                                localizedPrice: product.localizedPriceString, localizedPeriod: try Self.duration(period),
                                trialDuration: trial, generation: stamp, offeringID: offering.identifier,
                                packageID: package.identifier, groupID: group,
@@ -309,6 +327,7 @@ final class RevenueCatSandbox {
         guard AppStore.canMakePayments else { throw Issue.unavailable }
         let active = try checked(session, stamp)
         if active.account.paid { return active }
+        guard active.account.plus == offer.daily else { throw Issue.changedOffer }
         guard active.account.billingVerificationPending != true,
               try Checkout.status(active) == .ready else { throw Issue.verification }
         try Checkout.verifying.save(active)
@@ -342,7 +361,7 @@ final class RevenueCatSandbox {
         defer { busy = false }
         clear()
         let stamp = generation
-        try await connect(session, catalog, stamp)
+        try await connect(session, catalog, stamp, restoring:true)
         do { _ = try await Purchases.shared.restorePurchases() }
         catch {
             _ = try checked(session, stamp)

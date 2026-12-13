@@ -1,6 +1,12 @@
 // Standalone adapter tests only. No imports of or calls to either vendor SDK.
 import Foundation
 
+struct Allowance: Codable, Equatable {
+    var reply = 100
+    var guidance = 10
+    var translation = 300
+}
+
 struct LiveSession {
     @MainActor static var active = LiveSession()
     @MainActor static func current() -> Self? { active }
@@ -12,6 +18,8 @@ struct LiveSession {
         var pilotEligible: Bool?
         var revenueCat: Bool?
         var paid = false
+        var plus = Allowance()
+        var cap = Allowance(reply:10, guidance:2, translation:40)
         var billingVerificationPending: Bool?
     }
     var token = UUID().uuidString
@@ -24,12 +32,19 @@ struct LiveSession {
     static var requests = 0
     static var override: UUID?
     static var duringCheck: (() -> Void)?
-    static func call(_ path: String, data: [String:Any], token: String) async throws -> [String:UUID] {
+    static var monthlySKU = "month"
+    static var annualSKU = "year"
+    static var known = false
+    static var limits = Allowance()
+    static func call<T:Decodable>(_ path: String, data: [String:Any], token: String) async throws -> T {
         precondition(path == "billing/connect" && data.isEmpty && token == LiveSession.active.token)
         requests += 1
         let id = override ?? LiveSession.active.account.billingCustomerID!
         duringCheck?()
-        return ["billingCustomerID":id]
+        let body: [String:Any] = ["billingCustomerID":id.uuidString, "monthlySKU":monthlySKU,
+                                  "annualSKU":annualSKU, "knownPurchase":known,
+                                  "plus":["reply":limits.reply,"translation":limits.translation,"guidance":limits.guidance]]
+        return try JSONDecoder().decode(T.self, from:JSONSerialization.data(withJSONObject:body))
     }
 }
 
@@ -241,12 +256,40 @@ struct SandboxOfferChecks {
         LiveService.override = UUID()
         await reject(.accountChanged, load)
         LiveService.override = nil
+        LiveService.monthlySKU = "wrong"
+        await reject(.changedOffer, load)
+        LiveService.monthlySKU = "month"
+        LiveService.annualSKU = "wrong"
+        await reject(.changedOffer, load)
+        LiveService.annualSKU = "year"
+        LiveService.known = true
+        await reject(.existingPurchase, load)
+        LiveService.known = false
+        LiveService.limits = first.account.cap
+        LiveSession.active.account.plus = first.account.cap
+        await reject(.changedOffer) { try await app.load(for:LiveSession.active, catalog:catalog) }
+        LiveService.limits = Allowance(reply:9)
+        LiveSession.active.account.plus = LiveService.limits
+        await reject(.changedOffer) { try await app.load(for:LiveSession.active, catalog:catalog) }
+        LiveSession.active = first
+        LiveService.limits = first.account.plus
         LiveService.duringCheck = { LiveSession.active = LiveSession() }
         await reject(.accountChanged, load)
         expect(!Purchases.isConfigured)
         LiveSession.active = first
         LiveService.duringCheck = nil
         let loaded = try await load()
+        expect(loaded.allSatisfy { $0.daily == first.account.plus })
+        LiveService.limits.reply -= 1
+        await reject(.changedOffer) { try await buy(loaded[0]) }
+        LiveService.limits = first.account.plus
+        LiveService.known = true
+        await reject(.existingPurchase) { try await buy(loaded[0]) }
+        LiveService.known = false
+        LiveService.annualSKU = "replacement"
+        await reject(.changedOffer) { try await buy(loaded[0]) }
+        LiveService.annualSKU = "year"
+        expect(sdk.transactions == 0)
         expect(loaded.map(\.sku) == ["year", "month"])
         expect(loaded.first?.trialDuration?.isEmpty == false && loaded.last?.trialDuration == nil)
         expect(sdk.appUserID == first.account.billingCustomerID?.uuidString.lowercased())
@@ -386,12 +429,16 @@ struct SandboxOfferChecks {
         expect(sdk.transactions == 4 && verifications == 1)
 
         LiveSession.active = first
+        LiveService.known = true
+        LiveService.limits.reply -= 1
         let restored = try await app.restore(for: first, catalog: catalog) { _ in
             LiveSession.active.account.paid = true
             LiveSession.active.account.revenueCat = true
             return LiveSession.active
         }
         expect(try Checkout.status(restored) == .ready && Vault.records.isEmpty)
+        LiveService.known = false
+        LiveService.limits = first.account.plus
         expect(restored.account.paid && sdk.restores == 1 && sdk.transactions == 4)
         LiveSession.active = first
         sdk.duringPurchase = nil

@@ -256,7 +256,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     if (path === 'POST /v1/billing/connect') {
       if (!revenueCat) throw new Failure(403,'store_closed')
       requireInput(Object.keys(await read(req)).length===0)
-      return json(res,await revenueCat.connect(user.incarnation))
+      return json(res,{...await revenueCat.connect(user.incarnation),plus})
     }
     if (path === 'POST /v1/billing/refresh') {
       if (!revenueCat) throw new Failure(403,'store_closed')

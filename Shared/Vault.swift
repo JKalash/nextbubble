@@ -188,7 +188,7 @@ enum Vault {
 #if NEXTBUBBLE_HOSTED
 // The app, keyboard and Share extension interpret exactly the same item. A
 // damaged credential can never silently select a previous user's storage.
-struct Allowance: Codable {
+struct Allowance: Codable, Equatable {
     let reply: Int
     let guidance: Int
     let translation: Int

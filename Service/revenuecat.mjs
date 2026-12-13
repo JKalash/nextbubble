@@ -139,9 +139,14 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       return result
     },
     async connect(profile) {
-      const {rows:[row]} = await pool.query('UPDATE rc_access SET connected=true WHERE profile=$1 RETURNING customer',[profile])
+      // A purchase from a different device may have arrived after the
+      // account screen loaded. Even a stale grant requires reconciliation.
+      const {rows:[row]} = await pool.query(`UPDATE rc_access SET connected=true WHERE profile=$1
+        RETURNING customer,subscription IS NOT NULL AS known`,[profile])
       if (!row) throw unavailable()
-      return {billingCustomerID:row.customer}
+      const sku=plan=>Object.values(products).find(item=>item.plan===plan).sku
+      return {billingCustomerID:row.customer,knownPurchase:row.known,
+        monthlySKU:sku('monthly'),annualSKU:sku('annual')}
     },
     async access(db,profile) {
       const {rows:[row]} = await db.query(`SELECT customer,plan,period,renews,expires_at,subscription IS NOT NULL AS known,

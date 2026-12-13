@@ -98,7 +98,9 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     assert.equal(await connected(),false)
     await first('billing/connect',token,{billingCustomerID:randomUUID()},400)
     assert.equal(await connected(),false)
-    assert.deepEqual(await first('billing/connect',token,{}),{billingCustomerID:customer})
+    await first('billing/connect',token,{monthlySKU:'other',plus},400)
+    assert.deepEqual(await first('billing/connect',token,{}),{billingCustomerID:customer,
+      knownPurchase:false,monthlySKU:'test.month',annualSKU:'test.year',plus})
     assert.equal(await connected(),true)
     assert.equal(lookups.length,0)
   })
@@ -126,6 +128,8 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     const active=await refresh()
     assert.equal(active.paid,true)
     assert.equal(active.remaining.reply,4)
+    assert.deepEqual(await second('billing/connect',token,{}),{billingCustomerID:customer,
+      knownPurchase:true,monthlySKU:'test.month',annualSKU:'test.year',plus})
     assert.deepEqual(active.revenueCat,{plan:'annual',period:'trial',renews:true,expiresAt:grant.expiresAt.toISOString()})
     assert.equal(JSON.stringify(active).includes('subtrial'),false)
     answers.set(customer,()=>({...grant,renews:false}))
@@ -149,6 +153,7 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
       await hook(event({type:'CANCELLATION'}),200,second)
     } finally { pending.resolve(grant) }
     await delayed
+    assert.equal((await second('billing/connect',token,{})).knownPurchase,false)
     const n=lookups.length
     await hook(update,200,second)
     assert.equal(lookups.length,n)
