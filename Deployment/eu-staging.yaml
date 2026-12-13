@@ -239,7 +239,7 @@ Resources:
           SecurityGroups: [!Ref App]
       LoadBalancers:
         - {ContainerName: nextbubble, ContainerPort: 8080, TargetGroupArn: !Ref Pool}
-  # Passive pilot diagnostics. Only the four numeric service aggregates below
+  # Passive pilot diagnostics. Only the seven numeric service aggregates below
   # become custom metrics. Do not attach account IDs or request dimensions.
   ActiveRequestsMetric:
     Type: AWS::Logs::MetricFilter

@@ -2,6 +2,25 @@
 
 This is a deployment template for a small, free pilot. No resources are provisioned by repository tests. Creating the stack incurs costs even with zero tasks. The defaults keep the API stopped until the environment is reviewed.
 
+## Cost before provisioning
+
+**Keep the stack uncreated until the network and budget are approved.** With an existing private network, budget about **$46.56 per month** for one running task and its supporting resources. Creating the stack with the API off still costs about **$34.15 per month**. For a short test, confirm that you can reuse the VPN and outbound gateway first.
+
+The estimate uses the [AWS regional price lists](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-the-aws-price-list-bulk-api-fetching-price-list-files-manually.html) for Ireland published 10–11 December 2026. Figures assume 730 hours, on-demand Linux x86 pricing, USD and no discounts or free tier. Refresh prices before provisioning.
+
+| Component | Calculation | API off | API on |
+| --- | --- | ---: | ---: |
+| [PostgreSQL](https://aws.amazon.com/rds/postgresql/pricing/) | Single-AZ db.t4g.micro at $0.017/hour plus 20 GB gp3 at $0.127/GB-month | $14.95 | $14.95 |
+| [Internal application load balancer](https://aws.amazon.com/elasticloadbalancing/pricing/) | $0.0252/hour before capacity charges | $18.40 | $18.40 |
+| [Secrets](https://aws.amazon.com/secrets-manager/pricing/) | One database and one runtime secret at $0.40 each | $0.80 | $0.80 |
+| [Fargate](https://aws.amazon.com/fargate/pricing/) | One task with 0.25 vCPU at $0.04048/vCPU-hour and 0.5 GB at $0.004445/GB-hour | $0 | $9.01 |
+| [CloudWatch](https://aws.amazon.com/cloudwatch/pricing/) | 13 standard alarms at $0.10 and seven custom metrics at $0.30 if active all month | $0 | $3.40 |
+| **Monthly subtotal** | | **$34.15** | **$46.56** |
+
+**If the network is new**, one [Client VPN](https://aws.amazon.com/vpn/pricing/) subnet association adds $73/month plus $0.05 per connection-hour. One [public NAT gateway and IPv4 address](https://aws.amazon.com/vpc/pricing/) add $38.69/month at $0.048 and $0.005 per hour, plus $0.048/GB processed. One of each brings the running subtotal to **$158.25/month**. Two of each bring it to **$269.94/month**. These are examples. The template creates neither resource.
+
+Budget separately for model calls, operator access, DNS, registry storage and scanning, load balancer capacity, traffic, logs, excess backups, CPU credits, other usage charges and tax. The 100-request daily limit cannot cap spend. Agree on a test window, an alert recipient and a cleanup owner before launch. Disabling the service leaves the database, load balancer and network bill running. Review deletion protection and retained snapshots before teardown.
+
 ## Boundaries
 
 - AWS eu-west-1 in Ireland. A private Route 53 alias resolves to an internal HTTPS application load balancer. Only the private VPN ingress security group may connect. Fargate tasks have no public IP. TLS terminates at the load balancer. The isolated hop from that balancer to the task uses HTTP on port 8080. [AWS load balancing for ECS](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/alb.html)
