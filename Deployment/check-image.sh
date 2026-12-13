@@ -153,7 +153,7 @@ function check_records() {
   remaining=$(docker exec "$database" psql -XAt -U postgres -v ON_ERROR_STOP=1 -c \
     "SELECT (SELECT count(*) FROM accounts), (SELECT count(*) FROM sessions),
             (SELECT count(*) FROM usage), (SELECT count(*) FROM pending_revocations), (SELECT sum(requests) FROM daily_budget)")
-  [[ "$remaining" == "0|0|0|$1|4" ]] || { echo "Inconsistent account removal, retry queue or service budget" >&2; exit 1; }
+  [[ "$remaining" == "0|0|0|$1|5" ]] || { echo "Inconsistent account removal, retry queue or service budget" >&2; exit 1; }
 }
 check_records 1
 docker exec -i "$database" psql -X -U postgres -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
@@ -206,20 +206,20 @@ docker run --rm -i "${runtime[@]}" "$image" node --input-type=module -e '
   })
   const total = field=>rows.reduce((sum,row)=>sum+(row[field]??0),0)
   assert.equal(rows.at(-1)?.active,0)
-  // One reply succeeded, one was refunded and one hit the daily limit.
+  // One reply succeeded, two were refunded and one hit the daily limit.
   // Only the completed translation contributes first and final timings.
   for (const fields of timings) assert.equal(fields.reduce((n,key)=>n+total(key),0),1)
-  assert.equal(total("timing_reply_failed"),2)
+  assert.equal(total("timing_reply_failed"),3)
   assert.equal(total("timing_translation_failed"),1)
   assert.equal(total("translation_interrupted"),1)
-  assert.equal(total("assist_incomplete"),2)
+  assert.equal(total("assist_incomplete"),3)
   assert.equal(total("http_429"),1)
-  assert.equal(total("http_502"),1)
+  assert.equal(total("http_502"),2)
   assert.equal(total("apple_revocation_deferred"),1)
   assert.equal(total("apple_revocation_completed"),1)
   assert.equal(total("apple_revocation_expired"),1)
   assert.equal(total("http_503"),1)
 ' < "$work/summary"
-echo 'PASS  Final summary counted a truncated translation and two refunded requests'
+echo 'PASS  Final summary counted a truncated translation and three refunded requests'
 echo 'PASS  Synthetic signed login, sales off, reply refund and limit, translation, revocation and account deletion'
 echo "Local image $image"

@@ -18,6 +18,7 @@ timeout.unref()
 const issuer = 'https://appleid.apple.com'
 const key = generateKeyPairSync('rsa',{modulusLength:2048})
 let nonce, calls = 0, interrupt
+let interruptTranslation = true
 const firstAttempt = Promise.withResolvers()
 const outage = Promise.withResolvers()
 const local = globalThis.fetch
@@ -49,7 +50,8 @@ globalThis.fetch = async (url,options)=>{
   if (input.kind === 'translation') {
     assert.equal(body.stream,true)
     assert.equal(input.text,'¿Un café?')
-    if (calls===3) {
+    if (interruptTranslation) {
+      interruptTranslation = false
       return new Response(new ReadableStream({start(controller) {
         controller.enqueue(Buffer.from('data: {"choices":[{"delta":{"content":"Coff"}}]}\n\n'))
         interrupt = ()=>controller.error(new Error('synthetic interruption'))
@@ -73,7 +75,15 @@ globalThis.fetch = async (url,options)=>{
   const texts = calls === 1 ? ['no','NO!','maybe'] : ['let me check','maybe later','no thanks']
   const content = JSON.stringify({read:'Coffee?',next_move:'Check',
     replies:texts.map(reply=>({style:'Choice',reply,meaning:''}))})
-  return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
+  const response = {choices:[{finish_reason:'stop',message:{content}}]}
+  if (input.intent === 'check the time') {
+    // A broken byte inside an otherwise valid field must not spend the
+    // last reply or become a replacement character on the phone.
+    const bytes = Buffer.from(JSON.stringify(response))
+    bytes[bytes.indexOf('maybe later')] = 0xff
+    return new Response(bytes)
+  }
+  return Response.json(response)
 }
 
 await import('./server.mjs')
@@ -102,6 +112,9 @@ try {
     {speaker:'me',text:'I finish at five.'},
     {...reply.history[0],gapBefore:true}
   ]}
+  const damaged = await call('assist','POST',{...reviewed,intent:'check the time'},502)
+  assert.deepEqual(await damaged.json(),{error:'incomplete'})
+  assert.equal((await remaining()).reply,1)
   const good = await (await call('assist','POST',reviewed)).json()
   assert.equal(JSON.parse(good.choices[0].message.content).replies[1].reply,'maybe later')
   assert.equal((await remaining()).reply,0)
@@ -116,7 +129,7 @@ try {
   const stream = await call('assist','POST',translation)
   assert.match(await stream.text(),/Coffee\?[\s\S]*\[DONE\]/)
   assert.equal((await remaining()).translation,0)
-  assert.equal(calls,4)
+  assert.equal(calls,5)
   const deleted = await call('account','DELETE')
   assert.deepEqual(await deleted.json(),{ok:true})
   await firstAttempt.promise
