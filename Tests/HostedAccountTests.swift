@@ -703,24 +703,59 @@ final class HostedAccountTests: XCTestCase {
         let group = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey:"TranslateAccessGroup") as? String)
         XCTAssertTrue(group.contains("hosted-keyboard-tests"))
         try Vault.eraseUnassignedData()
-        var original = Preferences()
-        original.myTexts = "unattributed example"
+        try Vault.eraseOfflineData()
+        let session = fixture()
+        defer {
+            try? Vault.eraseAccountData(host:session.host, id:session.account.accountID)
+            try? session.remove()
+            try? Vault.eraseUnassignedData()
+        }
+        // The personal TestFlight build uses the same group and unscoped service.
+        // Write the old payload directly so hosted decoding cannot sanitize the fixture.
+        let personal: [String:Any] = [
+            "apiKey":"fixture-personal-secret", "myTexts":"fixture-personal-example",
+            "aboutMe":"fixture-personal-bio", "automaticReplies":true,
+            "automaticSelections":true, "previewDrafts":true, "automaticTranslation":true,
+            "clipboardOptInChangeCount":1, "automaticScreenshotsSince":Date().timeIntervalSinceReferenceDate
+        ]
         let old: [String:Any] = [
             kSecClass as String:kSecClassGenericPassword, kSecAttrAccessGroup as String:group,
             kSecAttrService as String:"Smart Translate", kSecAttrAccount as String:"configuration",
-            kSecValueData as String:try JSONEncoder().encode(original)
+            kSecValueData as String:try JSONSerialization.data(withJSONObject:personal)
         ]
         XCTAssertEqual(SecItemAdd(old as CFDictionary,nil), errSecSuccess)
-        XCTAssertTrue(try Vault.hasUnassignedData())
-        let session = fixture()
+        func assertIsolated() throws {
+            XCTAssertTrue(try Vault.hasUnassignedData())
+            XCTAssertNil(LiveSession.approvedToken)
+            let settings = try Vault.load()
+            XCTAssertTrue(settings.apiKey.isEmpty && settings.myTexts.isEmpty && settings.aboutMe.isEmpty)
+            XCTAssertFalse(settings.suggestsRepliesAutomatically)
+            XCTAssertNotEqual(settings.automaticSelections, true)
+            XCTAssertNotEqual(settings.previewDrafts, true)
+            XCTAssertNotEqual(settings.automaticTranslation, true)
+            XCTAssertNil(settings.automaticScreenshotsSince)
+            XCTAssertNil(settings.clipboardOptInChangeCount)
+            XCTAssertThrowsError(try AIClient(settings:settings).approvedRequest(["kind":"reply"]))
+        }
+        try assertIsolated()
         try session.save()
-        defer { try? session.remove() }
-        XCTAssertTrue(try Vault.load().myTexts.isEmpty)
+        try assertIsolated()
+        _ = try session.settingConsent(true, pasteboardVersion:7, automatic:false)
+        let client = AIClient(settings:try Vault.load())
+        let request = try client.approvedRequest(client.hostedInput(kind:"reply", language:.en))
+        XCTAssertEqual(request.value(forHTTPHeaderField:"Authorization"), "Bearer " + session.token)
+        let body = try XCTUnwrap(request.httpBody)
+        XCTAssertFalse(String(decoding:body, as:UTF8.self).contains("fixture-personal-"))
+        XCTAssertTrue(try Vault.hasUnassignedData())
+        var current = try Vault.load()
+        current.myTexts = "new hosted example"
+        try Vault.save(current)
         try Vault.eraseUnassignedData()
         XCTAssertFalse(try Vault.hasUnassignedData())
-        XCTAssertEqual(LiveSession.current()?.token,session.token)
+        XCTAssertEqual(try Vault.load().myTexts,current.myTexts)
+        XCTAssertEqual(LiveSession.approvedToken?.token,session.token)
         try session.remove()
-        XCTAssertNotEqual(try Vault.load().myTexts,original.myTexts)
+        XCTAssertTrue(try Vault.load().myTexts.isEmpty)
     }
 
     func testNetworkLoginLimitIsSeparateFromResponseAndAccountLimits() throws {

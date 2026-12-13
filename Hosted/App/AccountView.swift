@@ -263,10 +263,10 @@ struct AccountView: View {
                             }
                             Button("Cancel",role:.cancel) {}
                         } message: {
-                            Text("This permanently removes earlier data that has no verified owner. Current accounts and signed-out data are unchanged.")
+                            Text("This permanently deletes earlier data on this device, including any personal API key saved there. Older builds will lose access to it. Your current profiles stay intact.")
                         }
                 } footer: {
-                    Text("Earlier builds saved data without identifying its owner. It remains hidden and can’t be used for replies.")
+                    Text("Earlier builds may have saved a personal API key, settings and chats here. They stay separate from your account and aren’t used for replies.")
                 }
             }
             if let current = session {

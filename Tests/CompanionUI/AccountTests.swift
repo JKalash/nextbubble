@@ -124,6 +124,35 @@ import XCTest
         XCTAssertFalse(automatic.exists)
     }
 
+    func testPersonalUpgradeOffersExplicitErasureAndKeepsHostedLogin() {
+        app.launchEnvironment["SEED_PERSONAL"] = "1"
+        openAccount("upgrade")
+        let erase = app.buttons["Erase earlier data"].firstMatch
+        if !erase.isHittable { app.swipeUp() }
+        XCTAssertTrue(erase.waitForExistence(timeout:5))
+        erase.tap()
+        let warning = app.alerts.staticTexts.matching(NSPredicate(format:"label CONTAINS 'personal API key'")).firstMatch
+        XCTAssertTrue(warning.waitForExistence(timeout:5))
+        XCTAssertFalse(app.debugDescription.contains("fixture-private-key"))
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(warning.waitForNonExistence(timeout:5))
+        erase.tap()
+        app.alerts.buttons["Erase earlier data"].tap()
+        XCTAssertTrue(erase.waitForNonExistence(timeout:5))
+
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey:"SEED_PERSONAL")
+        app.launch()
+        tap("Settings")
+        app.openAccountRow()
+        XCTAssertTrue(consent.waitForExistence(timeout:5))
+        XCTAssertEqual(consent.value as? String,"0")
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["Sign out"].exists)
+        XCTAssertFalse(erase.exists)
+        assertNoSales()
+    }
+
     func testPilotGrantAndExpiry() {
         openAccount("pilot")
         let testerID = app.descendants(matching:.any)["Tester ID"].firstMatch

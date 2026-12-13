@@ -2,6 +2,7 @@
 #error("Test account fixtures belong only in the isolated simulator host")
 #endif
 import Foundation
+import Security
 #if ONBOARDING_TESTS
 import CryptoKit
 import DeviceCheck
@@ -25,6 +26,19 @@ final class AccountFixture: URLProtocol {
             UserDefaults.standard.set(page, forKey: "nextBubbleTourMoment")
             UserDefaults.standard.set(false, forKey: "companionSeenDemo")
             UserDefaults.standard.set(false, forKey: "onboardingSetupActive")
+        }
+        if host.hasPrefix("upgrade-"), ProcessInfo.processInfo.environment["SEED_PERSONAL"] == "1" {
+            let group = Bundle.main.object(forInfoDictionaryKey:"TranslateAccessGroup") as! String
+            precondition(group.hasSuffix("org.nextbubble.offline-companion-tests.shared"))
+            try! Vault.eraseUnassignedData()
+            let old: [String:Any] = [
+                kSecClass as String:kSecClassGenericPassword, kSecAttrAccessGroup as String:group,
+                kSecAttrService as String:"Smart Translate", kSecAttrAccount as String:"configuration",
+                kSecValueData as String:try! JSONEncoder().encode(["apiKey":"fixture-private-key"])
+            ]
+            let status = SecItemAdd(old as CFDictionary,nil)
+            precondition(status == errSecSuccess)
+            return
         }
         if host.hasPrefix("namesakes-") {
             precondition(LiveSession.current() == nil)
