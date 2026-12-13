@@ -9,7 +9,32 @@ struct VoiceStudyFormatter {
         let text: String
     }
 
+    // No training text is exported. Verify these labels against the Node
+    // fixtures whenever the learner or practice filtering changes.
+    static func practiceCues() throws {
+        var labels = [String:[String]]()
+        let scenes = [
+            "casual": ["idk which jacket", "pls take the blue one", "btw leave a note"],
+            "neutral": ["I like the green coat.", "Please take the blue one.", "Leave a note."]
+        ]
+        for (name, lines) in scenes {
+            var profile = EditMemory()
+            profile.setEnabled(true)
+            let votes = lines.compactMap(DraftStyle.practice)
+            guard votes.count == 3 else { throw StudyError.filteredFixture }
+            profile.learnPractice(votes)
+            let cues = profile.hints(language: .en, mixed: false)
+            guard profile.hints(language: .es, mixed: false) == cues,
+                  profile.hints(language: .en, mixed: true) == cues else { throw StudyError.unexpectedCues }
+            labels[name] = cues.map(\.rawValue)
+            profile.setEnabled(false)
+            guard profile.hints(language: .en, mixed: false).isEmpty else { throw StudyError.unexpectedCues }
+        }
+        FileHandle.standardOutput.write(try JSONEncoder().encode(labels))
+    }
+
     static func main() throws {
+        if CommandLine.arguments.dropFirst().first == "--practice-cues" { return try practiceCues() }
         var edits = EditMemory()
         edits.setEnabled(true)
         let fixtures: [(ChatLanguage, Bool, String, String)] = [
@@ -44,5 +69,5 @@ struct VoiceStudyFormatter {
         }
         FileHandle.standardOutput.write(try JSONEncoder().encode(output))
     }
-    enum StudyError: Error { case filteredFixture, unknownLanguage }
+    enum StudyError: Error { case filteredFixture, unknownLanguage, unexpectedCues }
 }

@@ -67,3 +67,34 @@ To add the local comparison on a Mac, compile the same sources as the Swift chec
 xcrun swiftc Shared/{ReplyKeyboard,AIClient,Models,Detection,ChatMemory,ChatCapture,ChatScreenshotOCR,Vault,Conversation,VoiceBank,VoiceLearning,VoiceReplies}.swift App/ReplyComparison.swift App/PracticeChat.swift Evaluation/VoiceStudyFormatter.swift -o "$work/formatter"
 node Evaluation/profile-study-report.mjs development "$work/development.jsonl" "$work/formatter"
 ```
+
+## Three-message practice comparison
+
+**Decision on 13 December 2026.** Leave the translator alone. Three practice lines provided usable clues about casing and abbreviations. Generic texting examples did not make the result safe to ship. Treat the practice exercise as a way to teach the keyboard and collect preferences. Do not promise that it reproduces someone's phrasing.
+
+Two fictional writers each supplied three English lines to the actual in-memory Swift learner. After opt-in, both profiles preferred short phrasing. One used sentence case and periods. The other started lowercase, omitted periods and used abbreviations. Pausing returned no hints. We verified these exact labels for English, Spanish and mixed targets before running. Only the fixed labels and app-authored examples were added to the development prompts. Neither example set contained the practice lines. The test deliberately gave practice hints to translation. The shipping translation path does not do this.
+
+| Luna on 12 development drafts | Median ms | Checker flags | Mixed outputs with non-Latin letters, out of 4 |
+| --- | ---: | ---: | ---: |
+| Sentence case | 815 | 2 | 1 |
+| Sentence case with three examples | 837 | 2 | 0 |
+| Lowercase and abbreviations | 807 | 2 | 1 |
+| Lowercase and abbreviations with three examples | 832 | 4 | 1 |
+
+Changing the profile changed words on 8/12 drafts without demonstrations and 10/12 with them. A single sample per condition cannot separate sampling variation from style. No one voted on these drafts. There were 48 generations and 48 separate Luna checks. The estimate for both together was $0.00681 at the rates above.
+
+**What the grader missed.** The source “no puedo ir hoy pero igual puedo mañana” leaves tomorrow uncertain. All four outputs said the speaker could go tomorrow. All four checks marked commitment as preserved. The casual variants also produced suspect speaker changes for “can you stay until I arrive?” including a first-person question. The report now independently lists mixed-language results containing non-Latin letters. This catches script errors only. A fluent review must check meaning even when every automated check passes.
+
+**Reproduction.** Compile the formatter as above. These checks are offline. The first command stops on any difference between the Swift learner and the [study labels](practice-study.mjs).
+
+```sh
+"$work/formatter" --practice-cues | node --input-type=module -e '
+  import assert from "node:assert/strict"
+  import {readFileSync} from "node:fs"
+  import {styles} from "./Evaluation/practice-study.mjs"
+  assert.deepEqual(JSON.parse(readFileSync(0,"utf8")), styles)
+' || exit 1
+node Evaluation/profile-study-run.mjs practice
+```
+
+With a separately authorized live run, use the same runner and reporting commands as above with stage `practice` and a fresh output file. The estimate guard for this stage is $0.04. It is not a provider billing cap.

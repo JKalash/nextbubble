@@ -62,10 +62,10 @@ export function nearest(text, pairs) {
     .sort(([a],[b])=>similarity(b)-similarity(a)).slice(0,5)
 }
 
-export function request(row,arm) {
+export function request(row,arm,styleHints) {
   if (!arms.includes(arm) || !Object.hasOwn(writers,row.lang)) throw Error('Unsupported arm or target')
   const language=row.lang==='mixed'?'en':row.lang
-  const body=completion({kind:'translation',primary:row.lang==='en'?'es':'en',language,text:row.text})
+  const body=completion({kind:'translation',primary:row.lang==='en'?'es':'en',language,text:row.text,styleHints})
   const [system,user]=body.messages
   if (row.lang==='mixed') system.content=system.content.replace('into English','into Lebanese Arabizi mixed with English using Latin letters and numerals')
   if (['strong','strongProfile','worked'].includes(arm)) body.model='gpt-6.1-terra'

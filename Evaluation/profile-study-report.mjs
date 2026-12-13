@@ -1,4 +1,5 @@
 import {development,arms} from './profile-study.mjs'
+import {practiceArms} from './practice-study.mjs'
 import {rows,verdict} from './voice-fidelity.mjs'
 import {spawnSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
@@ -12,8 +13,13 @@ const words = text=>text.toLowerCase().replaceAll(/[’']/gu,'').match(/[\p{L}\p
 
 // No preference score can be inferred from a changed answer. Separate exact
 // matches, formatting differences and lexical changes in each paired contrast.
-export function report(observations, stress=false, format=null) {
-  const tasks=stress?rows:development, routes=stress?['base','worked','lunaWorked']:arms
+export function report(observations, mode='development', format=null) {
+  // Older saved-run callers supplied a boolean stress flag.
+  if(typeof mode==='boolean') mode=mode?'stress':'development'
+  if(!['development','stress','practice'].includes(mode)) throw Error('Unsupported report mode')
+  const stress=mode==='stress', practice=mode==='practice'
+  const baseline=practice?'neutral':'base'
+  const tasks=stress?rows:development, routes=practice?practiceArms:stress?['base','worked','lunaWorked']:arms
   const byKey=new Map(observations.map(r=>[r.key,r]))
   if(byKey.size!==observations.length || byKey.size!==tasks.length*routes.length*2) throw Error('Expected exactly one output and audit per route and draft')
   function get(key) {
@@ -34,14 +40,19 @@ export function report(observations, stress=false, format=null) {
     metrics[route]={
       count:raw.length,medianMS:median(outputs.map(o=>o.ms)),
       checkerMedianMS:median(checks.map(o=>o.ms)),
-      pairedMedianAddedMS:median(outputs.map((o,i)=>o.ms-get(tasks[i].id+'/base').ms)),
+      pairedMedianAddedMS:median(outputs.map((o,i)=>o.ms-get(tasks[i].id+'/'+baseline).ms)),
       generationUSD:outputs.reduce((s,o)=>s+o.price,0),
       checkerUSD:checks.reduce((s,o)=>s+o.price,0),
+      // A script mismatch is independently observable. Correct script alone
+      // does not establish that the language, speaker or meaning is right.
+      nonLatinMixed:tasks.flatMap((r,i)=>r.lang==='mixed' && /(?=\p{L})\P{Script=Latin}/u.test(raw[i])?[r.id]:[]),
       checkerFlags:tasks.map((r,i)=>grades[i]==='pass'?null:r.id).filter(Boolean),
       localChanges:formatted?.filter((s,i)=>s!==raw[i]).length
     }
   }
-  const contrasts=stress?[['base','worked'],['base','lunaWorked'],['lunaWorked','worked']]:[
+  const contrasts=practice?[
+    ['neutral','casual'],['neutralDemo','casualDemo'],['neutral','neutralDemo'],['casual','casualDemo']
+  ]:stress?[['base','worked'],['base','lunaWorked'],['lunaWorked','worked']]:[
     ['base','profile'],['base','strong'],['strong','strongProfile'],
     ['profile','strongProfile'],['strongProfile','worked'],['base','worked'],['profile','lunaWorked'],['lunaWorked','worked']
   ]
@@ -69,12 +80,12 @@ export function report(observations, stress=false, format=null) {
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const [mode,file,formatter]=process.argv.slice(2)
-  if(!['development','stress'].includes(mode)||!file) throw Error('Expected development|stress FILE.jsonl [FORMATTER]')
+  if(!['development','stress','practice'].includes(mode)||!file) throw Error('Expected development|stress|practice FILE.jsonl [FORMATTER]')
   const records=readFileSync(file,'utf8').trim().split('\n').map(s=>JSON.parse(s))
   const format=formatter && (drafts=>{
     const child=spawnSync(formatter,[],{input:JSON.stringify(drafts),encoding:'utf8'})
     if(child.status!==0) throw Error('Local formatter failed')
     return JSON.parse(child.stdout)
   })
-  console.log(JSON.stringify(report(records,mode==='stress',format),null,2))
+  console.log(JSON.stringify(report(records,mode,format),null,2))
 }
