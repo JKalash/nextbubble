@@ -12,14 +12,15 @@ Open `Main.dc.html` in the assembled folder. The chat is fictional. Typing, choo
 
 For the returning experience, tap **Set up ✓** and **+1 week** under the phone. Try **Dark**, **No access** and **Limit**. Use **App** to simulate switching apps. Return with the matching contact button. **Account & plan** collects the allowance, restore, subscription management and account deletion. Prices, eligibility and renewals are examples. No sale can occur.
 
-## Reassemble from the repository
+## Open the interactive prototype
 
-The repository tracks the changed boards and canvas. The original exporter supplies the runtime, earlier drafts and assets. From the repository root, use a fresh destination to preserve the original.
+Unzip `Quiet-companion-revised.zip` and open `Quiet companion/Main.dc.html` in a browser. Keep the adjacent runtime and assets together. The original Claude Design export is no longer needed in the repository.
+
+To preview later revisions, copy the tracked boards and canvas into a fresh copy of the extracted project. From the repository root, with the ZIP in Downloads, run
 
 ```sh
-original="NextBubble · Quiet companion (redesign)-project"
-output="$(mktemp -d)/Quiet companion"
-cp -R "$original" "$output"
-cp docs/quiet-companion/*.dc.html docs/quiet-companion/canvas.json docs/quiet-companion/README.md "$output/"
-open "$output/Main.dc.html"
+output="$(mktemp -d)"
+unzip -q "$HOME/Downloads/Quiet-companion-revised.zip" -d "$output"
+cp docs/quiet-companion/*.dc.html docs/quiet-companion/canvas.json docs/quiet-companion/README.md "$output/Quiet companion/"
+open "$output/Quiet companion/Main.dc.html"
 ```
