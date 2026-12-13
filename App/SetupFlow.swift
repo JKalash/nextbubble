@@ -726,8 +726,8 @@ struct SetupFlow: View {
             #if NEXTBUBBLE_HOSTED
             if carry.guest && carry.owner == owner && owner.hasLogin && !choseVoice {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Keep what NextBubble learned?").font(Tour.body(17, .bold))
-                    note("Copy this practice’s patterns, choices and edits to your signed-in profile on this iPhone and continue learning. Your signed-out profile stays separate.")
+                    Text("Keep learning after sign-in?").font(Tour.body(17, .bold))
+                    note("Turn on edit learning for your signed-in profile and copy any patterns, preferences and edits saved from this practice. Your signed-out profile stays separate.")
                     Button("Keep my voice") {
                         do {
                             try EditMemory.update(owner: owner) { value in
@@ -755,7 +755,7 @@ struct SetupFlow: View {
                 do { learn = try EditMemory.update(owner: owner) { $0.setEnabled(value) }.enabled }
                 catch { self.error = error.localizedDescription }
             })).font(Tour.body(16, .bold))
-            note("Keep up to 40 edited suggestions and your versions on this iPhone for 90 days, even if unsent. Only style hints go to AI. Pause or delete in Your voice.")
+            note("Keep up to 40 suggestions and your edits on this iPhone for up to 90 days, even if unsent. Style hints from these edits can go to OpenAI for replies and Polish. Pause or delete in Your voice.")
         }.padding(16).tourCard().task(id: owner) {
             learn = (try? owner.withCurrent { try EditMemory.load().enabled }) ?? false
         }

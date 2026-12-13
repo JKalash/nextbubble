@@ -142,7 +142,7 @@ struct VoiceSettingsView: View {
                 Toggle("Learn from my edits", isOn: Binding(
                     get: { memory.enabled }, set: { active in changeMemory { $0.setEnabled(active) } }
                 )).disabled(!loaded).accessibilityIdentifier("voice.edits")
-                Text("Keep the last 40 suggestions you edit and your versions on this iPhone for up to 90 days, including unsent edits. Only style hints go to AI. Turn off to pause learning and use.").font(.footnote).foregroundStyle(.secondary)
+                Text("Keep up to 40 suggestions and your edits on this iPhone for up to 90 days, even if unsent. Style hints from these edits can go to OpenAI for replies and Polish. Turn off to pause learning and use.").font(.footnote).foregroundStyle(.secondary)
                 learnedVoice
             }
             Section {
@@ -225,7 +225,7 @@ struct VoiceSettingsView: View {
             Text("Practice · " + (memory.practice.cues.isEmpty ? "Still learning" :
                 memory.practice.cues.map(\.rawValue).joined(separator: " · "))).font(.footnote)
             if memory.hasPracticePreference {
-                Text("Practice choices help confirm patterns in your own writing. Picks alone never save a message.")
+                Text("A practice choice can reinforce a pattern you already use in that language. A pick alone never saves a message.")
                     .font(.footnote).accessibilityIdentifier("voice.preference.saved")
             }
             Button("Forget practice patterns", role: .destructive) { changeMemory { $0.removePractice() } }
@@ -238,7 +238,7 @@ struct VoiceSettingsView: View {
                         Label(preference == .noEmoji ? "Suggest fewer emoji" : "Use emoji when they fit",
                               systemImage: "face.smiling")
                             .font(.subheadline.weight(.semibold))
-                        Text("You edited emoji in several suggestions. This guides replies and Polish.")
+                        Text("You changed emoji at the end of at least two different suggestions. This can guide replies and Polish.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     let spellings = memory.spellings(language: example.language, mixed: example.mixed)

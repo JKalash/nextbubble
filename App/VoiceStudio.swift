@@ -454,6 +454,12 @@ struct VoiceStudio: View {
         request = nil
     }
 
+    private var hasPracticeData: Bool {
+        let decision = feedback
+        return !samples.isEmpty || !edits.isEmpty || decision.hasPreference ||
+            decision.sample != nil || decision.correction != nil
+    }
+
     private var reviewPanel: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -485,7 +491,7 @@ struct VoiceStudio: View {
                         Text("How would you actually say it?").font(Tour.body(16, .bold))
                         rewriteField
                         if feedback.hasPreference {
-                            Text("Your pick can confirm patterns in your own writing. We won’t save either option.")
+                            Text("Your pick can reinforce patterns in your writing. A pick alone doesn’t save either option.")
                                 .accessibilityIdentifier("voice.preference")
                                 .font(Tour.body(13)).foregroundStyle(Tour.muted)
                         }
@@ -496,7 +502,7 @@ struct VoiceStudio: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Your writing so far").font(Tour.body(15, .bold))
                     if style.cues.isEmpty {
-                        Text("No clear pattern yet. You can keep teaching NextBubble as you type.")
+                        Text("No clear pattern yet. Learning from typing is a separate option in Your voice.")
                     } else {
                         ForEach(style.cues, id: \.rawValue) { cue in
                             Label(cue.rawValue, systemImage: "checkmark")
@@ -524,14 +530,16 @@ struct VoiceStudio: View {
                 Text("In any chat, copy their message for ideas or type your own draft to translate or polish it. Tap a suggestion to insert it. You decide when to send.")
                     .font(Tour.body(15)).foregroundStyle(Tour.muted)
                 if kept {
-                    Label("Habits saved to this profile", systemImage: "checkmark.circle.fill")
+                    Label(hasPracticeData ? "Habits saved to this profile" :
+                          "Learning is on for future edits. No practice data saved.",
+                          systemImage: "checkmark.circle.fill")
                 } else {
                     Toggle("Learn from my edits", isOn: $allowLearning).font(Tour.body(15, .bold))
                         .accessibilityIdentifier("voice.optin")
-                    Text("Keep practice patterns, choice counts and up to 40 edits to suggestions on this iPhone for 90 days, including unsent edits. Only style hints go to AI. Pause or delete in Your voice.")
+                    Text("Keep practice patterns, preferences and up to 40 suggestions with your edits on this iPhone for up to 90 days, even if unsent. Style hints can go to OpenAI for replies and Polish. Pause or delete in Your voice.")
                         .font(Tour.body(13)).foregroundStyle(Tour.muted)
                     if allowLearning {
-                        Button("Save habits and turn on learning", action: save)
+                        Button(hasPracticeData ? "Save habits and turn on learning" : "Turn on edit learning", action: save)
                             .buttonStyle(TourPill(teal: true)).accessibilityIdentifier("voice.save").disabled(request != nil)
                     }
                 }

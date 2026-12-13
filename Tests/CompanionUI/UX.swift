@@ -112,6 +112,33 @@ import XCTest
         XCTAssertFalse(app.buttons["Forget all automatic learning"].exists)
     }
 
+    func testFilteredPracticeOnlyEnablesEditLearning() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(true)
+        tap("Your voice")
+        tap("Practice a conversation")
+        tap("A match in Madrid")
+        tap("Practice my wording offline")
+        let field = app.descendants(matching: .any)["voice.message"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("meet at 6")
+        app.buttons["voice.send"].tap()
+        app.buttons["voice.finish"].tap()
+        let optIn = app.switches["voice.optin"].firstMatch
+        XCTAssertTrue(optIn.waitForExistence(timeout: 5))
+        optIn.switches.firstMatch.tap()
+        tap("Turn on edit learning")
+        XCTAssertTrue(app.staticTexts["Learning is on for future edits. No practice data saved."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Habits saved to this profile"].exists)
+        app.buttons["voice.done"].tap()
+        let edits = app.switches["voice.edits"].firstMatch
+        XCTAssertTrue(edits.waitForExistence(timeout: 5))
+        XCTAssertEqual(edits.value as? String, "1")
+        XCTAssertEqual(app.switches["voice.learning"].firstMatch.value as? String, "0")
+        XCTAssertFalse(app.buttons["Forget practice patterns"].exists)
+    }
+
     func testPracticeLimitPreservesDraftAndFinishesOffline() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
