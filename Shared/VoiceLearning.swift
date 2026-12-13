@@ -493,24 +493,60 @@ struct EditMemory: Codable, Equatable, Sendable {
         }
         let evidence = pairs.filter { $0.mixed == mixed && (mixed || $0.language == language) }
         guard evidence.count >= 2 else { return [] }
-        return forms.compactMap { from, to in
-            let spelling = Spelling(from: from, to: to)
-            var matches = Set<String>()
-            for pair in evidence {
-                let old = pair.before.lowercased(), new = pair.after.lowercased()
-                if Self.words(old).contains(to), new.contains(from), !Self.words(new).contains(to) { break }
-                guard old != new, old.replacingOccurrences(of: spelling.pattern, with: to, options: .regularExpression) == new else { continue }
-                matches.insert(old)
-                if matches.count == 2 { return spelling }
+        // Treat punctuation and casing as separate style signals. Match
+        // changes in order, and require every changed word to be accounted
+        // for by an approved form. A rewrite cannot teach arbitrary tokens.
+        func tokens(_ text: String) -> [Substring] {
+            text.lowercased().split { $0.isWhitespace || ",.?!¿¡…".contains($0) }
+        }
+        let rules = forms.map { (words: tokens($0.0), short: Substring($0.1)) }
+        var observations = [Int: Set<[Substring]>]()
+        var stopped = Set<Int>()
+        for pair in evidence {
+            let old = tokens(pair.before), new = tokens(pair.after)
+            guard old != new else { continue }
+            // Scan newest first. Expanding a shortcut cancels older evidence
+            // for that form, even when the user rewrote other words too.
+            for k in rules.indices where old.contains(rules[k].short) && !new.contains(rules[k].short) {
+                if new.indices.contains(where: { new[$0...].starts(with: rules[k].words) }) { stopped.insert(k) }
             }
-            return nil
+            var i = 0, j = 0
+            var edits = Set<Int>()
+            while i < old.count && j < new.count {
+                if old[i] == new[j] {
+                    i += 1
+                    j += 1
+                } else if let k = rules.indices.first(where: { rules[$0].short == new[j] && old[i...].starts(with: rules[$0].words) }) {
+                    edits.insert(k)
+                    i += rules[k].words.count
+                    j += 1
+                } else if let k = rules.indices.first(where: { rules[$0].short == old[i] && new[j...].starts(with: rules[$0].words) }) {
+                    stopped.insert(k)
+                    i += 1
+                    j += rules[k].words.count
+                } else { break }
+            }
+            guard i == old.count, j == new.count else { continue }
+            for k in edits where !stopped.contains(k) {
+                observations[k, default: []].insert(old)
+            }
+        }
+        return forms.indices.compactMap { k in
+            guard let examples = observations[k], examples.count >= 2 else { return nil }
+            return Spelling(from: forms[k].0, to: forms[k].1)
         }
     }
 
     func styled(_ text: String, language: ChatLanguage, mixed: Bool) -> String {
         guard enabled, Self.safe(text) else { return text }
         return spellings(language: language, mixed: mixed).reduce(text) { result, spelling in
-            result.replacingOccurrences(of: spelling.pattern, with: spelling.to, options: .regularExpression)
+            let replaced = result.replacingOccurrences(of: spelling.pattern, with: spelling.to, options: .regularExpression)
+            // Preserve a capitalized sentence start without changing mid-line
+            // names, emphatic capitals or the rest of the user's casing.
+            let initial = spelling.from.prefix(1).uppercased() + spelling.from.dropFirst()
+            guard replaced.hasPrefix(initial) else { return replaced }
+            let title = Spelling(from: initial, to: spelling.to.prefix(1).uppercased() + spelling.to.dropFirst())
+            return replaced.replacingOccurrences(of: "^" + title.pattern, with: title.to, options: .regularExpression)
         }
     }
 

@@ -360,9 +360,47 @@ struct VoiceChecks {
         check(memory.styled("let me go",language:.en,mixed:false) == "lemme go", "Repeated equivalent change takes effect locally")
         check(memory.styled("let me go",language:.es,mixed:false) == "let me go", "Language profiles stay separate")
         check(memory.spellings(language:.en,mixed:false) == [.init(from:"let me",to:"lemme")], "Show exactly the spelling used")
+        check(memory.styled("Let me check", language:.en, mixed:false) == "Lemme check" &&
+              memory.styled("LET ME check", language:.en, mixed:false) == "LET ME check",
+              "An initial capital survives the replacement while emphasis stays unchanged")
         var reversed = memory
         reversed.learn(pair("lemme know","let me know")!)
         check(reversed.spellings(language:.en,mixed:false).isEmpty, "A reverse edit stops the rule")
+        var casual = EditMemory()
+        casual.setEnabled(true)
+        casual.learn(pair("Please let me know.", "pls lemme know")!)
+        casual.learn(pair("please let me know!", "pls lemme know!")!)
+        check(casual.spellings(language:.en,mixed:false).isEmpty,
+              "Changes in punctuation alone cannot create a second observation")
+        casual.learn(pair("Please let me check?", "pls lemme check")!)
+        check(casual.styled("please let me think",language:.en,mixed:false) == "pls lemme think",
+              "Two repeated changes in one line teach both shortcuts despite casing and punctuation edits")
+        check(casual.styled("please-don’t let me-go",language:.en,mixed:false) == "please-don’t let me-go",
+              "Learned forms stay inside whole-word boundaries")
+        casual.learn(pair("pls lemme go", "please lemme go")!)
+        check(casual.styled("please let me think",language:.en,mixed:false) == "please lemme think",
+              "Undoing one shortcut preserves an unrelated habit")
+        var changed = EditMemory()
+        changed.setEnabled(true)
+        changed.learn(pair("please let me come","pls lemme stay")!)
+        changed.learn(pair("please let me go","pls lemme go")!)
+        check(changed.spellings(language:.en,mixed:false).isEmpty,
+              "A meaning change cannot serve as spelling evidence")
+        var mixed = EditMemory()
+        mixed.setEnabled(true)
+        for word in ["merci", "yalla"] {
+            mixed.learn(EditMemory.Pair(source:.reply, language:.en, before:word + " habibi, bokra?", after:word + " hbb bkra", mixed:true)!)
+        }
+        check(mixed.styled("ok habibi bokra", language:.en, mixed:true) == "ok hbb bkra" &&
+              mixed.styled("ok habibi bokra", language:.en, mixed:false) == "ok habibi bokra",
+              "Multiple bilingual shortcuts stay scoped to mixed conversations")
+        var spanish = EditMemory()
+        spanish.setEnabled(true)
+        for noun in ["sales", "vienes"] {
+            spanish.learn(EditMemory.Pair(source:.reply, language:.es, before:"por qué " + noun + "?", after:"xq " + noun)!)
+        }
+        check(spanish.spellings(language:.es,mixed:false) == [.init(from:"por qué",to:"xq")],
+              "A two-word spelling cannot also teach a change to its last word")
         let previous = memory.permission
         memory.remove(second.id)
         check(memory.permission != previous && memory.styled("let me go",language:.en,mixed:false) == "let me go", "Deletion retracts evidence")
