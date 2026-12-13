@@ -1,0 +1,3 @@
+// Optional team for local device builds. Keep hosted signing independent.
+#include? "LocalSigning.xcconfig"
+DEVELOPMENT_TEAM = $(NB_TEAM_$(PROJECT_NAME))

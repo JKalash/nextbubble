@@ -40,7 +40,7 @@ On first launch, choose **Show me how it works** for five hands-on lessons. They
 
 ## Set up the development build
 
-1. Open **NextBubble.xcodeproj** in Xcode. Select your development team for **NextBubble**, **NextBubbleKeyboard** and **NextBubbleCaptureShare**. They share a Keychain access group. Set `TRANSLATE_BUNDLE_BASE` to a unique identifier if needed. Run the **NextBubble** scheme on an iPhone with iOS 17 or later.
+1. Open **NextBubble.xcodeproj** in Xcode. To set your development team for the app and both extensions, put `NB_TEAM_NextBubble = YOUR_TEAM_ID` in the ignored file `Config/LocalSigning.xcconfig`. All three targets share a Keychain access group. Set `TRANSLATE_BUNDLE_BASE` to a unique identifier if needed. Run the **NextBubble** scheme on an iPhone with iOS 17 or later.
 2. Follow the in-app path to add NextBubble in iOS Settings and enable **Allow Full Access**. Open the practice field, hold the globe and choose NextBubble. The keyboard reports when it has opened with Full Access.
 3. Copy the practice message and tap **Paste** on NextBubble. The sample replaces the clipboard locally and expires after five minutes. Confirm **I chose Allow** after choosing **Paste from Other Apps → Allow** in Settings.
 4. Screenshot the practice chat. Tap the preview, choose **Share**, add NextBubble to Favorites, then choose **NextBubble → Finish practice**. The app checks that the practice chat arrived. Pinning is optional and cannot be verified. No Photos permission is needed.

@@ -7,7 +7,7 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 cp -R App CaptureShare Hosted Keyboard Shared Tests/CompanionUI project.yml hosted.yml "$out/"
 mkdir -p "$out/Config"
-cp Config/*.plist Config/Shared.entitlements "$out/Config/"
+cp Config/*.plist Config/Signing.xcconfig Config/Shared.entitlements "$out/Config/"
 cp Tests/AccountHarness/AppleFixture.swift "$out/Hosted/App/"
 cp Tests/AccountHarness/AccountFixture.swift "$out/Hosted/Shared/"
 cd "$out"

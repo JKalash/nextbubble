@@ -100,6 +100,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		7C2C5F057C337629C13A5B0E /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
 		194B33B9C3B2811C035A925A /* plusjakartasans-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OnboardingFonts/plusjakartasans-OFL.txt"; sourceTree = "<group>"; };
 		A15B375E2FB78E7302CB681C /* fraunces-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OnboardingFonts/fraunces-OFL.txt"; sourceTree = "<group>"; };
 		1182E724320F8B0E48E3B63A /* PlusJakartaSans-700.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OnboardingFonts/PlusJakartaSans-700.ttf"; sourceTree = "<group>"; };
@@ -183,6 +184,7 @@
 		600C734D3553565D755C4971 = {
 			isa = PBXGroup;
 			children = (
+				7C2C5F057C337629C13A5B0E /* Signing.xcconfig */,
 				0FDACEFC27EDE3B23AB7DD9C /* App */,
 				0FC65B00E5192E3853855169 /* Keyboard */,
 				BC1300000000000000000008 /* CaptureShare */,
@@ -439,6 +441,7 @@
 /* Begin XCBuildConfiguration section */
 		2A4ACA4A8EB40112CA6EE3C4 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7C2C5F057C337629C13A5B0E /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -525,6 +528,7 @@
 		};
 		652D0D65EA5F72275D4F514E /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7C2C5F057C337629C13A5B0E /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
