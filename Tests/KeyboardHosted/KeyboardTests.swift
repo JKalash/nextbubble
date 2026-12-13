@@ -117,6 +117,45 @@ private final class FakeAI: URLProtocol {
 }
 
 final class KeyboardTests: XCTestCase {
+    @MainActor func testReplyGoalsReuseOneExchangeAndLeaveComposerAlone() async throws {
+        let f = try Fixture(automatic: false)
+        defer { f.close() }
+        let message = "Would you like to meet up tomorrow?"
+        f.state.pasteAndSuggest(message)
+        try await f.waitFor { f.state.chat.coaching != nil }
+        f.state.openReply()
+        XCTAssertEqual(ReplyGoal.allCases.count, 4)
+        XCTAssertEqual(Set(ReplyGoal.allCases.map(\.direction)).count, 4)
+        for goal in ReplyGoal.allCases {
+            let previous = f.requests.count
+            f.state.refineReply(goal.direction)
+            try await f.waitFor { f.state.chat.coaching != nil }
+            XCTAssertEqual(f.requests.count, previous + 1)
+            XCTAssertEqual(ReplyGoal.selected(by: f.state.chat.replyIntent), goal)
+            XCTAssertEqual(f.state.chat.replyContext?.turns.map(\.text), [message])
+            XCTAssertEqual(f.state.chat.coaching?.replies.count, 3)
+            XCTAssertTrue(f.host.field.text.isEmpty)
+        }
+        f.state.refineReply("I need to check my calendar")
+        try await f.waitFor { f.state.chat.coaching != nil }
+        XCTAssertNil(ReplyGoal.selected(by: f.state.chat.replyIntent))
+        f.state.close()
+        XCTAssertNil(f.state.chat.replyIntent)
+    }
+
+    @MainActor func testReplyGoalsCannotOverrideStopOrMissingContext() throws {
+        let f = try Fixture(automatic: false)
+        defer { f.close() }
+        for message in ["Please stop texting me", "yeah 😅"] {
+            f.state.pasteAndSuggest(message)
+            f.state.openReply()
+            for goal in ReplyGoal.allCases { f.state.refineReply(goal.direction) }
+            XCTAssertNil(f.state.chat.replyIntent)
+            XCTAssertFalse(f.state.chat.thinking)
+            XCTAssertTrue(f.requests.isEmpty)
+        }
+    }
+
     @MainActor func testDismissingKeyboardDuringPasteDoesNotSend() throws {
         let f = try Fixture(automatic: true)
         defer { f.close() }

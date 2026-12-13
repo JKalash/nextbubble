@@ -737,6 +737,34 @@ private struct ReplyPlacementPanel: View {
     }
 }
 
+/// The goal describes my next move. Only the already approved conversation
+/// supplies the people, relationship, language and constraints.
+enum ReplyGoal: String, CaseIterable {
+    case interest = "Show interest"
+    case open = "Keep it open"
+    case plans = "Make plans"
+    case close = "Wrap it up"
+
+    var direction: String {
+        let move: String
+        switch self {
+        case .interest:
+            move = "Respond warmly to something specific they shared. For practical matters, show engagement with the topic. Never presume romantic interest."
+        case .open:
+            move = "Keep the conversation going without committing. Acknowledge, ask for a missing detail or leave room to decide later."
+        case .plans:
+            move = "Move toward a concrete next step. Ask about timing, place or logistics that still need deciding. Use only confirmed commitments."
+        case .close:
+            move = "End this exchange kindly. Acknowledge, thank or decline as appropriate. Do not ask a follow-up or promise future contact."
+        }
+        return move + " Give three different ways to do this in the conversation’s language and register. Preserve established decisions, refusals and boundaries. Never invent availability or a relationship."
+    }
+
+    static func selected(by intent: String?) -> Self? {
+        allCases.first { $0.direction == intent }
+    }
+}
+
 private struct ReplyPanel: View {
     @ObservedObject var state: KeyboardState
     @ObservedObject var chat: Conversation
@@ -804,7 +832,7 @@ private struct ReplyPanel: View {
                     return true
             }
         } else if draftingDirection, chat.coaching?.replies.isEmpty == false, chat.practice == nil {
-            LocalKeyboardEditor(state: state, title: "Your direction", initial: chat.replyIntent ?? "",
+            LocalKeyboardEditor(state: state, title: "Your direction", initial: activeGoal == nil ? (chat.replyIntent ?? "") : "",
                 prompt: "For example, “interested, but not tonight”. Sent with this exchange only.",
                 action: "Update", close: { draftingDirection = false }) { direction in
                     state.refineReply(direction)
@@ -1089,6 +1117,51 @@ private struct ReplyPanel: View {
         }
     }
 
+    private var activeGoal: ReplyGoal? { ReplyGoal.selected(by: chat.replyIntent) }
+
+    private var replyGoals: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(ReplyGoal.allCases, id: \.self) { goal in
+                            let selected = activeGoal == goal
+                            Button {
+                                state.refineReply(goal.direction)
+                            } label: {
+                                Text(goal.rawValue).fixedSize()
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(selected ? Style.onPrimary : Style.accent)
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .background(selected ? Style.primaryFill : Style.accentWash, in: Capsule())
+                                    .frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(selected)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .accessibilityHint("Ask for three replies using this conversation")
+                        }
+                    }
+                }
+                Button {
+                    draftingDirection = true
+                } label: {
+                    Image(systemName: "pencil.line")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 44, height: 44).background(Style.field, in: Circle())
+                }
+                .accessibilityLabel("Tell it what you want to say")
+                .accessibilityHint("Write a custom direction for this reply")
+            }
+            if let intent = chat.replyIntent {
+                Label(activeGoal?.rawValue ?? intent, systemImage: "checkmark")
+                    .font(.caption.weight(.medium)).foregroundStyle(Style.accent)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+            }
+        }
+        .disabled(state.hasWaitingCapture || state.editing || chat.coachError != nil)
+    }
+
     @ViewBuilder private var replyResults: some View {
         if chat.thinking {
             HStack { ProgressView(); Text(state.guidanceRequested ? "Thinking it through…" : "Thinking of replies…").font(.subheadline) }
@@ -1139,12 +1212,7 @@ private struct ReplyPanel: View {
                 .frame(minHeight: 34)
             }
             if chat.practice == nil, !coaching.replies.isEmpty, !chat.thinking {
-                Button {
-                    draftingDirection = true
-                } label: {
-                    Label(chat.replyIntent ?? "Tell it what you want to say", systemImage: "pencil.line")
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                }.font(.subheadline.weight(.semibold))
+                replyGoals
             }
             let captureID = state.captureReply?.id
             let recipient = state.captureHistoryName ?? state.captureReply?.title ?? state.savedChatName
