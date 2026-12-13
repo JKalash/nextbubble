@@ -218,8 +218,8 @@ export function store(pool, master, limits) {
               VALUES ($1,$2,$3,$4) ON CONFLICT(tag) DO UPDATE SET
               public_key=$2,sign_count=$3,build=$4,expires=now()+interval '30 days'
               WHERE practice_keys.expires<=clock_timestamp()`,params)
-          : await db.query(`UPDATE practice_keys SET sign_count=$3,expires=now()+interval '30 days'
-              WHERE tag=$1 AND public_key=$2 AND sign_count<$3 AND build=$4
+          : await db.query(`UPDATE practice_keys SET sign_count=$3,build=$4,expires=now()+interval '30 days'
+              WHERE tag=$1 AND public_key=$2 AND sign_count<$3
               AND expires>clock_timestamp()`,params)
         if(!saved.rowCount)throw new Failure(403,'practice_proof')
         for (const [bucket,id,max,ttl] of [

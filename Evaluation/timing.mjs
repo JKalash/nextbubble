@@ -3,7 +3,8 @@ import {createInterface} from 'node:readline'
 import {pathToFileURL} from 'node:url'
 import {timingBounds} from '../Service/http.mjs'
 
-const operations = ['reply','guidance','translation','polish']
+const operations = ['reply','guidance','translation','polish','practice','sponsored']
+const sponsorship = ['sponsored_reserved','sponsored_unverified','sponsored_limited']
 const bounds = [...timingBounds,'over']
 const metrics = new Set(operations.map(name=>'timing_'+name+'_failed'))
 for (const name of [...operations,'translation_first','polish_first']) {
@@ -18,7 +19,7 @@ export async function summarize(lines) {
     for (const [key,n] of Object.entries(row)) {
       if (!Number.isSafeInteger(n) || n<0) throw Error('Expected nonnegative counts')
       if (key.startsWith('timing_') && !metrics.has(key)) throw Error('Unexpected bucket')
-      if (!metrics.has(key) && key!=='capacity_rejected') continue
+      if (!metrics.has(key) && !sponsorship.includes(key) && key!=='capacity_rejected') continue
       const total = (sums.get(key)??0)+n
       if (!Number.isSafeInteger(total)) throw Error('Counter overflow')
       sums.set(key,total)
@@ -46,6 +47,9 @@ export async function summarize(lines) {
     const first = ['translation','polish'].includes(key) ? distribution(key+'_first') : undefined
     if (first && first.total!==done.total) throw Error('Incomplete stream counts')
     if (done.total || failed) report[key] = {completed:done,failed,first}
+  }
+  if (sponsorship.some(key=>sums.has(key))) {
+    report.intro = Object.fromEntries(sponsorship.map(key=>[key.slice('sponsored_'.length),sums.get(key)??0]))
   }
   if (Object.keys(report).length===1) throw Error('No timed requests')
   return report

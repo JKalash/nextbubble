@@ -25,3 +25,16 @@ test('Empty, malformed and incomplete speed summaries are not measurements',asyn
     {timing_reply_ms_500:-1},{timing_reply_ms_500:2.1},{timing_reply_ms_500:1,timing_other_ms_500:2},
     {timing_reply_ms_500:1,text:'fixture text'}]) await assert.rejects(summarize([JSON.stringify(row)]))
 })
+
+test('Sponsored costs and verification failures are distinct from signed-in practice and everyday replies',async()=>{
+  const counts=await summarize([
+    '{"sponsored_reserved":3,"sponsored_limited":1,"timing_sponsored_failed":2,"sponsored_unverified":3}',
+    '{"timing_practice_ms_500":2,"timing_sponsored_ms_1500":1,"timing_reply_ms_2000":4,"sponsored_reserved":1}'
+  ])
+  assert.deepEqual(counts.intro,{reserved:4,unverified:3,limited:1})
+  assert.equal(counts.sponsored.failed,2)
+  assert.equal(counts.sponsored.completed.total,1)
+  assert.equal(counts.practice.completed.total,2)
+  assert.equal(counts.reply.completed.total,4)
+  assert.equal((await summarize(['{"sponsored_unverified":3}'])).intro.reserved,0)
+})

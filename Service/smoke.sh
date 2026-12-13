@@ -118,18 +118,20 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const reports = readFileSync(process.argv[2],'utf8').trim().split('\n').filter(Boolean)
 assert.ok(reports.length,'missing final aggregate during shutdown')
-let successes = 0, rejected = 0
+let successes = 0, rejected = 0, unverified = 0
 for (const line of reports) {
   let summary
   try { summary = JSON.parse(line) } catch { assert.fail('unexpected output during the TLS check') }
   assert.ok(Object.entries(summary).every(([key,n])=>
-    ['active','peak_active','http_200','http_400','http_401','http_403','http_409','under_1s','under_2_5s','under_5s','over_5s'].includes(key) &&
+    ['active','peak_active','http_200','http_400','http_401','http_403','http_409','sponsored_unverified','under_1s','under_2_5s','under_5s','over_5s'].includes(key) &&
     Number.isSafeInteger(n) && n>=0))
   successes += summary.http_200 ?? 0
   rejected += summary.http_401 ?? 0
+  unverified += summary.sponsored_unverified ?? 0
 }
 assert.equal(successes,3)
 assert.equal(rejected,1)
+assert.equal(unverified,2)
 assert.equal(JSON.parse(reports.at(-1)).active,0)
 console.log('Graceful stop preserved the final numeric summary without request details')
 JS

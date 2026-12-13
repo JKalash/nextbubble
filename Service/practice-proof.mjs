@@ -70,7 +70,6 @@ export function practiceVerifier({APPLE_TEAM_ID,APPLE_BUNDLE_ID,PRACTICE_BUILDS}
         publicKey=result.publicKey
         build=result.bundleVersion
       } else if(attestation)reject()
-      if(!builds.includes(build))reject()
       const data=cbor(assertion)?.authenticatorData
       if(!(data instanceof Uint8Array)||data.length<37)reject()
       const result=verifyAssertion({...identity,assertion,payload,publicKey,signCount})
@@ -82,7 +81,11 @@ export function practiceVerifier({APPLE_TEAM_ID,APPLE_BUNDLE_ID,PRACTICE_BUILDS}
         const version=metadata?.apple_bundle_version_01
         if(!(category instanceof Uint8Array) || category.length!==4 ||
            Buffer.from(category).readUInt32LE()!==2 || !builds.includes(version))reject()
+        // An update can keep its App Attest key. Advance the stored build
+        // only on verified signed metadata, preserving the original budget.
+        build=version
       }
+      if(!builds.includes(build))reject()
       return {publicKey,build,signCount:result.signCount,register:!registration}
     } catch { reject() }
   }

@@ -57,6 +57,12 @@ test('intro is off unless configured, only valid requests go upstream and bad ou
   broken=true
   assert.equal((await on()).status,502)
   assert.equal(calls,2)
+  const stats=servers[1].drainCounters()
+  assert.equal(stats.sponsored_reserved,2)
+  assert.equal(stats.timing_sponsored_failed,1)
+  assert.equal(Object.keys(stats).filter(k=>k.startsWith('timing_sponsored_ms_')).length,1)
+  assert.equal(Object.keys(stats).some(k=>k.startsWith('timing_reply')),false)
+  assert.equal(Object.values(stats).every(Number.isSafeInteger),true)
 })
 test('intro allowance spans replicas and preserves signed-in quota',{skip:!socket},async t=>{
   assert.match(socket,/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/)

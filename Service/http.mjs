@@ -87,6 +87,22 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
   const retryAfter = new Map()
   let outcomes = {}
   function count(event) { outcomes[event] = (outcomes[event] ?? 0) + 1 }
+  function measure(res,operation,start) {
+    let first
+    function timing(key,ms) {
+      const bound = timingBounds.find(limit=>ms<=limit) ?? 'over'
+      count('timing_'+key+'_ms_'+bound)
+    }
+    res.once('finish',()=>{
+      if (res.statusCode !== 200) return count('timing_'+operation+'_failed')
+      timing(operation,performance.now()-start)
+      if (first !== undefined) timing(operation+'_first',first)
+    })
+    res.once('close',()=>{
+      if (!res.writableFinished) count('timing_'+operation+'_failed')
+    })
+    return ()=>{ first ??= performance.now()-start }
+  }
   let nextPrune = 0
   async function status(token) {
     const {burst, ...info} = await db.status(token)
@@ -171,6 +187,10 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       const signal=AbortSignal.any([cancel.signal,AbortSignal.timeout(35000)])
       if(res.destroyed)return
       await db.reservePractice(keyId,address,proof)
+      // Count the committed attempt even if the client disconnected or
+      // generation fails. Never emit a key, challenge, scene or user choice.
+      count('sponsored_reserved')
+      measure(res,'sponsored',start)
       signal.throwIfAborted()
       await forward(await generate(body,signal),res,input,signal,async()=>signal.throwIfAborted())
       return
@@ -237,19 +257,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     // output becomes a metric name. Count a partial stream only as a failure,
     // even if its HTTP 200 and initial bytes have already left the server.
     const operation = input.polish ? 'polish' : input.kind
-    let first
-    function timing(key,ms) {
-      const bound = timingBounds.find(limit=>ms<=limit) ?? 'over'
-      count('timing_'+key+'_ms_'+bound)
-    }
-    res.once('finish',()=>{
-      if (res.statusCode !== 200) return count('timing_'+operation+'_failed')
-      timing(operation,performance.now()-start)
-      if (first !== undefined) timing(operation+'_first',first)
-    })
-    res.once('close',()=>{
-      if (!res.writableFinished) count('timing_'+operation+'_failed')
-    })
+    const recordFirst = measure(res,input.practice ? 'practice' : operation,start)
     const info = await db.reserve(token,request,input.kind,signal)
     let charge = false
     try {
@@ -263,7 +271,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
         if (!res.headersSent) {
           res.setHeader('x-replies-left',info.remaining.reply)
           // forward() authorizes the first visible frame after filtering whitespace.
-          if (body.stream) first ??= performance.now()-start
+          if (body.stream) recordFirst()
         }
       })
       charge = true
@@ -312,6 +320,10 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     routes++
     try { await route(req,res,start) }
     catch (error) {
+      if (error instanceof Failure && path === 'POST /v1/practice') {
+        if (error.message==='practice_limit') count('sponsored_limited')
+        if (error.message==='practice_proof' || error.message==='practice_challenge') count('sponsored_unverified')
+      }
       if (res.headersSent || res.destroyed) return res.destroy()
       if (error instanceof Failure) json(res,{error:error.message},error.status)
       else json(res,{error:'temporarily_unavailable'},503)
