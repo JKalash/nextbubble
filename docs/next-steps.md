@@ -6,7 +6,7 @@ The current decisions below supersede the original beta sketch. Start with a con
 
 ## Development build under test
 
-Personal development build **283**, source `256d1ec7bc50`, tagged locally as `iphone-build-283`. The app and both extensions carry that revision. The signed copy is saved locally and has not been installed. Public deployment, pricing, trial offers and production translation changes are on hold.
+Personal development build **284**, source `4d84e6540425`, tagged locally as `iphone-build-284`. The app and both extensions carry that revision. The signed copy is saved locally and has not been installed. Public deployment, pricing, trial offers and production translation changes are on hold.
 
 | Phase | In this build | Remaining decision or verification |
 | --- | --- | --- |
@@ -33,6 +33,8 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 7. **Measure real usefulness.** Separate readiness, preference and fidelity. Count insertions, observed edits and approximate edit size without text in diagnostics. Measure time to first useful output, cost per insertion and repeat use. Check normal-speed typing, two thumbs, globe, emoji, autocorrection, selection and copy in real apps.
 
 ## Release and business
+
+- [Build 284 evidence](release-readiness.md#local-build-284) covers **Meaning in context** in screenshot replies. The [one-turn comparison](../Evaluation/profile-study.md#when-the-same-words-mean-different-things) found a speaker reversal when a preceding message was added to translation. Keep translation unchanged and show the existing interpretation separately.
 
 - [Pilot checks after build 283](release-readiness.md#pilot-checks-after-build-283) cover two conversations with the same name, the practice partner’s response to earlier lines and the [interactive preview](../showcase/index.html). Use total sponsor spend and reserved attempts from the same window in the [pilot calculator](../Evaluation/pilot.html). Before activation, verify that live alarms and database readiness cover the actual service behind the private hostname.
 

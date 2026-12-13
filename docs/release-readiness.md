@@ -2,6 +2,15 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Local build 284
+
+Personal build `iphone-build-284` at `4d84e6540425` is signed and saved locally. The app, keyboard and share extension have matching revisions, compatible Keychain access and the same device coverage as before. The first provisioning profile expires on 18 December 2026 at 19:32:33 UTC. No installation or upload. The unsigned hosted simulator Release package from that commit passed the fixture structure, revision, allowance and Sentry scrubbing checks with a fictional host.
+
+- **[Meaning in context](../showcase/screens/MeaningInContext.webp).** In the fictional screenshot, the standalone translation of “tengo una cita” says “I have an appointment.” After a question about a crush the reply explanation suggests a date. Expand the messages to see this as one possible reading. The explanation cannot be inserted. The keyboard uses the existing reply result for a fresh, complete exchange with both speakers and no attached history. Excluding a line between the messages hides the reading. Opening the details adds no model request.
+- **[Translation decision](../Evaluation/profile-study.md#when-the-same-words-mean-different-things).** Across 168 fictional requests (estimated $0.01276), including the prior line changed how often the same wording appeared in two different situations. It also reversed “I get you” to “You get me.” That rules out changing the translator. This build changes only how the keyboard displays an existing explanation. It sends no additional history.
+- **Local checks.** The iOS 27.2 simulator passed 156 personal and 62 hosted keyboard tests plus six targeted keyboard UI scenarios with test responses. Swift core, voice, 1,241 typing checks, diagnostics, hosted inputs and analytics passed, as did 55 offline evaluation tests. The local gallery covers all 161 named captures. The simulator runners now refuse overlapping runs on the same device.
+- **Release gates.** Keep translation changes on hold for fluent evaluation, a passing blind test and approval. The private EU pilot still needs service and Apple configuration, real sign-in and attestation, deployed load and recovery checks and [one iPhone pass](onboarding-device-check.md). Keep sales off.
+
 ## Pilot checks after build 283
 
 These changes affect local test fixtures, previews and operator tools. The signed iPhone build and translation behavior are unchanged.

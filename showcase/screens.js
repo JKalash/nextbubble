@@ -73,6 +73,7 @@ const chapters = {
     ShareReply: "Reply from a screenshot",
     ShareAutomatic: "Use a clear screenshot",
     CheckReply: "Check the source",
+    MeaningInContext: "Compare a translation with one possible reading",
     RecheckSpeakers: "Revisit the speakers",
     GroupSelection: "Choose details for the group",
     GroupResults: "Compare group drafts"

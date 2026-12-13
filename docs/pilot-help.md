@@ -21,6 +21,8 @@ Choose **Only when I tap**, copy their message and tap **Paste**. With **When I 
 
 Need more context? Tap a screenshot’s preview → Share → NextBubble. If missing, try More → Edit. No Photos permission is needed. The image stays on your iPhone. Uncheck private lines or tap **Hide name**.
 
+If a translated screenshot includes both sides of the conversation, open the reply ideas and look for **Meaning in context**. Tap it to see one possible interpretation alongside the messages. This uses the explanation already returned with the ideas. It leaves the translation and your draft alone. You may only see the messages, for example if you excluded a line between them.
+
 **Use in keyboard** can send recognized text automatically. Choose **Review first** or **Review in keyboard** to check speakers before **Suggest reply**. If you see **Keep for review**, open NextBubble. The latest temporary capture lasts up to 10 minutes. Share again if it expired. Saved history requires choosing a chat.
 
 Under **Privacy and data**, crash reports and app usage are optional and start off. You can measure replies locally with both off. With usage sharing enabled, **Share these three counts** sends the totals for requests, insertions and observed edits only when you tap it.
@@ -31,7 +33,7 @@ The pilot has no payment step. Check Settings for your version.
 
 - **Account and allowance** — Sign in with Apple and enable **Allow live replies**. **Free daily allowance** shows limits and reset time for **Reply requests**, **Think it through** and **Language previews**. Tap **Refresh allowance** for pending uses. Swiping between existing suggestions costs nothing extra.
 - Sponsored practice, when offered, covers up to 12 requests per verified installation in 30 days, subject to daily limits. Failed attempts can count. Continue offline if it runs out. Practice marked as using your account costs one reply per request.
-- **AI connection** — Personal build 283 uses the configured OpenAI account’s API credit. Pilot allowances don’t apply.
+- **AI connection** — Personal build 284 uses the configured OpenAI account’s API credit. Pilot allowances don’t apply.
 
 ## Pause or erase learning
 
