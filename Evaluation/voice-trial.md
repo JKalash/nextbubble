@@ -1,0 +1,9 @@
+# Voice trial 1
+
+Lock the primary comparison before requesting any results. Use the same 30 unseen drafts on all arms. The reference is the existing translator. The challenger uses three worked translations with the same model. Randomize left and right independently, keep the same order on reload and hide results until all decisions are recorded. Identical texts count as a tie. Neither, ties and uncertain meanings count against the thresholds.
+
+The owner picks what they would send and separately grades both meanings. Require at least 18 challenger wins, at least 29 faithful challenger meanings, zero critical challenger mistakes and fewer than 6 neither votes. A changed speaker, commitment, deadline, refusal or boundary is critical. Target less than 500 ms added median end-to-end delay. A pilot is not a population estimate. Any critical error blocks promotion. If the primary fails, diagnose by language and try at most one revised candidate on a fresh set. If it fails again, keep the current path and revisit the learning method.
+
+Loose examples, a second rewrite of the default output and controlled substitutions are exploratory. Do not select a winner from them on this same set. The simulation includes fictional approved spelling lists for two profiles. The other writers have no such rules. The mixed-language arm requests Latin-script Lebanese Arabizi plus English explicitly in all conditions. The 30-case test measures outgoing wording, not choosing a reply or identifying a conversation.
+
+The module builds requests without networking or credentials. Default fixtures are fictional. Private overrides, generated answers and reviewer choices stay outside Git. When original sources are unavailable, label paired source phrases reconstructed. No conversation partner messages are needed.

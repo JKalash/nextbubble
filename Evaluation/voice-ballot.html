@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>NextBubble • The voice test</title>
+<style>
+*{box-sizing:border-box}body{background:#fbf7f2;color:#1c1b22;margin:0;font:16px/1.45 system-ui,sans-serif}
+main{width:min(100%,675px);margin:auto;padding:20px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{font:bold 23px Georgia}header span{font:600 14px system-ui;color:#675d63}small,#saved{font:500 13px/1.5 system-ui;color:#675d63}
+progress{accent-color:#117663;width:100%;height:7px;margin:17px auto 4px}
+h1{font: bold clamp(28px,5vw,39px)/1.07 Georgia;letter-spacing:-.7px;margin:16px 0}
+h2{font-size:18px;margin:7px 0}article{border-radius:20px;padding:16px 18px;background:white;margin:14px 0;box-shadow:0 2px 6px #37272208}
+p{margin:8px 0;color:#57505e}button{font:600 16px/1.4 system-ui;padding:12px 16px;border:1px solid #e6ddd3;border-radius:20px;background:white;color:#1c1b22;cursor:pointer;min-height:44px}
+button:focus-visible{outline:3px solid #c86832}button[aria-pressed=true],button.next{background:#075e50;border-color:#075e50;color:white}
+button.option{text-align:left;display:flex;align-items:center;gap:12px;width:100%;margin:9px 0;min-height:60px;font-size:18px}
+button.option strong{color:#075e50;font-size:14px;background:#ddf5ed;border-radius:50%;padding:7px;min-width:34px;text-align:center}
+button:disabled{opacity:.42;cursor:default}.row button{flex:1;padding:9px;font-size:14px;border-radius:14px}
+nav{display:flex;gap:12px;margin:20px auto 12px}.next{flex:1}b{color:#075e50}details{margin:8px auto}summary{cursor:pointer;color:#675d63}#saved{margin-top:12px}
+#examples{font-size:15px;margin-top:8px;color:#075e50}h3{font-size:16px}article p{overflow-wrap:anywhere}
+</style>
+<main><header>NextBubble <span id="counter"></span></header>
+<progress aria-label="Cases rated" max="30" value="0"></progress>
+<div id="screen"></div><footer id="saved" aria-live="polite"></footer></main>
+<script>
+/*score*/
+const deck=/*deck*/, key='nextbubble.voice.BALLOT_ID', $=s=>document.querySelector(s), root=$('#screen')
+const grades=['ok','changed','critical','unsure'],labels=['Intact','Changed','Critical','Unsure']
+let i=0,votes=[],step=0
+try{const saved=JSON.parse(localStorage.getItem(key));if(saved){votes=saved.votes;i=saved.i;step=saved.step}}catch{}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify({votes,i,step}));$('#saved').textContent='Saved in this browser · No network · Only your ratings are stored.'}
+ catch{$('#saved').textContent='Browser storage is off. Keep this page open until you finish.'}
+}
+function add(tag,t='',parent=root){const e=document.createElement(tag);e.textContent=t;parent.append(e);return e}
+function button(label,fn,box=root,cls='',active){
+ const b=add('button',label,box);b.className=cls;b.onclick=fn
+ if(active!==undefined)b.setAttribute('aria-pressed',String(active))
+ return b
+}
+function show(next=i,stage=step){i=next;step=stage;save();draw();window.scrollTo(0,0)}
+function draw(){
+ root.replaceChildren()
+ $('progress').value=i
+ $('#counter').textContent=i===30?'Results':(i+1)+' / 30'
+ if(i===30)return results()
+ const row=deck[i],vote=votes[i]??={},same=row.options[0]===row.options[1]
+ const update=()=>{votes[i]=vote;save();draw()}
+ if(same)vote.pick='tie'
+ add('h1',step?'Did the meaning survive?':same?'These came out the same.':'Which would you send?')
+ const source=add('article');add('small',row.title+' · Your intention',source);add('h2',row.text,source)
+ if(!step){
+   add('small','How this writer texts',source)
+   add('div',row.examples.join('   ·   '),source).id='examples'
+   add('p',same?'This counts as a tie. Check the meaning next.':'Choose for this writer. You’ll grade the meaning separately.')
+   if(same)add('h2',row.options[0])
+   else {
+    row.options.forEach((s,j)=>{
+     const b=button('',()=>{vote.pick=j;update()},root,'option',vote.pick===j)
+     add('strong',j?'B':'A',b);add('span',s,b)
+    })
+    const extra=add('div');extra.className='row'
+    for(const [k,l] of [['tie','Both equally'],['neither','Neither']])button(l,()=>{vote.pick=k;update()},extra,'',vote.pick===k)
+   }
+ }else{
+   add('p','Critical means a changed speaker, commitment, deadline, refusal or boundary. Use Unsure if you can’t judge the language.')
+   row.options.slice(0,same?1:2).forEach((opt,j)=>{
+     const box=add('article');add('h2',(same?'':j?'B · ':'A · ')+opt,box)
+     const choices=add('div','',box);choices.className='row'
+     grades.forEach((g,k)=>button(labels[k],()=>{vote[j]=g;if(same)vote[1]=g;update()},choices,'',vote[j]===g))
+   })
+ }
+ const nav=add('nav')
+ button('Back',()=>step?show(i,0):show(i-1,1),nav).disabled=!step&&!i
+ button(step?(i===29?'Show results':'Next message'):'Check meaning',()=>{votes[i]=vote;step?show(i+1,0):show(i,1)},nav,'next').disabled=step?!(vote[0]&&vote[1]):vote.pick===undefined
+}
+function results(){
+ const graded=deck.map((r,j)=>{
+  const vote=votes[j]
+  return {pick:typeof vote.pick==='number'?(vote.pick===r.a?'pairs':'base'):vote.pick,meaning:vote[r.a]}
+ })
+ const report=score(graded)
+ add('h1',report.pass?'The voice test passed.':'Keep the current voice for now.')
+ add('p','Worked examples vs the default. You can share the summary below without sharing any messages.')
+ const box=add('article')
+ add('h2',report.wins+' / 30 worked-example wins',box)
+ add('p',graded.filter(g=>g.pick==='base').length+' default wins · '+report.neither+' neither · '+graded.filter(g=>g.pick==='tie').length+' ties',box)
+ add('p',report.faithful+' / 30 intact · '+report.critical+' critical errors with worked examples',box)
+ add('p','Bar set before the run · 18 wins, 29 intact, zero critical, at most 5 neither.',box)
+ add('p','Exploratory versions below were not scored. Local spelling trials apply only to Madrid and Brazilian Portuguese.')
+ deck.forEach((r,j)=>{
+  const d=add('details');add('summary',(j+1)+' · '+r.text,d)
+  const block=add('article','',d)
+  const variants=[r.options[1-r.a],r.options[r.a],...r.other]
+  variants.forEach((s,k)=>{add('b',['Default','Worked pairs','Loose examples','Second pass','Worked pairs + spelling'][k],block);add('p',s,block)})
+ })
+ button('Clear ratings and start over',()=>{if(confirm('Erase your 30 ratings?')){votes=[];show(0,0)}})
+}
+draw()
+</script></html>
