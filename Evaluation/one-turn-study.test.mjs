@@ -53,3 +53,11 @@ test('guard the recording against missing or stale cases, and separate collision
   records.at(-1).rejected=true
   assert.deepEqual(report(records).read.rejected,[records.at(-1).key])
 })
+
+test('standalone keyboard screens have no history boundary and no examples on a fresh profile',()=>{
+  const row=cases.find(r=>r.lang==='en')
+  assert.deepEqual(JSON.parse(build(row,'keyboard').messages[1].content),{
+    kind:'reply',primary:'en',language:'es',examples:[],personal:[],
+    history:[{speaker:'me',text:row.prior},{speaker:'them',text:row.text}]
+  })
+})

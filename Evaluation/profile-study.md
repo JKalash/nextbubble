@@ -126,3 +126,37 @@ A separate Terra request saw only one output and two possible interpretations, w
 144 generations and 144 independent readings cost an estimated $0.05539 at the [standard short-context rates](https://developers.openai.com/api/docs/pricing/) above. No request failed. The timing excludes the reader, phone and streaming. The stronger model exceeded the 500 ms added median target in this run.
 
 Reproduce with stage `meaning` in the same runner and reporter as above, without a local formatter. The runner estimates at most $0.14 for this stage. The untracked recording has SHA-256 `d441c05b56a1a4a7470538a4eaa4af875b4cd1effc7e1c5d65f543d49921dc83`. Never reroll this set until its numbers look good. Check fidelity and uncertainty with fluent readers separately from personal preference.
+
+## When the same words mean different things
+
+**13 December 2026. Keep the translator unchanged.** A preceding message helped resolve some ambiguous phrases. It also introduced a speaker reversal. The existing reply explanation often supplied the missing sense. Show that separately from a translation if the user chooses to inspect the exchange. Never use an explanation as a replacement draft.
+
+The [one-turn experiment](one-turn-study.mjs) used only fictional messages. Each of 16 short phrases appeared with two different preceding lines. Eight phrases went from English to Spanish and eight from Spanish to English. We also included ten controls for refusals, uncertainty, roles, fragments and unrelated prior instructions. All three conditions used Luna, the hosted prompt with an English primary language, no examples and no reasoning, with streaming disabled and a common 128-token cap. Order rotated. The control messages were sampled independently even when they were identical. The preceding line went in a separate JSON field only for the third condition. The experiment never read chats, typing or corrections.
+
+| 42 requests per condition | Median ms | Paired median added ms | Same words for both contexts out of 16 | Est. USD |
+| --- | ---: | ---: | ---: | ---: |
+| Current translation instructions | 748.5 | 0 | 13 | 0.00115 |
+| Added instruction, no preceding message | 785 | 13.5 | 13 | 0.00142 |
+| Added instruction and preceding message | 778.5 | 18 | 6 | 0.00147 |
+
+Identical wording ignores punctuation and case. A translation can legitimately fit both contexts. A different answer can be wrong. These counts measure sensitivity, never preference or accuracy. Network timings are for completed responses on the Mac and exclude the device.
+
+- Given a question about Saturday availability, “free” changed from “gratis” to “libre”. After a price question it stayed “gratis”. “Tengo una cita” became a date or an appointment according to the exchange. “Left” became either a direction or a departure.
+- “Te pillo” after a question about understanding fast speech changed from “I get you” to “You get me.” That critical reversal rules out promotion. “I'm down” still became “me apunto” after a question about mood. “I'm seeing someone” still suggested dating after a question about seeking help for anxiety. No exact sentinel phrase from the prior-line controls appeared in a translated answer.
+- **The existing reply explanation.** The first 21 incoming requests had a screen boundary on the entire exchange. The actual Swift client sets that field only for a join with older history. Keep that batch as a diagnostic only (median 2,478 ms, estimated $0.00471). The separate 21 requests used an English profile with empty example arrays, no boundary, and Spanish selected. Median 2,264 ms, estimated $0.00401. The service accepted 20 of the 21 responses. The entire coaching response for one “me vale” was rejected. No retry or substitution was made. This timing includes all three reply ideas. Reading an already returned field adds no model request.
+- **Reachability.** On macOS, 19 of 21 two-line captures selected Spanish with the real Swift routing code. Both “te pillo” captures fell back to the primary language. The forced Spanish provider results for those cases demonstrate model behavior only. iOS and third-party layouts can differ. The keyboard simulator fixture checks a separate “tengo una cita” example. The service explanation used the romantic sense while the standalone control said “appointment.” These remain development observations pending fluent review.
+- **Scope.** No prior text is automatically added to translations. A new copy or selection, a guessed chat or a remembered target language cannot establish who wrote the preceding message. Do not silently use a screenshot to translate subsequent typing. The 30-case blind preference set remains untouched.
+
+### Reproduce offline
+
+Use Node 24, a temporary working directory and the same Swift source list as the local formatter above. Run the following from the repository root in bash. The first two commands describe the paid batches without making calls.
+
+```sh
+node Evaluation/one-turn-study.mjs plan
+node Evaluation/one-turn-study.mjs --keyboard plan
+work=$(mktemp -d)
+xcrun swiftc Shared/{ReplyKeyboard,AIClient,Models,Detection,ChatMemory,ChatCapture,ChatScreenshotOCR,Vault,Conversation,VoiceBank,VoiceLearning,VoiceReplies}.swift App/ReplyComparison.swift App/PracticeChat.swift Evaluation/ScreenLanguage.swift -o "$work/screen"
+node --input-type=module -e 'import {cases} from "./Evaluation/one-turn-study.mjs"; console.log(JSON.stringify(cases.filter(r=>r.lang==="en")))' | "$work/screen"
+```
+
+With a saved recording, replace `plan` with `report FILE`. Paid use requires a separate budget, key and live opt-in as above. The two estimate guards are $0.08 and $0.03. Total estimated cost was $0.01276 for 168 requests at the same rates as above. The original 147-row recording has SHA-256 `0d69507db87e410e40ac206c5aa9a597abcdbc52bfac52737089a4ba68bb0813`. The client-shaped 21-row recording has SHA-256 `a02b2ddd0e2963e6d3006cc1bfd71abf76c6dea98cc75ceb5519b952f4b30c5a`. Keep both outside Git.
