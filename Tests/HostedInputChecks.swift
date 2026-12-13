@@ -163,7 +163,20 @@ import Foundation
         precondition(!AIClient.ReplyContext(saved,language:.en,reviewedScreen:later.thread).explicitStop)
         precondition(request(shot(["no", "no me escribas más"]).thread).explicitStop)
         precondition(request(shot(["we're done", "please stop messaging me"]).thread).explicitStop)
+        for parts in [["we’re done", "please don’t", "contact me again"],
+                      ["no gracias", "por favor", "no me escribas", "más"],
+                      [String(repeating:"x", count:200), "stop texting", "me"]] {
+            let captured = shot(parts).thread
+            precondition(request(captured).explicitStop, "An unrelated earlier bubble cannot hide a split stop")
+            chat.reply(to:nil, using:captured, with:prefs)
+            chat.refine("Ask to make plans")
+            chat.requestGuidance()
+            precondition(chat.coaching?.replies.isEmpty == true && !chat.isBusy && !chat.canRetry)
+        }
         for parts in [["he wrote", "please don’t", "contact me again"],
+                      ["he said", "please", "stop messaging me"],
+                      ["they", "wrote", "please don't", "text me again"],
+                      ["don’t", "stop texting", "me"],
                       ["he said:", "stop messaging me"], ["don’t", "stop texting me"],
                       ["me dijo", "no me escribas más"],
                       ["don’t", "contact me again?"], ["do not", "text me until 5"],

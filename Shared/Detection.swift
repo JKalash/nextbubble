@@ -49,11 +49,20 @@ enum LanguageDetector {
     // Keep split negation and reported speech in context. A separate
     // complete stop still stands after unrelated conversation.
     static func explicitStop(in incoming: ArraySlice<Turn>) -> Bool {
-        guard let last = incoming.last else { return false }
-        guard let previous = incoming.dropLast().last else { return explicitStop(last.text) }
-        if explicitStop(incoming.map(\.text).joined(separator:" ")) { return true }
-        guard explicitStop(last.text) else { return false }
-        let lead = previous.text.lowercased().replacingOccurrences(of:"’",with:"'")
+        // Find the longest complete request at the end of the run. Looking
+        // only at the whole run loses "we're done" / "don't" / "text me".
+        // Never skip a leading "please" to evade the attribution check.
+        var requestStart: Int?
+        var suffix = ""
+        for i in incoming.indices.reversed() {
+            let text = incoming[i].text
+            guard text.utf8.count + suffix.utf8.count + (suffix.isEmpty ? 0 : 1) <= 160 else { break }
+            suffix = suffix.isEmpty ? text : text + " " + suffix
+            if explicitStop(suffix) { requestStart = i }
+        }
+        guard let start = requestStart else { return false }
+        let lead = incoming[..<start].suffix(3).map(\.text).joined(separator:" ")
+            .lowercased().replacingOccurrences(of:"’",with:"'")
             .trimmingCharacters(in:.whitespacesAndNewlines.union(CharacterSet(charactersIn:":,.“\"")))
         return lead.range(of: #"(?:^|\s)(?:don'?t|do not|never|he said|she said|they said|he wrote|she wrote|they wrote|told me|me dijo|me escribió|me dijo que)$"#,
                           options:.regularExpression) == nil
