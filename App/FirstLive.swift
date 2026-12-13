@@ -41,7 +41,8 @@ struct FirstLive: View {
     @Environment(PracticeCarry.self) private var carry
     @State private var draft = ""
     @State private var activated = false
-    @State private var allowed = false
+    @State private var approvedOwner: Vault.CaptureContext?
+    private var allowed: Bool { approvedOwner != nil && approvedOwner == checks.owner }
     @State private var sent = ""
     @State private var inserted = false
     @State private var offer = ""
@@ -86,14 +87,17 @@ struct FirstLive: View {
                     Text("That’s live help.").font(Quiet.sans(26, .semibold)).tracking(-0.52)
                     Button("Next", action: next).buttonStyle(FirstButton())
                 }.padding(.horizontal, 22).padding(.top, 24).padding(.bottom, 20)
-                    .background(Quiet.paper, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
-                    .shadow(color: .black.opacity(0.08), radius: 15, y: -10).firstArrival(1.9, rise: 60)
+                    .background {
+                        UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
+                            .fill(Quiet.paper).ignoresSafeArea(edges: .bottom)
+                            .shadow(color: .black.opacity(0.08), radius: 15, y: -10)
+                    }.firstArrival(1.9, rise: 60)
             } else {
                 composer
                 if needsPermission {
                     ScrollView {
                         LiveHelpPrompt(accept: {
-                            if accept() { allowed = true; focused = true }
+                            if accept() { approvedOwner = try? Vault.captureContext() }
                         }, decline: next).frame(minHeight: 245)
                     }.frame(maxHeight: 252).background(Quiet.keys.ignoresSafeArea(edges: .bottom))
                 } else if allowed {
@@ -110,6 +114,10 @@ struct FirstLive: View {
                 _ = SetupDetection.advanceFixture(to: 3)
                 #endif
             }
+        }
+        .onChange(of: allowed) { _, isAllowed in
+            if isAllowed { focused = true }
+            else { approvedOwner = nil; draft = ""; sent = ""; offer = ""; inserted = false }
         }
         .onChange(of: needsPermission) { _, ask in if ask { focused = false } }
         .task(id: activated) {

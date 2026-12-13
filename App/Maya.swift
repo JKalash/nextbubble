@@ -128,8 +128,11 @@ struct MayaChat: View {
                     summary.fixedSize(horizontal: false, vertical: true)
                     ScrollView { summary }
                 }
-                .background(Quiet.paper, in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
-                .shadow(color: .black.opacity(0.08), radius: 15, y: -10)
+                .background {
+                    UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
+                        .fill(Quiet.paper).ignoresSafeArea(edges: .bottom)
+                        .shadow(color: .black.opacity(0.08), radius: 15, y: -10)
+                }
                 .modifier(MayaEntrance(delay: 0, distance: 60, duration: 0.5))
             } else if answers.count < 3 {
                 composer
