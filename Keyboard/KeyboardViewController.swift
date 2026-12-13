@@ -521,6 +521,7 @@ final class KeyboardState: ObservableObject {
         let owner: Vault.CaptureContext
         let source: EditMemory.Source
         let language: ChatLanguage
+        let mixed: Bool
         let before: String
         let prefix: String
         let suffix: String
@@ -571,7 +572,7 @@ final class KeyboardState: ObservableObject {
         let previous = editWrite
         let id = item.id, owner = item.owner
         let pair = EditMemory.Pair(id: id, source: item.source, language: item.language,
-                                   before: item.before, after: item.after)
+                                   before: item.before, after: item.after, mixed: item.mixed)
         editWrite = Task.detached(priority: .utility) {
             await previous?.value
             _ = try? EditMemory.update(owner: owner, permission: permission) {
@@ -2085,6 +2086,10 @@ final class KeyboardState: ObservableObject {
             let prefix = String((current.before ?? "").dropLast(erased.count))
             let source: EditMemory.Source = isReply ? .reply : (polishing ? .polish : .translation)
             let language = isReply ? chat.replyLanguage : (outgoing.direction?.to ?? preferences.primary)
+            // Capture the same scope used for suggestions before closing the
+            // panel. A short edit may have too few words to detect it again.
+            let mixed = isReply ? chat.replyContext?.mixed == true
+                                : (polishing && LanguageDetector.usesArabiziSpelling(anchor.source))
             let eligible = isReply ? chat.coaching?.replies.contains(where: { $0.reply == suggestion }) == true
                                    : outgoing.finished && outgoing.translation == value
             let grant = editGrant
@@ -2137,7 +2142,7 @@ final class KeyboardState: ObservableObject {
                     let metric = LocalMetrics.EditTracker()
                     guard metric != nil || grant != nil else { return }
                     self.tracked = ObservedInsertion(permission: grant, metric: metric, owner: owner, source: source,
-                        language: language, before: suggestion, prefix: prefix + (addition?.leadingSpace ?? ""),
+                        language: language, mixed: mixed, before: suggestion, prefix: prefix + (addition?.leadingSpace ?? ""),
                         suffix: (addition?.trailingSpace ?? "") + (current.after ?? ""), field: confirmed)
                 }
             }

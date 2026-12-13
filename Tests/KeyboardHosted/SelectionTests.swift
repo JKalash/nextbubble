@@ -78,11 +78,14 @@ private final class SelectionAI: URLProtocol {
         if body["stream"] as? Bool == true {
             let messages = body["messages"] as! [[String:String]]
             let result = messages.last!["content"]!.contains("2e2dar") ? "I can’t make it before 8, don’t wait for me" :
+                messages.last!["content"]! == "yalla habibi can we meet" ? "yalla hbb can we meet?" :
                 messages[0]["content"]!.contains("Lightly clean up") ? "can we meet?" :
                 messages.last!["content"]! == "Can we meet tomorrow?" ? "¿Quedamos mañana?" : "Are you free tomorrow?"
             payload = Data("data: {\"choices\":[{\"delta\":{\"content\":\"\(result)\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n".utf8)
         } else {
-            let choices = ["¿A qué hora?","Puede ser","Otro día"].map { ["style":"Reply","reply":$0,"meaning":"Example"] }
+            let mixed = String(decoding: data, as: UTF8.self).contains("still collecting marigolds?")
+            let replies = mixed ? ["sure habibi", "okay habibi", "thanks habibi"] : ["¿A qué hora?","Puede ser","Otro día"]
+            let choices = replies.map { ["style":"Reply","reply":$0,"meaning":"Example"] }
             let answer: [String:Any] = ["read":"Check the time","next_move":"Ask","replies":choices]
             let text = String(decoding:try! JSONSerialization.data(withJSONObject:answer),as:UTF8.self)
             payload = try! JSONSerialization.data(withJSONObject:["choices":[["message":["content":text]]]])
@@ -411,6 +414,67 @@ final class SelectionTests: XCTestCase {
         f.host.proxy.field.text = ""
         f.state.sync()
         XCTAssertTrue(try EditMemory.load().pairs.isEmpty)
+    }
+
+    @MainActor func testShortCorrectionsKeepTheirMixedReplyScope() async throws {
+        let owner = try Vault.captureContext()
+        let old = try EditMemory.load()
+        defer { _ = try? EditMemory.update(owner: owner) { $0 = old } }
+        try EditMemory.update(owner: owner) { $0 = EditMemory(); $0.setEnabled(true) }
+        // Each reply by itself has only one recognizable word. Keep the
+        // approved conversation's scope without storing the incoming text.
+        for (index, word) in ["sure", "okay", "thanks"].enumerated() {
+            let f = try HighlightFixture()
+            defer { f.close() }
+            f.state.pasteAndSuggest("kifak habibi, still collecting marigolds?")
+            try await f.settle { f.state.chat.coaching != nil }
+            XCTAssertEqual(f.state.chat.replyContext?.mixed, true)
+            let suggestion = try XCTUnwrap(f.state.chat.coaching?.replies[index])
+            if index == 2 {
+                XCTAssertEqual(suggestion.reply, "thanks hbb")
+                break
+            }
+            XCTAssertEqual(suggestion.reply, word + " habibi")
+            f.state.applyInline(suggestion, captureID: nil)
+            try await f.settle { f.state.hasUndo && !f.state.editing }
+            for _ in "habibi" { f.state.deleteCharacter() }
+            f.state.type("hbb")
+            XCTAssertEqual(f.host.proxy.field.text, word + " hbb")
+            f.host.proxy.field.text = ""
+            f.state.sync()
+            try await f.settle { (try? EditMemory.load().pairs.count) == index + 1 }
+            let pair = try XCTUnwrap(EditMemory.load().pairs.first)
+            XCTAssertTrue(pair.mixed)
+            XCTAssertEqual(pair.before, word + " habibi")
+            XCTAssertEqual(pair.after, word + " hbb")
+        }
+        let memory = try EditMemory.load()
+        XCTAssertEqual(memory.styled("thanks habibi", language: .en, mixed: false), "thanks habibi")
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(memory), as: UTF8.self).contains("marigolds"))
+    }
+
+    @MainActor func testPolishKeepsTheDraftScopeWhenCleanupRemovesLanguageCues() async throws {
+        let owner = try Vault.captureContext()
+        let old = try EditMemory.load()
+        defer { _ = try? EditMemory.update(owner: owner) { $0 = old } }
+        try EditMemory.update(owner: owner) { $0 = EditMemory(); $0.setEnabled(true) }
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.host.proxy.field.text = "yalla habibi can we meet"
+        f.state.sync()
+        f.state.prepareDraft(polish: true)
+        try await f.settle { f.state.outgoing.finished }
+        f.state.useDraftTranslation()
+        try await f.settle { f.state.hasUndo && !f.state.editing }
+        XCTAssertEqual(f.host.proxy.field.text, "yalla hbb can we meet?")
+        f.state.type("?")
+        f.host.proxy.field.text = ""
+        f.state.sync()
+        try await f.settle { (try? EditMemory.load().pairs.count) == 1 }
+        let pair = try XCTUnwrap(EditMemory.load().pairs.first)
+        XCTAssertEqual(pair.source, .polish)
+        XCTAssertTrue(pair.mixed)
+        XCTAssertEqual(pair.after, "yalla hbb can we meet??")
     }
 
     @MainActor func testEditedSuggestionLearnsWithoutApprovalsOrOrdinaryDrafts() async throws {

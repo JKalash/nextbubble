@@ -37,6 +37,8 @@ The pilot has no payment step. Check Settings for your version.
 
 In **Your voice**, **Learn from my edits** keeps up to 40 eligible edits on this iPhone for up to 90 days, including unsent changes. **Learn from my typing** saves pattern counts separately. Style hints and examples you add manually can go to OpenAI. Saved edit pairs stay here.
 
+If you shorten “habibi” to “hbb” in two different suggested replies in mixed Arabizi chats, NextBubble can use “hbb” the next time it suggests “habibi” in a mixed chat. The shortcut only changes a word that’s already there. Expand the abbreviation to stop the shortcut, or delete an edit in **Your voice**. This applies to supported spellings in replies and Polish.
+
 If you remove a smile or heart from the end of two different suggestions without changing the words, you can see **Suggest fewer emoji** under that language. The hint guides replies and Polish. Adding a reaction back can cancel it. A preference never removes emoji from your draft automatically.
 
 Turn either switch off to pause. Expand a group for **Delete edit** or choose **Forget all automatic learning** → **Forget and stop learning**. Manually added examples and chats remain. To remove a chat and its examples, open **Saved conversations**, choose the chat and tap the trash icon → **Delete saved conversation**.
