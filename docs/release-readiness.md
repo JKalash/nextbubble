@@ -2,6 +2,12 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Purchase QA · isolated local checks
+
+[Sandbox configuration and limits](revenuecat-sandbox.md). Both Release simulator builds passed their own checks and failed the other build’s checks. Neither extension contained billing SDK markers. All 13 archive tests passed. The service passed 160 tests with no skips including a simulated v2 trial and refund across two servers. Both modes booted on disposable PostgreSQL over TLS with runtime grants. A synthetic general service run delivered and settled 10,000 requests at 32 concurrent workers, 1,789 requests per second and 32 ms p95. This measures local service overhead only.
+
+No vendor credentials, real subscription, signed device test, deployment or new store pricing. Keep the pilot free. Provider retention and account deletion, real store behavior and capacity remain unverified.
+
 ## Setup permissions · local source only
 
 The personal simulator build and six account privacy checks passed. Five hosted UI scenarios covered explicit approval of all options, manual use without learning, declining live access, copy-only approval and abandoning a proposal. Nine offline StoreKit tests passed. These checks use synthetic accounts and no live diagnostics providers. Confirm actual iOS permissions, configured diagnostics choices, account handoff and expiry in the consolidated phone session.
