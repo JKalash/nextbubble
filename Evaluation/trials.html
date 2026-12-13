@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>NextBubble · Compare trial offers</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f5ef;color:#211f28;font:16px/1.5 system-ui,sans-serif}
+main{width:min(980px,92%);margin:3rem auto}h1,h2{font-family:Georgia,serif;letter-spacing:-.03em;line-height:1.08;margin:.6rem 0 1rem}
+h1{font-size:clamp(2rem,5vw,3.8rem)}h2{font-size:1.55rem}p{max-width:76ch;color:#554f5b}
+header{display:flex;justify-content:space-between;align-items:center;color:#076252;gap:12px}
+button,input{color:inherit;font:inherit;border:1px solid #c9cac4;border-radius:12px;background:#fff;padding:.55rem .7rem}
+button{cursor:pointer;font-weight:600}label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:.65rem 0}
+input{width:7.25rem;text-align:right;flex-shrink:0}input:invalid{border-color:#b03021}input:focus,button:focus-visible{outline:3px solid #df812e}
+.cards, .pricing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+section{padding:clamp(16px,3vw,26px);border-radius:24px;background:#fff;border:1px solid #ede6de}
+.results{border-top:1px solid #ddd7d1;margin-top:1rem;padding-top:1rem;font-variant-numeric:tabular-nums}
+strong{font-size:1.8rem;color:#086655;display:block}small{font-size:.89rem}aside{padding:1.2rem 1.5rem;background:#18443f;color:white;border-radius:20px;margin:1rem 0 2rem;font-size:1.1rem}
+.pricing{margin:1rem 0}.note{font-size:.9rem}em{color:#0a6654}
+@media(max-width:720px){.cards,.pricing{grid-template-columns:1fr}main{margin:1.25rem auto}label{font-size:.93rem}input{width:6rem}}
+</style></head><body>
+<main><form id="form">
+<header><b>NextBubble · Pricing lab</b><button type="reset">Reset example</button></header>
+<h1>Which trial earns <em>more?</em></h1>
+<p>Compare two offers across the same 1,000 new installs. Change the example prices and rates to test your assumptions. This runs offline and cannot change live prices or subscriptions.</p>
+<div class="pricing">
+<label>Annual price (€)<input id="year" type="number" step=".01" min=".01" max="10000" value="39.99" required></label>
+<label>Monthly price (€)<input id="month" type="number" step=".01" min=".01" max="1000" value="4.99" required></label>
+</div>
+<p id="annual"></p>
+<div class="cards" id="cases"></div>
+<aside aria-live="polite" id="result"></aside>
+<h2>How to run the test</h2>
+<p>Start with the same free allowance, prices and placement in both groups. Only vary trial length. Compare groups after 60 days from install. Count first annual charges retained after refunds, including people who never start a trial in the original 1,000.</p>
+<p class="note">Gross annual receipts only. Excludes monthly buyers, direct annual buyers, taxes, commissions, delivery costs and renewals. A real decision also needs total net proceeds per install across both plans and continued keyboard use. Trial starts and conversion rates here are invented so you can test the trade-off.</p>
+</form></main>
+<script id="math">
+function project(start,convert,price) {
+  if (![start,convert,price].every(Number.isFinite) || Math.min(start,convert)<0 ||
+      Math.max(start,convert)>100 || price<=0 || price>10000) throw Error('Invalid inputs')
+  const trials=10*start, buyers=trials*convert/100
+  return {trials,buyers,gross:buyers*price}
+}
+function tieRate(a,b) {
+  if (!b.trials) return a.buyers===0 ? 0 : null
+  return a.buyers>b.trials ? null : a.buyers/b.trials*100
+}
+</script>
+<script>
+const el=id=>document.getElementById(id)
+const cash=n=>n.toLocaleString('en-IE',{style:'currency',currency:'EUR'})
+const count=n=>Number(n.toFixed(2)).toLocaleString('en-IE')
+for (const [id,days,start,convert] of [['a',7,10,35],['b',14,9,38]]) {
+  const box=document.createElement('section')
+  box.innerHTML='<h2>Offer '+id.toUpperCase()+'</h2><label>Trial length<select id="'+id+'days" style="padding:10px;border-radius:10px;font:inherit"><option>7 days</option><option>14 days</option><option>1 month</option></select></label>'+
+    '<label>Start a trial (%)<input type="number" min="0" max="100" step="any" required id="'+id+'start" value="'+start+'"></label>'+
+    '<label>Trial to paid (%)<input type="number" min="0" max="100" step="any" required id="'+id+'convert" value="'+convert+'"></label>'+
+    '<div class="results" id="'+id+'out"></div>'
+  el('cases').append(box)
+  el(id+'days').options[days===7?0:1].defaultSelected=true
+}
+function draw(){
+  const price=el('year').valueAsNumber, month=el('month').valueAsNumber
+  if(!el('form').checkValidity()){
+    for(const id of ['annual','aout','bout']) el(id).textContent=''
+    el('result').textContent='Enter positive prices and percentages between 0 and 100.'
+    return
+  }
+  const discount=100*(1-price/(12*month))
+  el('annual').textContent=cash(price)+' per year works out to '+cash(price/12)+' a month, '+Math.abs(discount).toFixed(1)+'% '+(discount>=0?'below':'above')+' twelve monthly payments.'
+  const [a,b]=['a','b'].map(id=>{
+    const r=project(el(id+'start').valueAsNumber,el(id+'convert').valueAsNumber,price)
+    el(id+'out').innerHTML='<small>'+count(r.trials)+' trials · '+count(r.buyers)+' paying customers</small><strong>'+cash(r.gross)+'</strong> gross per 1,000 installs'
+    return r
+  })
+  const rate=tieRate(a,b)
+  const first=el('adays').value, second=el('bdays').value
+  el('result').textContent=(rate===null?'Even 100% conversion on offer B cannot match A with this many starts.':
+    'With '+count(b.trials)+' starts, B ('+second+') needs '+count(rate)+'% trial-to-paid conversion to match A ('+first+').')+
+    ' Longer trials delay the first charge. Enter your own rates for each duration.'
+}
+el('form').oninput=draw
+el('form').onreset=()=>setTimeout(draw)
+el('form').onsubmit=e=>e.preventDefault()
+draw()
+</script></body></html>

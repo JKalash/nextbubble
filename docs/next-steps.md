@@ -17,7 +17,7 @@ Keep Lebanese Arabizi as a separate stress test for code-switching, script and s
 
 ## Development build under test
 
-Personal development build **284**, source `4d84e6540425`, tagged locally as `iphone-build-284`. The app and both extensions carry that revision. The signed copy is saved locally and has not been installed. Public deployment, pricing, trial offers and production translation changes are on hold.
+Personal development build **284**, source `4d84e6540425`, tagged locally as `iphone-build-284`. The app and both extensions carry that revision. The signed copy was installed and the iPhone reported build 284. Usability and physical acceptance remain open. Public deployment, pricing, trial offers and production translation changes are on hold.
 
 | Phase | In this build | Remaining decision or verification |
 | --- | --- | --- |
@@ -44,6 +44,8 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 7. **Measure real usefulness.** Separate readiness, preference and fidelity. Count insertions, observed edits and approximate edit size without text in diagnostics. Measure time to first useful output, cost per insertion and repeat use. Check normal-speed typing, two thumbs, globe, emoji, autocorrection, selection and copy in real apps.
 
 ## Release and business
+
+- [Subscription proposal](subscriptions.md) covers the launch offer, testing access, the account flow and the separation between RevenueCat and the current StoreKit implementation. Prices are hypotheses only. Keep the existing free pilot unchanged.
 
 - [Build 284 evidence](release-readiness.md#local-build-284) covers **Meaning in context** in screenshot replies. The [one-turn comparison](../Evaluation/profile-study.md#when-the-same-words-mean-different-things) found a speaker reversal when a preceding message was added to translation. Keep translation unchanged and show the existing interpretation separately.
 
