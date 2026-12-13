@@ -405,6 +405,9 @@ import XCTest
         shot("ReadyHome")
         tap("What it needs")
         XCTAssertTrue(app.buttons["Review setup"].waitForExistence(timeout: 4))
+        let version = app.staticTexts["needs.version"]
+        XCTAssertTrue(version.waitForExistence(timeout: 4))
+        XCTAssertTrue(version.label.range(of: #"^Version [0-9.]+ · Build [0-9.]+$"#, options: .regularExpression) != nil)
         shot("ReadyChecks")
         tap("Review setup")
         see("You’re ready.")

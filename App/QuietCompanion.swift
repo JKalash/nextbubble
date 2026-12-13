@@ -314,6 +314,12 @@ struct QuietNeeds: View {
             .padding(16).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
             #if NEXTBUBBLE_HOSTED
             QuietLink(title: "Account & plan", detail: "Sign-in, live help and your allowance", route: .connection)
+            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+               let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                Text("Version \(version) · Build \(build)")
+                    .font(Quiet.caption.monospacedDigit()).foregroundStyle(Quiet.muted)
+                    .textSelection(.enabled).accessibilityIdentifier("needs.version")
+            }
             #else
             QuietLink(title: "AI connection", detail: "Development build", route: .connection)
             if let sha = Bundle.main.object(forInfoDictionaryKey: "NBSourceRevision") as? String,
