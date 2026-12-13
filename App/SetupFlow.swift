@@ -24,6 +24,7 @@ struct SetupFlow: View {
     @State private var draft = ""
     @State private var error: String?
     @State private var otherPasteRead: Bool?
+    @State private var retryingPaste = false
 
     // Keep the text field (and its input session) mounted between the two tasks.
     private var pageID: SetupStage { stage == .sample ? .switching : stage }
@@ -145,10 +146,14 @@ struct SetupFlow: View {
 
     private func refresh() {
         let next = SetupDetection.current(fieldOpened: focused && stage == .switching ? fieldOpened : nil)
+        if let owner = carry.owner, owner != next.owner { carry.clear() }
         if state.pendingDeletion && !next.pendingDeletion && stage == .signIn && next.automatic == nil {
             go(.mode)
         }
-        if state.owner != next.owner { automatic = next.automatic ?? true }
+        if state.owner != next.owner {
+            draft = ""
+            automatic = next.automatic ?? true
+        }
         if next != state {
             withAnimation(.easeInOut(duration: 0.2)) { state = next }
         }
@@ -182,6 +187,7 @@ struct SetupFlow: View {
         requestedSettings = false
         error = nil
         otherPasteRead = nil
+        retryingPaste = false
         withAnimation(reduceMotion ? .easeInOut(duration: 0.18) : .easeInOut(duration: 0.4)) {
             stage = target
         }
@@ -430,7 +436,15 @@ struct SetupFlow: View {
     }
 
     private func checkPaste() {
-        otherPasteRead = SetupDetection.checkOtherAppPaste()
+        finishPasteCheck(SetupDetection.checkOtherAppPaste())
+    }
+
+    private func finishPasteCheck(_ success: Bool) {
+        otherPasteRead = success
+        if success {
+            retryingPaste = false
+            requestedSettings = false
+        }
         refresh()
     }
 
@@ -442,7 +456,7 @@ struct SetupFlow: View {
                 status("You confirmed Allow in Settings.", checked: true)
                 action("Continue", verified: true, perform: finishKeyboardPractice)
             } else {
-                if !state.crossAppPaste {
+                if !state.crossAppPaste || retryingPaste {
                     VStack(alignment: .leading, spacing: 14) {
                         instruction("1", "Switch to Notes. In a new note, type popcorn and copy that word.")
                         instruction("2", "Return here and tap Check paste. If iOS asks, choose Allow Paste.")
@@ -452,8 +466,7 @@ struct SetupFlow: View {
                         status("Couldn’t read “popcorn”. Copy just that word, or tap Paste below to try once.", checked: false)
                         PasteButton(payloadType: String.self) { items in
                             guard stage == .permission else { return }
-                            otherPasteRead = items.count == 1 && SetupDetection.recordPracticeWord(items[0])
-                            refresh()
+                            finishPasteCheck(items.count == 1 && SetupDetection.recordPracticeWord(items[0]))
                         }
                         .controlSize(.large)
                         .accessibilityIdentifier("setup.pasteOnce")
@@ -482,7 +495,8 @@ struct SetupFlow: View {
                         link("Open Settings again", settings)
                         link("I can’t find Paste from Other Apps") {
                             requestedSettings = false
-                            error = "Copy popcorn from Notes again. If iOS never asks, you can skip for now."
+                            retryingPaste = true
+                            otherPasteRead = nil
                         }
                     } else {
                         action("Open Settings", perform: settings)
@@ -698,7 +712,7 @@ struct SetupFlow: View {
     @ViewBuilder private var voiceChoice: some View {
         if let owner = state.owner, !state.pendingDeletion {
             #if NEXTBUBBLE_HOSTED
-            if carry.guest && owner.hasLogin && !choseVoice {
+            if carry.guest && carry.owner == owner && owner.hasLogin && !choseVoice {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Keep what NextBubble learned?").font(Tour.body(17, .bold))
                     note("Copy this practice’s patterns, choices and edits to your signed-in profile on this iPhone and continue learning. Your signed-out profile stays separate.")

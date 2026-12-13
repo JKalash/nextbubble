@@ -84,6 +84,7 @@ struct AllowanceNotice: View {
 }
 
 struct AccountView: View {
+    @Environment(PracticeCarry.self) private var carry
     var setupChoice: (owner: Vault.CaptureContext, automatic: Bool)? = nil
     @State private var proposedMode: Bool?
     @State private var session = LiveSession.current()
@@ -169,10 +170,21 @@ struct AccountView: View {
                         Button("Erase from this iPhone", role:.destructive) {
                             do {
                                 defer { session = LiveSession.current() }
+                                carry.clear()
                                 try LocalConversationData.erase(expected: session)
                                 proposedMode = nil
                                 sources = try? automaticSources()
-                                message = "Chats, captures, wording and local counts erased."
+                                let confirmation = "Chats, captures, wording and local counts erased."
+                                message = confirmation
+                                if session == nil, LiveService.ready {
+                                    // Erasure invalidated the guest context behind the old challenge.
+                                    attempt = nil
+                                    run {
+                                        do { attempt = try await AccountSignIn.prepare() }
+                                        catch { message = confirmation + " Reconnect to sign in again."; return }
+                                        message = confirmation
+                                    }
+                                }
                             } catch { message = error.localizedDescription }
                         }
                         Button("Cancel", role:.cancel) {}
@@ -467,12 +479,14 @@ struct AccountView: View {
             return
         }
         defer { if attempt == challenge { attempt = nil } }
+        let guest = try Vault.captureContext()
         let current = try await challenge.exchange(code:code) { attempt == challenge }
         #if NEXTBUBBLE_SALES
         product = nil
         storeMessage = nil
         awaitingDelivery = false
         #endif
+        carry.advance(from: guest)
         proposedMode = challenge.proposedMode(from: setupChoice)
         session = current
         try await load()
@@ -492,9 +506,11 @@ struct AccountView: View {
                     return
                 }
             }
+            let previous = try? Vault.captureContext()
             session = try current.settingConsent(enabled,
                 pasteboardVersion: enabled ? UIPasteboard.general.changeCount : 0,
                 automatic: automatic ?? sources?.proposedMode)
+            carry.advance(from: previous)
             proposedMode = nil
             sources = try? automaticSources()
             message = nil
@@ -510,6 +526,7 @@ struct AccountView: View {
             ? try current.markingDeletionPending(true)
             : try current.settingConsent(false, pasteboardVersion: 0)
         session = paused
+        carry.clear()
         if delete {
             // Deleting remotely first can strand the only copy of the account
             // identifier needed to finish local cleanup after an interruption.

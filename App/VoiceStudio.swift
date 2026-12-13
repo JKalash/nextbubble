@@ -9,7 +9,24 @@ import SwiftUI
     var feedback: PracticeFeedback?
     var offered = false
     var guest = false
+    var owner: Vault.CaptureContext?
+
+    // Only the account screen can advance the exercise across a successful
+    // sign-in or consent change. Other profile changes invalidate it.
+    #if NEXTBUBBLE_HOSTED
+    func advance(from previous: Vault.CaptureContext?) {
+        guard owner != nil else { return }
+        guard owner == previous, let current = try? Vault.captureContext(), current.hasLogin else {
+            clear()
+            return
+        }
+        owner = current
+        sample = nil
+    }
+    #endif
+
     func clear() {
+        owner = nil
         sample = nil
         samples = []
         edits = []
@@ -103,7 +120,13 @@ struct VoiceStudio: View {
         .onChange(of: phase) { _, value in
             if value == .active, owner != (try? Vault.captureContext()) { dismiss() }
         }
-        #if !NEXTBUBBLE_HOSTED
+        #if NEXTBUBBLE_HOSTED
+        .task(id: owner) {
+            guard let owner, owner.hasLogin else { return }
+            do { try await owner.waitForChange() } catch { return }
+            if !Task.isCancelled { dismiss() }
+        }
+        #else
         .sheet(isPresented: $connecting, onDismiss: { route = .current() }) {
             NavigationStack {
                 DeveloperConnectionView().toolbar {
@@ -503,10 +526,11 @@ struct VoiceStudio: View {
                     if let setup {
                         carry.clear()
                         carry.offered = true
-                        if kept {
+                        if kept, let owner, owner == (try? Vault.captureContext()) {
+                            carry.owner = owner
                             carry.sample = lines.last(where: { !$0.mine && EditMemory.safe($0.text) })?.text
                             #if NEXTBUBBLE_HOSTED
-                            if owner?.hasLogin == false {
+                            if !owner.hasLogin {
                                 carry.guest = true
                                 carry.samples = samples
                                 carry.edits = edits

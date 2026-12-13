@@ -118,10 +118,10 @@ import XCTest
         XCTAssertTrue(app.buttons["voice.start"].waitForNonExistence(timeout: 5))
     }
 
-    func testPersonalPractice() {
+    private func openGuestHandoff(hostPrefix: String = "freshsetup-") {
         app.launchEnvironment["SETUP_FIXTURE"] = "allowed"
         app.launchEnvironment["SETUP_TRIAL"] = UUID().uuidString
-        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = hostPrefix + UUID().uuidString.lowercased() + ".invalid"
         launch(false)
         tap("Start my own chat")
         let role = app.textFields["voice.scene"]
@@ -151,6 +151,38 @@ import XCTest
         tap("Only when I tap")
         tap("Continue")
         tap("Sign in with Apple")
+    }
+
+    func testEraseBeforeSignInDiscardsPracticeAndRefreshesSignIn() {
+        openGuestHandoff()
+        tap("Erase chats and wording")
+        tap("Erase from this iPhone")
+        XCTAssertTrue(app.staticTexts["Chats, captures, wording and local counts erased."].waitForExistence(timeout: 5))
+        confirmNoGuestHandoffAfterSignIn()
+    }
+
+    func testSignOutDropsPendingGuestPractice() {
+        // Only the low- account fixture implements the logout endpoint.
+        openGuestHandoff(hostPrefix: "low-")
+        tap("Simulate sign-in")
+        XCTAssertTrue(app.switches["Allow live replies"].firstMatch.waitForExistence(timeout: 5))
+        app.swipeUp()
+        tap("Sign out")
+        confirmNoGuestHandoffAfterSignIn()
+    }
+
+    private func confirmNoGuestHandoffAfterSignIn() {
+        tap("Simulate sign-in")
+        XCTAssertTrue(app.switches["Allow live replies"].firstMatch.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Not now, keep practising offline")
+        XCTAssertTrue(app.buttons["Start chatting"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Keep my voice"].exists)
+        XCTAssertFalse(app.buttons["Start fresh"].exists)
+    }
+
+    func testPersonalPractice() {
+        openGuestHandoff()
         tap("Simulate sign-in")
         let consent = app.switches["Allow live replies"].firstMatch
         XCTAssertTrue(consent.waitForExistence(timeout: 6))
@@ -164,6 +196,7 @@ import XCTest
         tap("Your voice")
         let learned = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'lowercase starts'")).firstMatch
         XCTAssertTrue(learned.waitForExistence(timeout: 5))
+        let habit = "keep Arabizi spellings when present"
         let mixed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", habit)).firstMatch
         XCTAssertTrue(mixed.waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '7abibi'")).firstMatch.exists)
@@ -223,6 +256,20 @@ import XCTest
         tap("Back")
         XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
+    }
+
+    func testKeyboardSignOutClosesReplayPractice() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "saved-end-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(true)
+        tap("Replay the tour")
+        tap("Start my own chat")
+        tap("A match in Madrid")
+        tap("Practice my wording")
+        let field = app.descendants(matching: .any)["voice.message"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["voice.start"].waitForExistence(timeout: 5))
     }
 
     func testKeyboardSignOutClosesSavedConversation() {

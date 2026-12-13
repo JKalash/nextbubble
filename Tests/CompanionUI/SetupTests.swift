@@ -113,6 +113,26 @@ import XCTest
         XCTAssertFalse(app.buttons["Continue"].exists)
     }
 
+    func testMissingSettingAfterSuccessfulPasteAllowsAnotherCheck() {
+        start("interactive")
+        tap("Finish setup")
+        tap("Open Settings")
+        tap("Try the keyboard")
+        app.textFields["Practice typing"].tap()
+        tap("Continue")
+        tap("Check paste")
+        see("Read “popcorn”. This confirms one paste only.")
+        tap("Open Settings")
+        tap("I can’t find Paste from Other Apps")
+        tap("Check paste")
+        see("Read “popcorn”. This confirms one paste only.")
+        XCTAssertFalse(app.buttons["I chose Allow"].exists)
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        tap("Open Settings")
+        tap("I chose Allow")
+        see("You confirmed Allow in Settings.")
+    }
+
     func testDeniedPasteNeedsANewReceiptBeforeAllow() {
         start("retryPaste")
         tap("Finish setup")
