@@ -48,6 +48,8 @@ targets:
       base:
         CODE_SIGN_ENTITLEMENTS: Config/Shared.entitlements
         NEXTBUBBLE_PRIVACY_URL: https://privacy.invalid/
+        # Fictional account caps match AccountFixture.account. Never set release pricing here.
+        NEXTBUBBLE_DAILY_ALLOWANCE: "10 replies, 2 second opinions and 40 translations"
   CompanionUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -70,6 +72,13 @@ set --
 if [[ "${ACCOUNT_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/AccountTests; fi
 if [[ "${SETUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests; fi
 if [[ "${GROUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/AccountTests/testGroupDraftFromPrivateExchange; fi
+if [[ "${PRACTICE_ONLY:-}" == 1 ]]; then
+  set -- -only-testing:CompanionUITests/UX/testSponsoredPractice \
+    -only-testing:CompanionUITests/UX/testPreferenceIsOptionalAndForgettable \
+    -only-testing:CompanionUITests/UX/testPracticeLimitPreservesDraftAndFinishesOffline \
+    -only-testing:CompanionUITests/SetupTests/testGuidedSetupAndResume \
+    -only-testing:CompanionUITests/SetupTests/testBackFollowsSkippedStepsAndChecklistPrerequisites
+fi
 xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=$device" \
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
     "$@" test > "$out/ui.log" 2>&1 || result=$?

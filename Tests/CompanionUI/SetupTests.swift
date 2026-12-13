@@ -95,6 +95,7 @@ import XCTest
         XCTAssertEqual(app.buttons["Paste allowed"].value as? String, "Pending")
         tap("Practise screenshot sharing")
         see("Pin NextBubble to your share sheet")
+        shot("Setup5")
         tap("Back")
         see("You’re almost there.")
     }
@@ -234,6 +235,7 @@ import XCTest
         tap("Only when I tap")
         tap("Continue")
         see("Turn on live replies")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "10 replies, 2 second opinions and 40 translations")).firstMatch.waitForExistence(timeout: 5))
         shot("SetupSignIn")
         connect(automatic: false)
         app.navigationBars.buttons.firstMatch.tap()

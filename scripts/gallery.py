@@ -21,7 +21,9 @@ def expected(suite):
     sources = (ROOT / "Tests").glob(SUITES[suite])
     names = {name for path in sources for name in
              re.findall(r'(?:shot|capture)\("([A-Za-z][A-Za-z0-9]*)"\)', path.read_text())}
-    return names - {"SwitchFailure", "ShareFailure"}
+    # These are retained only to diagnose a failed test. Demanding them in
+    # a green run would make the gallery impossible to refresh.
+    return names - {"SwitchFailure", "ShareFailure", "MissingPracticeChoices"}
 
 
 def validate():

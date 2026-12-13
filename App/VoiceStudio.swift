@@ -263,7 +263,12 @@ struct VoiceStudio: View {
         if !text.isEmpty {
             return language == base ? "Polish tidies typos. You can undo it." : "Write in your own language, then try “Say it in \(language.name)”."
         }
-        if count == 0 { return language == base ? "Start with what you’d actually text." : "Tap See meaning if you need it. Then answer in your own words." }
+        if count == 0 {
+            if let opening = lines.last, opening.meaning != nil, !revealed.contains(opening.id) {
+                return "Tap See meaning if you need it. Then answer in your own words."
+            }
+            return language == base ? "Start with what you’d actually text." : "Write your reply in your own language."
+        }
         if count == 1 { return "Want a different angle? Try “I’m stuck” or type your own reply." }
         return "One last message. Say what you want to happen next."
     }

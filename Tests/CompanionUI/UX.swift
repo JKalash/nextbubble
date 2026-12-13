@@ -28,13 +28,19 @@ import XCTest
             tap("Start my own chat")
         }
         tap("A match in Madrid")
+        if !fromSettings { shot("PracticeScene") }
         tap("Start with OpenAI")
         tap("See meaning")
         XCTAssertTrue(app.staticTexts["still around?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Write your reply in your own language."].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Tap See meaning'")).firstMatch.exists)
+        if !fromSettings { shot("PracticeMeaning") }
         let field = app.descendants(matching: .any)["voice.message"].firstMatch
         field.tap()
         field.typeText("maybe later")
         tap("Say it in Spanish")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'igual luego'")).firstMatch.waitForExistence(timeout: 5))
+        if !fromSettings { shot("PracticeTranslation") }
         tap("igual luego")
         app.buttons["voice.send"].tap()
         for message in ["can u wait", "ill let u know"] {
@@ -48,7 +54,7 @@ import XCTest
             shot("MissingPracticeChoices")
             return XCTFail(app.debugDescription)
         }
-        shot("OpenAIPracticeChoices")
+        if !fromSettings { shot("OpenAIPracticeChoices") }
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'lemme check'")).firstMatch.exists)
         first.tap()
         XCTAssertTrue(app.staticTexts["voice.preference"].waitForExistence(timeout: 3))
@@ -65,6 +71,7 @@ import XCTest
         app.buttons["voice.done"].tap()
         let saved = app.staticTexts["voice.preference.saved"]
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        shot("Voice")
         tap("Forget practice patterns")
         XCTAssertTrue(saved.waitForNonExistence(timeout: 4))
         XCTAssertFalse(app.buttons["Forget all automatic learning"].exists)
