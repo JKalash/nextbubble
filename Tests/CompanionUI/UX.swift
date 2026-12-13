@@ -23,6 +23,7 @@ import XCTest
         launch(fromSettings)
         if fromSettings {
             tap("Your voice")
+            XCTAssertFalse(app.buttons["Forget practice patterns"].exists)
             tap("Practice a conversation")
         } else {
             tap("Start my own chat")
@@ -71,6 +72,8 @@ import XCTest
         app.buttons["voice.done"].tap()
         let saved = app.staticTexts["voice.preference.saved"]
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        // An earlier guest exercise used Arabizi. This fixture has never typed it.
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Arabizi'")).firstMatch.exists)
         shot("Voice")
         tap("Forget practice patterns")
         XCTAssertTrue(saved.waitForNonExistence(timeout: 4))

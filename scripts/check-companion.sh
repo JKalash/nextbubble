@@ -28,6 +28,12 @@ replace_once("App/NextBubbleApp.swift",
 replace_once("Shared/Vault.swift",
              'static let host = Bundle.main.object(forInfoDictionaryKey: "NBSERVICE_HOST") as? String ?? ""',
              'static let host = ProcessInfo.processInfo.environment["ACCOUNT_FIXTURE_HOST"] ?? ""')
+# Each practice fixture simulates a separate installation. The same host
+# survives relaunch inside a test, including the guest profile. Only patch
+# this temporary copy, never the app's shared offline Keychain namespace.
+replace_once("Shared/Vault.swift",
+             'private static let offlineScope = "NextBubble v2 offline "',
+             'private static let offlineScope = "NextBubble v2 offline " + host + " "')
 replace_once("Shared/AIClient.swift", 'config.urlCache = nil',
              'config.protocolClasses = [AccountFixture.self]\n        config.urlCache = nil')
 replace_once("App/ConversationCaptureView.swift",
