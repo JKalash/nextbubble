@@ -42,7 +42,7 @@ Choose **Show me how it works** for five hands-on lessons. They use fictional co
 
 Choose **Set up now** or **Just look around first**. Home offers **Finish setup** until the checks pass.
 
-- **What it knows** shows your edits, saved conversations, examples and temporary screenshot. The most recent messages on the wording list stay hidden until you ask.
+- **What it knows** shows your edits, saved conversations, examples and temporary screenshot. The most recent messages on the wording list stay hidden until you ask. **Delete my examples** removes the writing samples you added for every chat. It leaves per-person wording and automatic learning alone.
 - **What it does** controls automatic help and learning. Open **Privacy and data** here for local counts and optional sharing.
 - **What it needs** checks the keyboard, Full Access and paste. The personal build also has **AI connection** here.
 - **How do I…?** opens individual examples or **Replay the tour**. **Find something** searches for controls without searching your conversations.
