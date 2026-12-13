@@ -128,7 +128,7 @@ export function store(pool, master, limits) {
   const pilotColumn = pilot
     ? '(SELECT expires_at FROM pilot_access WHERE profile=$2 AND expires_at>statement_timestamp()) AS tester_until,'
     : ''
-  async function allowance(db, user) {
+  async function allowance(db, user, requested) {
     // Take one database timestamp after waiting for the account lock. A
     // transaction can start yesterday, and the burst window crosses midnight.
     // The provider deadline is 35 seconds. Release a stranded reservation
@@ -156,6 +156,12 @@ export function store(pool, master, limits) {
     // cap. After a downgrade, settled usage alone may exhaust the free tier.
     const held = Object.fromEntries(Object.keys(cap).map(k=>
       [k,Math.max(0,cap[k]-counts[k+'_settled']-remaining[k])]))
+    // A provider outage should not look like a daily limit if a successful
+    // refresh could cover this request. Leave the other free tools available.
+    if (requested && verified?.billingVerificationPending && !remaining[requested] &&
+        !held[requested] && counts[requested+'_settled'] < limits.plus[requested]) {
+      throw new Failure(503,'allowance_unverified')
+    }
     // The device profile survives repeat sign-ins but ends at deletion.
     // Only the purchase token may link a new account to an old transaction.
     return {observed:counts.observed,accountID:user.incarnation,appAccountToken:limits.salesEnabled === true ? user.id : undefined,
@@ -393,7 +399,7 @@ export function store(pool, master, limits) {
     async reserve(token, request, kind, signal) {
       return transaction(pool,async db => {
         const user = await account(db,token,true)
-        const {observed,...info} = await allowance(db,user)
+        const {observed,...info} = await allowance(db,user,kind)
         const {rowCount} = await db.query(`INSERT INTO usage(account,request,kind,started,pending)
           VALUES ($1,$2,$3,$4,true) ON CONFLICT DO NOTHING`,[user.id,request,kind,observed])
         if (!rowCount) throw new Failure(409,'duplicate')
