@@ -1,0 +1,40 @@
+# NextBubble private pilot help
+
+_Draft pending a support channel from the pilot organizer._
+
+Try **Start my own chat** with fictional details. Live practice shares your scene, messages and style hints with OpenAI. Choose **Practice my wording offline** to write both sides yourself.
+
+## Set up the keyboard
+
+1. Tap **Finish setup** or the gear → **Set up the keyboard**. Choose **Open Settings** → **Keyboards**. Turn on **NextBubble** and **Allow Full Access**. Missing Keyboards? Try iPhone Settings → General → Keyboard → Keyboards → Add New Keyboard.
+2. Return, tap the practice field, hold the globe and choose **NextBubble**. Opening the keyboard confirms Full Access. Without it you can type, but live help and clipboard reading need it.
+3. In Notes, copy just the word `popcorn`. Return and tap **Check paste**. Choose **Allow Paste** if asked. This check doesn’t save or send the word.
+4. Repeated prompts? In NextBubble’s iPhone settings choose **Paste from Other Apps** → **Allow**, then return and tap **I chose Allow**. If missing, repeat the Notes check. To keep Ask, choose **Skip for now**.
+
+## Control what gets shared
+
+Choose **Only when I tap**, copy their message and tap **Paste**. With **When I copy**, new copies and paused foreign-language drafts can go to OpenAI while the keyboard is open. Check **Automatic suggestions** and **Help with highlighted text** in Settings. Tap a suggestion to insert it. You press send.
+
+Need more context? Tap a screenshot’s preview → Share → NextBubble. If missing, try More → Edit. No Photos permission is needed. The image stays on your iPhone. Uncheck private lines or tap **Hide name**.
+
+**Use in keyboard** can send recognized text automatically. Choose **Review first** or **Review in keyboard** to check speakers before **Suggest reply**. If you see **Keep for review**, open NextBubble. The latest temporary capture lasts up to 10 minutes. Share again if it expired. Saved history requires choosing a chat.
+
+## Live help and limits
+
+The pilot has no payment step. Check Settings for your version.
+
+- **Account and allowance** — Sign in with Apple and enable **Allow live replies**. **Free daily allowance** shows limits and reset time for **Reply requests**, **Think it through** and **Language previews**. Tap **Refresh allowance** for pending uses. Swiping between existing suggestions costs nothing extra.
+- Sponsored practice, when offered, covers up to 12 requests per verified installation in 30 days, subject to daily limits. Failed attempts can count. Continue offline if it runs out. Practice marked as using your account costs one reply per request.
+- **AI connection** — Personal build 275 uses the configured OpenAI account’s API credit. Pilot allowances don’t apply.
+
+## Pause or erase learning
+
+In **Your voice**, **Learn from my edits** keeps up to 40 eligible edits on this iPhone for up to 90 days, including unsent changes. **Learn from my typing** saves pattern counts separately. Style hints and examples you add manually can go to OpenAI. Saved edit pairs stay here.
+
+Turn either switch off to pause. Expand a group for **Delete edit** or choose **Forget all automatic learning** → **Forget and stop learning**. Manually added examples and chats remain. To remove a chat and its examples, open **Saved conversations**, choose the chat and tap the trash icon → **Delete saved conversation**.
+
+In **Account and allowance**, **Erase chats and wording** clears the current profile’s local data. **Delete account** is separate. If unconfirmed, reconnect and tap **Try deleting again**.
+
+## Report a problem
+
+Include build, iPhone model, iOS version, steps, expected result and what happened. Use fictional messages only. Omit screenshots, names, account details, keys and codes. If the wrong chat appears, dismiss the suggestions without inserting a reply.
