@@ -62,7 +62,9 @@ struct AIClient {
     }
 
     func writingHints(_ language: ChatLanguage, mixed: Bool) -> [WritingCue] {
-        let typing = typingCues
+        // A typing pattern observed in other conversations cannot establish
+        // this conversation's language mix. Match the practice and edit scope.
+        let typing = typingCues.filter { mixed || $0 != .arabizi }
         let edits = editMemory?.hints(language: language, mixed: mixed, typing: typing) ?? []
         let conflicts: [Set<WritingCue>] = [[.sentenceCase,.lowercase],[.periods,.noPeriod],[.emoji,.noEmoji]]
         return edits + typing.filter { cue in

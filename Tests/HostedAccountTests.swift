@@ -170,6 +170,67 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertFalse(String(decoding:data,as:UTF8.self).contains("excluded"))
     }
 
+    func testPracticeRewriteReachesKeyboardWithoutSendingTheExercise() throws {
+        let session = fixture(consent: true)
+        try session.save()
+        defer {
+            try? Vault.eraseAccountData(host: session.host, id: session.account.accountID)
+            try? session.remove()
+        }
+        let owner = try Vault.captureContext()
+        // The keyboard may already exist when practice saves the last edit.
+        let client = AIClient(settings: Preferences())
+        XCTAssertNil(client.editMemory)
+        let samples = ["marigolds for mum", "probably marigolds", "love the marigolds"].compactMap(DraftStyle.practice)
+        let first = try XCTUnwrap(EditMemory.Pair(source: .practice, language: .en,
+                                                   before: "let me check the marigolds", after: "lemme check the marigolds"))
+        let final = PracticeFeedback(versions: ["let me ask the florist", "one second"], selected: 0,
+                                     rewrite: "lemme ask the florist", language: .en)
+        try EditMemory.update(owner: owner) {
+            $0.setEnabled(true)
+            $0.learnPractice(samples, edits: [first], feedback: final)
+        }
+        let loaded = try XCTUnwrap(client.editMemory)
+        XCTAssertEqual(loaded.pairs.first?.before, "let me ask the florist")
+        XCTAssertEqual(loaded.styled("let me check", language: .en, mixed: false), "lemme check")
+        let input = client.hostedInput(kind: "reply", language: .en)
+        XCTAssertTrue(try XCTUnwrap(input["styleHints"] as? [String]).contains("lowercase starts"))
+        let body = try JSONSerialization.data(withJSONObject: input)
+        let json = String(decoding: body, as: UTF8.self)
+        for word in ["marigolds", "florist", "lemme"] { XCTAssertFalse(json.contains(word)) }
+        try EditMemory.update(owner: owner) { $0.remove(first.id) }
+        XCTAssertEqual(client.editMemory?.styled("let me check", language: .en, mixed: false), "let me check")
+        try EditMemory.update(owner: owner) { $0.setEnabled(false) }
+        XCTAssertNil(client.editMemory)
+        XCTAssertNil(client.hostedInput(kind: "reply", language: .en)["styleHints"])
+    }
+
+    func testMixedTypingHintIsScopedToMixedRepliesAndPolish() throws {
+        let session = fixture(consent: true)
+        try session.save()
+        defer {
+            try? Vault.eraseAccountData(host: session.host, id: session.account.accountID)
+            try? session.remove()
+        }
+        let samples = ["kifak habibi", "yalla bukra", "see you later"].compactMap { DraftStyle($0) }
+        try TypingStyle.update(owner: Vault.captureContext()) { style in
+            style.setEnabled(true)
+            for sample in samples { style.record(sample) }
+        }
+        let client = AIClient(settings: Preferences())
+        XCTAssertTrue(client.typingCues.contains(.arabizi))
+        for mixed in [false, true] {
+            var polish = client.hostedInput(kind: "translation", language: .es, includeVoice: false)
+            client.addStyle(to: &polish, language: .es, mixed: mixed)
+            for payload in [polish, client.hostedInput(kind: "reply", language: .es, mixed: mixed),
+                            client.hostedInput(kind: "guidance", language: .es, mixed: mixed)] {
+                let hints = try XCTUnwrap(payload["styleHints"] as? [String])
+                XCTAssertTrue(hints.contains(WritingCue.lowercase.rawValue))
+                XCTAssertEqual(hints.contains(WritingCue.arabizi.rawValue), mixed)
+            }
+        }
+    }
+
     func testReactionLearningSendsOnlyAnOptedInHintForRepliesAndPolish() throws {
         let session = fixture(consent: true)
         try session.save()
