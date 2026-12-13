@@ -339,6 +339,59 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertTrue(try store.list().isEmpty)
     }
 
+    func testStaleChatEditsCannotTouchMatchingIDsInAnotherProfile() throws {
+        let first = fixture(consent:true), second = fixture(consent:true)
+        let store = SavedChatStore.keychain
+        let chat = SavedChat(name:"Morgan")
+        let example = SavedChat.Wording(id:UUID(),text:"on my way")
+        defer {
+            try? Vault.eraseAccountData(host:first.host,id:first.account.accountID)
+            try? Vault.eraseAccountData(host:second.host,id:second.account.accountID)
+            try? first.remove()
+            try? second.remove()
+        }
+        try first.save()
+        let editor = try Vault.captureContext()
+        try editor.withCurrent {
+            XCTAssertTrue(try store.save(chat))
+            try store.remember(example,in:chat.id)
+        }
+        let other = SavedChat(id:chat.id,name:"Rowan")
+        try second.save()
+        XCTAssertTrue(try store.save(other))
+        let original = try store.remember(example,in:other.id)
+        XCTAssertThrowsError(try editor.withCurrent { try store.load(id:chat.id) })
+        XCTAssertThrowsError(try editor.withCurrent {
+            try store.append(id:chat.id,speaker:.me,text:"leaving in five",language:.en)
+        })
+        XCTAssertThrowsError(try editor.withCurrent {
+            try store.remember(.init(id:UUID(),text:"omw"),in:chat.id)
+        })
+        XCTAssertThrowsError(try editor.withCurrent { try store.forget(example.id,in:chat.id) })
+        XCTAssertThrowsError(try editor.withCurrent { try store.remove(id:chat.id) })
+        XCTAssertEqual(try store.list(),[original])
+        try first.save()
+        XCTAssertThrowsError(try editor.withCurrent { try store.remove(id:chat.id) })
+        XCTAssertEqual(try store.list().first?.wording,[example])
+    }
+
+    func testVisibleProfileExpiresWithoutAnotherRequest() async throws {
+        let session = fixture(consent:true,lifespan:2)
+        try session.save()
+        defer { try? session.remove() }
+        let owner = try Vault.captureContext()
+        XCTAssertTrue(owner.hasLogin)
+        let changed = expectation(description:"A foreground session expired")
+        let watcher = Task {
+            try await owner.waitForChange()
+            changed.fulfill()
+        }
+        defer { watcher.cancel() }
+        await fulfillment(of:[changed],timeout:6)
+        XCTAssertFalse(try Vault.captureContext().hasLogin)
+        XCTAssertThrowsError(try owner.withCurrent { try SavedChatStore.keychain.list() })
+    }
+
     func testFirstGrantRequiresAnExplicitChoiceAndIgnoresGuestClipboardConsent() throws {
         let user = fixture()
         try? LiveSession.current()?.remove()
