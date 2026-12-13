@@ -79,6 +79,7 @@ final class AccountFixture: URLProtocol {
     private static let token = "test-token"
     private static var reads = 0
     private static var deletionAttempts = 0
+    private static var interruptGroup = true
     private static var limitedChallenge = true
     private static var limitedExchange = true
 
@@ -166,6 +167,11 @@ final class AccountFixture: URLProtocol {
                   (input["personal"] as? [String])?.isEmpty == true,
                   (input["intent"] as? String)?.contains("different group") == true,
                   !String(describing:input).contains("Private Person") else { send(["error":"unexpected_context"],status:400); return }
+            if Self.host.hasPrefix("group-retry-"), Self.interruptGroup {
+                Self.interruptGroup = false
+                send(["error":"temporarily_unavailable"],status:503)
+                return
+            }
             let replies = ["Can anyone cover","Could someone take","Anyone free for"].map {
                 ["style":"Ask","reply":$0+" the main building front desk Tuesday 2:30–4:30? Please reply here.","meaning":""]
             }

@@ -291,7 +291,15 @@ import XCTest
     }
 
     func testGroupDraftFromPrivateExchange() {
-        openAccount("group")
+        checkGroupDraft(interrupt:false)
+    }
+
+    func testGroupDraftRetryKeepsOnlyApprovedDetails() {
+        checkGroupDraft(interrupt:true)
+    }
+
+    private func checkGroupDraft(interrupt: Bool) {
+        openAccount(interrupt ? "group-retry" : "group")
         toggleConsent(true)
         app.terminate()
         app.launch()
@@ -301,11 +309,20 @@ import XCTest
         tap("Correction, Tuesday 2:30 to 4:30")
         tap("Main building front desk")
         tap("Please ask for cover and replies in the group")
-        shot("GroupSelection")
+        if !interrupt { shot("GroupSelection") }
         tap("Create group drafts")
+        if interrupt {
+            let error = app.staticTexts["NextBubble couldn’t finish. Try again shortly."]
+            XCTAssertTrue(error.waitForExistence(timeout:5))
+            XCTAssertTrue(app.buttons["Main building front desk"].isSelected)
+            XCTAssertFalse(app.buttons["I have a job interview and need cover"].isSelected)
+            XCTAssertFalse(app.buttons["Copy draft"].firstMatch.exists)
+            tap("Create group drafts")
+            XCTAssertTrue(error.waitForNonExistence(timeout:5))
+        }
         XCTAssertTrue(app.buttons["Copy draft"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.staticTexts["I have a job interview and need cover"].exists)
-        shot("GroupResults")
+        if !interrupt { shot("GroupResults") }
         tap("Copy draft")
         XCTAssertTrue(app.staticTexts["Draft copied"].waitForExistence(timeout: 5))
         tap("Close")
@@ -329,6 +346,7 @@ import XCTest
         XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout:5))
         let ended = app.buttons.matching(NSPredicate(format:"label CONTAINS 'Your session ended'")).firstMatch
         XCTAssertTrue(ended.waitForExistence(timeout:5))
+        shot("SessionEndedHome")
         ended.tap()
         XCTAssertTrue(app.buttons["Simulate sign-in"].waitForExistence(timeout:5))
     }
