@@ -79,6 +79,44 @@ class PreflightTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             preflight.validate(raw.encode(), **EXPECTED)
 
+    def test_only_serve_and_monitor_the_reviewed_pilot(self):
+        def ref(name):
+            return {"Ref": name}
+
+        alias = {"DNSName": {"Fn::GetAtt": ["LB", "DNSName"]},
+                 "HostedZoneId": {"Fn::GetAtt": ["LB", "CanonicalHostedZoneID"]}}
+        dns = {"HostedZoneId": ref("PrivateZone"), "Name": ref("Host"), "Type": "A", "AliasTarget": alias}
+        action = {"Type": "forward", "TargetGroupArn": ref("Pool")}
+        listener = {"LoadBalancerArn": ref("LB"), "DefaultActions": [action]}
+        pool = {"HealthCheckPath": "/ready", "Port": 8080, "Protocol": "HTTP", "TargetType": "ip"}
+        target = {"ContainerName": "nextbubble", "ContainerPort": 8080, "TargetGroupArn": ref("Pool")}
+        logging = {"awslogs-group": ref("Logs"), "awslogs-region": ref("AWS::Region")}
+        container = {"Name": "nextbubble", "Image": ref("Image"), "PortMappings": [{"ContainerPort": 8080}],
+                     "LogConfiguration": {"LogDriver": "awslogs", "Options": logging}}
+        resources = {
+            "Cluster": {"Type": "AWS::ECS::Cluster"},
+            "Task": {"Type": "AWS::ECS::TaskDefinition", "Properties": {"ContainerDefinitions": [container]}},
+            "Service": {"Type": "AWS::ECS::Service", "Properties": {
+                "Cluster": ref("Cluster"), "TaskDefinition": ref("Task"), "LoadBalancers": [target]}},
+            "Alias": {"Type": "AWS::Route53::RecordSet", "Properties": dns},
+            "Listener": {"Type": "AWS::ElasticLoadBalancingV2::Listener", "Properties": listener},
+            "Pool": {"Type": "AWS::ElasticLoadBalancingV2::TargetGroup", "Properties": pool},
+        }
+        preflight.validate_service_path(resources)
+        with self.assertRaises(ValueError):
+            preflight.validate_service_path({**resources, "Override": {"Type": "AWS::ElasticLoadBalancingV2::ListenerRule"}})
+        for obj, change in (
+                (dns, {"Name": "old.internal"}), (dns, {"HostedZoneId": "ZOLD"}),
+                (alias, {"DNSName": "old.internal"}), (listener, {"LoadBalancerArn": "old"}),
+                (action, {"TargetGroupArn": "old"}), (pool, {"HealthCheckPath": "/health"}),
+                (pool, {"Matcher": {"HttpCode": "200-499"}}), (pool, {"HealthCheckPort": "8081"}),
+                (target, {"TargetGroupArn": "old"}), (target, {"ContainerPort": 8081}),
+                (container, {"Image": "old"}), (container, {"Name": "other"}),
+                (container, {"PortMappings": [{"ContainerPort": 8081}]}),
+                (logging, {"awslogs-group": "old"}), (logging, {"awslogs-region": "other"})):
+            with self.subTest(change=change), patch.dict(obj, change), self.assertRaises(ValueError):
+                preflight.validate_service_path(resources)
+
     def test_separation_and_activation(self):
         for key, bad in (("PrivateA", VALUES["PrivateB"]), ("OperatorGroup", VALUES["TesterGroup"]),
                          ("TesterGroup", "sg-abc123"), ("Vpc", "vpc-bad"), ("PrivateB", "subnet-0000000g"),

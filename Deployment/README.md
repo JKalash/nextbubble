@@ -164,7 +164,7 @@ python3 -B Deployment/check_activation.py --account "$PILOT_ACCOUNT" \
   --subscription "$REDACTED_SUBSCRIPTION_FILE" "$ACTIVATION_PARAMETERS_FILE"
 ```
 
-Compare the printed activation SHA-256 with the exact activation file before change-set review. This offline check cannot authenticate the approval record, detect drift in AWS, authenticate the subscription snapshot or verify live delivery. After separate approval and before admitting testers, verify all thirteen deployed alarm actions and run an authorized synthetic alarm drill. Confirm receipt with the operator and record the time and escalation owner. If delivery fails, stop the pilot and verify recovery before resuming.
+Compare the printed activation SHA-256 with the exact activation file before change-set review. Both the monitoring and activation checks trace the template from the private hostname to the listener, target group and reviewed image. They require a database-backed `/ready` probe on the serving port and task logs in the group that feeds the alarms. This offline check cannot authenticate the approval record, detect drift in AWS, authenticate the subscription snapshot or verify live delivery. After separate approval and before admitting testers, verify all thirteen deployed alarm actions and run an authorized synthetic alarm drill. Confirm receipt with the operator and record the time and escalation owner. If delivery fails, stop the pilot and verify recovery before resuming.
 
 | Signal | Starting threshold | First check |
 | --- | --- | --- |

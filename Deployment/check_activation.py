@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import re
 
-from preflight import KEYS, parse_parameters, require, unique, validate as validate_stopped
+from preflight import KEYS, parse_parameters, require, unique, validate as validate_stopped, validate_service_path
 
 
 TOPIC_PATTERN = "[A-Za-z0-9_-]{1,256}"
@@ -111,6 +111,7 @@ def main():
         template, errors = decode(str(Path(__file__).with_name("eu-staging.yaml")))
         require(not errors, "Cannot read the staging template")
         validate_routes(template)
+        validate_service_path(template["Resources"])
         raw = read(args.pop("parameters"))
         args["stopped_parameters"] = read(args["stopped_parameters"])
         validate_activation(raw, read(args.pop("subscription")), **args)

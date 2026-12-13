@@ -1,7 +1,7 @@
 """Offline pilot alarm contract. Run using the virtualenv that contains cfn-lint."""
 from pathlib import Path
 from cfnlint.decode import decode
-from preflight import validate_service
+from preflight import validate_service_path
 from check_activation import validate_routes
 
 root = Path(__file__).resolve().parent
@@ -82,13 +82,13 @@ for rule in [
 require(template["Parameters"]["EuropeanProjectVerified"]["Default"] == "false", "unverified EU project")
 require(str(template["Parameters"]["DailyPractice"]["Default"]) == "0" and
         template["Parameters"]["PracticeBuilds"]["Default"] == "off", "practice must default to off")
-validate_service(resources)
+validate_service_path(resources)
 container, = properties("Task")["ContainerDefinitions"]
 require(properties("Pool").get("TargetGroupAttributes") == [
     {"Key": "load_balancing.algorithm.type", "Value": "least_outstanding_requests"}
 ], "check request distribution when multiple tasks are healthy")
 require(container.get("StopTimeout") == 75, "check shutdown grace period for in-flight requests and refunds")
-require(container["Image"] == ref("Image") and container["ReadonlyRootFilesystem"] is True and
+require(container["ReadonlyRootFilesystem"] is True and
         not {"Command", "EntryPoint", "EnvironmentFiles"} & container.keys(), "unexpected pilot container")
 environment = {"NB_STAGE": "eu-staging", "NB_LOGIN_INGRESS": "private-alb", "NB_EU_PROJECT_CONFIRMED": ref("EuropeanProjectVerified"),
                "MAX_DAILY_REQUESTS": ref("DailyRequests"), "MAX_DAILY_PRACTICE": ref("DailyPractice"),

@@ -46,6 +46,43 @@ def validate_service(resources):
             "The pilot service must run the reviewed task in its own cluster")
 
 
+def validate_service_path(resources):
+    """The reviewed hostname, traffic, readiness probes and alarms must cover the same task."""
+    validate_service(resources)
+    alias = resources["Alias"]["Properties"]
+    require(alias.get("Name") == {"Ref": "Host"} and alias.get("HostedZoneId") == {"Ref": "PrivateZone"}
+            and alias.get("Type") == "A" and alias.get("AliasTarget") == {
+                "DNSName": {"Fn::GetAtt": ["LB", "DNSName"]},
+                "HostedZoneId": {"Fn::GetAtt": ["LB", "CanonicalHostedZoneID"]}},
+            "The reviewed private hostname must point to the pilot load balancer")
+    listener = resources["Listener"]["Properties"]
+    require(listener.get("LoadBalancerArn") == {"Ref": "LB"} and listener.get("DefaultActions") == [
+        {"Type": "forward", "TargetGroupArn": {"Ref": "Pool"}}
+    ] and not any(r["Type"] == "AWS::ElasticLoadBalancingV2::ListenerRule" for r in resources.values()),
+            "Route all pilot traffic to the monitored target group")
+    pool = resources["Pool"]["Properties"]
+    # /health also returns 200 during a database outage. Only /ready checks the writer.
+    require(pool.get("Port") == 8080 and pool.get("Protocol") == "HTTP" and pool.get("TargetType") == "ip"
+            and pool.get("HealthCheckPath") == "/ready" and pool.get("HealthCheckEnabled", True) is True
+            and pool.get("HealthCheckProtocol", "HTTP") == "HTTP"
+            and pool.get("HealthCheckPort", "traffic-port") == "traffic-port"
+            and pool.get("Matcher", {"HttpCode": "200"}) == {"HttpCode": "200"},
+            "Probe /ready on the serving port and require HTTP 200")
+    require(resources["Service"]["Properties"].get("LoadBalancers") == [
+        {"ContainerName": "nextbubble", "ContainerPort": 8080, "TargetGroupArn": {"Ref": "Pool"}}
+    ], "Connect the monitored target group to the pilot service")
+    containers = resources["Task"]["Properties"]["ContainerDefinitions"]
+    require(len(containers) == 1 and containers[0].get("Name") == "nextbubble"
+            and containers[0].get("Image") == {"Ref": "Image"}
+            and containers[0].get("PortMappings") == [{"ContainerPort": 8080}],
+            "Serve the reviewed image on the pilot port")
+    logs = containers[0].get("LogConfiguration", {})
+    options = logs.get("Options", {})
+    require(logs.get("LogDriver") == "awslogs" and options.get("awslogs-group") == {"Ref": "Logs"}
+            and options.get("awslogs-region") == {"Ref": "AWS::Region"},
+            "Send task summaries to the monitored log group in the pilot region")
+
+
 def unique(pairs):
     require(len(dict(pairs)) == len(pairs), "Duplicate JSON field")
     return dict(pairs)
