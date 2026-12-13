@@ -38,6 +38,17 @@ Parameters:
     Type: String
     Default: "false"
     AllowedValues: ["true", "false"]
+  DailyPractice:
+    Type: Number
+    Description: Sponsored attempts within DailyRequests. Zero keeps both practice endpoints closed.
+    Default: 0
+    MinValue: 0
+    MaxValue: 1000
+  PracticeBuilds:
+    Type: String
+    Description: Approved TestFlight build numbers for sponsored practice
+    Default: "off"
+    AllowedPattern: 'off|[1-9][0-9]{0,8}(,[1-9][0-9]{0,8}){0,9}'
   DailyRequests:
     Type: Number
     Default: 100
@@ -46,6 +57,8 @@ Parameters:
 Rules:
   Environment:
     Assertions:
+      - Assert: !Or [!Equals [!Ref DailyPractice, "0"], !Not [!Equals [!Ref PracticeBuilds, "off"]]]
+        AssertDescription: Approve TestFlight builds before enabling practice
       - Assert: !Equals [!Ref "AWS::Region", eu-west-1]
         AssertDescription: This stack runs only in Ireland
       - Assert: !Not [!Equals [!Ref TesterGroup, !Ref OperatorGroup]]
@@ -203,6 +216,8 @@ Resources:
             - {Name: NB_LOGIN_INGRESS, Value: private-alb}
             - {Name: NB_EU_PROJECT_CONFIRMED, Value: !Ref EuropeanProjectVerified}
             - {Name: MAX_DAILY_REQUESTS, Value: !Ref DailyRequests}
+            - {Name: MAX_DAILY_PRACTICE, Value: !Ref DailyPractice}
+            - {Name: PRACTICE_BUILDS, Value: !Ref PracticeBuilds}
             - {Name: MAX_IN_FLIGHT, Value: "12"}
             - {Name: DB_POOL, Value: "4"}
           Secrets:

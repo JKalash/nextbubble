@@ -74,6 +74,21 @@ class ArchiveTests(unittest.TestCase):
                 self.assertIn("Set NEXTBUBBLE_DAILY_ALLOWANCE for onboarding", self.check())
                 self.assertEqual(validate(self.app, fixture=True), [])
 
+    def test_sponsorship_requires_signed_production_attestation(self):
+        path = self.app / "Info.plist"
+        fields = plistlib.loads(path.read_bytes())
+        fields["NBSponsoredPractice"] = "YES"
+        path.write_bytes(plistlib.dumps(fields))
+        key = "com.apple.developer.devicecheck.appattest-environment"
+        for wrong in (None, "development"):
+            self.signatures[self.app][key] = wrong
+            self.assertIn("Sponsored practice requires production App Attest", self.check())
+        self.signatures[self.app][key] = "production"
+        self.assertEqual(self.check(), [])
+        fields["NBSponsoredPractice"] = "unexpected"
+        path.write_bytes(plistlib.dumps(fields))
+        self.assertIn("Unexpected sponsorship flag", self.check())
+
     def test_signed_components(self):
         self.assertEqual(self.check(), [])
         for bundle, field, invalid in [(self.share,"keychain-access-groups",[]),

@@ -75,6 +75,8 @@ for rule in [
 ]:
     require(rule in checks, "missing pilot activation or network rule")
 require(template["Parameters"]["EuropeanProjectVerified"]["Default"] == "false", "unverified EU project")
+require(str(template["Parameters"]["DailyPractice"]["Default"]) == "0" and
+        template["Parameters"]["PracticeBuilds"]["Default"] == "off", "practice must default to off")
 container, = properties("Task")["ContainerDefinitions"]
 require(properties("Pool").get("TargetGroupAttributes") == [
     {"Key": "load_balancing.algorithm.type", "Value": "least_outstanding_requests"}
@@ -83,7 +85,8 @@ require(container.get("StopTimeout") == 75, "check shutdown grace period for in-
 require(container["Image"] == ref("Image") and container["ReadonlyRootFilesystem"] is True and
         not {"Command", "EntryPoint", "EnvironmentFiles"} & container.keys(), "unexpected pilot container")
 environment = {"NB_STAGE": "eu-staging", "NB_LOGIN_INGRESS": "private-alb", "NB_EU_PROJECT_CONFIRMED": ref("EuropeanProjectVerified"),
-               "MAX_DAILY_REQUESTS": ref("DailyRequests"), "MAX_IN_FLIGHT": "12", "DB_POOL": "4"}
+               "MAX_DAILY_REQUESTS": ref("DailyRequests"), "MAX_DAILY_PRACTICE": ref("DailyPractice"),
+               "PRACTICE_BUILDS": ref("PracticeBuilds"), "MAX_IN_FLIGHT": "12", "DB_POOL": "4"}
 secret_names = ("DATABASE_URL PG_CA_BASE64 MASTER_KEY OPENAI_API_KEY APPLE_BUNDLE_ID "
                 "APPLE_TEAM_ID APPLE_SIGN_IN_KEY_ID APPLE_SIGN_IN_KEY_BASE64").split()
 secrets = {key: {"Fn::Sub": "${RuntimeSecret}:" + key + "::"} for key in secret_names}

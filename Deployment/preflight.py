@@ -7,9 +7,10 @@ file outside the checkout. Use the same hostname as scripts/check-release.py.
     --service-host "$NEXTBUBBLE_SERVICE_HOST" --private-zone "$PILOT_ZONE_ID" \
     --image "$REVIEWED_ECR_IMAGE_WITH_DIGEST" "$PARAMETERS_FILE"
 
-The file is the AWS CLI --parameters JSON list. Include all 13 parameters
+The file is the AWS CLI --parameters JSON list. Include all 15 parameters
 once as strings, including {"ParameterKey":"EnableAfterReview","ParameterValue":"no"},
 EuropeanProjectVerified set to "false" and DailyRequests (usually "100").
+Keep DailyPractice at "0" and PracticeBuilds at "off" in this first change set.
 RuntimeSecret takes the full staging secret ARN only. Never supply its contents.
 See https://docs.aws.amazon.com/cli/latest/reference/cloudformation/create-change-set.html
 
@@ -27,7 +28,7 @@ import re
 
 
 KEYS = set("Vpc PrivateA PrivateB TesterGroup OperatorGroup Certificate Host PrivateZone Image "
-           "RuntimeSecret EnableAfterReview EuropeanProjectVerified DailyRequests".split())
+           "RuntimeSecret EnableAfterReview EuropeanProjectVerified DailyRequests DailyPractice PracticeBuilds".split())
 
 
 def require(valid, reason):
@@ -58,6 +59,8 @@ def validate(raw, *, region, account, service_host, private_zone, image):
             "Initial change set must keep both activation flags off")
     require(re.fullmatch("[1-9][0-9]{0,2}|1000", values["DailyRequests"]), "DailyRequests must be 1 through 1000")
 
+    require(values["DailyPractice"] == "0" and values["PracticeBuilds"] == "off",
+            "Initial change set must keep practice off")
     labels = service_host.split(".")
     blocked = ("invalid", "test", "example", "local", "localhost", "example.com", "example.net", "example.org")
     require(values["Host"] == service_host and len(service_host) <= 253 and len(labels) >= 2

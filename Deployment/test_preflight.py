@@ -27,6 +27,8 @@ VALUES = {
     "EnableAfterReview": "no",
     "EuropeanProjectVerified": "false",
     "DailyRequests": "100",
+    "DailyPractice": "0",
+    "PracticeBuilds": "off",
 }
 EXPECTED = dict(region="eu-west-1", account=ACCOUNT, service_host=VALUES["Host"],
                 private_zone=VALUES["PrivateZone"], image=VALUES["Image"])
@@ -62,7 +64,7 @@ class PreflightTests(unittest.TestCase):
         for key, bad in (("PrivateA", VALUES["PrivateB"]), ("OperatorGroup", VALUES["TesterGroup"]),
                          ("TesterGroup", "sg-abc123"), ("Vpc", "vpc-bad"), ("PrivateB", "subnet-0000000g"),
                          ("EnableAfterReview", "yes"), ("EuropeanProjectVerified", "true"),
-                         ("DailyRequests", "1001"), ("DailyRequests", "0"), ("DailyRequests", "1.5")):
+                         ("DailyPractice", "5"), ("PracticeBuilds", "272"), ("DailyRequests", "1001"), ("DailyRequests", "0"), ("DailyRequests", "1.5")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check(entries(**{key: bad}))
 

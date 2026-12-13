@@ -43,6 +43,8 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
     main = plist(app)
     identity = main.get("CFBundleIdentifier", "")
     require(identity, "Missing app identifier")
+    sponsored = main.get("NBSponsoredPractice") == "YES"
+    require(main.get("NBSponsoredPractice", "") in ("", "NO", "YES"), "Unexpected sponsorship flag")
     if not fixture:
         allowance = main.get("NBDailyAllowance")
         require(isinstance(allowance, str) and allowance.strip()
@@ -77,6 +79,12 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
                 require(group == prefix + "." + identity + ".shared" and group in ent.get("keychain-access-groups", []),
                         "Signature does not grant the expected shared Keychain group")
                 if item == app:
+                    if sponsored:
+                        require(ent.get("com.apple.developer.devicecheck.appattest-environment") == "production",
+                                "Sponsored practice requires production App Attest")
+                        require(prefix == team, "App Attest app ID prefix must match configured team")
+                        require(bool(re.fullmatch(r"[1-9][0-9]{0,8}", str(main.get("CFBundleVersion", "")))),
+                                "Invalid sponsored TestFlight build number")
                     require("Default" in ent.get("com.apple.developer.applesignin", []), "Missing signed Apple login capability")
             except (OSError, ValueError, plistlib.InvalidFileException, subprocess.SubprocessError):
                 issues.append(f"{item.name} signature or entitlements invalid")
