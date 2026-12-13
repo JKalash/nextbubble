@@ -131,7 +131,7 @@ struct VoiceChecks {
         settings.model = "gpt-5.4-mini" // Personalized reranking route
         settings.thinkFirst = false
         settings.apiKey = "sk-test-0123456789abcdef0123456789abcdef"
-        var api = AIClient(settings: settings, session: URLSession(configuration: config), voice: bank, learned: [])
+        var api = AIClient(settings: settings, session: URLSession(configuration: config), voice: bank)
         api.voiceChat = "Dana Example"
         let best = try await api.coaching(for: thread(4), language: .en)
         check((VoiceStub.requests.first?["n"] as? Int) == 3, "Three drafts in one request when I know how I text them")
@@ -186,7 +186,7 @@ struct VoiceChecks {
         var plain = AIClient(settings: Preferences(), voice: nil)
         plain.voiceChat = someoneElse.name
         check(!plain.voiceSection([]).joined().contains(text), "Matching names never select saved wording")
-        plain.learned = mum.wording ?? []
+        plain.approvedChat = mum
         check(plain.voiceSection([]).joined().contains(text) && mum.thread.isEmpty,
               "Remember only provides examples to the selected conversation and keeps them out of its transcript")
         mum.forget(example.id)
@@ -224,7 +224,10 @@ struct VoiceChecks {
         var settings = Preferences()
         settings.myTexts = "ok\ncontraseña: fictional"
         var legacy = AIClient(settings: settings, voice: nil)
-        legacy.learned = [.init(id:UUID(), text:"otp: fictional"), .init(id:UUID(), text:"omw 7abibi")]
+        var legacyChat = SavedChat(name: "Fictional")
+        legacyChat.remember(.init(id:UUID(), text:"otp: fictional"))
+        legacyChat.remember(.init(id:UUID(), text:"omw 7abibi"))
+        legacy.approvedChat = legacyChat
         let prompt = legacy.voiceSection([]).joined()
         check(!prompt.contains("fictional") && prompt.contains("omw 7abibi") && legacy.voiceExamples == nil,
               "Legacy credentials are withheld on the direct route without removing valid per-chat style")
@@ -275,7 +278,10 @@ struct VoiceChecks {
         french.primary = .fr
         var friend = AIClient(settings:french, session:session, voice:nil)
         let samples = ["ok ça marche khalas", "merci, on se voit ba3den", "tkt ma fi souci"]
-        friend.learned = samples.map { .init(id:UUID(), text:$0) }
+        var approvedFriend = SavedChat(name: "Fictional")
+        for sample in samples { approvedFriend.remember(.init(id:UUID(), text:sample)) }
+        friend.approvedChat = approvedFriend
+        friend.readChat = { $0 == approvedFriend.id ? approvedFriend : nil }
         var timing = ChatThread()
         timing.add(.them, "ma ra7 2e2dar abel l 8, dont wait 3layye", language:.fr)
         for (planFirst, guidance) in [(false,false),(false,true),(true,false)] {
@@ -359,9 +365,44 @@ struct VoiceChecks {
         // Pasted voice examples also work on the single-request path.
         var pasted = prefs; pasted.myTexts = "buscas ya?"
         VoiceStub.requests = []; VoiceStub.replies = [payload("ok", ["a", "b", "c"])]
-        _ = try await AIClient(settings: pasted, session: session, voice: nil).coaching(for: thread(14), language: .es)
+        _ = try await AIClient(settings: pasted, session: session, voice: nil, readPreferences: { pasted }).coaching(for: thread(14), language: .es)
         check(VoiceStub.requests.count == 1 && system(VoiceStub.requests[0]).contains("- buscas ya?"),
               "Without a bank it falls back to my pasted texts, one request")
+
+        // Simulate a companion edit after the network received the plan request,
+        // before any writer or later follow-up can transmit the old wording.
+        for change in ["forgotten line", "removed chat", "deleted examples", "changed facts", "locked storage"] {
+            var original = pasted
+            original.aboutMe = "fictional profile"
+            var changed = original
+            if change == "deleted examples" { changed.myTexts = "" }
+            if change == "changed facts" { changed.aboutMe = "" }
+            var client = AIClient(settings: original, session: session, voice: nil)
+            client.approvedChat = approvedFriend
+            client.readPreferences = {
+                if VoiceStub.requests.isEmpty { return original }
+                if change == "locked storage" { throw TranslateIssue("Unavailable") }
+                return changed
+            }
+            client.readChat = { id in
+                guard approvedFriend.id == id else { return nil }
+                if VoiceStub.requests.isEmpty { return approvedFriend }
+                if change == "removed chat" { return nil }
+                var current = approvedFriend
+                if change == "forgotten line" { current.forget(approvedFriend.wording![0].id) }
+                return current
+            }
+            VoiceStub.requests = []
+            VoiceStub.replies = [planPayload, payload("ok", ["a","b","c"])]
+            for (planFirst, guidance) in [(true,false),(false,true),(false,false)] {
+                var blocked = false
+                do {
+                    _ = try await client.coaching(for: thread(4), language:.es, thinkFirst:planFirst, guidance:guidance)
+                } catch let error as TranslateIssue { blocked = !error.retryable }
+                check(blocked && VoiceStub.requests.count == 1 && !system(VoiceStub.requests[0]).contains(samples[0]),
+                      "Block stale reply input (\(change), plan \(planFirst), guidance \(guidance))")
+            }
+        }
 
         // Translations of my own messages get a few examples; incoming ones don't.
         check(api.translationPrompt(Direction(from: .en, to: .es), text: "where are you").contains("How I actually replied"),

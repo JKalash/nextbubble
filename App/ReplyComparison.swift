@@ -65,7 +65,7 @@ enum ReplyComparison {
     ]
 
     static func run(_ scenario: Scenario, with preferences: Preferences, first: Mode,
-                    makeClient: (Preferences) -> AIClient = { AIClient(settings: $0, voice: nil, learned: []) }) async throws -> Result {
+                    makeClient: (Preferences) -> AIClient = { AIClient(settings: $0, voice: nil) }) async throws -> Result {
         // Keep the comparison isolated from saved chats, the voice bank, and personal prompt fields.
         var fixtureSettings = Preferences()
         fixtureSettings.apiKey = preferences.apiKey

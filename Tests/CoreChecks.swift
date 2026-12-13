@@ -666,7 +666,7 @@ struct CoreChecks {
         settings.myTexts = "voice sample sentinel"
         let bank = VoiceBank(file: .init(version: 1, relations: ["friend"], cards: [:],
                                          examples: [.init(a: "Grindr", r: 0, p: 0, c: ["Them: hola"], m: "bank sample sentinel")]))
-        let api = AIClient(settings: settings, session: session, voice: bank)
+        let api = AIClient(settings: settings, session: session, voice: bank, readPreferences: { settings })
         var history = ChatThread()
         history.add(.me, "Old text outside the writer's window", language: .en)
         for index in 0..<32 { history.add(.them, "Earlier detail \(index)", language: .es) }
@@ -727,7 +727,7 @@ struct CoreChecks {
 
         var defaultOn = settings
         defaultOn.thinkFirst = true
-        let overridden = AIClient(settings: defaultOn, session: session, voice: nil)
+        let overridden = AIClient(settings: defaultOn, session: session, voice: nil, readPreferences: { defaultOn })
         lock.withLock { calls.removeAll() }
         StubHTTP.respond = { req in
             let model = try body(of: req)["model"] as? String ?? "missing"
@@ -1222,7 +1222,7 @@ struct CoreChecks {
 
     @MainActor
     static func checkSwitchedConversation(session: URLSession, prefs: Preferences) async throws {
-        let chat = Conversation(makeClient: { AIClient(settings: $0, session: session) })
+        let chat = Conversation { settings in AIClient(settings: settings, session: session, readPreferences: { settings }) }
         let lock = NSLock()
         var pending: (() -> Void)?
         var saved = SavedChat(name: "Alex")
@@ -1294,7 +1294,7 @@ struct CoreChecks {
             check(offline.practice == nil && offline.coaching == nil && offline.source.isEmpty,
                   "Reset clears the sample before using another conversation")
         }
-        let chat = Conversation(makeClient: { AIClient(settings: $0, session: session) })
+        let chat = Conversation { settings in AIClient(settings: settings, session: session, readPreferences: { settings }) }
         let lock = NSLock()
         var translations = 0
         var replies = 0
@@ -1424,7 +1424,7 @@ struct CoreChecks {
         config.protocolClasses = [StubHTTP.self]
         let session = URLSession(configuration: config)
         defer { session.invalidateAndCancel() }
-        let api = AIClient(settings: prefs, session: session)
+        let api = AIClient(settings: prefs, session: session, readPreferences: { prefs })
         try await checkTranslation(api)
         try await checkConversationHelp(session: session)
         try await checkCoaching(api)

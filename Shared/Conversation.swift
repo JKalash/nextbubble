@@ -183,11 +183,9 @@ final class Conversation: ObservableObject {
             return
         }
         var client = makeClient(prefs)
-        #if NEXTBUBBLE_HOSTED
         client.approvedChat = savedChat
-        #else
+        #if !NEXTBUBBLE_HOSTED
         client.voiceChat = savedChat?.name
-        client.learned = savedChat?.wording ?? []
         #endif
         client.addressForm = savedChat?.addressForm
         request = { [client] guidance, intent in
@@ -224,11 +222,7 @@ final class Conversation: ObservableObject {
         client.useTypingStyle = false
         client.voice = nil
         client.voiceChat = nil
-        #if NEXTBUBBLE_HOSTED
         client.approvedChat = nil
-        #else
-        client.learned = []
-        #endif
         client.replyIntent = "Write a standalone request to a different group using only the selected facts. "
             + "Ask for responses in the group. Preserve the latest corrected day, start and end times and location. "
             + "Do not identify anyone, explain private reasons or mention the source conversation. "

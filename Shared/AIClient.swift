@@ -30,14 +30,13 @@ struct AIClient {
     var voice: VoiceBank? = VoiceBank.shared
     /// The name of a deliberately selected chat, for the optional personal voice bank.
     var voiceChat: String? = nil
-    #if NEXTBUBBLE_HOSTED
     // Keep the approved local revision for the lifetime of a reply and its
     // follow-ups. Only filtered examples and the selected turns go on the wire.
     var approvedChat: SavedChat?
     var learned: [SavedChat.Wording] { approvedChat?.wording ?? [] }
-    #else
-    /// Edits explicitly remembered for this saved conversation.
-    var learned: [SavedChat.Wording] = []
+    #if !NEXTBUBBLE_HOSTED
+    var readPreferences: () throws -> Preferences = { try Vault.load() }
+    var readChat: (UUID) throws -> SavedChat? = { try SavedChatStore.keychain.load(id: $0) }
     #endif
     /// One explicit instruction for this exchange. Never persisted as voice or history.
     var replyIntent: String? = nil

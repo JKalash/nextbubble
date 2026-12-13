@@ -186,12 +186,35 @@ extension AIClient {
         return Coaching(read: first.read, nextMove: first.nextMove, replies: best)
     }
 
+    // A reply can outlive a change in the companion, especially during
+    // planning. Recheck the approved revision at each direct reply request.
+    // Never replace a deleted example or silently switch to a newer chat.
+    private func verifyReplySources() throws {
+        #if !NEXTBUBBLE_HOSTED
+        if let approvedChat {
+            guard (try? readChat(approvedChat.id)) == approvedChat else {
+                throw TranslateIssue("Saved chat changed. Choose it again.", retryable: false)
+            }
+        }
+        let usesExamples = !settings.myTexts.isEmpty
+        let usesFacts = !settings.aboutMe.isEmpty
+        if usesExamples || usesFacts {
+            guard let current = try? readPreferences(),
+                  !usesExamples || current.myTexts == settings.myTexts,
+                  !usesFacts || current.aboutMe == settings.aboutMe else {
+                throw TranslateIssue("Check your profile and choose the messages again.", retryable: false)
+            }
+        }
+        #endif
+    }
+
     private func requestChoices<Result: Decodable>(_ type: Result.Type, system: String, user: String,
                                                     format: Object, effort: String, count: Int, model: String?) async throws -> [Result] {
         try Task.checkCancellation()
         var options: Object = ["response_format": format, "reasoning_effort": effort]
         if count > 1 { options["n"] = count }
         let request = try makeRequest(system: system, user: user, options: options, model: model)
+        try verifyReplySources()
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         try check(response, body: data)
@@ -205,6 +228,7 @@ extension AIClient {
         try Task.checkCancellation()
         let request = try makeRequest(system: system, user: user,
                                       options: ["response_format": format, "reasoning_effort": effort], model: model)
+        try verifyReplySources()
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         try check(response, body: data)
