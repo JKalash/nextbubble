@@ -509,7 +509,7 @@ struct CompanionPrivacyView: View {
             } header: {
                 Text("Help improve NextBubble")
             } footer: {
-                Text("Optional and off by default. Sentry receives crash stacks and app/device diagnostics and may derive approximate location from the connection. TelemetryDeck receives app opens, setup steps and a random analytics identifier, separate from your account. Neither receives messages, drafts, screenshots or clipboard contents. Turning sharing off stops new reports; reports already sent remain with the provider.")
+                Text("Optional. You can also enable these during setup. Sentry receives crash stacks and app/device diagnostics and may derive approximate location from the connection. TelemetryDeck receives app opens, setup steps and a random analytics identifier, separate from your account. Neither receives messages, drafts, screenshots or clipboard contents. Turning sharing off stops new reports; reports already sent remain with the provider.")
             }
             Section("On this iPhone") {
                 detail("Screenshots", "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.")

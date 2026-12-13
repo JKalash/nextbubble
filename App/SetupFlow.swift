@@ -7,7 +7,7 @@ struct SetupFlow: View {
     @State private var choseVoice = false
     let onFinish: () -> Void
     let replay: () -> Void
-    let selectedMode: (Vault.CaptureContext, Bool) -> Void
+    let selectedMode: (SetupChoice) -> Void
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,7 +16,8 @@ struct SetupFlow: View {
     @State private var stage: SetupStage
     @State private var visited: [SetupStage] = []
     @State private var state: SetupDetection
-    @State private var automatic: Bool
+    @State private var helpMode: SetupMode
+    @State private var permissionID = UUID()
     @State private var requestedSettings = false
     @State private var fieldOpened: Date?
     @State private var copied = false
@@ -30,14 +31,14 @@ struct SetupFlow: View {
     private var pageID: SetupStage { stage == .sample ? .switching : stage }
 
     init(onFinish: @escaping () -> Void, replay: @escaping () -> Void,
-         selectedMode: @escaping (Vault.CaptureContext, Bool) -> Void) {
+         selectedMode: @escaping (SetupChoice) -> Void) {
         self.selectedMode = selectedMode
         self.onFinish = onFinish
         self.replay = replay
         let now = SetupDetection.current()
         _state = State(initialValue: now)
         _stage = State(initialValue: now.firstUnfinished)
-        _automatic = State(initialValue: now.automatic ?? true)
+        _helpMode = State(initialValue: SetupMode(now))
     }
 
     private var transition: AnyTransition {
@@ -162,9 +163,10 @@ struct SetupFlow: View {
         if state.pendingDeletion && !next.pendingDeletion && stage == .signIn && next.automatic == nil {
             go(.mode)
         }
-        if state.owner != next.owner {
+        if state.owner != next.owner || state.canOfferAll != next.canOfferAll {
             draft = ""
-            automatic = next.automatic ?? true
+            helpMode = SetupMode(next)
+            permissionID = UUID()
         }
         if next != state {
             withAnimation(.easeInOut(duration: 0.2)) { state = next }
@@ -592,9 +594,20 @@ struct SetupFlow: View {
     private var mode: some View {
         Group {
             heading("Almost there", "When should I help?", "You can change this any time in Settings.")
-            modeChoice(true, title: "When I copy", detail: "Copy a message and ideas just appear. Fastest, and it’s how the lessons worked.")
-            modeChoice(false, title: "Only when I tap", detail: "Copy, then tap Paste in the keyboard. Nothing is read until you ask.")
-            if automatic {
+            if state.canOfferAll {
+                modeChoice(.full, title: "Automatic help & learning", detail: "Get ideas when you copy, highlight or share. Learn from your typing and edits.")
+            }
+            modeChoice(.copies, title: "When I copy", detail: "Get ideas for copies and translations for paused drafts.")
+            modeChoice(.manual, title: "Only when I tap", detail: "Copy, then tap Paste in the keyboard. Nothing is read until you ask.")
+            if helpMode == .full && state.canOfferAll {
+                #if NEXTBUBBLE_HOSTED
+                if !state.signedIn {
+                    note("After sign-in you can allow all or choose individually. Nothing is shared by choosing this option.")
+                } else { permissionChoice }
+                #else
+                permissionChoice
+                #endif
+            } else if helpMode.automatic {
                 Text("With live replies on, new copies and paused drafts in another language can go to OpenAI while the keyboard is open.")
                     .font(Tour.body(13)).lineSpacing(2).foregroundStyle(Tour.muted)
             }
@@ -602,33 +615,61 @@ struct SetupFlow: View {
             if !state.shared {
                 link("Take a practice screenshot", beginShare)
             }
-            action("Continue") {
-                do {
-                    guard let owner = state.owner else { throw TranslateIssue("Unlock this iPhone to save your choice.") }
-                    _ = try owner.updateSuggestions {
-                        $0.setAutomaticReplies(automatic, pasteboardVersion: UIPasteboard.general.changeCount)
-                    }
-                    refresh()
-                    if !state.signedIn { selectedMode(owner, automatic) }
-                    go(state.live ? .done : .signIn)
-                } catch {
-                    refresh()
-                    self.error = error.localizedDescription
-                }
+            if helpMode != .full || needsLogin {
+                action("Continue") { saveMode() }
             }
         }
     }
 
-    private func modeChoice(_ enabled: Bool, title: String, detail: String) -> some View {
-        let active = enabled == automatic
+    private var needsLogin: Bool {
+        #if NEXTBUBBLE_HOSTED
+        !state.signedIn
+        #else
+        false
+        #endif
+    }
+
+    private var permissionChoice: some View {
+        SetupPermissionChoice { saveMode($0) }
+            .id(permissionID).padding(16).tourCard()
+    }
+
+    private func saveMode(_ permissions: SetupPermissions? = nil) {
+        do {
+            guard let owner = state.owner else { throw TranslateIssue("Unlock this iPhone to save your choice.") }
+            if helpMode == .full && state.canOfferAll {
+                if needsLogin {
+                    try owner.withCurrent { selectedMode(SetupChoice(owner: owner, mode: .full)) }
+                } else {
+                    guard let permissions else { return }
+                    try permissions.apply(to: owner)
+                    permissions.finishDiagnostics()
+                    carry.offered = true
+                }
+            } else {
+                _ = try owner.updateSuggestions {
+                    $0.setAutomaticReplies(helpMode.automatic, pasteboardVersion: UIPasteboard.general.changeCount)
+                }
+                if needsLogin { selectedMode(SetupChoice(owner: owner, mode: helpMode)) }
+            }
+            refresh()
+            go(state.live ? .done : .signIn)
+        } catch {
+            refresh()
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func modeChoice(_ choice: SetupMode, title: String, detail: String) -> some View {
+        let active = choice == helpMode
         return Button {
-            automatic = enabled
+            helpMode = choice
         } label: {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: active ? "largecircle.fill.circle" : "circle")
                     .foregroundStyle(active ? Tour.teal : Tour.soft).font(.title3).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 7) {
-                    if enabled {
+                    if choice == .full {
                         Text("RECOMMENDED").tracking(0.6).font(Tour.body(11, .bold)).foregroundStyle(Tour.teal)
                     }
                     Text(title).font(Tour.body(16, .bold))

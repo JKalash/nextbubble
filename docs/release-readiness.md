@@ -2,6 +2,10 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Setup permissions · local source only
+
+The personal simulator build and six account privacy checks passed. Five hosted UI scenarios covered explicit approval of all options, manual use without learning, declining live access, copy-only approval and abandoning a proposal. Nine offline StoreKit tests passed. These checks use synthetic accounts and no live diagnostics providers. Confirm actual iOS permissions, configured diagnostics choices, account handoff and expiry in the consolidated phone session.
+
 ## Private tester allowances · local source only
 
 [Operator steps](subscriptions.md#granting-free-private-pilot-access). The service passed 148 tests with zero skips on isolated PostgreSQL 17, including the interactive operator command, profile recreation, budget limits and revocation. Local TLS startup refused missing read permission. Logical and archive recovery drills passed. The iOS simulator passed testPilotGrantAndExpiry and testConsentAndDelete with fictional accounts. The pilot still needs a database migration, deployment and device check. No real grants issued.

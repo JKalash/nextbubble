@@ -97,8 +97,9 @@ struct AllowanceNotice: View {
 
 struct AccountView: View {
     @Environment(PracticeCarry.self) private var carry
-    var setupChoice: (owner: Vault.CaptureContext, automatic: Bool)? = nil
+    var setupChoice: SetupChoice? = nil
     @State private var proposedMode: Bool?
+    @State private var offerAll = false
     @State private var session = LiveSession.current()
     @Environment(\.scenePhase) private var phase
     @State private var checkedPilot = false
@@ -127,16 +128,17 @@ struct AccountView: View {
                 deletionReminder(current)
             } else if let current = session {
                 Section {
-                    Toggle("Allow live replies", isOn: Binding(get:{ session?.consent == true }, set:{ setConsent($0) }))
-                        .disabled(busy && !current.consent)
-                        .alert("When should this account suggest replies?", isPresented:$chooseMode) {
-                            Button("Only when I tap") { setConsent(true, automatic:false) }
-                            Button("When I copy") { setConsent(true, automatic:true) }
-                            Button("Cancel", role:.cancel) {}
-                        } message: {
-                            Text("“When I copy” lets the keyboard send new copies and paused drafts in other languages to OpenAI while it’s open. Screenshots and highlighted text have separate switches.")
-                        }
-                    disclosure
+                    if offerAll && sources?.proposedMode == true && !current.consent {
+                        SetupPermissionChoice { approve($0, for: current) }
+                            .id(current.account.accountID).disabled(busy)
+                        Button("Keep live replies off") {
+                            offerAll = false
+                            proposedMode = nil
+                            sources = try? automaticSources()
+                        }.buttonStyle(.borderless)
+                    } else {
+                        liveControls
+                    }
                 } header: {
                     Text("Signed in")
                 } footer: {
@@ -151,7 +153,7 @@ struct AccountView: View {
                 Section {
                     if LiveService.ready {
                         Text("Get replies in your voice").font(.title2.bold())
-                        Text("Sign in for a free daily allowance. Live replies stay off until you allow them. Each account has its own chats, wording and settings on this iPhone.")
+                        Text("Sign in with Apple for live translations and replies. Your account keeps your free daily allowance in sync. Chats and wording stay on this iPhone. You choose what to share after sign-in.")
                         if let challenge = attempt {
                             SignInWithAppleButton(.continue) { request in
                                 request.nonce = challenge.nonce
@@ -347,6 +349,46 @@ struct AccountView: View {
         }
     }
 
+    private var liveControls: some View {
+        Group {
+            Toggle("Allow live replies", isOn: Binding(get:{ session?.consent == true }, set:{ setConsent($0) }))
+                .disabled(busy && session?.consent != true)
+                .alert("When should this account suggest replies?", isPresented:$chooseMode) {
+                    Button("Only when I tap") { setConsent(true, automatic:false) }
+                    Button("When I copy") { setConsent(true, automatic:true) }
+                    Button("Cancel", role:.cancel) {}
+                } message: {
+                    Text("“When I copy” lets the keyboard send new copies and paused drafts in other languages to OpenAI while it’s open. Screenshots and highlighted text have separate switches.")
+                }
+            disclosure
+        }
+    }
+
+    private func approve(_ permissions: SetupPermissions, for current: LiveSession) {
+        do {
+            let owner = try Vault.captureContext()
+            guard current.consent == false, current.pendingDeletion != true,
+                  current.token == session?.token, current.consentID == session?.consentID,
+                  offerAll, sources?.proposedMode == true, try automaticSources() == sources,
+                  try StoreAccess.current(current).consentID == current.consentID else {
+                throw TranslateIssue("Your account changed. Check your settings again.")
+            }
+            try permissions.apply(to: owner)
+            session = try current.settingConsent(true, pasteboardVersion: UIPasteboard.general.changeCount)
+            permissions.finishDiagnostics()
+            carry.advance(from: owner)
+            carry.offered = true
+            offerAll = false
+            proposedMode = nil
+            sources = try automaticSources()
+            message = nil
+        } catch {
+            session = LiveSession.current()
+            sources = try? automaticSources()
+            message = error.localizedDescription
+        }
+    }
+
     private var disclosure: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("NextBubble sends selected text and writing examples through our service to OpenAI. Screenshots are read on your iPhone. Only the extracted text can be sent.")
@@ -538,7 +580,8 @@ struct AccountView: View {
         awaitingDelivery = false
         #endif
         carry.advance(from: guest)
-        proposedMode = challenge.proposedMode(from: setupChoice)
+        proposedMode = challenge.proposedMode(from: setupChoice.map { ($0.owner,$0.mode.automatic) })
+        offerAll = proposedMode == true && setupChoice?.mode == .full
         checkedPilot = false
         session = current
         try await load()

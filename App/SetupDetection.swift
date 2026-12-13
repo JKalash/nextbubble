@@ -25,6 +25,7 @@ struct SetupDetection: Equatable {
     var allowed = false
     var shared = false
     var automatic: Bool?
+    var canOfferAll = false
     var signedIn = false
     var pendingDeletion = false
     var live = false
@@ -56,6 +57,8 @@ struct SetupDetection: Equatable {
            let preferences = try? owner.withCurrent({ try Vault.load() }) {
             result.owner = owner
             result.automatic = preferences.automaticReplies
+            result.canOfferAll = preferences.automaticReplies == nil && preferences.automaticSelections == nil
+                && preferences.automaticScreenshotsSince == nil
             result.live = preferences.liveRepliesAvailable
             #if NEXTBUBBLE_HOSTED
             let session = LiveSession.current()
@@ -77,6 +80,7 @@ struct SetupDetection: Equatable {
                 result.live = true
                 result.signedIn = true
                 result.automatic = true
+                result.canOfferAll = false
             }
             return result
         }

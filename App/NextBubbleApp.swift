@@ -77,7 +77,7 @@ struct HomeView: View {
     @State private var practiceCarry = PracticeCarry()
     // Scoped to the current walkthrough. A stored signed-out preference
     // alone must never opt a new account into automatic sharing.
-    @State private var setupChoice: (owner: Vault.CaptureContext, automatic: Bool)?
+    @State private var setupChoice: SetupChoice?
     @State private var path: [CompanionRoute] = []
     @State private var profile: Vault.CaptureContext?
     @State private var captureIdentity = UUID()
@@ -249,8 +249,8 @@ struct HomeView: View {
         case .demo:
             OnboardingTour(replay: true, exit: { path = [] }, setup: finishDemo)
         case .setup:
-            SetupFlow(onFinish: { path = [] }, replay: { path = [.demo] }) { owner, automatic in
-                setupChoice = (owner, automatic)
+            SetupFlow(onFinish: { path = [] }, replay: { path = [.demo] }) { choice in
+                setupChoice = choice
             }
                 .safeAreaInset(edge: .top) { pendingShortcut }
         case .capture:

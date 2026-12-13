@@ -17,6 +17,8 @@ The app uses the system keyboard for practice, saved examples and screenshot cor
 
 ## Control what gets shared
 
+For the most help, leave **Automatic help & learning** selected during setup. After sign-in, review the description and tap **Allow all**. This includes automatic help for copies, drafts, shared screenshot text and highlights, typing and edit learning, local reply counts and any optional diagnostics listed there. **Choose individually** to pick just the features you want. **Keep live replies off** leaves you in control of when to connect. Opening the page or signing in never turns these on by itself.
+
 Choose **Only when I tap**, copy their message and tap **Paste**. With **When I copy**, new copies and paused foreign-language drafts can go to OpenAI while the keyboard is open. Check **Automatic suggestions** and **Help with highlighted text** in Settings. Tap a suggestion to insert it. You press send.
 
 Need more context? Tap a screenshot’s preview → Share → NextBubble. If missing, try More → Edit. No Photos permission is needed. The image stays on your iPhone. Uncheck private lines or tap **Hide name**.

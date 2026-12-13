@@ -54,6 +54,7 @@
 		BE0F266BE7561CC1A24535D2 /* ChatCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64F4264090121E5854DF8E4A /* ChatCapture.swift */; };
 		C03BC50B060CF2CDEA6F4CE9 /* Style.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7983B364787E9F3B5AA6C6FF /* Style.swift */; };
 		C48DB84DC93D15083C337F50 /* VoiceBank.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4041EB13465AF245C6AD7020 /* VoiceBank.swift */; };
+		C60644AB255AE96DEAC22C33 /* SetupPermissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EBBC05D2636D38219202D99 /* SetupPermissions.swift */; };
 		C77BAF33AC2767EDC176808A /* PracticeChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1BFD299B0FA458E6B82725 /* PracticeChat.swift */; };
 		CE9AD385E3BDD56F7EF22D0D /* PlusJakartaSans-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 06DCEAB2E15351694C59E20D /* PlusJakartaSans-600.ttf */; };
 		CEE0D6CA2BF27C3FC0B7AD02 /* Vault.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4744A8231DA8890303B1C81 /* Vault.swift */; };
@@ -138,6 +139,7 @@
 		8A8491053E053D8E000194A0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		9667DA6F4F38947F7C67CBB4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		9AE55D0F7A9193AA1FEEAB51 /* SetupFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupFlow.swift; sourceTree = "<group>"; };
+		9EBBC05D2636D38219202D99 /* SetupPermissions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupPermissions.swift; sourceTree = "<group>"; };
 		A47D0383C4F76D2917FC92AD /* NextBubbleCaptureShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = NextBubbleCaptureShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B5C73601D2D15EEABCCAEFD1 /* SetupDetection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupDetection.swift; sourceTree = "<group>"; };
 		C936D2BD5EC0C879253044A5 /* Fraunces-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Fraunces-Medium.ttf"; sourceTree = "<group>"; };
@@ -182,6 +184,7 @@
 				8A8491053E053D8E000194A0 /* SettingsView.swift */,
 				B5C73601D2D15EEABCCAEFD1 /* SetupDetection.swift */,
 				9AE55D0F7A9193AA1FEEAB51 /* SetupFlow.swift */,
+				9EBBC05D2636D38219202D99 /* SetupPermissions.swift */,
 				2EF457B217794312BFE02DDF /* TourLesson.swift */,
 				D48AC4DDF22866D790547E7C /* TourStyle.swift */,
 				0A4E77CDE6C0F4FA00F799B7 /* VoiceStudio.swift */,
@@ -434,6 +437,7 @@
 				34625388A8D19224E46836AA /* SettingsView.swift in Sources */,
 				686040ADE4DC1BDD48E8EDCF /* SetupDetection.swift in Sources */,
 				40BF2270B3FC4F354EFE7990 /* SetupFlow.swift in Sources */,
+				C60644AB255AE96DEAC22C33 /* SetupPermissions.swift in Sources */,
 				C03BC50B060CF2CDEA6F4CE9 /* Style.swift in Sources */,
 				553BF27A52DA7D492852B270 /* TourLesson.swift in Sources */,
 				ED8B5B6C62A4FB49A1B7045D /* TourStyle.swift in Sources */,

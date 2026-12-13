@@ -267,6 +267,70 @@ import XCTest
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Finish setup'")).firstMatch.exists)
     }
 
+    private func openRecommendedPermissions() {
+        start("shared")
+        tap("Finish setup")
+        see("When should I help?")
+        shot("RecommendedMode")
+        tap("Continue")
+        tap("Sign in with Apple")
+        tap("Simulate sign-in")
+        XCTAssertTrue(app.buttons["Allow all"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.switches["Allow live replies"].exists)
+        shot("SetupPermissionChoice")
+    }
+
+    func testKeepLiveOffCancelsAllProposal() {
+        openRecommendedPermissions()
+        tap("Keep live replies off")
+        let live = app.switches["Allow live replies"].firstMatch
+        XCTAssertTrue(live.waitForExistence(timeout: 5))
+        XCTAssertEqual(live.value as? String, "0")
+        XCTAssertFalse(app.buttons["Allow all"].exists)
+        see("You’ll choose when to get suggestions before live replies turn on.")
+    }
+
+    func testAllowAllAfterSignIn() {
+        openRecommendedPermissions()
+        tap("Allow all")
+        let live = app.switches["Allow live replies"].firstMatch
+        XCTAssertTrue(live.waitForExistence(timeout: 5))
+        XCTAssertEqual(live.value as? String, "1")
+        let sources = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'new copies' AND label CONTAINS 'clear screenshots' AND label CONTAINS 'highlighted text'")).firstMatch
+        XCTAssertTrue(sources.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        see("You’re ready.")
+        tap("Start chatting")
+        tap("Settings")
+        for label in ["Automatic suggestions", "Suggest from clear screenshots", "Help with highlighted text"] {
+            let item = app.switches[label].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), label)
+            XCTAssertEqual(item.value as? String, "1", label)
+        }
+        tap("Your voice")
+        for key in ["voice.edits", "voice.learning"] {
+            let item = app.switches[key].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            XCTAssertEqual(item.value as? String, "1")
+        }
+    }
+
+    func testIndividualChoicesAllowManualWithoutLearning() {
+        openRecommendedPermissions()
+        tap("Choose individually")
+        tap("Use my choices")
+        see("Only text you ask the keyboard to use goes to OpenAI.")
+        app.navigationBars.buttons.firstMatch.tap()
+        see("You’re ready.")
+        tap("Start chatting")
+        tap("Settings")
+        XCTAssertEqual(app.switches["Automatic suggestions"].firstMatch.value as? String, "0")
+        tap("Your voice")
+        XCTAssertTrue(app.switches["voice.edits"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.switches["voice.edits"].firstMatch.value as? String, "0")
+        XCTAssertEqual(app.switches["voice.learning"].firstMatch.value as? String, "0")
+    }
+
     func testAutomaticChoiceStillNeedsConsent() {
         start("shared")
         tap("Finish setup")
