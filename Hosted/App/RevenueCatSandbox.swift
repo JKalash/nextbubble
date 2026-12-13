@@ -205,6 +205,47 @@ final class RevenueCatSandbox {
         return latest
     }
 
+    // RevenueCat normalizes 7 days to a week and 12 months to a year.
+    private static func matches(_ apple: StoreKit.Product.SubscriptionPeriod, _ shown: RevenueCat.SubscriptionPeriod) -> Bool {
+        guard apple.value > 0, shown.value > 0 else { return false }
+        switch (apple.unit, shown.unit) {
+        case (.day, .day), (.week, .week), (.month, .month), (.year, .year):
+            return apple.value == shown.value
+        case (.day, .week):
+            return apple.value.isMultiple(of: 7) && apple.value / 7 == shown.value
+        case (.month, .year):
+            return apple.value.isMultiple(of: 12) && apple.value / 12 == shown.value
+        default: return false
+        }
+    }
+
+    // offerings() can return its stale snapshot while updating in the background.
+    // Ask StoreKit directly before payment. RevenueCat still owns the purchase.
+    private static func validateStoreTerms(_ offer: Offer, package: RevenueCat.Package) async throws {
+        let products: [StoreKit.Product]
+        do { products = try await StoreKit.Product.products(for: [offer.sku]) }
+        catch { throw Issue.unavailable }
+        guard products.count == 1, let product = products.first, product.id == offer.sku,
+              product.type == .autoRenewable, !product.isFamilyShareable,
+              product.price == offer.price, product.displayPrice == offer.localizedPrice,
+              product.priceFormatStyle.currencyCode == offer.currency,
+              let info = product.subscription, info.subscriptionGroupID == offer.groupID,
+              let period = package.storeProduct.subscriptionPeriod,
+              matches(info.subscriptionPeriod, period) else { throw Issue.changedOffer }
+        if #available(iOS 26.4, *), info.pricingTerms.contains(where: { $0.billingPlanType != .upFront }) {
+            throw Issue.changedOffer
+        }
+        switch (info.introductoryOffer, package.storeProduct.introductoryDiscount) {
+        case (nil, nil): break
+        case let (intro?, shown?):
+            guard intro.type == .introductory, intro.paymentMode == .freeTrial, intro.price == 0,
+                  intro.periodCount > 0, intro.periodCount == shown.numberOfPeriods,
+                  matches(intro.period, shown.subscriptionPeriod),
+                  await info.isEligibleForIntroOffer == (offer.trialDuration != nil) else { throw Issue.changedOffer }
+        default: throw Issue.changedOffer
+        }
+    }
+
     /// Call only for a user-initiated purchase. Recheck the rendered offer and
     /// eligibility immediately before checkout. A cancelled purchase returns nil.
     func purchase(_ offer: Offer, for session: LiveSession, refresh: Refresh) async throws -> LiveSession? {
@@ -218,6 +259,8 @@ final class RevenueCatSandbox {
         try await connect(session, catalog, stamp)
         let available = try await offers(session, catalog, stamp)
         guard let package = available.first(where: { $0.0 == offer })?.1 else { throw Issue.changedOffer }
+        try await Self.validateStoreTerms(offer, package: package)
+        guard AppStore.canMakePayments else { throw Issue.unavailable }
         let active = try checked(session, stamp)
         if active.account.paid { return active }
         guard active.account.billingVerificationPending != true else { throw Issue.verification }

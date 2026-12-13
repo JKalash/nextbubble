@@ -34,6 +34,52 @@ struct LiveSession {
 }
 
 enum StoreKit {
+    // Independent of the RevenueCat fixture so its cached package can stay stale.
+    struct Product {
+        enum Kind { case autoRenewable, consumable }
+        struct SubscriptionPeriod {
+            enum Unit { case day, week, month, year }
+            var value = 1
+            var unit: Unit
+        }
+        struct Intro {
+            enum Kind { case introductory, promotional }
+            enum Mode { case freeTrial, payUpFront }
+            var type = Kind.introductory
+            var paymentMode = Mode.freeTrial
+            var price: Decimal = 0
+            var periodCount = 2
+            var period = SubscriptionPeriod(value: 7, unit: .day)
+        }
+        struct Info {
+            struct Terms {
+                enum Plan { case upFront, monthly }
+                var billingPlanType = Plan.upFront
+            }
+            var subscriptionGroupID = "group"
+            var subscriptionPeriod = SubscriptionPeriod(value: 12, unit: .month)
+            var pricingTerms = [Terms()]
+            var introductoryOffer: Intro? = Intro()
+            var eligible = true
+            var isEligibleForIntroOffer: Bool { get async { eligible } }
+        }
+        struct Format { var currencyCode = "USD" }
+        var id = "year"
+        var type = Kind.autoRenewable
+        var isFamilyShareable = false
+        var price: Decimal = 37
+        var displayPrice = "$37"
+        var priceFormatStyle = Format()
+        var subscription: Info? = Info()
+        @MainActor static var fixture = [Product()]
+        @MainActor static var duringLookup: (() throws -> Void)?
+        @MainActor static func products(for ids: [String]) async throws -> [Product] {
+            precondition(ids == [fixture.first?.id == "month" ? "month" : "year"])
+            try duringLookup?()
+            return fixture
+        }
+    }
+
     struct AppTransaction {
         enum Environment { case sandbox, production, xcode }
         enum Verification { case verified(AppTransaction), unverified }
@@ -240,6 +286,39 @@ struct SandboxOfferChecks {
         LiveSession.active = first
         expect(sdk.transactions == 0 && verifications == 0)
 
+        typealias Product = StoreKit.Product
+        let storeChanges: [(inout Product) -> Void] = [
+            { $0.id = "different" }, { $0.type = .consumable }, { $0.isFamilyShareable = true },
+            { $0.price = 42 }, { $0.displayPrice = "$42" }, { $0.priceFormatStyle.currencyCode = "CAD" },
+            { $0.subscription = nil }, { $0.subscription?.subscriptionGroupID = "other" },
+            { $0.subscription?.subscriptionPeriod.value = 6 }, { $0.subscription?.subscriptionPeriod.unit = .week },
+            { $0.subscription?.pricingTerms[0].billingPlanType = .monthly },
+            { $0.subscription?.introductoryOffer = nil }, { $0.subscription?.introductoryOffer?.type = .promotional },
+            { $0.subscription?.introductoryOffer?.price = 1 }, { $0.subscription?.introductoryOffer?.paymentMode = .payUpFront },
+            { $0.subscription?.introductoryOffer?.periodCount = 1 }, { $0.subscription?.introductoryOffer?.period.value = 3 },
+            { $0.subscription?.eligible = false }
+        ]
+        for change in storeChanges {
+            Product.fixture = [Product()]
+            change(&Product.fixture[0])
+            await reject(.changedOffer) { try await buy(current) }
+        }
+        for unavailable in [[], [Product(), Product()]] {
+            Product.fixture = unavailable
+            await reject(.changedOffer) { try await buy(current) }
+        }
+        Product.fixture = [Product()]
+        Product.duringLookup = { throw URLError(.notConnectedToInternet) }
+        await reject(.unavailable) { try await buy(current) }
+        Product.duringLookup = { LiveSession.active = LiveSession() }
+        await reject(.accountChanged) { try await buy(current) }
+        Product.duringLookup = { AppStore.canMakePayments = false }
+        LiveSession.active = first
+        await reject(.unavailable) { try await buy(current) }
+        AppStore.canMakePayments = true
+        Product.duringLookup = nil
+        expect(sdk.transactions == 0 && verifications == 0)
+
         LiveSession.active.account.billingVerificationPending = true
         await reject(.verification) { try await buy(current) }
         expect(sdk.transactions == 0)
@@ -266,6 +345,20 @@ struct SandboxOfferChecks {
             return LiveSession.active
         }
         expect(restored.account.paid && sdk.restores == 1 && sdk.transactions == 4)
+        LiveSession.active = first
+        sdk.duringPurchase = nil
+        sdk.cancel = true
+        sdk.eligibility = .ineligible
+        let standard = try await load()
+        await reject(.changedOffer) { try await buy(standard[0]) }
+        Product.fixture[0].subscription?.eligible = false
+        expect(try await buy(standard[0]) == nil)
+        Product.fixture = [Product(id: "month", price: 5, displayPrice: "$5",
+                                   subscription: .init(subscriptionPeriod: .init(unit: .month)))]
+        await reject(.changedOffer) { try await buy(standard[1]) }
+        Product.fixture[0].subscription?.introductoryOffer = nil
+        expect(try await buy(standard[1]) == nil)
+        expect(sdk.transactions == 6 && verifications == 1)
         print("\(checks) offline sandbox adapter checks passed")
     }
 }
