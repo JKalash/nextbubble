@@ -947,6 +947,22 @@ private struct ReplyPanel: View {
         }.frame(minHeight: 44)
     }
 
+    // A gloss translates their words. The existing reply explanation can
+    // also use the line they answered. Show it as an interpretation only
+    // inside the reviewed messages, never as insertable text.
+    private func contextualReading(_ context: AIClient.ReplyContext) -> String? {
+        guard let screen = state.captureReply, screen.isFresh(), !state.hasWaitingCapture,
+              state.captureHistoryName == nil, !state.guidanceRequested,
+              context.screenTurns == nil, context.omitted == 0,
+              context.turns.last?.speaker == .them, context.turns.contains(where: { $0.speaker == .me }),
+              !context.turns.contains(where: { $0.gapBefore == true }),
+              incoming.finished, incoming.source == state.replyAnchorText,
+              let result = chat.coaching, !result.replies.isEmpty, !chat.thinking,
+              chat.coachError == nil, result.read.hasVisibleText, result.read != incoming.translation
+        else { return nil }
+        return result.read
+    }
+
     private var replySource: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let id = state.recheckID {
@@ -1008,8 +1024,16 @@ private struct ReplyPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let context = chat.replyContext, context.turns.count > 1 || context.omitted > 0 {
-                DisclosureGroup("Messages in this reply (\(context.turns.count))") {
+                let reading = contextualReading(context)
+                let title = reading == nil ? "Messages in this reply (\(context.turns.count))"
+                    : "Meaning in context · \(context.turns.count) messages"
+                DisclosureGroup(title) {
                     VStack(alignment: .leading, spacing: 6) {
+                        if let reading {
+                            Text("One possible reading").fontWeight(.semibold)
+                            Text(reading).fixedSize(horizontal: false, vertical: true)
+                            Divider()
+                        }
                         if context.omitted > 0 {
                             Text("\(context.omitted) earlier messages left out for length.")
                                 .foregroundStyle(.secondary)

@@ -259,6 +259,42 @@ import XCTest
         XCTAssertTrue(app.buttons["Suggest reply"].waitForExistence(timeout:4))
     }
 
+    func testContextReadIsSeparateFromTheTranslation() {
+        launch("dateContext")
+        tap("Review screenshot")
+        tap("Suggest reply")
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'cuéntame más'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        tap("See replies and guidance")
+        let translation = app.staticTexts["I have an appointment."]
+        let interpretation = app.staticTexts["They answered that they have a date."]
+        XCTAssertTrue(translation.waitForExistence(timeout: 5))
+        XCTAssertFalse(interpretation.exists)
+        tap("Meaning in context")
+        XCTAssertTrue(interpretation.waitForExistence(timeout: 4))
+        XCTAssertTrue(translation.exists)
+        XCTAssertTrue(app.staticTexts["alguna novedad con la persona que te gusta?"].exists)
+        shot("MeaningInContext")
+        tap("Meaning in context")
+        XCTAssertTrue(interpretation.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(translation.exists)
+        XCTAssertEqual(app.staticTexts["composer"].label, "Message")
+    }
+
+    func testNoContextReadAcrossAnExcludedLine() {
+        launch("dateContextGap")
+        tap("Review screenshot")
+        tap("Suggest reply")
+        let answer = app.buttons.matching(NSPredicate(format:"label CONTAINS 'cuéntame más'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        tap("See replies and guidance")
+        XCTAssertTrue(app.staticTexts["I have an appointment."].waitForExistence(timeout: 5))
+        tap("Messages in this reply")
+        XCTAssertTrue(app.staticTexts["alguna novedad con la persona que te gusta?"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["They answered that they have a date."].exists)
+        XCTAssertFalse(app.staticTexts["omitted topic change"].exists)
+    }
+
     func testScreenshot() {
         launch("screen")
         shot("Handoff")

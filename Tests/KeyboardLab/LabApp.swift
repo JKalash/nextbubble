@@ -90,6 +90,14 @@ private final class Fixture: URLProtocol {
             }
             precondition(count == 1 && (kind == "translation" || (kind == "reply" && scenario == "arabizi")))
         }
+        if scenario.hasPrefix("dateContext") {
+            let kind = body["kind"] as! String
+            let count = Self.lock.withLock {
+                Self.calls[kind,default:0] += 1
+                return Self.calls[kind]!
+            }
+            precondition(count == 1 && (kind == "translation" || kind == "reply"))
+        }
         if scenario.hasPrefix("longReply") {
             let kind = body["kind"] as! String
             let count = Self.lock.withLock {
@@ -102,6 +110,10 @@ private final class Fixture: URLProtocol {
             let text = body["text"] as! String
             let result: String
             switch text {
+            case "tengo una cita":
+                precondition(scenario.hasPrefix("dateContext") && body["language"] as? String == "en")
+                precondition(Set(body.keys) == ["kind", "language", "primary", "text"])
+                result = "I have an appointment."
             case "ma ra7 2e2dar abel l 8, dont wait 3layye":
                 precondition(body["language"] as? String == "en" && body["examples"] == nil)
                 result = "I can’t make it before 8, don’t wait for me"
@@ -190,7 +202,17 @@ private final class Fixture: URLProtocol {
             precondition(messages.map { $0["speaker"] as? String } == ["me","them"])
         }
         let content: Coaching
-        if scenario == "arabizi" {
+        if scenario.hasPrefix("dateContext") {
+            precondition(messages.map { $0["speaker"] as? String } == ["me","them"])
+            precondition(texts == ["alguna novedad con la persona que te gusta?", "tengo una cita"])
+            precondition(body["language"] as? String == "es" && body["screenTurns"] == nil)
+            precondition((messages.last?["gapBefore"] as? Bool == true) == (scenario == "dateContextGap"))
+            precondition(body["examples"] as? [String] == [] && body["personal"] as? [String] == [])
+            content = Coaching(read:"They answered that they have a date.", nextMove:"Ask about it.", replies:[
+                Suggestion(style:"Ask",reply:"cuéntame más",meaning:"tell me more"),
+                Suggestion(style:"Cheer",reply:"qué bien!",meaning:"that’s great!"),
+                Suggestion(style:"Tease",reply:"ya era hora 😂",meaning:"about time 😂")])
+        } else if scenario == "arabizi" {
             precondition(body["mixed"] as? Bool == true && body["language"] as? String == "en")
             precondition(texts == ["ma ra7 2e2dar abel l 8, dont wait 3layye"])
             content = Coaching(read:"They can’t make it before 8 and don’t want you to wait.",nextMove:"Acknowledge the change.",replies:[
@@ -279,6 +301,12 @@ private final class Fixture: URLProtocol {
             prefs.automaticScreenshotsSince = Date()
         }
         try! Vault.save(prefs)
+        if scenario.hasPrefix("dateContext") {
+            var lines: [ChatCapture.Line] = [.init(speaker:.me,text:"alguna novedad con la persona que te gusta?")]
+            if scenario == "dateContextGap" { lines.append(.init(speaker:.unknown,text:"omitted topic change")) }
+            lines.append(.init(speaker:.them,text:"tengo una cita"))
+            try! ChatCaptureInbox.publish(ChatCapture(title:"Luz", lines:lines))
+        }
         if ["screen","screenDraft","remember","rememberSwitch"].contains(scenario) {
             let item = ChatCapture(title:"Mira",lines:[
                 .init(speaker:.them,text:"still around this afternoon?"),
