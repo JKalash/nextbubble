@@ -310,11 +310,12 @@ struct VoiceChecks {
         check(AIClient.reasoning("low", model: old.modelName) == nil && AIClient.reasoning(nil, model: "gpt-5.4-mini") == "none",
               "Older models omit the effort parameter")
 
-        // Saved settings move off the retiring model and gain who-I'm-talking-to.
-        let saved = Data(#"{"model":"gpt-4.1-mini","mode":{"name":"Grindr – meet up","goal":"g","style":"s","rules":"r","replyStyles":["a","b","c"]}}"#.utf8)
+        let saved = Data(#"{"model":"gpt-4.1-mini","mode":{"name":"Family","goal":"g","style":"s","rules":"r","replyStyles":["a","b","c"],"app":"Messages","talkingTo":"my sister"}}"#.utf8)
         let loaded = try JSONDecoder().decode(Preferences.self, from: saved)
-        check(loaded.modelName == "gpt-6-luna" && loaded.mode.app == "Grindr" && loaded.mode.talkingTo?.contains("dating app") == true
-              && loaded.thinkFirst == nil, "Retired models upgrade while preserving a customized legacy mode")
+        let customMode = ChatMode(name: "Family", goal: "g", style: "s", rules: "r", replyStyles: ["a", "b", "c"],
+                                  app: "Messages", talkingTo: "my sister")
+        check(loaded.modelName == "gpt-6-luna" && loaded.mode == customMode && loaded.thinkFirst == nil,
+              "Retired models upgrade while preserving a custom mode")
     }
 
     static func arabiziChecks() {

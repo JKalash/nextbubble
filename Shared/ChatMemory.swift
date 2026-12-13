@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 struct Turn: Codable, Equatable {
@@ -119,9 +118,6 @@ struct SavedChat: Codable, Equatable, Identifiable {
         if wording?.isEmpty == true { wording = nil }
     }
 
-    static let maxTurns = ChatThread.maxTurns
-    static let importSizeLimit = 8 * 1024 * 1024
-
     init(id: UUID = UUID(), name: String, thread: ChatThread = ChatThread(), source: String? = nil) {
         self.id = id
         self.name = name
@@ -132,70 +128,6 @@ struct SavedChat: Codable, Equatable, Identifiable {
     mutating func add(_ speaker: Turn.Speaker, _ raw: String, language: ChatLanguage?, now: Date = Date()) {
         thread.add(speaker, raw, language: language, now: now)
     }
-
-    #if !NEXTBUBBLE_HOSTED
-    // Both the single-chat bookmark and the grouped saver use rows in chronological order.
-    static func importGrindr(_ data: Data) throws -> [SavedChat] {
-        guard data.count <= importSizeLimit else {
-            throw TranslateIssue("Choose a smaller Grindr JSON file (up to 8 MB).")
-        }
-        let decoder = JSONDecoder()
-        let captures: [GrindrCapture]
-        if let batch = try? decoder.decode(GrindrBatch.self, from: data) {
-            captures = batch.chats
-        } else if let one = try? decoder.decode(GrindrCapture.self, from: data) {
-            captures = [one]
-        } else {
-            throw TranslateIssue("Choose a JSON file made by the Grindr chat saver.")
-        }
-
-        let timestamp = ISO8601DateFormatter()
-        timestamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        let chats = try captures.compactMap { capture -> SavedChat? in
-            let name = capture.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let capturedAt = capture.savedAt.flatMap { timestamp.date(from: $0) } ?? .distantPast
-            let recent = capture.rows.reversed().lazy.compactMap { row -> (Turn.Speaker, String)? in
-                guard row.count == 2, !row[1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    return nil
-                }
-                switch row[0] {
-                case "him": return (.them, row[1])
-                case "me": return (.me, row[1])
-                default: return nil
-                }
-            }.prefix(maxTurns)
-            var thread = ChatThread()
-            for (speaker, text) in Array(recent).reversed() {
-                // The export has ordered rows and a capture date, without per-message dates.
-                thread.add(speaker, text, language: nil, now: capturedAt, deduplicate: false)
-            }
-            guard !thread.isEmpty else { return nil }
-            // Reimporting this exact capture should find the existing record. A different capture
-            // gets a different ID even if the contact names match.
-            let hash = Array(SHA256.hash(data: try encoder.encode(capture)).prefix(16))
-            let id = UUID(uuid: (
-                hash[0], hash[1], hash[2], hash[3], hash[4], hash[5], hash[6] & 0x0F | 0x80, hash[7],
-                hash[8] & 0x3F | 0x80, hash[9], hash[10], hash[11], hash[12], hash[13], hash[14], hash[15]
-            ))
-            return SavedChat(id: id, name: name.isEmpty ? "Grindr chat" : String(name.prefix(80)),
-                             thread: thread, source: "Grindr")
-        }
-        guard !chats.isEmpty else { throw TranslateIssue("This file has no readable Grindr messages.") }
-        return chats
-    }
-
-    private struct GrindrBatch: Decodable {
-        let chats: [GrindrCapture]
-    }
-
-    private struct GrindrCapture: Codable {
-        let name: String?
-        let savedAt: String?
-        let rows: [[String]]
-    }
-    #endif
 }
 
 /// One device-only Keychain item per named chat, separate from preferences and legacy history.
@@ -219,7 +151,7 @@ struct SavedChatStore {
         try Vault.load(SavedChat.self, account: id.uuidString, service: service)
     }
 
-    /// Returns false if this exact capture was already imported.
+    /// Returns false if a chat with this ID already exists.
     @discardableResult
     func save(_ chat: SavedChat) throws -> Bool {
         for turn in chat.thread.turns {

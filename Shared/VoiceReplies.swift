@@ -7,16 +7,12 @@ extension AIClient {
     var voiceApp: String? { nil }
     var voiceRelation: String? { nil }
     #else
-    var voiceApp: String? {
-        settings.mode.app ?? (settings.mode.name.localizedCaseInsensitiveContains("grindr") ? "Grindr" : nil)
-    }
+    var voiceApp: String? { settings.mode.app }
 
     var voiceRelation: String? {
         if let who = settings.mode.talkingTo?.trimmingCharacters(in: .whitespacesAndNewlines), !who.isEmpty { return who }
-        if let known = voice?.relation(of: voicePeople) { return known }
-        return voiceApp == "Grindr" ? "a guy I'm chatting with on a gay dating app" : nil
+        return voice?.relation(of: voicePeople)
     }
-
     #endif
 
     /// My old chats with the person I'm writing to, matched by the chat's name.

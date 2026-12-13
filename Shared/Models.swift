@@ -90,42 +90,6 @@ struct ChatMode: Codable, Equatable {
         replyStyles: ["Natural", "Warmer", "Direct"]
     )
 
-    #if !NEXTBUBBLE_HOSTED
-    static let meetUp = ChatMode(
-        name: "Grindr – meet up",
-        goal: "If he's interested, get to meeting up fast: pics, what he's into, then where and when.",
-        style: "Very short, 1 to 5 words. All lowercase. No accents, no ¿ or ¡, no full stops, almost never emoji. "
-            + "Direct and to the point, never cute, poetic or playful. Casual texting Spanish with tú, never usted "
-            + "(vale, ven, sexy, chico, bn, q, haha not jaja).",
-        rules: "Match his energy. One question at a time. If he's cold or says no, exit short and friendly. Explain slang and abbreviations.",
-        replyStyles: ["Keep it going", "Turn it up", "Meet now"],
-        app: "Grindr",
-        talkingTo: "a guy I'm chatting with on a gay dating app"
-    )
-
-    /// The first default. Saved settings that still match it are moved to the current default.
-    static let firstDefault = ChatMode(
-        name: "Grindr – meet up",
-        goal: "If there's mutual interest, move from chatting to meeting up soon. Keep it fun and confident, not pushy.",
-        style: "Short texts, flirty, casual, light emoji, lowercase is fine.",
-        rules: "Match his energy. If he's cold or says no, help me exit politely. Explain slang and abbreviations.",
-        replyStyles: ["Keep it flowing", "Flirt more", "Move to meeting"]
-    )
-
-    /// Moves each field that was never edited from the first default to the current one.
-    func upgraded() -> ChatMode {
-        var mode = self
-        let old = Self.firstDefault, new = Self.meetUp
-        if mode.goal == old.goal { mode.goal = new.goal }
-        if mode.style == old.style { mode.style = new.style }
-        if mode.rules == old.rules { mode.rules = new.rules }
-        if mode.replyStyles == old.replyStyles { mode.replyStyles = new.replyStyles }
-        if mode.name == new.name, mode.app == nil, mode.talkingTo == nil { mode.app = new.app; mode.talkingTo = new.talkingTo }
-        return mode == new ? Self.conversation : mode
-    }
-
-    #endif
-
     /// Always exactly three, padded from the default mode if needed.
     var threeStyles: [String] {
         let cleaned = replyStyles.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -199,7 +163,7 @@ struct Preferences: Codable, Equatable {
         aboutMe = (try? c.decodeIfPresent(String.self, forKey: .aboutMe)) ?? base.aboutMe
         myTexts = (try? c.decodeIfPresent(String.self, forKey: .myTexts)) ?? base.myTexts
         #if NEXTBUBBLE_HOSTED
-        // Never import a developer key, dating preset or private biography into the hosted flow.
+        // Never import a developer key, custom reply mode or private biography into the hosted flow.
         apiKey = ""
         aboutMe = ""
         mode = .conversation
@@ -208,7 +172,9 @@ struct Preferences: Codable, Equatable {
         plannerModel = Self.defaultPlannerModel
         thinkFirst = nil
         #else
-        mode = ((try? c.decodeIfPresent(ChatMode.self, forKey: .mode)) ?? base.mode).upgraded()
+        let savedMode = (try? c.decodeIfPresent(ChatMode.self, forKey: .mode)) ?? base.mode
+        // Retire the old built-in preset in saved settings.
+        mode = savedMode.name == "Grindr – meet up" ? .conversation : savedMode
         #endif
         if primary == partner { partner = primary == .en ? .es : .en }
     }

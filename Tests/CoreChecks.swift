@@ -124,10 +124,10 @@ struct CoreChecks {
               "Custom planner/writer pairing survives upgrade")
         check(prefs.automaticDraftDirection(for: "shu 3am ta3mel", chatLanguage: .es) == nil,
               "A mixed draft is not assumed to be a request to translate English")
+        let retiredMode = try JSONDecoder().decode(Preferences.self,
+            from: Data(#"{"mode":{"name":"Grindr – meet up","goal":"g","style":"s","rules":"r","replyStyles":["a","b","c"]}}"#.utf8))
+        check(retiredMode.mode == .conversation, "The retired preset falls back to general conversation")
         var oldDefault = prefs
-        oldDefault.mode = .meetUp
-        let migratedDefault = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(oldDefault))
-        check(migratedDefault.mode == .conversation, "The old unedited dating default migrates to general conversation")
         oldDefault.automaticTranslation = false
         oldDefault.clipboardOptInChangeCount = 21
         oldDefault.thinkFirst = false
@@ -166,24 +166,13 @@ struct CoreChecks {
         let configured = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(prefs))
         check(configured.modelName == "voice-model" && configured.plannerModelName == "gpt-5.4-2026-03-05"
               && configured.thinkFirst == true, "Separate model IDs and the Think first default round trip")
-        var firstMode = prefs
-        firstMode.mode = .firstDefault
-        firstMode.mode.name = "My mode"
-        firstMode.mode.rules = "My own rules"
-        let upgraded = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(firstMode)).mode
-        check(upgraded.style == ChatMode.meetUp.style && upgraded.goal == ChatMode.meetUp.goal
-              && upgraded.replyStyles == ChatMode.meetUp.replyStyles,
-              "Untouched first-version style moves to the new casual default")
-        check(upgraded.name == "My mode" && upgraded.rules == "My own rules", "Edited mode fields are kept")
-        check(ChatMode.meetUp.style.contains("never usted") && ChatMode.meetUp.style.contains("No accents"),
-              "Default style asks for informal Spanish without accents")
         let damaged = try JSONDecoder().decode(Preferences.self,
             from: Data(#"{"primary":"es","partner":"es","mode":{"name":1},"model":"  "}"#.utf8))
         check(damaged.partner == .en && damaged.mode == .conversation && damaged.modelName == Preferences.defaultModel,
               "Damaged settings fall back to safe defaults")
-        var mode = ChatMode.meetUp
-        mode.replyStyles = ["Tease", "  "]
-        check(mode.threeStyles == ["Tease", "Natural", "Warmer"], "Always exactly three reply styles")
+        var mode = ChatMode.conversation
+        mode.replyStyles = ["Friendly", "  "]
+        check(mode.threeStyles == ["Friendly", "Natural", "Warmer"], "Always exactly three reply styles")
     }
 
     // MARK: Direction detection
@@ -321,16 +310,6 @@ struct CoreChecks {
               && saved.thread.turns.last?.text == "m100", "Saved context retains the 100 latest turns in order")
         check(try JSONDecoder().decode(SavedChat.self, from: JSONEncoder().encode(saved)) == saved,
               "Saved chat identity and history survive a storage round trip")
-
-        let capture = #"{"name":"Alex","rows":[["him","ok"],["time","yesterday"],["him","ok"],["me","vale"]]}"#
-        let another = #"{"name":"Alex","rows":[["him","different person"]]}"#
-        let imported = try SavedChat.importGrindr(Data("{\"chats\":[\(capture),\(another)]}".utf8))
-        let sameFile = try SavedChat.importGrindr(Data(capture.utf8))
-        check(imported.count == 2 && imported[0].name == imported[1].name && imported[0].id != imported[1].id,
-              "Same-name imports create distinct saved chats")
-        check(sameFile.first?.id == imported[0].id, "Reimporting identical content identifies the saved chat")
-        check(ChatThread.transcript(imported[0].thread.turns) == "Them: ok\nThem: ok\nMe: vale",
-              "Imports preserve real repeated turns and skip unrelated rows")
     }
 
     static func checkCaptureContinuation() {
@@ -427,12 +406,12 @@ struct CoreChecks {
     static func checkTranslation(_ api: AIClient) async throws {
         let inbound = "¿Te apetece tomar algo?"
         StubHTTP.respond = { req in
-            let body = try body(of: req)
-            let messages = try messages(req)
+            let json = try Self.body(of: req)
+            let messages = try Self.messages(req)
             check(req.httpMethod == "POST" && req.url?.host == "api.openai.com", "Provider and method")
             check(req.value(forHTTPHeaderField: "Authorization") == "Bearer fixture", "User key in authorization header")
-            check(body["store"] as? Bool == false && body["stream"] as? Bool == true, "Streaming requested, storage disabled")
-            check(body["model"] as? String == "test-model", "Model from settings")
+            check(json["store"] as? Bool == false && json["stream"] as? Bool == true, "Streaming requested, storage disabled")
+            check(json["model"] as? String == "test-model", "Model from settings")
             check(messages.count == 2 && messages[1]["content"] == inbound, "Only requested message translated")
             let system = messages[0]["content"]!
             check(system.contains("Identify the source language from the message and translate to English.")
@@ -584,11 +563,11 @@ struct CoreChecks {
         var thread = ChatThread()
         thread.add(.them, "¿Te apetece tomar algo?", language: .es)
         StubHTTP.respond = { req in
-            let body = try body(of: req)
-            let messages = try messages(req)
-            let format = body["response_format"] as! [String: Any]
+            let json = try Self.body(of: req)
+            let messages = try Self.messages(req)
+            let format = json["response_format"] as! [String: Any]
             let schema = format["json_schema"] as! [String: Any]
-            check(schema["strict"] as? Bool == true && body["stream"] == nil, "Structured reply ideas requested")
+            check(schema["strict"] as? Bool == true && json["stream"] == nil, "Structured reply ideas requested")
             let system = messages[0]["content"]!
             check(system.contains(ChatMode.conversation.goal) && system.contains(AIClient.choiceRule),
                   "Mode goal and noncommittal choices sent")
