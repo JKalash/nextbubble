@@ -20,8 +20,31 @@ const db = store(pool,randomBytes(32),{free,plus,global:100,salesEnabled:billing
 const continueTranslation = Promise.withResolvers()
 const retryReply = Promise.withResolvers()
 let damageReply = true, interruptTranslation = true
+// Age only the two daily-verification fixtures, after the normal login
+// has committed. The initial free account response reads status directly.
+const dailyChecks = new Set(['synthetic-overdue','synthetic-rejected'])
+const signIn = db.signIn
+db.signIn = async user=>{
+  const token = await signIn(user)
+  if (dailyChecks.has(user.subject)) {
+    const {id} = await db.account(token)
+    await pool.query("UPDATE accounts SET verified_at=now()-interval '25 hours' WHERE id=$1",[id])
+  }
+  return token
+}
+let identityInterrupted = false
 const identity = {
+  async refreshIdentity(grant) {
+    if (grant === 'synthetic-rejected') return null
+    if (grant !== 'synthetic-overdue') throw Error()
+    if (!identityInterrupted) {
+      identityInterrupted = true
+      throw Error('Interrupted identity response')
+    }
+    return grant
+  },
   async signIn({code}) {
+    if (!billing && dailyChecks.has(code)) return {subject:code,refreshToken:code}
     if (billing && code === 'synthetic-other') return {subject:'another-user',refreshToken:'test'}
     if (!billing && (code === 'synthetic-stream' || code === 'synthetic-resume')) {
       if (code === 'synthetic-resume') continueTranslation.resolve()

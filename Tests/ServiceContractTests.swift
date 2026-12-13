@@ -5,6 +5,53 @@ final class ServiceContractTests: XCTestCase {
     struct Challenge: Decodable { let nonce: String }
     struct Login: Decodable { let account: LiveAccount; let token: String }
 
+    @MainActor func testIdentityInterruptionAllowsOneReplyRetryButRejectionEndsAccess() async throws {
+        for code in ["synthetic-overdue", "synthetic-rejected"] {
+            let challenge: Challenge = try await LiveService.call("challenge")
+            let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce, "code":code])
+            let current = LiveSession(token:login.token, account:login.account, host:LiveService.host, consent:true)
+            try current.save()
+            let approval = try XCTUnwrap(LiveSession.approvedToken)
+            let chat = Conversation()
+            defer {
+                chat.reset()
+                try? Vault.eraseAccountData(host:current.host, id:login.account.accountID)
+                try? current.remove()
+            }
+            func settle() async throws {
+                for _ in 0..<120 {
+                    if !chat.isBusy { return }
+                    try await Task.sleep(for:.milliseconds(25))
+                }
+                throw TranslateIssue("Expected the identity check and reply request to finish")
+            }
+            chat.reply(to:"Can you cover the early shift?", with:Preferences(preferredLanguages:["en"]))
+            try await settle()
+            XCTAssertNil(chat.coaching)
+            if code == "synthetic-rejected" {
+                XCTAssertEqual(chat.coachError,LiveService.signIn)
+                XCTAssertFalse(chat.canRetry)
+                XCTAssertNil(LiveSession.current())
+                continue
+            }
+            XCTAssertEqual(LiveSession.approvedToken,approval)
+            XCTAssertTrue(chat.canRetry)
+            chat.retryApprovedContext()
+            try await settle()
+            XCTAssertEqual(chat.coaching?.replies.first?.reply,"Let me check")
+            XCTAssertEqual(LiveSession.approvedToken,approval)
+            // HTTP delivery can finish just before the database settles the reservation.
+            var account: LiveAccount = try await LiveService.call("account", method:"GET", token:login.token)
+            for _ in 0..<20 {
+                if account.held?.reply == 0 { break }
+                try await Task.sleep(for:.milliseconds(50))
+                account = try await LiveService.call("account", method:"GET", token:login.token)
+            }
+            XCTAssertEqual(account.remaining.reply,login.account.remaining.reply-1)
+            XCTAssertEqual(account.held?.reply,0)
+        }
+    }
+
     @MainActor func testRemoteLogoutClearsVisibleTranslationAndRestoresAllowance() async throws {
         func signIn(_ code:String) async throws -> Login {
             let challenge: Challenge = try await LiveService.call("challenge")
