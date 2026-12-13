@@ -8,6 +8,8 @@ At the end, pick whichever version sounds closer, or choose **Neither**. If the 
 
 ## Set up the keyboard
 
+The app uses the system keyboard for practice, saved examples and screenshot corrections. This keeps those fields out of automatic keyboard suggestions. During the setup exercise you can switch to NextBubble, just as you can in chat apps that support third-party keyboards.
+
 1. Tap **Finish setup** or the gear → **Set up the keyboard**. Choose **Open Settings** → **Keyboards**. Turn on **NextBubble** and **Allow Full Access**. Missing Keyboards? Try iPhone Settings → General → Keyboard → Keyboards → Add New Keyboard.
 2. Return, tap the practice field, hold the globe and choose **NextBubble**. Opening the keyboard confirms Full Access. Without it you can type, but live help and clipboard reading need it.
 3. In Notes, copy just the word `popcorn`. Return and tap **Check paste**. Choose **Allow Paste** if asked. This check doesn’t save or send the word.

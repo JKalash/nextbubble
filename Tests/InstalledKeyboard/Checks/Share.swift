@@ -103,6 +103,22 @@ import XCTest
             XCTAssertTrue(item.waitForExistence(timeout: 8), title)
             item.tap()
         }
+        // Full Access is already enabled. A private practice field must
+        // still exclude third-party keyboards, even via the system picker.
+        tap("voice.start")
+        let scene = companion.textFields["voice.scene"]
+        XCTAssertTrue(scene.waitForExistence(timeout: 8))
+        scene.tap()
+        dismissTutorial(in: companion)
+        XCTAssertTrue(companion.keys.matching(NSPredicate(format: "label ==[c] 'h'")).firstMatch.waitForExistence(timeout: 8))
+        let globe = companion.buttons["Next keyboard"]
+        if globe.exists {
+            globe.press(forDuration: 1.2)
+            let option = companion.cells.matching(NSPredicate(format: "label CONTAINS 'NextBubble'")).firstMatch
+            XCTAssertFalse(option.waitForExistence(timeout: 2))
+            scene.tap()
+        }
+        tap("Close practice")
         tap("Skip to setup")
         tap("Open Settings")
         XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 5))

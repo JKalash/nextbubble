@@ -1,7 +1,38 @@
 import SwiftUI
+import UIKit
+
+// The companion contains local-only practice, saved examples and screenshot
+// corrections. Avoid feeding them back through keyboard automation. Only the
+// dedicated setup field needs third-party keyboards, including our own.
+@MainActor
+final class CompanionInputPolicy: NSObject, UIApplicationDelegate {
+    static let setupFields = NSHashTable<UIView>.weakObjects()
+
+    func application(_ application: UIApplication,
+                     shouldAllowExtensionPointIdentifier identifier: UIApplication.ExtensionPointIdentifier) -> Bool {
+        guard identifier == .keyboard else { return true }
+        return Self.setupFields.allObjects.contains { $0.window?.isKeyWindow == true }
+    }
+}
+
+struct SetupKeyboardAccess: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let marker = UIView()
+        marker.isUserInteractionEnabled = false
+        CompanionInputPolicy.setupFields.add(marker)
+        return marker
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: ()) {
+        CompanionInputPolicy.setupFields.remove(uiView)
+    }
+}
 
 @main
 struct NextBubbleApp: App {
+    @UIApplicationDelegateAdaptor(CompanionInputPolicy.self) private var inputPolicy
     init() { CrashDiagnostics.update() }
     var body: some Scene {
         WindowGroup {

@@ -8,7 +8,7 @@
 
 ### When your words leave your iPhone
 
-You can try the guided lessons and write both sides of a practice chat offline. Typing works without Full Access. Full Access lets the keyboard connect to our service and use the clipboard with iOS permission. The keyboard cannot read the surrounding chat in another app.
+You can try the guided lessons and write both sides of a practice chat offline. Typing works without Full Access. Full Access lets the keyboard connect to our service and use the clipboard with iOS permission. The keyboard cannot read the surrounding chat in another app. To prevent a second keyboard from processing your private practice text, the companion asks iOS to keep third-party keyboards out of its fields except during the keyboard setup exercise.
 
 - **Live practice.** Choosing **Start with OpenAI** sends your scene, practice messages, requests for help and style hints through our service to OpenAI. Drafts are shared when you ask for help. Your optional final rewrite stays on your phone. Sponsored practice, if offered, works before sign-in.
 - **Live keyboard help.** After signing in with Apple, choose whether to **Allow live replies**. Our service sends OpenAI the material needed for the request. That can include messages from both speakers, your selection or the visible part of the current line before the cursor, languages, your instructions, style hints and examples you saved on purpose. Asking for a second opinion sends context again. Choosing a saved conversation can add earlier messages, how you address that person and wording saved for that chat.

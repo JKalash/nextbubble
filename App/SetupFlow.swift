@@ -343,6 +343,7 @@ struct SetupFlow: View {
 
     private var practiceField: some View {
         TextField("", text: $draft, prompt: Text("Tap here to type").foregroundColor(Tour.soft))
+            .background(SetupKeyboardAccess())
             .accessibilityLabel("Practice typing")
             .font(Tour.body(15)).focused($focused)
             .padding(.horizontal, 16).frame(minHeight: 54)
