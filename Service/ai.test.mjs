@@ -28,6 +28,22 @@ test('a private direction can choose an action but never undo a refusal',()=>{
     assert.match(messages[0].content,/never quote/i)
   }
 })
+test('a kind decline and a requested counteroffer carry different private decisions',()=>{
+  const history = [{speaker:'them',text:'Any chance you could cover my Saturday shift?'}]
+  for (const kind of ['reply','guidance']) {
+    for (const intent of ['Say no kindly.', 'Decline Saturday and offer Sunday.']) {
+      const {messages} = completion({...input,language:'en',kind,history,intent})
+      assert.deepEqual(JSON.parse(messages[1].content).history,history)
+      assert.equal(JSON.parse(messages[1].content).intent,intent)
+      assert.match(messages[0].content,/counteroffer.*explicitly requested/)
+      assert.match(messages[0].content,/Preserve my decision/)
+    }
+  }
+  for (const polish of [true,false]) {
+    const {messages} = completion({kind:'translation',primary:'en',language:'es',text:'No thanks',polish})
+    assert.doesNotMatch(messages[0].content,/counteroffer/)
+  }
+})
 test('translations and replies use conversational language without changing the source',()=>{
   const draft = {kind:'translation',primary:'en',language:'pt',text:'are you coming back?'}
   for (const request of [input, {...input,kind:'guidance',screenTurns:1}, draft]) {

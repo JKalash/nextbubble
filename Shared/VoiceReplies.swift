@@ -34,9 +34,10 @@ extension AIClient {
         + "decisions and changes of plan. Don't repeat a question that was already answered. "
         + "If I spoke last, continue my thought instead of answering myself. " + gapRule
 
-    static let choiceRule = "Give genuinely different choices, not tone variants of one assumption. "
+    static let choiceRule = "When undecided, offer genuinely different choices. "
         + "Boundaries take priority over my private direction. Respect prior refusals even if I ask to make plans. "
-        + "Follow my chosen action in every option, varying how to carry it out. Never quote my private direction. "
+        + "Preserve my decision in every option and in next_move. Vary how to carry it out. Never quote my private direction. "
+        + "A polite decline needs no excuse. Add no counteroffer or promise to follow up unless explicitly requested by me or already agreed. "
         + "Only when my decision is unknown for an invitation or request, first leave it open while I check, "
         + "then show conditional interest, then politely decline without inventing a reason. "
         + "If I already stated a decision or limit, preserve it in every option. Check timing, travel and corrections. "

@@ -326,6 +326,27 @@ struct VoiceChecks {
             check(result.replies.map(\.style) == ["S0","S1","S2"],
                   "Directed replies retain their action labels (planning \(planFirst))")
         }
+        var request = ChatThread()
+        request.add(.them, "Any chance you could cover my Saturday shift?", language:.en)
+        for counteroffer in [false, true] {
+            let intent = counteroffer ? "Decline Saturday and offer Sunday." : "Say no kindly."
+            directed.replyIntent = intent
+            let variants = counteroffer
+                ? ["can't do sat, sunday?", "only sunday works", "i can cover sunday instead"]
+                : ["sorry i can't", "can't do saturday unfortunately", "thanks for asking but no"]
+            for planFirst in [false, true] {
+                VoiceStub.requests = []
+                let answer = payload("cover request", variants)
+                VoiceStub.replies = planFirst ? [closingPlan, answer] : [answer]
+                let drafts = try await directed.coaching(for:request, language:.en, thinkFirst:planFirst)
+                check(VoiceStub.requests.allSatisfy {
+                    user($0).contains(intent) && system($0).contains("counteroffer") &&
+                    system($0).contains("explicitly requested")
+                } && drafts.replies.map(\.reply) == variants,
+                      "All passes distinguish a polite no from an authorized offer")
+            }
+        }
+        directed.replyIntent = close
         var stop = closingPlan
         stop["approaches"] = [String]()
         VoiceStub.requests = []
