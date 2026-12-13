@@ -83,29 +83,40 @@ hot_standby = off
 EOF
   touch "$work/$1/recovery.signal"
 }
-prepare incomplete empty
-if start incomplete 2>"$work/negative"; then
-  echo 'Incomplete archive unexpectedly promoted' >&2
-  exit 1
-fi
-grep -q 'recovery ended before configured recovery target was reached' "$work/incomplete.log"
-echo 'PASS  Missing archive refused promotion before cutover'
-prepare recovered archive
-start recovered
-# pg_ctl can return while the server is still finishing WAL replay. With
-# hot standby disabled, wait for the private socket to accept queries.
-await_promotion() {
-  local attempt
-  for attempt in {1..100}; do
-    if only pg_isready -q -t 1 -h "$work" -p 5432 -U nb_rehearsal -d postgres; then return 0; fi
+# A running postmaster can still be replaying WAL, even while accepting
+# read-only queries. Require the actual outcome before reusing this socket.
+replay() {
+  local cluster=$1 attempt status
+  local log="$work/$cluster.log"
+  prepare "$cluster" "$2"
+  # A missing WAL segment normally makes pg_ctl exit nonzero. Its return
+  # code alone proves neither failure at our target nor promotion.
+  start "$cluster" 2>"$work/$cluster.ctl" || :
+  for attempt in {1..150}; do
+    if [[ ! -f "$work/$cluster/postmaster.pid" ]]; then
+      if [[ "$cluster" == incomplete ]] &&
+         grep -q 'recovery ended before configured recovery target was reached' "$log"; then
+        return 0
+      fi
+      break
+    fi
+    if status=$(sql -c 'SELECT pg_is_in_recovery()' 2>/dev/null) && [[ "$status" == f ]]; then
+      if [[ "$cluster" == recovered ]] &&
+         grep -q "recovery stopping at restore point.*$marker" "$log"; then
+        return 0
+      fi
+      break
+    fi
     sleep 0.1
   done
-  echo 'Recovered database did not accept connections in time' >&2
+  echo "Unexpected or timed-out recovery for $cluster" >&2
+  cat "$work/$cluster.ctl" >&2
+  tail -n 12 "$log" >&2
   exit 1
 }
-await_promotion
-grep -q "recovery stopping at restore point.*$marker" "$work/recovered.log"
-expect_sql f 'SELECT pg_is_in_recovery()'
+replay incomplete empty
+echo 'PASS  Missing archive refused promotion before cutover'
+replay recovered archive
 expect_sql f "SELECT rolcanlogin FROM pg_roles WHERE rolname='nb_runtime'"
 sql -f ../Deployment/quarantine.sql
 expect_sql 0 'SELECT count(*) FROM sessions'
