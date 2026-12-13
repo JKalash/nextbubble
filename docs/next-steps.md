@@ -45,7 +45,7 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 
 ## Release and business
 
-- [RevenueCat sandbox](revenuecat-sandbox.md) has local simulator and synthetic service coverage. Start with the [local catalogue check](revenuecat-sandbox.md#first-dashboard-check). Isolated credentials and ingress approval, provider privacy review, signed purchase and restore checks and the companion design remain open. Keep sales disabled.
+- [RevenueCat sandbox](revenuecat-sandbox.md) has local simulator and synthetic service coverage. A separate [erasure worker](revenuecat-sandbox.md#sandbox-account-erasure) has passed a synthetic rehearsal and remains off. Start with the [local catalogue check](revenuecat-sandbox.md#first-dashboard-check). Isolated credentials and ingress approval, provider privacy review, signed purchase and restore checks and the companion design remain open. Keep sales disabled.
 - [Subscription proposal](subscriptions.md) covers the launch offer, testing access, the account flow and the separation between RevenueCat and the current StoreKit implementation. Prices are hypotheses only. Keep the existing free pilot unchanged.
 
 - [Build 284 evidence](release-readiness.md#local-build-284) covers **Meaning in context** in screenshot replies. The [one-turn comparison](../Evaluation/profile-study.md#when-the-same-words-mean-different-things) found a speaker reversal when a preceding message was added to translation. Keep translation unchanged and show the existing interpretation separately.
