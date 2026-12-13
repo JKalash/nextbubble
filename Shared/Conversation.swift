@@ -20,7 +20,7 @@ final class Conversation: ObservableObject {
     private var job: Task<Void, Never>?
     @Published private(set) var retryBlocked = false
     @Published private(set) var translationRetryID: UUID?
-    private var failedClient: AIClient?
+    private var failedTranslation: (client: AIClient, polish: Bool)?
     // Reuse only the approved context for this result, never re-read the clipboard or append history.
     private var request: ((Bool, String?) async throws -> Coaching)?
     @Published private(set) var replyContext: AIClient.ReplyContext?
@@ -55,7 +55,7 @@ final class Conversation: ObservableObject {
     func reset() {
         job?.cancel()
         job = nil
-        failedClient = nil
+        failedTranslation = nil
         translationRetryID = nil
         retryBlocked = false
         request = nil
@@ -98,14 +98,23 @@ final class Conversation: ObservableObject {
     // request. A second tap or a later copy (even of the same words) can't
     // reuse an old button. No clipboard access or new reply request.
     func retryIncomingTranslation(_ id: UUID) {
-        guard id == translationRetryID, let failedClient, let direction,
+        guard id == translationRetryID, let failedTranslation, let direction,
               origin == .incoming, error != nil, !isBusy else { return }
-        runTranslation(failedClient, text: source, direction: direction, polish: false, completion: nil)
+        runTranslation(failedTranslation.client, text: source, direction: direction, polish: false, completion: nil)
+    }
+
+    func retryDraftPreview(_ id: UUID, with settings: Preferences) -> Bool {
+        guard id == translationRetryID, let failedTranslation, let direction,
+              origin == .writing, error != nil, !isBusy,
+              failedTranslation.client.settings == settings else { return false }
+        runTranslation(failedTranslation.client, text: source, direction: direction,
+                       polish: failedTranslation.polish, completion: nil)
+        return true
     }
 
     private func runTranslation(_ client: AIClient, text: String, direction chosen: Direction,
                                 polish: Bool, completion: ((String) -> Void)?) {
-        failedClient = nil
+        failedTranslation = nil
         translationRetryID = nil
         error = nil
         translating = true
@@ -127,8 +136,10 @@ final class Conversation: ObservableObject {
                 translation = ""
                 translating = false
                 self.error = error.localizedDescription
-                if origin == .incoming, !polish, (error as? TranslateIssue)?.retryable != false {
-                    failedClient = client
+                // Only previews can be retried. Never replay a completion action.
+                if completion == nil, origin == .writing || (origin == .incoming && !polish),
+                   (error as? TranslateIssue)?.retryable != false {
+                    failedTranslation = (client, polish)
                     translationRetryID = UUID()
                 }
             }

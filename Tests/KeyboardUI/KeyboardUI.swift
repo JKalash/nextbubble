@@ -748,6 +748,70 @@ import XCTest
         XCTAssertTrue(app.staticTexts["yeah 😅"].exists)
         shot("QuestionContext")
     }
+    func testDraftRetryKeepsOriginalAndReview() {
+        launch("retryPreview")
+        tap("Translate draft")
+        XCTAssertTrue(app.buttons["Retry translation"].waitForExistence(timeout:4))
+        let composer = app.staticTexts["composer"]
+        XCTAssertEqual(composer.label,"Can we meet tomorrow?")
+        shot("DraftVerificationRetry")
+        tap("Retry translation")
+        tap("Review draft")
+        XCTAssertTrue(app.staticTexts["Quedamos mañana?"].exists)
+        XCTAssertEqual(composer.label,"Can we meet tomorrow?")
+        tap("Replace text")
+        XCTAssertEqual(composer.label,"Quedamos mañana?")
+        tap("Undo last insertion")
+        XCTAssertEqual(composer.label,"Can we meet tomorrow?")
+    }
+
+    func testPolishRetryClearsPartialAndKeepsMode() {
+        launch("retryPreviewPolish")
+        tap("Polish draft")
+        XCTAssertTrue(app.buttons["Retry polish"].waitForExistence(timeout:4))
+        XCTAssertFalse(app.staticTexts["unfinished words"].exists)
+        XCTAssertTrue(app.staticTexts["Polish stopped early. Your text is unchanged."].exists)
+        shot("DraftPolishRetry")
+        tap("Retry polish")
+        tap("Review draft")
+        XCTAssertTrue(app.staticTexts["Polished"].exists)
+        XCTAssertTrue(app.staticTexts["can we meet?"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label,"um can we can we meet?")
+    }
+
+    func testSelectedDraftRetryRequiresSeparateReplacement() {
+        launch("retryPreviewSelection")
+        tap("Translate selection to Spanish")
+        tap("Retry translation")
+        XCTAssertTrue(app.buttons["Replace selection"].waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
+        tap("Replace selection")
+        XCTAssertEqual(app.staticTexts["composer"].label,"Quedamos mañana?")
+    }
+
+    func testAutomaticDraftRetryPreservesIncomingTranslation() {
+        launch("retryPreviewAutomatic")
+        XCTAssertTrue(app.buttons["Are you free tomorrow?"].waitForExistence(timeout:5))
+        tap("Delete")
+        tap("Retry translation")
+        XCTAssertTrue(app.buttons["Replace draft with translation"].waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow")
+        tap("Cancel preview")
+        XCTAssertTrue(app.buttons["Are you free tomorrow?"].waitForExistence(timeout:4))
+    }
+
+    func testDraftDailyCapDoesNotOfferRetry() {
+        launch("retryPreviewLimit")
+        tap("Translate draft")
+        let notice = app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Daily limit'")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout:4))
+        XCTAssertFalse(app.buttons["Retry translation"].exists)
+        XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
+        shot("DraftDailyCap")
+        tap("Cancel preview")
+        XCTAssertTrue(app.buttons["Polish draft"].exists)
+    }
+
     func testAlreadyTyping() {
         launch("rewrite")
         XCTAssertTrue(app.buttons["Polish draft"].waitForExistence(timeout:4))

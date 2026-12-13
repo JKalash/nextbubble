@@ -556,6 +556,101 @@ extension TypingTests {
         XCTAssertFalse(state.showsInlineReplies)
     }
 
+    @MainActor func testDraftRetryRequiresTheSameFieldSelectionAndApprovalAndConsumesOneTap() async throws {
+        let user = profile()
+        try user.save()
+        let host = TypingHost()
+        host.access = true
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BusyService.self]
+        let session = URLSession(configuration: config)
+        let board = UIPasteboard.withUniqueName()
+        let state = KeyboardState(pasteboard:board) { AIClient(settings:$0, session:session, voice:nil) }
+        state.owner = host
+        defer {
+            state.disappear()
+            session.invalidateAndCancel()
+            UIPasteboard.remove(withName:board.name)
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? LiveSession.current()?.remove()
+        }
+        try Vault.save(Preferences(preferredLanguages:["en","es"]))
+        BusyService.lock.withLock { BusyService.attempts = 0 }
+        let draft = "I can stay for the first half"
+        host.field.insertText(draft)
+        state.appear()
+        func failure() async throws -> UUID {
+            for _ in 0..<100 where state.outgoing.isBusy { try await Task.sleep(for:.milliseconds(20)) }
+            XCTAssertFalse(state.outgoing.isBusy)
+            XCTAssertTrue(state.outgoing.translation.isEmpty)
+            return try XCTUnwrap(state.outgoing.translationRetryID)
+        }
+        func failDraft() async throws -> UUID {
+            state.sync()
+            state.prepareDraft(polish:false, to:.fr)
+            return try await failure()
+        }
+        func reject(_ id: UUID, file: StaticString = #filePath, line: UInt = #line) {
+            state.retryDraft(id)
+            XCTAssertFalse(state.outgoing.isBusy, file:file, line:line)
+            XCTAssertNil(state.outgoing.translationRetryID, file:file, line:line)
+        }
+
+        let first = try await failDraft()
+        state.retryDraft(first)
+        state.retryDraft(first)
+        let second = try await failure()
+        XCTAssertNotEqual(first, second)
+        state.retryDraft(first)
+        XCTAssertEqual(state.outgoing.translationRetryID, second)
+        XCTAssertEqual(state.outgoing.direction?.to, .fr)
+        XCTAssertEqual(state.outgoing.source, draft)
+        XCTAssertTrue(state.manualDraftPreview)
+        XCTAssertEqual(BusyService.lock.withLock { BusyService.attempts }, 2)
+
+        // Simulate host changes before the next keyboard callback.
+        host.field.insertText("!")
+        reject(second)
+        XCTAssertEqual(host.field.text, draft + "!")
+        let otherDocument = try await failDraft()
+        host.field.documentIdentifier = UUID()
+        reject(otherDocument)
+        let secure = try await failDraft()
+        host.field.isSecureTextEntry = true
+        reject(secure)
+        host.field.isSecureTextEntry = false
+        host.field.selectedText = "the first half"
+        state.sync()
+        state.prepareHighlight(try XCTUnwrap(state.highlight), polish:true)
+        let selection = try await failure()
+        XCTAssertEqual(state.outgoing.source, "the first half")
+        host.field.selectedText = "the first"
+        reject(selection)
+        XCTAssertEqual(host.field.selectedText, "the first")
+        host.field.selectedText = nil
+        let changedPreferences = try await failDraft()
+        var updated = try Vault.load()
+        updated.myTexts = "sounds good"
+        try Vault.save(updated)
+        state.refreshPreferences()
+        reject(changedPreferences)
+        XCTAssertFalse(state.manualDraftPreview)
+        let beforeShare = try await failDraft()
+        let shot = ChatCapture(title:"Example", lines:[.init(speaker:.them,text:"still around?")])
+        try ChatCaptureInbox.publish(shot)
+        reject(beforeShare)
+        XCTAssertEqual(state.waitingCapture, shot)
+        XCTAssertTrue(try ChatCaptureInbox.consume(shot))
+        state.refreshCapture(force:true)
+        let expiredApproval = try await failDraft()
+        var revoked = user
+        revoked.consent = false
+        try revoked.update()
+        reject(expiredApproval)
+        XCTAssertEqual(BusyService.lock.withLock { BusyService.attempts }, 8)
+        XCTAssertEqual(host.field.text, draft + "!")
+    }
+
     @MainActor func testTranslationRetryCannotCrossCopyFieldCaptureExpiryOrConsent() async throws {
         let user = profile()
         try user.save()

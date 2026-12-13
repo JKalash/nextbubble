@@ -216,6 +216,14 @@ struct KeyboardSurface: View {
         if let error = outgoing.error {
             Text(error).font(.caption).lineLimit(2).foregroundStyle(Style.insight)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let id = outgoing.translationRetryID {
+                Button("Retry", systemImage: "arrow.clockwise") { state.retryDraft(id) }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+                    .fixedSize()
+                    .accessibilityLabel(state.polishing ? "Retry polish" : "Retry translation")
+                    .accessibilityHint("Preview the same text again without replacing it")
+            }
         } else if outgoing.translating {
             ProgressView().controlSize(.mini)
             Text(outgoing.translation.isEmpty ? (state.polishing ? "Polishing…" : "Translating…") : outgoing.translation)

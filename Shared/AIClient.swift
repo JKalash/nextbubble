@@ -129,7 +129,9 @@ struct AIClient {
             if data == "[DONE]" { break }
             let chunk = try JSONDecoder().decode(Chunk.self, from: Data(data.utf8))
             guard let choice = chunk.choices.first else { continue }
-            if choice.delta.refusal?.isEmpty == false { throw TranslateIssue("OpenAI declined this translation.", retryable: false) }
+            if choice.delta.refusal?.isEmpty == false {
+                throw TranslateIssue(polish ? "OpenAI declined this edit." : "OpenAI declined this translation.", retryable: false)
+            }
             if let part = choice.delta.content, !part.isEmpty {
                 #if NEXTBUBBLE_HOSTED
                 if lastCheck.duration(to: .now) >= .seconds(1) {
@@ -143,13 +145,15 @@ struct AIClient {
                 if visible && !fragment.isEmpty { await update(output) }
             }
             if let reason = choice.finish_reason {
-                guard reason == "stop" else { throw TranslateIssue("The translation was interrupted. Try again.") }
+                guard reason == "stop" else {
+                    throw TranslateIssue(polish ? "Polish stopped early. Your text is unchanged." : "The translation was interrupted. Try again.")
+                }
                 finished = true
                 break
             }
         }
         guard finished, visible else {
-            throw TranslateIssue("The translation stream was incomplete. Try again.")
+            throw TranslateIssue(polish ? "Polish stopped early. Your text is unchanged." : "The translation was incomplete. Try again.")
         }
         #if NEXTBUBBLE_HOSTED
         try verifySession()

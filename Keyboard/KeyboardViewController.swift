@@ -821,7 +821,7 @@ final class KeyboardState: ObservableObject {
         }
         let editable = canPrepareDraft(context)
         if hasEditableDraft != editable { hasEditableDraft = editable }
-        if !editable && !context.hasSelection && (manualDraftPreview || outgoing.translating || outgoing.finished) {
+        if !editable && !context.hasSelection && (manualDraftPreview || outgoing.translating || outgoing.finished || outgoing.translationRetryID != nil) {
             cancelHighlightPreview()
         }
         if !editing { scheduleDraft(for: context, afterKeyEdit: afterKeyEdit) }
@@ -1150,6 +1150,24 @@ final class KeyboardState: ObservableObject {
         close()
         anchor = item.field
         apply(value)
+    }
+
+    /// Retry the displayed preview only. A host field or account change may
+    /// arrive before its callback, even when the words look identical.
+    func retryDraft(_ id: UUID) {
+        guard outgoing.translationRetryID == id, isVisible, !editing, profileIsCurrent() else { return }
+        sync()
+        refreshCapture(force: true)
+        guard outgoing.translationRetryID == id else { return }
+        guard !reviewing, !showsInlineReplies, !hasWaitingCapture, !readingClipboard,
+              let field = draftAnchor, field == capture(), field.source == outgoing.source,
+              field.document != practiceField, owner?.hasFullAccess == true, selectionFieldAllowed(),
+              field.hasSelection ? highlight?.field == field : canPrepareDraft(field),
+              canReuseMessage(), let settings = try? Vault.load(), settings.liveRepliesAvailable,
+              outgoing.retryDraftPreview(id, with: settings) else {
+            cancelHighlightPreview()
+            return
+        }
     }
 
     func cancelHighlightPreview() {

@@ -40,27 +40,41 @@ private final class Fixture: URLProtocol {
     private static let lock = NSLock()
     private static var calls = [String:Int]()
     private func simulateFailure(_ scenario: String, _ body: [String:Any]) -> Bool {
-        guard scenario.hasPrefix("partial") else { return false }
+        let preview = scenario.hasPrefix("retryPreview")
+        guard preview || scenario.hasPrefix("partial") else { return false }
         let kind = body["kind"] as! String
+        let counter = preview && body["language"] as? String == "en" ? "english" : kind
         let attempt = Self.lock.withLock {
-            Self.calls[kind,default:0] += 1
-            return Self.calls[kind]!
+            Self.calls[counter,default:0] += 1
+            return Self.calls[counter]!
         }
         let translation = kind == "translation"
         if scenario == "partialDraft" { precondition(translation) }
         let pending = scenario == "partialPending"
         let target = pending ? kind : scenario.hasPrefix("partialReply") ? "reply" : "translation"
         precondition(attempt <= (kind == target && !scenario.hasSuffix("Limit") ? 2 : 1))
-        if translation {
+        if scenario == "retryPreviewAutomatic" && body["text"] as? String == "¿Estás libre mañana?" {
+            precondition(translation && attempt == 1)
+            return false
+        }
+        if preview {
+            let polish = scenario == "retryPreviewPolish"
+            precondition(translation && (body["polish"] as? Bool ?? false) == polish)
+            precondition(body["language"] as? String == (polish ? "en" : "es"))
+            let text = polish ? "um can we can we meet?" :
+                (scenario == "retryPreviewAutomatic" ? "Can we meet tomorrow" : "Can we meet tomorrow?")
+            precondition(body["text"] as? String == text)
+        } else if translation {
             precondition(body["text"] as? String == "¿Estás libre mañana?" && body["language"] as? String == "en")
         } else {
             let history = body["history"] as! [[String:String]]
             precondition(kind == "reply" && history.map { $0["text"] } == ["¿Estás libre mañana?"])
         }
         guard kind == target, attempt == 1 else { return false }
-        let status = pending || scenario.hasSuffix("Limit") ? 429 : scenario == "partialStream" ? 200 : 503
+        let status = pending || scenario.hasSuffix("Limit") ? 429 : ["partialStream","retryPreviewPolish"].contains(scenario) ? 200 : 503
         let payload = status == 200 ? "data: {\"choices\":[{\"delta\":{\"content\":\"unfinished words\"}}]}\n\n"
             : pending ? #"{"error":"allowance_pending"}"#
+            : preview && status == 503 ? #"{"error":"allowance_unverified"}"#
             : status == 429 ? #"{"error":"daily_limit"}"# : #"{"error":"capacity"}"#
         client?.urlProtocol(self,didReceive:HTTPURLResponse(url:request.url!,statusCode:status,httpVersion:nil,headerFields:nil)!,cacheStoragePolicy:.notAllowed)
         client?.urlProtocol(self,didLoad:Data(payload.utf8))
@@ -284,6 +298,11 @@ private final class Fixture: URLProtocol {
             host.field.text = message
             host.field.highlighted = true
         }
+        if scenario.hasPrefix("retryPreview") {
+            host.field.text = scenario == "retryPreviewPolish" ? "um can we can we meet?" : "Can we meet tomorrow?"
+            host.field.highlighted = scenario == "retryPreviewSelection"
+            prefs.setAutomaticReplies(scenario == "retryPreviewAutomatic",pasteboardVersion:board.changeCount)
+        }
         if scenario == "draft" || scenario == "rewrite" {
             prefs.setAutomaticReplies(false,pasteboardVersion:board.changeCount)
             host.field.text = scenario == "draft" ? "Can we meet tomorrow?" : "um can we can we meet?"
@@ -343,7 +362,7 @@ private final class Fixture: URLProtocol {
             if let pending = try! ChatCaptureInbox.latest() { _ = try! ChatCaptureInbox.consume(pending) }
         }
         keyboard.appear()
-        if scenario == "draftIncoming" || (scenario.hasPrefix("partial") && scenario != "partialStream") {
+        if scenario == "draftIncoming" || scenario == "retryPreviewAutomatic" || (scenario.hasPrefix("partial") && scenario != "partialStream") {
             board.string = "¿Estás libre mañana?"
             keyboard.openClipboardIfEnabled()
         } else if ["longReply", "longReplyDraft", "longReplyRejected", "longReplyChange", "longReplyNewCopy"].contains(scenario) {
