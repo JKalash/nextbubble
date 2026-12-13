@@ -54,7 +54,10 @@ import SwiftUI
 struct VoiceStudio: View {
     @Environment(PracticeCarry.self) private var carry
     @State private var edits: [EditMemory.Pair] = []
-    @State private var ownVersion = ""
+    // nil is the writer's independent draft after choosing Neither. Only
+    // the visible choice may contribute an edit or sample when saving.
+    @State private var rewrites: [Int?: String] = [:]
+    @State private var confirmClose = false
     @State private var writingOwn = false
     @State private var practiceKind: Rehearsal.Help?
     var setup: (() -> Void)? = nil
@@ -104,7 +107,10 @@ struct VoiceStudio: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button { dismiss() } label: {
+                Button {
+                    if protectsDraft { confirmClose = true }
+                    else { dismiss() }
+                } label: {
                     Image(systemName: "xmark").frame(width: 44, height: 44)
                 }.accessibilityLabel("Close practice")
                 Spacer()
@@ -142,6 +148,13 @@ struct VoiceStudio: View {
             }
         } message: {
             Text("Only messages you’ve already added will count toward practice.")
+        }
+        .interactiveDismissDisabled(protectsDraft)
+        .alert("Discard your writing and close?", isPresented: $confirmClose) {
+            Button("Keep editing", role: .cancel) {}
+            Button("Discard and close", role: .destructive) { dismiss() }
+        } message: {
+            Text("You’ll lose your unsaved practice. You can keep editing instead.")
         }
         .modifier(ConversationPrivacyCover())
         .onAppear {
@@ -524,6 +537,7 @@ struct VoiceStudio: View {
                         }.disabled(kept).accessibilityAddTraits(choice == index ? .isSelected : [])
                     }
                     Button("Neither, let me write it") { choice = nil; writingOwn = true }.disabled(kept)
+                        .accessibilityAddTraits(writingOwn && choice == nil ? .isSelected : [])
                     if writingOwn {
                         Text("How would you actually say it?").font(Tour.body(16, .bold))
                         rewriteField
@@ -607,12 +621,30 @@ struct VoiceStudio: View {
         }.scrollDismissesKeyboard(.interactively)
     }
 
+    private var protectsDraft: Bool {
+        guard !kept else { return false }
+        switch page {
+        case .choose: return false
+        case .chat: return !text.isEmpty || original?.isEmpty == false || count > 0
+        case .review: return rewrites.values.contains { $0.hasVisibleText }
+        }
+    }
+
+    private func rewriteBinding(for selection: Int?) -> Binding<String> {
+        Binding(get: { rewrites[selection] ?? "" },
+                set: { rewrites[selection] = String($0.prefix(240)) })
+    }
+
     @ViewBuilder private var rewriteField: some View {
-        TextField("Write it your way", text: $ownVersion, axis: .vertical)
+        TextField("Write it your way", text: rewriteBinding(for: choice), axis: .vertical)
+            .id(choice)
             .accessibilityIdentifier("voice.rewrite").lineLimit(1...4)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .padding(14).tourCard().disabled(kept)
-            .onChange(of: ownVersion) { _, value in ownVersion = String(value.prefix(240)) }
+        if !kept && rewrites.contains(where: { $0.key != choice && $0.value.hasVisibleText }) {
+            Text("Only this choice counts. Switch back to see your other wording.")
+                .font(Tour.body(13)).foregroundStyle(Tour.muted)
+        }
         if feedback.correction != nil {
             Text(kept ? "Edit saved on this iPhone." : "Save habits below to remember this edit on your iPhone.")
                 .font(Tour.body(13)).foregroundStyle(Tour.muted).accessibilityIdentifier("voice.correction")
@@ -625,7 +657,7 @@ struct VoiceStudio: View {
         }
     }
 
-    private var rewrite: String { ownVersion.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var rewrite: String { (rewrites[choice] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     private var feedback: PracticeFeedback {
         PracticeFeedback(versions: suggestions.map(\.text), selected: choice, rewrite: rewrite, language: base)
     }

@@ -98,6 +98,7 @@ if [[ "${PRACTICE_ONLY:-}" == 1 ]]; then
     -only-testing:CompanionUITests/UX/testAllowAllStillNeedsPermissionToCopyPractice \
     -only-testing:CompanionUITests/UX/testEraseBeforeSignInDiscardsPracticeAndRefreshesSignIn \
     -only-testing:CompanionUITests/UX/testSignOutDropsPendingGuestPractice \
+    -only-testing:CompanionUITests/UX/testPracticeRewritesStayWithTheirOwnChoice \
     -only-testing:CompanionUITests/UX/testSponsoredPractice \
     -only-testing:CompanionUITests/UX/testIdenticalPracticeWordingAllowsAnEditWithoutVoting \
     -only-testing:CompanionUITests/UX/testPreferenceIsOptionalAndForgettable \

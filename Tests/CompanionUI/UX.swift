@@ -70,6 +70,47 @@ import XCTest
         XCTAssertTrue(app.staticTexts["voice.preference"].waitForExistence(timeout: 3))
     }
 
+    func testPracticeRewritesStayWithTheirOwnChoice() {
+        openPracticeComparison(fromSettings: true)
+        let field = app.descendants(matching: .any)["voice.rewrite"].firstMatch
+        let correction = app.staticTexts["voice.correction"]
+        let original = "gimme a sec"
+        let edit = "lemme check and get back to you"
+        tap("Neither")
+        field.tap()
+        field.typeText(original)
+        XCTAssertFalse(correction.exists)
+
+        tap("Let me check")
+        XCTAssertNotEqual(field.value as? String, original)
+        XCTAssertFalse(correction.exists)
+        field.tap()
+        field.typeText(edit)
+        XCTAssertTrue(correction.waitForExistence(timeout: 3))
+        tap("lemme check and get back to u")
+        XCTAssertFalse(correction.exists)
+        XCTAssertNotEqual(field.value as? String, edit)
+        tap("Neither")
+        XCTAssertEqual(field.value as? String, original)
+        XCTAssertFalse(correction.exists)
+        tap("Close practice")
+        app.alerts.buttons["Keep editing"].tap()
+        XCTAssertEqual(field.value as? String, original)
+        tap("Let me check")
+        XCTAssertEqual(field.value as? String, edit)
+        XCTAssertTrue(correction.exists)
+        app.swipeUp()
+        app.switches["voice.optin"].firstMatch.switches.firstMatch.tap()
+        tap("Save habits")
+        XCTAssertTrue(app.staticTexts["Habits saved to this profile"].waitForExistence(timeout: 5))
+        app.buttons["voice.done"].tap()
+        let group = app.buttons["English · 1 edit"]
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        group.tap()
+        XCTAssertTrue(app.staticTexts[edit].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts[original].exists)
+    }
+
     func testIdenticalPracticeWordingAllowsAnEditWithoutVoting() {
         openPracticeComparison(fromSettings: true, same: true)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Neither'")).firstMatch.exists)
