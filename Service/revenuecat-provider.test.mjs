@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { revenueCatProvider } from './revenuecat-provider.mjs'
+import { providerBudget,revenueCatProvider } from './revenuecat-provider.mjs'
 
 const customer = '7579885b-c06a-48b0-96d2-ceb083bfca41'
 const previous = '9718b538-d70b-4183-ac9f-64ab052a92be'
@@ -120,4 +120,77 @@ test('pagination, product checks and provider cooldowns use the matching quota',
   const read=revenueCatProvider(config,async()=>responses.shift(),budget)
   await assert.rejects(read(customer,undefined,true),unavailable)
   assert.deepEqual(events,[['customer',true],['customer',true],['catalogue',true],['catalogue','70']])
+})
+
+test('increased capacity requires operator and recent customer endpoint confirmation',async()=>{
+  let now=1000
+  const calls=[]
+  const pool={query:async(sql,values)=>{calls.push(values);return {rowCount:1}}}
+  const defaultBudget=providerBudget(pool)
+  defaultBudget.observe('customer','24000')
+  await defaultBudget.reserve('customer',true)
+  assert.deepEqual(calls.pop(),['customer',150,3450])
+  const budget=providerBudget(pool,24000,()=>now)
+  const reserve=async()=>{
+    await budget.reserve('customer',true)
+    return calls.pop()[1]
+  }
+  assert.equal(await reserve(),150)
+  budget.observe('catalogue','24000')
+  const blocked=reserve()
+  await Promise.resolve()
+  assert.equal(calls.length,0)
+  budget.observe('customer','12000')
+  assert.equal(await blocked,6)
+  budget.observe('customer','99999')
+  assert.equal(await reserve(),3)
+  now+=60001
+  assert.equal(await reserve(),150)
+  budget.observe('customer','24000')
+  await budget.pause('customer','5')
+  assert.equal(await reserve(),150)
+  budget.observe('customer','120')
+  assert.equal(await reserve(),600)
+  for(const value of [null,'','12.3','12000, 12000','0','-1']) {
+    budget.observe('customer',value)
+    assert.equal(await reserve(),150)
+  }
+  const read=revenueCatProvider(config,async()=>Response.json(list([]),{headers:{
+    'RevenueCat-Rate-Limit-Current-Limit':'18000'}}),budget)
+  await read(customer)
+  assert.equal(await reserve(),4)
+  await budget.reserve('catalogue',true)
+  assert.deepEqual(calls.pop(),['catalogue',1250,3750])
+})
+
+test('Cold customers share only product metadata and retain independent cancellation and access',async()=>{
+  const ready=Promise.withResolvers(), product=Promise.withResolvers()
+  let catalogues=0, subscriptions=0
+  const read=revenueCatProvider(config,async url=>{
+    if (url===root+'/products/prodA') {
+      catalogues++
+      ready.resolve()
+      return product.promise
+    }
+    subscriptions++
+    const id=url.includes(previous) ? previous : customer
+    return Response.json(list([{...subscription,customer_id:id,id:'sub-'+id,entitlements:list([plus])}]))
+  })
+  const controller=new AbortController()
+  const first=read(customer,controller.signal)
+  await ready.promise
+  const second=read(previous)
+  await new Promise(resolve=>setImmediate(resolve))
+  controller.abort()
+  await assert.rejects(first,unavailable)
+  product.resolve(Response.json(month))
+  assert.equal((await second).subscriptionID,'sub-'+previous)
+  assert.equal((await read(customer)).subscriptionID,'sub-'+customer)
+  assert.equal(subscriptions,3)
+  assert.equal(catalogues,1)
+  const unexpanded=list([{...subscription,entitlements:list([plus])}])
+  const retry=mock(unexpanded,new Response(null,{status:503}),unexpanded,month)
+  await assert.rejects(retry.read(customer),unavailable)
+  assert.equal((await retry.read(customer)).plan,'monthly')
+  assert.equal(retry.calls.length,4)
 })

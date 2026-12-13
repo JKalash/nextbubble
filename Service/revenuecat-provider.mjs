@@ -61,9 +61,41 @@ function period(status) {
 // Each provider request, including every page, consumes one slot. Replicas
 // share a database and a dedicated key. A rolling minute can spend at most
 // the burst plus the refill. Leave spare capacity for store events and restores.
-export function providerBudget(pool) {
+export function providerBudget(pool,customerCeiling=480,now=()=>performance.now()) {
+  if (!Number.isInteger(customerCeiling) || customerCeiling<1 || customerCeiling>24000) {
+    throw Error('Invalid RevenueCat customer ceiling')
+  }
+  // An operator setting alone can never raise the default. Each process must
+  // have a recent successful response from the pinned customer endpoint.
+  let confirmed=0, until=0, probing
+  function observe(domain,header) {
+    if (domain!=='customer') return
+    confirmed=/^[1-9][0-9]{0,7}$/.test(header) ? Number(header) : 480
+    until=now()+60000
+    probing?.resolve()
+    probing=undefined
+  }
   async function reserve(domain,periodic) {
-    const [spacing,burst] = domain === 'customer' ? [150,periodic ? 24 : 60] : [1250,periodic ? 4 : 10]
+    let spacing=1250, burst=periodic ? 4 : 10
+    if (domain==='customer') {
+      // Only a higher-capacity deployment has a cold-start probe. Reuse
+      // the first normal lookup, without a separate customer or API call.
+      if (customerCeiling>480 && now()>=until) {
+        if (probing) await probing.promise
+        else {
+          const first=probing=Promise.withResolvers()
+          const timer=setTimeout(()=>first.resolve(),350)
+          timer.unref()
+          first.promise.then(()=>{
+            clearTimeout(timer)
+            if (probing===first) probing=undefined
+          })
+        }
+      }
+      const rate=Math.min(customerCeiling,now()<until ? confirmed : 480)
+      spacing=Math.ceil(72000/rate)
+      burst=Math.max(1,Math.min(periodic ? 128 : 256,Math.floor((periodic ? 3600 : 9000)/spacing)))
+    }
     const {rowCount}=await pool.query(`UPDATE rc_limits SET
       scheduled_until=greatest(statement_timestamp(),scheduled_until)+$2*interval '1 millisecond'
       WHERE domain=$1 AND paused_until<=statement_timestamp()
@@ -73,6 +105,7 @@ export function providerBudget(pool) {
   }
 
   async function pause(domain, value) {
+    if (domain==='customer') observe(domain,null)
     // RevenueCat specifies seconds. Never discard an existing longer pause.
     const seconds=/^[0-9]{1,6}$/.test(value) && Number(value)>0 ? Number(value) : 60
     await pool.query(`UPDATE rc_limits SET
@@ -80,7 +113,7 @@ export function providerBudget(pool) {
       WHERE domain=$1`,[domain,seconds])
   }
 
-  return {reserve,pause}
+  return {reserve,pause,observe}
 }
 
 export function revenueCatProvider({projectID, appID, entitlementID, products, apiKey}, request = fetch, budget) {
@@ -103,6 +136,7 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
 
   const root = origin+'/v2/projects/'+projectID
   const verifiedUntil = new Map()
+  const catalogueReads = new Map()
   async function get(url, signal, domain, periodic) {
     signal.throwIfAborted()
     await budget?.reserve(domain,periodic)
@@ -116,6 +150,10 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
     }
     const result = await parse(response)
     signal.throwIfAborted()
+    if (domain==='customer') {
+      items(result)
+      budget?.observe?.(domain,response.headers.get('revenuecat-rate-limit-current-limit'))
+    }
     return result
   }
 
@@ -129,7 +167,20 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
     }
     if (!product) {
       if (verifiedUntil.get(productID) > Date.now()) return true
-      product = await get(root+'/products/'+productID, signal, 'catalogue', periodic)
+      // Only public catalogue metadata can cross customer requests. Each
+      // waiter keeps its own deadline, independent of the first subscriber.
+      let read = catalogueReads.get(productID)
+      if (!read) {
+        read = get(root+'/products/'+productID, AbortSignal.timeout(5000), 'catalogue', periodic)
+          .finally(()=>catalogueReads.delete(productID))
+        catalogueReads.set(productID,read)
+      }
+      const cancelled = Promise.withResolvers()
+      const abort = ()=>cancelled.reject(signal.reason)
+      signal.addEventListener('abort',abort,{once:true})
+      try { product = await Promise.race([read,cancelled.promise]) }
+      finally { signal.removeEventListener('abort',abort) }
+      signal.throwIfAborted()
     }
     check(product?.object === 'product' && product.id === productID &&
       typeof product.app_id === 'string' && typeof product.store_identifier === 'string')

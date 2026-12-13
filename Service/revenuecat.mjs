@@ -24,6 +24,9 @@ export function sandboxConfig(env) {
   const apiKey = field('SECRET_KEY',/^sk_[A-Za-z0-9_-]{20,250}$/)
   const webhookKey = field('WEBHOOK_SECRET',/^[A-Za-z0-9_-]{32,160}$/)
   if (apiKey === webhookKey) throw Error('Use independent RevenueCat secrets')
+  const customerCeiling=env.REVENUECAT_CUSTOMER_RPM===undefined ? 480 :
+    Number(field('CUSTOMER_RPM',/^[1-9][0-9]{0,4}$/))
+  if (customerCeiling>24000) throw Error('Invalid REVENUECAT_CUSTOMER_RPM')
   const products = {}
   for (const plan of ['monthly','annual']) {
     const key = plan.toUpperCase()
@@ -32,10 +35,10 @@ export function sandboxConfig(env) {
     if (products[product] || Object.values(products).some(p=>p.sku===sku)) throw Error('Duplicate RevenueCat product')
     products[product]={sku,plan}
   }
-  return {projectID,appID,entitlementID,products,apiKey,webhookKey}
+  return {projectID,appID,entitlementID,products,apiKey,webhookKey,customerCeiling}
 }
 
-export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fetch,providerBudget(pool))) {
+export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fetch,providerBudget(pool,config.customerCeiling))) {
   const {projectID,appID,entitlementID,products} = config
   const authorization = digest('Bearer '+config.webhookKey)
   // Distinct from the fixed-length Apple subject used by the same vault.

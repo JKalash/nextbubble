@@ -22,6 +22,11 @@ const config=sandboxConfig(env)
 
 test('Only the dedicated sandbox service can load RevenueCat',()=>{
   assert.equal(serviceConfig(env).productID,undefined)
+  assert.equal(config.customerCeiling,480)
+  assert.equal(sandboxConfig({...env,REVENUECAT_CUSTOMER_RPM:'24000'}).customerCeiling,24000)
+  for(const value of ['0','24001','-1','1e3','']) {
+    assert.throws(()=>sandboxConfig({...env,REVENUECAT_CUSTOMER_RPM:value}),/CUSTOMER_RPM/)
+  }
   assert.throws(()=>revenueCatProvider(config),/provider budget/)
   for(const flags of [{NB_STAGE:'eu-staging'},{NB_STAGE:undefined},{NB_BILLING:'production'},
     {NB_BILLING:undefined},{APPLE_PRODUCT_ID:'direct'},{APPLE_STORE_ENVIRONMENT:'Sandbox'}]){
