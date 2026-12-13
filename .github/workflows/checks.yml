@@ -15,6 +15,7 @@ jobs:
       - run: bash scripts/check-account-privacy.sh
       - run: ./scripts/check-screenshots.sh
       - run: python3 scripts/test-release.py
+      - run: python3 -I scripts/test-archive-purchase-qa.py
       - run: python3 -I scripts/test-revenuecat.py
       - run: bash scripts/check-sandbox-offers.sh
       - name: Build app and extensions without signing
@@ -44,14 +45,24 @@ jobs:
       - name: Build purchase QA with the pinned SDK and verify both billing modes
         run: |
           xcodegen generate --spec revenuecat-sandbox.yml
+          lock=NextBubblePurchaseQA.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          mkdir -p "$(dirname "$lock")"
+          cp Config/PurchaseQA.resolved "$lock"
           allowance="$(python3 scripts/check-release.py --print-allowance)"
-          xcodebuild -quiet -project NextBubblePurchaseQA.xcodeproj -scheme NextBubble -configuration Release \
+          xcodebuild -quiet -project NextBubblePurchaseQA.xcodeproj -scheme NextBubble -configuration Release -onlyUsePackageVersionsFromResolvedFile \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/PurchaseQA" \
             NEXTBUBBLE_SERVICE_HOST=synthetic.invalid NEXTBUBBLE_PRIVACY_URL=https://synthetic.invalid/privacy \
             NEXTBUBBLE_SOURCE_REVISION="$GITHUB_SHA" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             NEXTBUBBLE_DAILY_ALLOWANCE="$allowance" CODE_SIGNING_ALLOWED=NO \
             NEXTBUBBLE_RC_PUBLIC_KEY=appl_synthetic NEXTBUBBLE_RC_MONTHLY_SKU=test.month \
             NEXTBUBBLE_RC_ANNUAL_SKU=test.year build
+          cmp Config/PurchaseQA.resolved "$lock"
+          app="$RUNNER_TEMP/PurchaseQA/Build/Products/Release-iphonesimulator/NextBubble.app"
+          test "$(plutil -extract NBDailyAllowance raw "$app/Info.plist")" = "$allowance"
+          for bundle in "$app" "$app"/PlugIns/*.appex; do
+            test "$(plutil -extract NBSourceRevision raw "$bundle/Info.plist")" = "$GITHUB_SHA"
+            test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = "$GITHUB_RUN_NUMBER"
+          done
           bash scripts/check-billing-isolation.sh \
             "$RUNNER_TEMP/Hosted/Build/Products/Release-iphonesimulator/NextBubble.app" \
             "$RUNNER_TEMP/PurchaseQA/Build/Products/Release-iphonesimulator/NextBubble.app"

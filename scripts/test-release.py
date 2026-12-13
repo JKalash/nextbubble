@@ -1,5 +1,7 @@
 """Exercise the private pilot archive checks without signing material."""
 import plistlib
+import hashlib
+from types import SimpleNamespace
 import subprocess
 import sys
 from pathlib import Path
@@ -83,6 +85,62 @@ class ArchiveTests(unittest.TestCase):
         (self.keyboard / manifest.name).write_bytes(source.read_bytes())
         with self.assertRaisesRegex(SystemExit, "extension"):
             check(self.app)
+
+    def test_signed_purchase_export_binds_the_account_and_catalogue(self):
+        inspect = runpy.run_path(str(Path(__file__).with_name("check-purchase-qa.py")))["inspect"]
+        check = inspect.__globals__["validate"]
+        key = "appl_" + "Z" * 24
+        signed = SimpleNamespace(team=team, revision=revision, build="3", service_host=host,
+            privacy_url="https://privacy.nextbubble.internal/policy", monthly_sku="app.month",
+            annual_sku="app.year", sdk_key_sha256=hashlib.sha256(key.encode()).hexdigest())
+        identity = "com.jkalash.nextbubble"
+        sdk = self.app / "RevenueCat_RevenueCat.bundle" / "PrivacyInfo.xcprivacy"
+        sdk.parent.mkdir()
+        sdk.write_bytes(plistlib.dumps({}))
+        (self.app / "PrivacyInfo.xcprivacy").write_bytes(
+            (Path(__file__).resolve().parents[1] / "Hosted/PrivacyInfo.xcprivacy").read_bytes())
+        (self.app / "Executable").write_bytes(b"RevenueCatSandbox api.revenuecat.com Check sandbox offers Pro daily allowance")
+        for bundle, ent in self.signatures.items():
+            path = bundle / "Info.plist"
+            info = plistlib.loads(path.read_bytes())
+            identifier = info["CFBundleIdentifier"].replace(base,identity)
+            shared = team + "." + identity + ".shared"
+            info.update(CFBundleIdentifier=identifier, TranslateAccessGroup=shared,
+                        DTPlatformName="iphoneos", CFBundleSupportedPlatforms=["iPhoneOS"])
+            ent.update({"application-identifier":team+"."+identifier, "keychain-access-groups":[shared]})
+            if bundle == self.app:
+                info.update(NBRevenueCatPublicKey=key, NBRevenueCatMonthlySKU="app.month", NBRevenueCatAnnualSKU="app.year")
+                ent["com.apple.developer.devicecheck.appattest-environment"] = "production"
+            path.write_bytes(plistlib.dumps(info))
+        with patch.dict(check.__globals__, signed_entitlements=self.signatures.__getitem__):
+            inspect(self.app, signed)
+            for field, value in [("team","OTHER12345"), ("service_host","wrong.internal"),
+                                 ("privacy_url","https://wrong.internal"), ("revision","b"*40), ("build","4"),
+                                 ("monthly_sku","app.year"), ("annual_sku","app.other"), ("sdk_key_sha256","x"*64)]:
+                with self.subTest(field=field), patch.object(signed,field,value), self.assertRaises(SystemExit):
+                    inspect(self.app, signed)
+            for bundle, field, value in [(self.share,"DTPlatformName","iphonesimulator"),
+                    (self.keyboard,"NBRevenueCatPublicKey",key), (self.app,"NBTelemetryDeckAppID","inherited"),
+                    (self.app,"NBSponsoredPractice","YES"), (self.app,"NBRevenueCatPublicKey","test_wrong"),
+                    (self.app,"CFBundleIdentifier","org.example.nextbubble.purchaseqa")]:
+                path = bundle / "Info.plist"
+                original = path.read_bytes()
+                path.write_bytes(plistlib.dumps({**plistlib.loads(original),field:value}))
+                with self.subTest(field=field), self.assertRaises(SystemExit):
+                    inspect(self.app,signed)
+                path.write_bytes(original)
+            with patch.dict(self.signatures[self.keyboard], {"get-task-allow":True}), self.assertRaises(SystemExit):
+                inspect(self.app,signed)
+            def unavailable_signature(_):
+                raise OSError("no signature")
+            with patch.dict(check.__globals__, signed_entitlements=unavailable_signature), self.assertRaises(SystemExit):
+                inspect(self.app,signed)
+
+    def test_purchase_mode_must_be_explicit_and_complete(self):
+        for args in [[], ["--fixture","--signed"], ["--signed"], ["--fixture","--team",team]]:
+            result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("check-purchase-qa.py")),
+                                     self.app, *args], capture_output=True)
+            self.assertEqual(result.returncode, 2)
 
     def test_require_the_reviewed_app_and_notice(self):
         for wrong in (None, "org.nextbubble.personal"):

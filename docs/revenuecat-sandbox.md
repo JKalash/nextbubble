@@ -40,15 +40,33 @@ python3 -I scripts/test-revenuecat.py
 bash scripts/check-sandbox-offers.sh
 out="$(mktemp -d)"
 xcodegen generate --spec revenuecat-sandbox.yml
+lock=NextBubblePurchaseQA.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+mkdir -p "$(dirname "$lock")"
+cp Config/PurchaseQA.resolved "$lock"
 xcodebuild -quiet -project NextBubblePurchaseQA.xcodeproj -scheme NextBubble \
-  -configuration Release -destination 'generic/platform=iOS Simulator' \
+  -configuration Release -onlyUsePackageVersionsFromResolvedFile -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath "$out" CODE_SIGNING_ALLOWED=NO \
   NEXTBUBBLE_RC_PUBLIC_KEY=appl_synthetic NEXTBUBBLE_RC_MONTHLY_SKU=test.month \
   NEXTBUBBLE_RC_ANNUAL_SKU=test.year build
-python3 scripts/check-purchase-qa.py "$out/Build/Products/Release-iphonesimulator/NextBubble.app"
+python3 scripts/check-purchase-qa.py --fixture "$out/Build/Products/Release-iphonesimulator/NextBubble.app"
 ```
 
 The simulator fixture checks linkage and configuration only. A verified Apple sandbox app transaction matching the bundle is required before SDK startup. A local StoreKit configuration or a production receipt cannot start checkout. The pilot archive check rejects this app. Keep the existing free TestFlight build and its [temporary tester grants](subscriptions.md#granting-free-private-pilot-access) separate.
+
+## Local internal export after signing approval
+
+The purchase helper builds only the existing NextBubble identity from a clean copy of the reviewed HEAD commit. The [personal upload script](testflight.md) cannot produce this build. Before running, confirm the Apple app, product IDs, [credentials](https://www.revenuecat.com/docs/projects/connect-a-store), working QA service, signing assets and privacy notice. Verify the exact store IDs with Apple. A yearly product can end in `.yearly` even though its package and build setting are called annual.
+
+With the Apple app’s public SDK key in `NEXTBUBBLE_RC_PUBLIC_KEY` and the following reviewed values in the environment, run from that checkout. Never put a server key in the build. Choose a new output directory outside the checkout.
+
+```sh
+python3 -I scripts/archive-purchase-qa.py \
+  --revision "$REVIEWED_SHA" --build "$BUILD_NUMBER" --team "$APPLE_TEAM_ID" \
+  --service-host "$QA_HOST" --privacy-url "$NOTICE_URL" \
+  --monthly-sku "$MONTHLY_SKU" --annual-sku "$ANNUAL_SKU" --output "$NEW_OUTPUT"
+```
+
+The helper requests a local internal-only TestFlight export, then checks the IPA’s app and both extensions. It checks signatures, identity, shared Keychain, host, price-independent product mapping, SDK key fingerprint, privacy declarations and absence of inherited telemetry settings. It never requests provisioning updates or uploads. Treat any output from a failed run as unverified. A passing export still requires a separate distribution decision and [device checks](onboarding-device-check.md). Keep real sales off.
 
 ## Isolated configuration after approval
 

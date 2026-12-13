@@ -1,5 +1,8 @@
-"""Inspect a Release simulator build with the synthetic settings in docs/revenuecat-sandbox.md."""
+"""Inspect a synthetic simulator build or a signed Apple purchase QA export."""
 import argparse
+import hashlib
+import re
+from archive_review import validate
 from bundle_resources import inspect_resources
 from pathlib import Path
 import plistlib
@@ -37,17 +40,27 @@ def check_privacy(app):
                 "Purchase history declared by an extension")
 
 
-def inspect(app):
+def inspect(app, signed=None):
+    base = "com.jkalash.nextbubble" if signed else "org.example.nextbubble.purchaseqa"
+    if signed:
+        problems = validate(app, team=signed.team, service_host=signed.service_host, bundle_id=base,
+                            privacy_url=signed.privacy_url, revision=signed.revision, build=signed.build,
+                            purchase=True)
+        require(not problems, "Export checks failed\n" + "\n".join(problems))
+        skus = (signed.monthly_sku, signed.annual_sku)
+        require(len(set(skus)) == 2 and all(re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", sku)
+                and sku not in ("test.month", "test.year") for sku in skus), "Expected distinct Apple IDs")
+
     require(not inspect_resources(app, purchase=True), "Unexpected or unreadable purchase QA resource")
     extensions = list(app.glob("PlugIns/*.appex"))
     require(len(extensions) == 2, "Expected both extensions")
-    expected = {"org.example.nextbubble.purchaseqa" + suffix for suffix in ("", ".keyboard", ".capture")}
+    expected = {base + suffix for suffix in ("", ".keyboard", ".capture")}
     fixture = {"NBRevenueCatPublicKey": "appl_synthetic", "NBRevenueCatMonthlySKU": "test.month",
                "NBRevenueCatAnnualSKU": "test.year"}
     for bundle in [app, *extensions]:
         info = plistlib.loads((bundle / "Info.plist").read_bytes())
         identifier = info["CFBundleIdentifier"]
-        require(identifier in expected and (bundle == app) == identifier.endswith(".purchaseqa"),
+        require(identifier in expected and (bundle == app) == (identifier == base),
                 "Unexpected bundle identifier")
         expected.remove(identifier)
         settings = {key: value for key, value in info.items() if key.startswith("NBRevenueCat")}
@@ -55,7 +68,15 @@ def inspect(app):
         require(executable.parent == bundle and executable.is_file(), "Invalid bundle executable")
         binary = executable.read_bytes()
         if bundle == app:
-            require(settings == fixture, "Expected only synthetic QA settings")
+            if signed:
+                key = settings.get("NBRevenueCatPublicKey")
+                require(isinstance(key, str) and re.fullmatch(r"appl_[A-Za-z0-9_-]{16,128}", key)
+                        and hashlib.sha256(key.encode()).hexdigest() == signed.sdk_key_sha256,
+                        "Expected the reviewed public Apple SDK key")
+                require(settings == {"NBRevenueCatPublicKey": key, "NBRevenueCatMonthlySKU": signed.monthly_sku,
+                                     "NBRevenueCatAnnualSKU": signed.annual_sku}, "Unexpected Apple product mapping")
+            else:
+                require(settings == fixture, "Expected only synthetic QA settings")
             require(all(marker in binary for marker in (b"RevenueCatSandbox", b"api.revenuecat.com",
                     b"Check sandbox offers", b"Pro daily allowance")), "Missing sandbox adapter or SDK")
             require(b"Use the NextBubble account you purchased with" not in binary,
@@ -74,5 +95,21 @@ def inspect(app):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
-    inspect(parser.parse_args().app)
-    print("Purchase QA fixture passed. Billing is confined to the companion.")
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--fixture", action="store_true", help="Unsigned simulator with synthetic settings")
+    modes.add_argument("--signed", action="store_true", help="Inspect the exported, signed iPhone app")
+    options = ("team", "service-host", "privacy-url", "build", "revision", "monthly-sku", "annual-sku", "sdk-key-sha256")
+    for option in options:
+        parser.add_argument("--" + option)
+    args = parser.parse_args()
+    for option in options:
+        supplied = getattr(args, option.replace("-", "_")) is not None
+        if args.signed and not supplied:
+            parser.error("--signed requires --" + option)
+        if supplied and not args.signed:
+            parser.error("--" + option + " is unavailable in fixture mode")
+    inspect(args.app, args if args.signed else None)
+    if args.signed:
+        print("Signed purchase QA export passed local checks. Apple transactions still need verification.")
+    else:
+        print("Purchase QA fixture passed. Billing is confined to the companion.")
