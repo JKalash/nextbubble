@@ -73,6 +73,8 @@ Only use these with the corresponding signed candidates. Keep the personal insta
 
 - [ ] With learning enabled, try two distinct edits of a reply or Polish result from “let me” to “lemme”, changing only those words. Check a later eligible result and then remove one edit in **Your voice**. The local replacement should stop. The model may still use the same word on its own. This check does not apply to translation.
 
+- [ ] On a disposable profile with the changes after 284, keep a practice correction and a separate keyboard edit. Forget practice in **Your voice**. Relaunch and verify only the keyboard edit remains. When a spelling is learned, compare its distinct draft count with the supporting edit count in the confirmation. Cancel first. If you confirm, only supporting edits should disappear. The same edits can support several spellings.
+
 - [ ] If two different suggestions in a mixed Arabizi conversation contain “habibi”, shorten only that word to “hbb” in both, pausing for two seconds each time. Check **Your voice** for the shortcut. A later mixed reply containing the same word should use the shortcut. Mark this untested if the words never occur. No need to ask the AI repeatedly.
 
 - [ ] Give a fictional contact two style examples that mention a place and meeting later. Ask for replies to a separate vague delay with no agreed plans. Check that the suggestions keep the tone without copying the venue or promising a meeting. If languages differ, verify the explanation is readable in your own language. Ask a fluent reviewer to check the other language separately.
@@ -81,6 +83,8 @@ Only use these with the corresponding signed candidates. Keep the personal insta
 - [ ] Share an invented chat with an older invitation, a new question, “maybe” and “yeah 😅”. Hide the new question. Expect **Add my question**. Supply a different question and check the response uses the two visible answers without reviving the earlier invitation.
 - [ ] Try “we’re done” followed by “please don’t” and “contact me again” from the same person. Expect advice to stop, with no draft. On a separate open invitation, check that **Wrap it up** offers no follow-up question and **Make plans** asks for details without inventing availability.
 - [ ] With an existing draft, copy one fictional message, then use Paste on a saved conversation for a different message. Return to the keys and reopen replies. The first message must stay gone. Check that the draft survived.
+- [ ] In the same English session, copy “Any chance you could cover my Saturday shift?” and open the pencil beside the reply goals. Try “Say no kindly.” All three options should decline without an invented excuse, promise to check, or offer to work another day. Change **Your direction** to “Decline Saturday and offer Sunday.” All three should now offer Sunday. Check any advice agrees. No need to send a message.
+
 - [ ] When available, remove only the trailing reaction from two different suggestions in one language. Pause for the edits to register. Check **Your voice** → the language → **Suggest fewer emoji**. Pause learning, resume, then delete one of the two edits. With no other evidence, the hint must disappear and stay gone after relaunch. Skip if no suitable suggestions appear.
 
 ## Simulator rehearsal

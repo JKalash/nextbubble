@@ -15,6 +15,12 @@ Use the [single phone session](onboarding-device-check.md#short-acceptance-pass)
 
 Keep Lebanese Arabizi as a separate stress test for code-switching, script and speaker identity. No founder dialect exercise is required to evaluate the first product. Investigate shared defects wherever found. Require fluent validation before claiming dialect support. Hold production translation changes for the agreed quality gates and approval.
 
+## Quiet companion follow-up · local changes after 284
+
+- [Quiet companion](quiet-companion/README.md) at `02f4cf7` gives the writer three different first moves, one optional follow-up and a direct route to their allowance and plan. It is an interactive design study. The native app still uses its existing visual design. Translation previews use scripted examples. The earlier certainty check is out. Activity and billing remain simulated.
+- The personal and hosted reply instructions now distinguish a polite refusal from an explicit counteroffer. Validate the generated options in the existing English phone check. The translation path is unchanged.
+- Forgetting practice removes practice corrections as well as votes and patterns from the current profile. Automatic expiry still ages each correction separately. The spelling list groups accepted changes by distinct draft and can remove their supporting edits together after confirmation. A change to the supporting set requires a fresh confirmation.
+
 ## Development build under test
 
 Personal development build **284**, source `4d84e6540425`, tagged locally as `iphone-build-284`. The app and both extensions carry that revision. The signed copy was installed and the iPhone reported build 284. Usability and physical acceptance remain open. Public deployment, pricing, trial offers and production translation changes are on hold.

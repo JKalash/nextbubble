@@ -2,6 +2,16 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Quiet companion design checks after build 284
+
+The review used a local copy of the exported prototype with fictional messages. The original boards remain unchanged. The [revised design](quiet-companion/README.md) is a prototype. Native adoption is pending. Simulated language checks, keyboard status and purchases cannot establish release readiness.
+
+- At `3b40142`, both reply routes ask the model to preserve a refusal and avoid volunteering other commitments. The 175 local service tests passed with PostgreSQL and no skips. All 61 offline evaluation tests passed. Swift checks covered direct replies, the planner and the writer. These tests inspect instructions and fixture handling. Validate the output of the two English directions in the [phone session](onboarding-device-check.md) before claiming quality. No new live AI evaluation or translation change.
+- At `9c05579`, forgetting practice removes the active profile’s practice edits, preference votes and patterns. The previous behavior failed three synthetic regression checks. They pass now, including independent expiry of newer edits and retaining separate keyboard data. The simulator saved a correction without a vote, removed it, then confirmed it stayed gone after relaunch.
+
+- At `7678544`, supported shortcuts show the number of different drafts and a separate confirmation counts all supporting edits, including repetitions. The first UI run found an unlabelled dismiss action. With **Keep edits** added, both local simulator tests passed, including cancel, delete, pause and relaunch. Nine guided setup and practice tests passed against the preceding practice fix. The Swift run passed including 1,241 typing and 61 local diagnostics checks.
+- At `02f4cf7`, browser checks exercised all three fictional openings, a second turn, swipe, edit, undo, sharing without saved history, two chats named Sam, the paste-denied route, stopping highlighted-text help, the limit and Full Access states, and switching back manually. At 320 × 740, the keyboard and controls fit without internal clipping in all three opening scenarios. The local package worked with external requests blocked and reduced motion enabled, including the browser Back path, restore, management and monthly terms. Offline typography falls back to system fonts. No price, sale, provider or installation changed.
+
 ## Internal purchase QA and verification freshness
 
 - The owner showed two Apple products in RevenueCat and later reported Apple’s missing metadata status. Confirm metadata, pricing approval, both Apple credentials, subscription privileges, entitlement links and package assignments before checkout. No Apple account or price was changed by these checks.
