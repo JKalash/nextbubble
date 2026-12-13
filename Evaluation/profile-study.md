@@ -115,6 +115,10 @@ A separate Terra request saw only one output and two possible interpretations, w
 | Luna with clause check | 787 | 1.5 | 1 | 0 | 5 | 0 |
 | Terra with clause check | 1,341 | 593 | 2 | 0 | 2 | 0 |
 
+**Where the flags came from.** All three opposite readings on the control and the one on Luna with added instructions were Spanish → English. The control had two unclear readings on English → mixed. The script counts apply only to the 24 mixed-language targets explicitly requested in this experiment. They are not a measured error rate for live keyboard users. The two Luna conditions differ in several instructions including script and language guidance. Their comparison cannot isolate the effect of one clause-check sentence.
+
+The [focused offline review](README.md#fluent-review-of-saved-translation-contrasts) keeps all sources, excludes the model change and reports recoveries and regressions by source. Give the Spanish originals to a fluent bilingual reviewer. Compare fidelity before testing voice on unseen drafts.
+
 **Review of the actual messages**
 
 - The control wrote the same definite “I can't go today, but I can tomorrow” for both possible and definite availability. Both candidates restored uncertainty on the first and kept the second definite.

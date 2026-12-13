@@ -24,7 +24,9 @@ function shuffled(values, rand) {
   return result
 }
 
-export function prepare(records, language, rand=randomInt) {
+export function prepare(records, language, rand=randomInt, scope='all') {
+  if (!['all','luna'].includes(scope)) throw Error('Choose all routes or Luna only')
+  const arms = scope==='luna' ? ['base','meaning'] : routes
   if (!Object.hasOwn(labels,language)) throw Error('Choose es or mixed')
   summarize(records) // require the full recording, including the control
   const byKey = new Map(records.map(r=>[r.key,r.answer]))
@@ -33,7 +35,7 @@ export function prepare(records, language, rand=randomInt) {
   for (const row of cases) {
     if ((row.lang==='mixed') !== (language==='mixed')) continue
     const unique = new Map()
-    for (const arm of routes) {
+    for (const arm of arms) {
       const key = row.id+'/'+arm
       const text = byKey.get(key).trim()
       // Never pool identical outputs across different sources. The same
@@ -49,6 +51,28 @@ export function prepare(records, language, rand=randomInt) {
   }
   const run = digest(['meaning-v1', language, [...lookup].sort(([a],[b])=>a.localeCompare(b))])
   return {lookup, deck:{language,title:labels[language],run,cards:shuffled(cards,rand)}}
+}
+
+// Only compare the two prompt variants on the same model. Keep the third
+// route in the full breakdown without attributing model changes to prompting.
+function compareLuna(lookup, votes) {
+  const sources = new Map()
+  for (const [id,items] of lookup) {
+    for (const {caseID,lang,arm} of items) {
+      if (!sources.has(caseID)) sources.set(caseID,{lang})
+      sources.get(caseID)[arm] = votes[id]
+    }
+  }
+  const faithful = vote => ['send','edit'].includes(vote)
+  const rated = vote => faithful(vote) || changes.includes(vote)
+  const paired = {}
+  for (const [caseID,{lang,base,meaning}] of sources) {
+    const group = paired[lang] ??= {recovered:[],regressed:[],bothFaithful:[],bothChanged:[],inconclusive:[]}
+    if (!rated(base) || !rated(meaning)) group.inconclusive.push(caseID)
+    else if (faithful(base)) (faithful(meaning) ? group.bothFaithful : group.regressed).push(caseID)
+    else (faithful(meaning) ? group.recovered : group.bothChanged).push(caseID)
+  }
+  return paired
 }
 
 export function score({deck,lookup}, answer) {
@@ -76,7 +100,8 @@ export function score({deck,lookup}, answer) {
     }
   }
   return {exercise:'Fictional development cases. No preference or release score.',
-    uniqueChoices:lookup.size,recorded:Object.keys(answer.votes).length,byTarget:summary}
+    uniqueChoices:lookup.size,recorded:Object.keys(answer.votes).length,byTarget:summary,
+    paired:compareLuna(lookup,answer.votes)}
 }
 
 export function render({deck}) {
@@ -84,12 +109,14 @@ export function render({deck}) {
   return source.replace('/*REVIEW_DATA*/',()=>JSON.stringify({deck,changes,ratings}).replaceAll('<','\\u003c'))
 }
 
-function main([action,language,file,out,...extra]) {
+function main(argv) {
+  const scope = argv[0]==='--luna' ? 'luna' : 'all'
+  const [action,language,file,out,...extra] = scope==='luna' ? argv.slice(1) : argv
   if (!file || !out || extra.length || !['page','score'].includes(action)) {
-    throw Error('Use page es|mixed recording.jsonl new.html or score es|mixed recording.jsonl votes.json')
+    throw Error('Use [--luna] page es|mixed recording.jsonl new.html or [--luna] score es|mixed recording.jsonl votes.json')
   }
   const records = readFileSync(file,'utf8').trim().split('\n').map(s=>JSON.parse(s))
-  const review = prepare(records,language)
+  const review = prepare(records,language,randomInt,scope)
   if (action==='page') {
     writeFileSync(out,render(review),{flag:'wx',mode:0o600})
     console.log(review.deck.title,review.deck.cards.length,'sources,',review.lookup.size,'unique choices')

@@ -78,6 +78,17 @@ node Evaluation/meaning-review.mjs page es "$work/meaning.jsonl" "$work/spanish.
 node Evaluation/meaning-review.mjs page mixed "$work/meaning.jsonl" "$work/arabizi.html"
 ```
 
+For the prompt decision, use **only the two Luna variants**. This keeps every source while removing the model change. Use the same flag for scoring. Leave it off for existing three-route files. No reviewer needs to take both versions.
+
+```sh
+node Evaluation/meaning-review.mjs --luna page mixed "$work/meaning.jsonl" "$work/English-Arabizi.html"
+node Evaluation/meaning-review.mjs --luna page es "$work/meaning.jsonl" "$work/Spanish-English.html"
+node Evaluation/meaning-review.mjs --luna score mixed "$work/meaning.jsonl" "$work/arabizi-votes.json"
+node Evaluation/meaning-review.mjs --luna score es "$work/meaning.jsonl" "$work/spanish-votes.json"
+```
+
+With the 13 December recording, this is 48 ratings for English and Lebanese Arabizi and 35 for Spanish and English. Each has 24 originals. **Load ratings** resumes a partial download and retains other answers in the browser. It refuses incompatible files and conflicting answers. Selecting **Meaning changed** after a different judgment clears that judgment until a reason is chosen.
+
 A reader fluent in Spanish and English reviews Spanish in both directions. A reader fluent in English and Lebanese Arabizi reviews only the mixed outputs. Give each reader only the page for their languages. Keep the recording and model reports separate. Use a separate browser profile or device for each reviewer. The page saves ratings in that browser where available. File storage varies by browser. Download ratings to preserve a copy. Nothing is submitted automatically.
 
 Each message is fictional. Check the original against each raw response, including the direction of travel, who makes a promise and whether permission depends on a condition. Choose **Same meaning, I’d edit** if the issue is only style or script. Mark uncertain interpretations **Unsure**. Use **Skip** for anything outside your fluency. Each file shuffles messages and versions. Exact repeats after trimming whitespace share a vote only for the same source. The raw provider response can include punctuation that the phone removes.
@@ -88,3 +99,5 @@ node Evaluation/meaning-review.mjs score mixed "$work/meaning.jsonl" "$work/arab
 ```
 
 The report expands repeat votes back to their original routes and separates the three target languages. Compare changed meanings with the reader’s automatic verdict. A model can identify the intended contrast while missing another change. Inspect any disagreement with fluent readers. Script failures remain visible even if a human would send the message. Keep missing, skipped and uncertain judgments separate. No score here establishes personal preference or clears the independent blind release gate.
+
+The `paired` section compares Luna with the extra instructions against the control, by target language and source ID. A recovery changes a meaning error into a faithful version. A regression does the reverse. Either “Would send” or “Same meaning, I’d edit” counts as faithful. If either rating is missing, skipped or uncertain the source stays inconclusive. The two remaining groups distinguish two faithful versions from two changed meanings. Always examine regressions individually, including speaker and commitment changes. Keep the script check separate.

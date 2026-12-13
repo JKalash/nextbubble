@@ -75,3 +75,47 @@ test('output remains text inside a standalone HTML file',()=>{
   assert.equal(page.match(/<\/script>/g)?.length,1)
   assert.ok(JSON.parse(page.match(/const \{deck,changes,ratings\} = (.*)/)[1]).deck.cards.some(c=>c.choices.some(o=>o.text===payload)))
 })
+
+test('Luna comparison keeps all sources, excludes the third model and rejects votes from another study',()=>{
+  const mixed = prepare(records,'mixed',first,'luna')
+  const complete = prepare(records,'mixed',last)
+  assert.equal(mixed.deck.cards.length,24)
+  assert.equal(mixed.lookup.size,48)
+  assert.deepEqual(new Set([...mixed.lookup.values()].flat().map(i=>i.arm)),new Set(['base','meaning']))
+  assert.notEqual(complete.deck.run,mixed.deck.run)
+  assert.throws(()=>score(mixed,{run:complete.deck.run,votes:{}}))
+  assert.throws(()=>prepare(records,'mixed',first,'other'))
+  assert.throws(()=>prepare(records.filter(r=>!r.key.includes('strongMeaning')),'mixed',first,'luna'))
+  assert.doesNotMatch(render(mixed),/luna|strongMeaning|readerMisses/i)
+})
+
+test('paired outcomes keep missing, skipped and uncertain votes out of the improvement counts',()=>{
+  const review = prepare(records,'mixed',first,'luna')
+  const votes={}
+  const pairs=[['speaker','edit'],['send','certainty'],['timing','permission'],['edit','send'],
+    ['unsure','speaker'],['skip','send'],['send']]
+  const ids=[]
+  for(const [id,[item]] of review.lookup) {
+    if (!ids.includes(item.caseID)) ids.push(item.caseID)
+    const vote=pairs[ids.indexOf(item.caseID)]?.[item.arm==='base'?0:1]
+    if (vote) votes[id]=vote
+  }
+  const {paired:{mixed}}=score(review,{run:review.deck.run,votes})
+  assert.deepEqual(mixed.recovered,[ids[0]])
+  assert.deepEqual(mixed.regressed,[ids[1]])
+  assert.deepEqual(mixed.bothChanged,[ids[2]])
+  assert.deepEqual(mixed.bothFaithful,[ids[3]])
+  assert.deepEqual(mixed.inconclusive,ids.slice(4))
+})
+
+test('the same translation in both arms is neither a recovery nor a regression',()=>{
+  const review=prepare(records.map(r=>r.key.endsWith('/audit')?r:{...r,answer:'same'}),'es',first,'luna')
+  const votes=Object.fromEntries([...review.lookup.keys()].map(id=>[id,'send']))
+  const {paired}=score(review,{run:review.deck.run,votes})
+  assert.equal(Object.keys(votes).length,24)
+  for(const lang of ['en','es']) {
+    assert.equal(paired[lang].bothFaithful.length,12)
+    assert.deepEqual(paired[lang].recovered,[])
+    assert.deepEqual(paired[lang].regressed,[])
+  }
+})

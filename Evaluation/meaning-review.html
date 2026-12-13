@@ -82,7 +82,7 @@ footer button { font-size:.875rem; border-color:transparent; color:var(--teal); 
 </section>
 <nav aria-label="Review"><button id="back">← Back</button><button id="next" class="primary" disabled>Next →</button></nav>
 <p id="status" role="status"></p>
-<footer><button id="download" disabled>Download ratings</button><button id="clear" disabled>Clear ratings</button></footer>
+<footer><button id="download" disabled>Download ratings</button><button id="restore">Load ratings</button><input id="file" type="file" accept=".json,application/json" hidden><button id="clear" disabled>Clear ratings</button></footer>
 <small>Offline review · The download contains IDs and ratings only. Nothing is sent.</small>
 <noscript>Open this file in a browser with JavaScript enabled to rate the translations.</noscript>
 </main>
@@ -175,6 +175,12 @@ for (const button of buttons) button.onclick = () => {
 }
 el('changed').onclick = () => {
   const expand = el('reasons').hidden
+  const id = items[current].choice.id
+  // A changed judgment is pending until the reviewer supplies a reason.
+  if (expand && votes[id] && !changes.includes(votes[id])) {
+    delete votes[id]
+    persist()
+  }
   refresh(expand)
   if (expand) el('reasonButtons').firstElementChild.focus()
 }
@@ -191,6 +197,34 @@ el('clear').onclick = () => {
   current = 0
   persist()
   display()
+}
+el('restore').onclick = () => el('file').click()
+el('file').onchange = async () => {
+  const file = el('file').files[0]
+  if (!file) return
+  el('file').value = ''
+  const warn = message => {
+    el('status').className = 'warn'
+    el('status').textContent = message
+  }
+  let saved
+  try {
+    if (file.size > 65536) throw Error()
+    saved = JSON.parse(await file.text())
+  } catch { return warn('Choose the JSON file from Download ratings.') }
+  if (saved?.run !== deck.run || Object.keys(saved).sort().join() !== 'run,votes' ||
+      !saved.votes || typeof saved.votes !== 'object' || Array.isArray(saved.votes) ||
+      !Object.entries(saved.votes).every(([id,v]) => ids.has(id) && ratings.includes(v))) {
+    return warn('These ratings don’t match this review. Your answers are unchanged.')
+  }
+  if (Object.entries(saved.votes).some(([id,v]) => votes[id] && votes[id] !== v)) {
+    return warn('Some answers differ. Download your current ratings before clearing them to load this file.')
+  }
+  votes = {...votes,...saved.votes}
+  current = firstOpen()
+  persist()
+  display()
+  el('status').textContent = 'Ratings loaded. ' + el('status').textContent
 }
 el('download').onclick = () => {
   const file = new Blob([JSON.stringify({run:deck.run,votes})],{type:'application/json'})
