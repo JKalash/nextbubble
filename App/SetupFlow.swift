@@ -73,7 +73,9 @@ struct SetupFlow: View {
         .onboardingSurface()
         .onAppear { refresh() }
         .onChange(of: scenePhase) { _, value in
-            if value == .background && stage == .switching {
+            if value == .background && stage == .permission && otherPasteRead == false {
+                otherPasteRead = nil
+            } else if value == .background && stage == .switching {
                 // A keyboard opened in another app while we were away must
                 // never count as a switch in the practice field.
                 focused = false

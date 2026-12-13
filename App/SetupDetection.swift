@@ -138,8 +138,8 @@ struct SetupDetection: Equatable {
         }
         #endif
         let board = UIPasteboard.general
-        guard !board.contains(pasteboardTypes: [KeyboardPracticeSample.marker]),
-              let word = board.string else { return false }
+        guard let word = board.string,
+              !board.contains(pasteboardTypes: [KeyboardPracticeSample.marker]) else { return false }
         return word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "popcorn"
     }
 

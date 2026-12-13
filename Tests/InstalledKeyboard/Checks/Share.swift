@@ -150,11 +150,13 @@ import XCTest
         source.launchArguments = ["-copyPractice"]
         source.launch()
         source.buttons["Copy test word"].tap()
+        XCTAssertTrue(source.buttons["Test word copied"].waitForExistence(timeout: 4))
         companion.activate()
         XCTAssertTrue(companion.buttons["Check paste"].waitForExistence(timeout: 5))
         XCTAssertFalse(companion.buttons["I chose Allow"].exists)
         tap("Check paste")
         if allow.waitForExistence(timeout: 3) { allow.tap() }
+        else if companion.alerts.buttons["Allow Paste"].exists { companion.alerts.buttons["Allow Paste"].tap() }
         XCTAssertTrue(companion.staticTexts["Read “popcorn”. This confirms one paste only."].waitForExistence(timeout: 8))
         XCTAssertFalse(companion.buttons["I chose Allow"].exists)
         XCTAssertFalse(companion.buttons["Continue"].exists)

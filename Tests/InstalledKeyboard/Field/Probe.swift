@@ -2,15 +2,16 @@ import SwiftUI
 
 @main struct Probe: App {
     @State private var text = ""
+    @State private var copied = false
     @State private var sharing = false
 
     var body: some Scene {
         WindowGroup {
             VStack {
                 if ProcessInfo.processInfo.arguments.contains("-copyPractice") {
-                    Button("Copy test word") {
-                        UIPasteboard.general.setItems([["public.utf8-plain-text": "popcorn"]],
-                                                     options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+                    Button(copied ? "Test word copied" : "Copy test word") {
+                        UIPasteboard.general.string = "popcorn"
+                        copied = UIPasteboard.general.string == "popcorn"
                     }
                 }
                 if ProcessInfo.processInfo.arguments.contains("-share") {
