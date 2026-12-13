@@ -21,3 +21,9 @@ Require at least 18 challenger wins, at least 29 faithful challenger meanings, z
 Loose examples, a second rewrite of the default output and controlled substitutions are exploratory. Do not select a winner from them on this same set. The simulation includes fictional approved spelling lists for two profiles. The other writers have no such rules. The mixed-language arm requests Latin-script Lebanese Arabizi plus English explicitly in all conditions. The 30-case test measures outgoing wording, independent of choosing a reply or identifying a conversation.
 
 The module builds requests without networking or credentials. Default fixtures are fictional. Private overrides, generated answers and reviewer choices stay outside Git. When original sources are unavailable, label paired source phrases reconstructed. No conversation partner messages are needed.
+
+## Edit-pair retest
+
+Held out 30 new fictional drafts across six profiles. Compared the same single-pass model with and without three example corrections per profile. Output order was independently randomized per draft. Fourteen comparisons were identical. Even if every difference favored the candidate, 16 wins fall short of the predeclared 18. No participant was asked to judge unfamiliar languages. No human preference or meaning pass is claimed.
+
+The default reversed a second-person ability in a multi-clause Arabizi example. The revision preserved both subjects on that example, but both produced other questionable mixed-language forms. The evaluation veto covers the observed first/second-person reversal only. Keep the candidate isolated in the evaluation module. Shipping translation, retraining and any wider sharing of edit pairs need separate decisions.
