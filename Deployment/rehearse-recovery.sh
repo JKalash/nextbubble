@@ -71,6 +71,9 @@ try {
   for (const person of accounts) tokens.push(await live.signIn(fixture(person)))
   await live.admitLogin('198.51.100.10',300)
   assert.equal((await source.query('SELECT 1 FROM login_windows')).rowCount,1)
+  const practiceKey = randomBytes(32).toString('base64')
+  const intro = await live.practiceChallenge(practiceKey)
+  assert.equal((await source.query('SELECT 1 FROM practice_challenges')).rowCount,1)
   const nonce = await live.challenge()
   const completeReply = async token => {
     const request = randomUUID()
@@ -99,7 +102,9 @@ try {
   // A local owner deliberately reproduces the hazard. No service is attached to this restore.
   await restored.bind(binding)
   assert.equal((await archive.query('SELECT 1 FROM login_windows')).rowCount,0)
-  console.log('PASS  Logical backup contains the login counter schema with no source tags')
+  await assert.rejects(restored.consumePracticeChallenge(practiceKey,intro.challenge),{status:409})
+  assert.equal((await archive.query('SELECT 1 FROM practice_challenges')).rowCount,0)
+  console.log('PASS  Logical backup excludes login counters and live practice challenges')
   await assert.rejects(store(archive,randomBytes(32),limits).bind(binding),/binding mismatch/)
   for (const token of tokens) await restored.account(token)
   await restored.consume(nonce)
@@ -108,7 +113,7 @@ try {
   console.log('PASS  Isolated restore reproduces four stale sessions, a replayable challenge and an undercount')
 
   // Only reconciled aggregate totals cross the boundary. The source remains available in this fixture.
-  for (const table of ['accounts','sessions','challenges','usage','daily_budget','login_windows']) {
+  for (const table of ['accounts','sessions','challenges','usage','daily_budget','login_windows','practice_keys','practice_budget','practice_challenges']) {
     assert.equal((await candidate.query('SELECT 1 FROM '+table+' LIMIT 1')).rowCount,0)
   }
   const totals = (await source.query('SELECT day::text, requests FROM daily_budget')).rows

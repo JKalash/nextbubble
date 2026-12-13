@@ -17,8 +17,13 @@ const state = phase === 'before' ? {key:randomBytes(32).toString('base64'),token
 const pool = new pg.Pool({host:socket,port:5432,database:'postgres',user:'nb_runtime',max:12,ssl:false})
 const free = {reply:2,guidance:1,translation:4}
 const plus = {reply:100,guidance:10,translation:300}
-const limits = {free,plus,global:10000,salesEnabled:true}
+const limits = {free,plus,global:10000,practice:100,salesEnabled:true}
 const db = store(pool,Buffer.from(state.key,'base64'),limits)
+// Exercise the storage boundary only. No distributor or verification bypass
+// exists in the HTTP service. One key spends across both sides of the backup.
+const practice = signCount => db.reservePractice(state.install,'192.0.2.1',{
+  publicKey:'fixture',build:'273',signCount,register:signCount===1
+})
 const {tokens,ids} = state
 const users = ['erased','revoked','rejoined','subscriber','expired','signedOut']
 const signIn = name=>db.signIn({subject:name,refreshToken:'fake-'+name})
@@ -43,6 +48,8 @@ try {
     await db.reserve(tokens.erased,randomUUID(),'reply')
     await db.admitLogin('198.51.100.10',300)
     assert.equal((await query('SELECT count(*)::int AS n FROM login_windows')).n,1)
+    state.install = randomBytes(32).toString('base64')
+    await practice(1)
     state.nonce = await db.challenge()
     state.pending = await db.challenge()
     // A population of 10,000 accounts at backup time. No real Apple calls.
@@ -70,11 +77,23 @@ try {
     const refunded = randomUUID()
     await db.reserve(tokens.subscriber,refunded,'translation')
     await db.refund(await db.account(tokens.subscriber),refunded)
+    for (let count=2;count<=12;count++) await practice(count)
+    state.pendingIntro = (await db.practiceChallenge(state.install)).challenge
     state.expected = await snapshot()
-    assert.deepEqual(state.expected,{accounts:9998,requests:2,total:3})
+    assert.deepEqual(state.expected,{accounts:9998,requests:2,total:15})
     console.log('PASS  Committed deletions, revocation, sign-out, reauthorization, usage and refund after backup')
   } else {
     assert.deepEqual(await snapshot(),state.expected)
+    await assert.rejects(db.consumePracticeChallenge(state.install,state.pendingIntro),{status:409})
+    const fresh = await db.practiceChallenge(state.install)
+    assert.equal(fresh.registered,true)
+    const key = await db.consumePracticeChallenge(state.install,fresh.challenge)
+    assert.equal(key.signCount,12)
+    await assert.rejects(practice(12),{status:403,message:'practice_proof'})
+    await assert.rejects(practice(13),{status:429,message:'practice_limit'})
+    assert.equal((await query('SELECT sign_count::int FROM practice_keys')).sign_count,12)
+    assert.deepEqual(await snapshot(),state.expected)
+    console.log('PASS  Restored practice key rejects replay and attempt 13 without charging or advancing the counter')
     const matching = async name=>(await pool.query('SELECT original_id FROM accounts WHERE id=$1',[ids[name]])).rows
     for (const name of ['erased','revoked']) assert.deepEqual(await matching(name),[])
     assert.deepEqual(await matching('rejoined'),[{original_id:null}])
@@ -128,7 +147,7 @@ try {
         }
       }
       assert.deepEqual(probes,[['fake-subscriber',ids.subscriber],['fake-expired',ids.expired]])
-      assert.equal((await snapshot()).total,3)
+      assert.equal((await snapshot()).total,state.expected.total)
       console.log('PASS  Fresh grant replaces old grant, only verified subscription resumes and duplicate stays blocked')
     } finally { server.close();server.closeAllConnections() }
   }

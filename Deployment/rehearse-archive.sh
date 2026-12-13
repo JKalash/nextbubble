@@ -122,6 +122,7 @@ sql -f ../Deployment/quarantine.sql
 expect_sql 0 'SELECT count(*) FROM sessions'
 expect_sql 0 'SELECT count(*) FROM challenges'
 expect_sql 0 'SELECT count(*) FROM login_windows'
+expect_sql 0 'SELECT count(*) FROM practice_challenges'
 expect_sql 0 'SELECT count(*) FROM accounts WHERE paid_until IS NOT NULL OR checked_at IS NOT NULL'
 # Private test socket only, after quarantine. Never run this script against a deployment.
 sql -c 'ALTER ROLE nb_runtime LOGIN'
