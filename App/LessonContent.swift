@@ -73,13 +73,13 @@ struct LessonContent {
                 .copy: .init(15, "Step 1.", "Tap Noor’s last message, then tap Copy. That’s how you ask NextBubble for help."),
                 .menu: .init(25, "Now tap Copy.", "In a real chat you press and hold the bubble."),
                 .thinking: .init(40, "Reading the conversation…", "This takes about two seconds."),
-                .browse: .init(55, "Three different ideas.", "Tap › to see each one. They’re different decisions, not three tones of the same answer."),
+                .browse: .init(55, "Three practice replies.", "Tap › to compare three ways to handle tonight. These examples don’t know your voice yet."),
                 .inserted: .init(80, "It’s in your draft.", "You could edit it with the keys. Happy with it? Tap send."),
                 .won: .init(100, "Nicely done.")
             ],
-            afterAction: .init(55, "Now choose.", "Tap the idea you’d actually send."),
+            afterAction: .init(55, "What would you do?", "Pick the closest idea. The exact words can change."),
             celebration: "That's the whole trick.",
-            takeaway: "Copy their message, swipe through three ideas, tap one, tweak it if you like. You press send. Always.",
+            takeaway: "Your pick stays in this demo. Want replies that sound like you? After setup, open Your voice and answer Noor in your own words.",
             advance: "Next: another language"
         ),
         LessonContent(

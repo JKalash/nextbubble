@@ -17,6 +17,30 @@ import XCTest
         guard item.waitForExistence(timeout: 5) else { shot("missing" + text); XCTFail(app.debugDescription); return }
         item.tap()
     }
+    func testOwnWordingIsOptionalAndExplicit() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
+        launch(true)
+        tap("Your voice")
+        let prompt = app.staticTexts["What would you text back?"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        let field = app.descendants(matching: .any)["voice.examples"].firstMatch
+        field.tap()
+        field.typeText("one drink w lina")
+        XCTAssertTrue(app.buttons["Save examples"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Your voice")
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Save examples"].exists)
+        field.tap()
+        field.typeText("just one then home")
+        tap("Save examples")
+        XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Your voice")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "just one then home")
+    }
+
     func testFirstShareBeforeSetup() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "firstshare-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["SETUP_FIXTURE"] = "missing"

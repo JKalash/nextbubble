@@ -63,6 +63,7 @@ import XCTest
         XCTAssertFalse(app.buttons["tour.skip"].exists)
         copyMessage()
         XCTAssertFalse(app.buttons["tour.idea"].isEnabled)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Three practice replies")).firstMatch.exists)
         shot("TourNoor")
         tap("nextIdea")
         XCTAssertFalse(app.buttons["tour.idea"].isEnabled)

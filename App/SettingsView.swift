@@ -162,14 +162,22 @@ struct VoiceSettingsView: View {
                      : "Choose a chat to add examples. You can also edit a suggestion on the keyboard and tap Remember when using a saved chat.")
             }
             Section {
-                TextField("e.g. omw, want coffee?", text: $examples, axis: .vertical)
+                if loaded && saved.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("What would you text back?").font(.headline)
+                        Text("Noor asks “are you still coming tonight??” You’re exhausted. Write what you’d actually send, in any mix of languages.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                TextField("Your own wording", text: $examples, axis: .vertical)
+                    .accessibilityIdentifier("voice.examples")
                     .lineLimit(3...8).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .disabled(!loaded)
                 if examples != saved { Button("Save examples", action: save) }
             } header: {
                 Text("Across all chats")
             } footer: {
-                Text("Add one text per line. OpenAI can use up to 40 for replies and draft translations. Leave out passwords and codes.")
+                Text("Only save words you’d use across chats. Use one message per line. Up to 40 saved examples can go to OpenAI with live replies and draft translations. Leave out passwords and codes.")
             }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         }
