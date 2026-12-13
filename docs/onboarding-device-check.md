@@ -4,11 +4,11 @@ Start with the short pass below. Run the longer checks during the same session i
 
 ## Short acceptance pass
 
-Use a single candidate throughout. The personal build is **277** at `9ac9d5347e49`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
+Use a single candidate throughout. The personal build is **278** at `693e2d2e3b5b`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
 
 For a single pre-release phone session covering Apple sign-in and sponsorship, wait for the separately configured private TestFlight export. The personal build can verify the keyboard and practice experience. It cannot verify the hosted pilot. For each issue record the step, expected result and what actually happened. Omit real chats and account details.
 
-1. **Make it yours.** Start your own chat. Pick a fictional scene or write one. Let the partner open, answer freely, change a suggestion, then write one more message. Reveal the meaning. The hint should now invite you to write your reply. Check the meaning before inserting foreign wording. If the two options differ, pick the closer one or **Neither**. Writing your own version is optional. Offline practice lets you write both sides.
+1. **Make it yours.** Start your own chat. Pick a fictional scene or write one. Let the partner open, answer freely, change a suggestion, then write one more message. Reveal the meaning. The hint should now invite you to write your reply. Check the meaning before inserting foreign wording. If the two options differ, pick the closer one or **Neither**. If both versions match, expect one draft with no vote. Writing your own version is optional. Offline practice lets you write both sides.
 2. **Choose what to keep.** Check that learning starts off on a fresh profile. Try **Save habits**. After sign-in, keeping the guest exercise should require an explicit choice.
 3. **Set up in one visit.** Enable the keyboard and Full Access together. Use the globe in the practice field. Copy the practice word from Notes. Try denying paste once, then retry. Confirm permanent permission separately in Settings. Defer screenshot practice and relaunch. Check that setup remembers your progress.
 4. **Type at speed.** Switch between English, emoji and NextBubble. Type with both thumbs. Try backspace, a long press and undoing autocorrection. Preview a translation, insert and undo it. Highlight only part of a line, try Polish and check the surrounding words.
@@ -48,11 +48,14 @@ Use the [private practice checklist](../Service/practice.md#pilot-acceptance) on
 
 ## Private views after setup
 
+- [ ] Open **Privacy and data** on a fresh install. Check that crash and usage sharing both start off. Local measurement must work with both off. If configured for testing, enable usage sharing alone and verify **Share these three counts** appears with local measurement. Check that counts reach the test project only after tapping. Turn sharing off again and check that local measurement still works. Record disabled integrations as unverified. Follow the [operator checks](integrations.md) for event and crash delivery.
 - [ ] Using only fictional messages on a hosted test account, open a saved conversation, its wording editor and a screenshot review in turn. Check the app switcher hides the text. After the keyboard detects a session ending, confirm the prior view closes, Home offers sign-in and the previous name and messages are gone. Repeat with VoiceOver. Repeat while replaying a signed-in practice chat. The practice should close when the keyboard invalidates the login.
 - [ ] While signed in, choose a few details for a group draft. Interrupt connectivity and retry. Confirm the same details stay selected, the private reason remains excluded and no draft is copied until you choose one.
 
 ## Corrections and conversation boundaries
 
+- [ ] Share an invented chat with an older invitation, a new question, “maybe” and “yeah 😅”. Hide the new question. Expect **Add my question**. Supply a different question and check the response uses the two visible answers without reviving the earlier invitation.
+- [ ] Try “we’re done” followed by “please don’t” and “contact me again” from the same person. Expect advice to stop, with no draft. On a separate open invitation, check that **Wrap it up** offers no follow-up question and **Make plans** asks for details without inventing availability.
 - [ ] With an existing draft, copy one fictional message, then use Paste on a saved conversation for a different message. Return to the keys and reopen replies. The first message must stay gone. Check that the draft survived.
 - [ ] When available, remove only the trailing reaction from two different suggestions in one language. Pause for the edits to register. Check **Your voice** → the language → **Suggest fewer emoji**. Pause learning, resume, then delete one of the two edits. With no other evidence, the hint must disappear and stay gone after relaunch. Skip if no suitable suggestions appear.
 

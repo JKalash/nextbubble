@@ -4,6 +4,8 @@ _Draft pending a support channel from the pilot organizer._
 
 Try **Start my own chat** with fictional details. Live practice shares your scene, messages and style hints with OpenAI. Choose **Practice my wording offline** to write both sides yourself.
 
+At the end, pick whichever version sounds closer, or choose **Neither**. If the two match, you’ll see one draft. You can write your own version or leave the field blank. Saving habits is optional.
+
 ## Set up the keyboard
 
 1. Tap **Finish setup** or the gear → **Set up the keyboard**. Choose **Open Settings** → **Keyboards**. Turn on **NextBubble** and **Allow Full Access**. Missing Keyboards? Try iPhone Settings → General → Keyboard → Keyboards → Add New Keyboard.
@@ -19,13 +21,15 @@ Need more context? Tap a screenshot’s preview → Share → NextBubble. If mis
 
 **Use in keyboard** can send recognized text automatically. Choose **Review first** or **Review in keyboard** to check speakers before **Suggest reply**. If you see **Keep for review**, open NextBubble. The latest temporary capture lasts up to 10 minutes. Share again if it expired. Saved history requires choosing a chat.
 
+Under **Privacy and data**, crash reports and app usage are optional and start off. You can measure replies locally with both off. With usage sharing enabled, **Share these three counts** sends the totals for requests, insertions and observed edits only when you tap it.
+
 ## Live help and limits
 
 The pilot has no payment step. Check Settings for your version.
 
 - **Account and allowance** — Sign in with Apple and enable **Allow live replies**. **Free daily allowance** shows limits and reset time for **Reply requests**, **Think it through** and **Language previews**. Tap **Refresh allowance** for pending uses. Swiping between existing suggestions costs nothing extra.
 - Sponsored practice, when offered, covers up to 12 requests per verified installation in 30 days, subject to daily limits. Failed attempts can count. Continue offline if it runs out. Practice marked as using your account costs one reply per request.
-- **AI connection** — Personal build 277 uses the configured OpenAI account’s API credit. Pilot allowances don’t apply.
+- **AI connection** — Personal build 278 uses the configured OpenAI account’s API credit. Pilot allowances don’t apply.
 
 ## Pause or erase learning
 
