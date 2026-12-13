@@ -17,6 +17,10 @@ enum Quiet {
     static let ink = pair(0x1C1B20, 0xF2EEE7)
     static let muted = pair(0x55515C, 0xB8B2BD)
     static let line = pair(0xCFC8BC, 0x56525C)
+    static let bubble = pair(0xEFEAE2, 0x2E2B33)
+    static let chat = pair(0xFAFAFA, 0x0C0C0E)
+    static let keys = pair(0xE2DCD1, 0x2A282D)
+    static let key = pair(0xFFFFFF, 0x4B4850)
     static let stone = pair(0xEAE4D9, 0x2B2830)
     static let teal = pair(0x0D6B58, 0x5FC3A8)
     static let mint = pair(0xDDEFE8, 0x17352D)
@@ -85,7 +89,7 @@ struct QuietSummary {
                 if !preferences.myTexts.isEmpty { counts.append("Examples") }
                 if chats > 0 { counts.append(chats == 1 ? "1 saved chat" : "\(chats) saved chats") }
                 summary.knowledge = counts.isEmpty ? "Nothing saved yet" : counts.joined(separator: " · ")
-                let auto = preferences.suggestsRepliesAutomatically || preferences.automaticSelections == true
+                let auto = checks.automatic == true || preferences.automaticSelections == true
                 let learns = edits.enabled || typing.enabled
                 let mode = !checks.live ? "Live help off" : (auto ? "Automatic help" : "Only when you ask")
                 summary.actions = mode + (learns ? " · learning on" : " · learning off")
@@ -124,6 +128,19 @@ private struct QuietLink: View {
     }
 }
 
+struct QuietBrand: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7).fill(Color(red: 0.11, green: 0.106, blue: 0.125))
+                Capsule().fill(.white).frame(width: 11, height: 7).offset(x: -2, y: -2)
+                Capsule().fill(Color(red: 0.37, green: 0.76, blue: 0.66)).frame(width: 11, height: 7).offset(x: 2, y: 3)
+            }.frame(width: 26, height: 26).accessibilityHidden(true)
+            Text("NextBubble").font(.headline.bold()).tracking(-0.3).accessibilityAddTraits(.isHeader)
+        }.fixedSize()
+    }
+}
+
 struct QuietHome<Capture: View, Balance: View>: View {
     let checks: SetupDetection
     let summary: QuietSummary
@@ -137,8 +154,8 @@ struct QuietHome<Capture: View, Balance: View>: View {
     var body: some View {
         QuietPage {
             ViewThatFits(in: .horizontal) {
-                HStack { brand; Spacer(); account }.fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading) { brand; account }
+                HStack { QuietBrand(); Spacer(); account }.fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading) { QuietBrand(); account }
             }
             status
             capture
@@ -159,17 +176,6 @@ struct QuietHome<Capture: View, Balance: View>: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-    }
-
-    private var brand: some View {
-        HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 7).fill(Color(red: 0.11, green: 0.106, blue: 0.125))
-                Capsule().fill(.white).frame(width: 11, height: 7).offset(x: -2, y: -2)
-                Capsule().fill(Color(red: 0.37, green: 0.76, blue: 0.66)).frame(width: 11, height: 7).offset(x: 2, y: 3)
-            }.frame(width: 26, height: 26).accessibilityHidden(true)
-            Text("NextBubble").font(.headline.bold()).tracking(-0.3).accessibilityAddTraits(.isHeader)
-        }.fixedSize()
     }
 
     @ViewBuilder private var account: some View {
@@ -255,7 +261,8 @@ struct QuietNeeds: View {
             QuietHeader(title: "What it needs",
                         detail: checks.firstUnfinished == .done
                           ? "Setup is complete. If something changes, you can repeat a check."
-                          : "Add NextBubble and turn on Allow Full Access in the same visit to Settings.",
+                          : (checks.added ? "Finish the remaining checks or revisit a permission."
+                                          : "Add NextBubble and turn on Allow Full Access in the same visit to Settings."),
                         color: Quiet.stone)
             QuietLink(title: checks.firstUnfinished == .done ? "Review setup" : "Finish setup",
                       detail: "Try the keyboard, check paste or practise sharing a screenshot.", route: .setup)
@@ -279,7 +286,7 @@ struct QuietNeeds: View {
                 Divider()
                 check("Signed in", checks.signedIn, checks.pendingDeletion
                       ? "Account deletion is awaiting confirmation."
-                      : "Sign in with Apple to connect live help.")
+                      : (checks.signedIn ? "Connected with Apple." : "Sign in with Apple to connect live help."))
                 #endif
                 Divider()
                 check("Live help", checks.live, checks.live

@@ -9,6 +9,7 @@ struct OnboardingTour: View {
     var replay = false
     var exit: (() -> Void)? = nil
     let setup: () -> Void
+    var lookAround: (() -> Void)?
     @AppStorage("nextBubbleTourMoment") private var saved = 0
     @State private var replayPage = 0
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -27,13 +28,14 @@ struct OnboardingTour: View {
 
     var body: some View {
         Group {
-            switch page {
-            case 0:
-                Welcome(start: { show(1) }, skip: startSetup, exit: exit)
-            case 6:
-                Recap(setup: startSetup)
-            default:
-                TourLesson(number: page, close: { show(0) }, next: { show(page + 1) })
+            if page == 0 {
+                Welcome(start: { show(1) }, skip: startSetup, exit: exit,
+                        explore: { saved = 0; (exit ?? lookAround)?() })
+            } else {
+                Group {
+                    if page == 6 { Recap(setup: startSetup) }
+                    else { TourLesson(number: page, close: { show(0) }, next: { show(page + 1) }) }
+                }.onboardingSurface()
             }
         }
         .id(page)
@@ -43,7 +45,6 @@ struct OnboardingTour: View {
                 : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity)
         )
         .frame(maxWidth: 580).frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onboardingSurface()
     }
 }
 
@@ -51,127 +52,85 @@ private struct Welcome: View {
     let start: () -> Void
     let skip: () -> Void
     let exit: (() -> Void)?
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @State private var stage = 0
-    @State private var drift = false
+    let explore: () -> Void
+    private enum AfterSample { case setup, practise }
+    @State private var afterSample: AfterSample?
+    @State private var scenario: SampleScenario?
     @State private var practice = false
-    private let idea = "claro! a qué hora quedamos? 🙌"
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        GeometryReader { geo in
-            let roomy = geo.size.height > 800
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 9) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                let arrangement = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                arrangement {
+                    HStack(spacing: 8) {
                         if let exit {
                             Button(action: exit) {
                                 Image(systemName: "xmark").frame(width: 44, height: 44)
-                            }.accessibilityLabel("Close tour").padding(.leading, -12)
+                            }.accessibilityLabel("Close tour")
                         }
-                        TourMark(size: 28, circle: false)
-                        Text("NextBubble").font(Tour.serif(19)).tracking(-0.2)
-                        Spacer(minLength: 0)
-                        Button("Skip to setup", action: skip).font(Tour.body(13.5, .semibold))
-                            .foregroundStyle(Tour.soft).frame(minHeight: 44).accessibilityIdentifier("tour.skip")
+                        QuietBrand()
                     }
-                    demo(roomy: roomy)
-                        .padding(.top, roomy ? 16 : 9)
-                    (Text("Your words. ")
-                        + Text("Your way.").font(Tour.serif(40, italic: true)).foregroundColor(Tour.teal))
-                        .font(Tour.serif(40)).tracking(-0.8).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader).padding(.top, roomy ? 37 : 26)
-                    Text(
-                        "Three messages, your way. Try a tricky conversation, change a suggestion and see how your keyboard can learn from you."
-                    )
-                    .font(Tour.body(15.5)).foregroundStyle(Tour.muted).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true).padding(.top, roomy ? 14 : 9)
-                    Spacer(minLength: roomy ? 26 : 16)
-                    Button("Start my own chat") { practice = true }
-                        .buttonStyle(TourPill()).accessibilityIdentifier("voice.start")
-                    Button("Show me how it works", action: start)
-                        .font(Tour.body(15, .semibold)).frame(maxWidth: .infinity, minHeight: 50)
-                    Text("Or try 5 guided examples offline")
-                        .font(Tour.body(12.5)).foregroundStyle(Tour.soft).frame(maxWidth: .infinity)
+                    Spacer(minLength: 0)
+                    Button("Set up now", action: skip).font(.subheadline.bold()).foregroundStyle(Quiet.muted)
+                        .frame(minHeight: 44).accessibilityIdentifier("tour.skip")
                 }
-                .padding(.horizontal, geo.size.width < 375 ? 16 : 24)
-                .padding(.top, 8).padding(.bottom, 12)
-                .frame(minHeight: geo.size.height)
-            }.scrollIndicators(.hidden)
-        }
-        .sheet(isPresented: $practice) {
-            VoiceStudio(setup: { practice = false; skip() })
-        }
-        .task(id: reduce || voiceOver || practice) {
-            guard !practice else { return }
-            if reduce || voiceOver {
-                stage = 5
-                return
-            }
-            withAnimation(.easeInOut(duration: 2.5).repeatForever(autoreverses: true)) { drift = true }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(1150)) } catch { return }
-                withAnimation(.spring(duration: 0.55, bounce: 0.18)) { stage = (stage + 1) % 7 }
-            }
-        }
-    }
-
-    // Reserve all four footprints so the buttons below the demo never move.
-    private func demo(roomy: Bool) -> some View {
-        VStack(alignment: .leading, spacing: roomy ? 9 : 6) {
-            HStack(spacing: 10) {
-                Text("LU").font(Tour.body(12.5, .bold)).foregroundStyle(Tour.color(0x8E2F52))
-                    .frame(minWidth: 34, minHeight: 34).background(Tour.color(0xF7DCE4), in: Circle())
-                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Lucía").font(Tour.body(14.5, .bold))
-                    Text("in any chat app").font(Tour.body(11.5)).foregroundStyle(Tour.soft)
+                    Text("Know what they mean.").font(.title.bold()).tracking(-0.9)
+                    Text("Say what you mean.").font(Tour.serif(32, italic: true)).foregroundStyle(Quiet.clay)
                 }
-            }
-            Divider()
-            bubble("¿vienes el sábado a la cena? 🎉", mine: false).arrival(stage >= 1, reduce)
-            Label("Are you coming to dinner Saturday?", systemImage: "eye")
-                .font(Tour.serif(14, italic: true)).foregroundStyle(Tour.peach)
-                .arrival(stage >= 2, reduce)
-            Spacer(minLength: 4)
-            ZStack(alignment: .leading) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack {
-                        Text("IDEA 1 OF 3")
-                        Spacer()
-                        Text("SWIPE")
-                    }.font(Tour.body(10.5, .bold)).tracking(0.8).foregroundStyle(Tour.teal)
-                    Text(idea).font(Tour.body(15, .semibold))
-                    Text("Sure! What time are we meeting?").font(Tour.serif(13.5, italic: true)).foregroundStyle(
-                        Tour.peach)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                Text("Try the keyboard in a conversation. Which one feels familiar?")
+                    .font(.body).foregroundStyle(Quiet.muted).lineSpacing(3)
+                VStack(spacing: 10) {
+                    ForEach(SampleScenario.allCases) { scene in
+                        Button { scenario = scene } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                Text(scene.hook).font(.footnote.bold()).foregroundStyle(Quiet.deep)
+                                SampleBubble(line: scene.incoming)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16).padding(.vertical, 14)
+                            .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("preview." + scene.rawValue)
+                    }
                 }
-                .padding(.horizontal, 13).padding(.vertical, 10)
-                .background(Tour.wash, in: RoundedRectangle(cornerRadius: 18))
-                .arrival(stage >= 4, reduce)
-                if stage == 3 { TourDots().padding(12).background(Tour.wash, in: Capsule()) }
+                Text("Fictional chats. No sign-in or permissions. Nothing you type here leaves this preview.")
+                    .font(.footnote).foregroundStyle(Quiet.muted)
+                VStack(alignment: .leading, spacing: 0) {
+                    Button("Just look around first", action: explore).frame(minHeight: 44)
+                    Button("Start my own chat") { practice = true }
+                        .frame(minHeight: 44).accessibilityIdentifier("voice.start")
+                    Button("Show me how it works", action: start).frame(minHeight: 44)
+                        .accessibilityHint("Five guided examples, available offline")
+                }
+                .foregroundStyle(Quiet.deep).font(.subheadline.bold())
             }
-            bubble(idea, mine: true).frame(maxWidth: .infinity, alignment: .trailing).arrival(stage >= 5, reduce)
+            .padding(.horizontal, 18).padding(.vertical, 10)
+            .frame(maxWidth: 570).frame(maxWidth: .infinity)
         }
-        .padding(16).frame(maxWidth: .infinity, minHeight: roomy ? 328 : 288, alignment: .topLeading)
-        .tourCard(28)
-        .overlay(alignment: .bottomTrailing) {
-            ZStack {
-                spark(18)
-                spark(10).offset(x: -24, y: 16)
-            }.offset(x: -12, y: 10)
+        .background(Quiet.paper.ignoresSafeArea()).foregroundStyle(Quiet.ink)
+        .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(item: $scenario, onDismiss: {
+            let action = afterSample
+            afterSample = nil
+            switch action {
+            case .setup: skip()
+            case .practise: practice = true
+            case nil: break
+            }
+        }) { scene in
+            SampleConversation(scene: scene, leave: { scenario = nil },
+                               setup: { afterSample = .setup; scenario = nil },
+                               practise: { afterSample = .practise; scenario = nil })
+                .modifier(ConversationPrivacyCover())
         }
-        .offset(y: drift && !reduce && !voiceOver ? -5 : 0)
-    }
-
-    private func bubble(_ label: String, mine: Bool) -> some View {
-        Text(label).font(Tour.body(15, mine ? .medium : .regular))
-            .foregroundStyle(mine ? Color.white : Tour.ink)
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(
-                mine ? Tour.teal : Tour.bubble,
-                in: UnevenRoundedRectangle(
-                    topLeadingRadius: 20, bottomLeadingRadius: mine ? 20 : 6,
-                    bottomTrailingRadius: mine ? 6 : 20, topTrailingRadius: 20))
+        .sheet(isPresented: $practice) { VoiceStudio(setup: { practice = false; skip() }) }
     }
 }
 

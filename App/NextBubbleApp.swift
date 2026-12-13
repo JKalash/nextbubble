@@ -174,7 +174,11 @@ struct HomeView: View {
     }
 
     private var welcome: some View {
-        OnboardingTour(setup: finishDemo)
+        OnboardingTour(setup: finishDemo, lookAround: {
+            seenDemo = true
+            setupActive = false
+            refresh()
+        })
     }
 
     private var capturePage: some View {

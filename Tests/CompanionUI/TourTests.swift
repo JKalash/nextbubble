@@ -56,7 +56,9 @@ import XCTest
 
     func testWelcomeAndNoor() {
         launch()
-        XCTAssertTrue(app.staticTexts["Sure! What time are we meeting?"].waitForExistence(timeout: 9))
+        XCTAssertTrue(app.buttons["preview.lucia"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["preview.sam"].exists)
+        XCTAssertTrue(app.buttons["preview.dani"].exists)
         shot("TourWelcome")
         app.buttons["Show me how it works"].tap()
         phase("arrive")

@@ -119,7 +119,7 @@ import XCTest
             scene.tap()
         }
         tap("Close practice")
-        tap("Skip to setup")
+        tap("tour.skip")
         tap("Open Settings")
         XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 5))
         companion.activate()
