@@ -31,13 +31,14 @@ test('absolute gates include ties and uncertainty and veto critical errors',()=>
   rows[0].pick='tie'
   assert.equal(score(rows).pass,false)
 })
-test('blind page handles HTML-like messages, persistence, ties, undo and all 30 cases',()=>{
+test('personal review separates preference from editing, preserves earlier picks and hides translation grading',()=>{
   const rows=cases(),results=rows.flatMap(r=>['base','pairs','examples','rewrite'].map(mode=>({
-    id:r.id,mode,answer:r.id===0?'same':mode+'</script>'
+    id:r.id,mode,answer:r.id===16?'same':mode+'</script>'
   })))
   assert.throws(()=>ballot(rows,results.slice(1)))
   const page=ballot(rows,results,n=>n-1)
   assert.equal(page.split('</script>').length,2)
+  assert.doesNotMatch(page,/por dónde|qué quieres|Madrid|Portuguese|Intact|Critical|Did the meaning/)
   const script=page.split('<script>')[1].split('</script>')[0]
   class Element {
     nodes=[]
@@ -49,20 +50,41 @@ test('blind page handles HTML-like messages, persistence, ties, undo and all 30 
   const dom={},saved=new Map()
   function launch(){
     runInNewContext(script,{window:{scrollTo(){}},document:{createElement:()=>new Element(),
-      querySelector:s=>dom[s]??=new Element()},localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)}})
+      querySelector:s=>dom[s]??=new Element()},localStorage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)}})
   }
   const elements=()=>dom['#screen'].all()
   const tap=t=>{const el=elements().find(x=>x.textContent===t&&x.onclick);assert.ok(el&&!el.disabled,t);el.onclick()}
+  const key=script.match(/legacyKey='([^']+)'/)[1]
+  const prior=JSON.stringify({votes:{15:{pick:1,0:'ok',1:'unsure'}},i:16,step:1})
+  saved.set(key,prior)
+  const has=t=>elements().some(x=>x.textContent===t)
+  const choose=j=>elements().filter(x=>x.className==='option')[j].onclick()
   launch()
-  tap('Check meaning');tap('Intact');tap('Next message');launch()
-  assert.equal(dom['#counter'].textContent,'2 / 30')
-  tap('Back');tap('Next message')
-  for(let i=1;i<30;i++){
-    elements().filter(x=>x.className==='option')[1].onclick()
-    tap('Check meaning');tap('Intact')
-    elements().filter(x=>x.textContent==='Intact')[1].onclick()
-    tap(i===29?'Show results':'Next message')
+  assert.ok(has('What would you do with B?'))
+  assert.ok(elements().find(x=>x.textContent==='Next').disabled)
+  tap('Edit a little')
+  choose(0)
+  assert.ok(elements().find(x=>x.textContent==='Next').disabled)
+  choose(1);tap('Edit a little');tap('Next');launch()
+  assert.equal(dom['#counter'].textContent,'English · 2 / 5')
+  tap('Back');tap('Next')
+  tap('Send as is');tap('Next')
+  tap('Neither');tap('Next')
+  tap('Skip this one')
+  choose(0);tap('Rewrite it');tap('See summary')
+  launch()
+  assert.ok(has('Personalised · 1 picked, 0 as is'))
+  assert.ok(has('Default · 1 picked, 0 as is'))
+  assert.ok(has('Send as is · 1'))
+  assert.ok(has('Edit a little · 1'))
+  assert.ok(has('Rewrite it · 1'))
+  assert.ok(has('Neither · 1     Skipped · 1'))
+  tap('Optional · 5 in Arabizi')
+  for(let i=0;i<5;i++){
+    choose(1);tap('Send as is');tap(i===4?'See summary':'Next')
   }
-  launch()
-  assert.ok(elements().some(x=>x.textContent==='29 / 30 worked-example wins'))
+  assert.ok(has('Personalised · 5 picked, 5 as is'))
+  tap('English summary')
+  assert.ok(has('Personalised · 1 picked, 0 as is'))
+  assert.equal(saved.get(key),prior)
 })

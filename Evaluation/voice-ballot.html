@@ -15,19 +15,28 @@ button.option{text-align:left;display:flex;align-items:center;gap:12px;width:100
 button.option strong{color:#075e50;font-size:14px;background:#ddf5ed;border-radius:50%;padding:7px;min-width:34px;text-align:center}
 button:disabled{opacity:.42;cursor:default}.row button{flex:1;padding:9px;font-size:14px;border-radius:14px}
 nav{display:flex;gap:12px;margin:20px auto 12px}.next{flex:1}b{color:#075e50}details{margin:8px auto}summary{cursor:pointer;color:#675d63}#saved{margin-top:12px}
-#examples{font-size:15px;margin-top:8px;color:#075e50}h3{font-size:16px}article p{overflow-wrap:anywhere}
+button.option[aria-pressed=true] strong{background:#fff} .row button{min-width:105px} button:hover:not([aria-pressed=true]):not(.next){border-color:#117663}h3{font-size:16px}article p{overflow-wrap:anywhere}
 </style>
 <main><header>NextBubble <span id="counter"></span></header>
-<progress aria-label="Cases rated" max="30" value="0"></progress>
+<progress aria-label="Cases rated" max="5" value="0"></progress>
 <div id="screen"></div><footer id="saved" aria-live="polite"></footer></main>
 <script>
-/*score*/
-const deck=/*deck*/, key='nextbubble.voice.BALLOT_ID', $=s=>document.querySelector(s), root=$('#screen')
-const grades=['ok','changed','critical','unsure'],labels=['Intact','Changed','Critical','Unsure']
-let i=0,votes=[],step=0
-try{const saved=JSON.parse(localStorage.getItem(key));if(saved){votes=saved.votes;i=saved.i;step=saved.step}}catch{}
+const cards=/*cards*/, legacyKey='nextbubble.voice.BALLOT_ID',key=legacyKey+'.wording',
+ $=s=>document.querySelector(s),root=$('#screen')
+let state={mixed:false,i:0,votes:{}}
+try{
+ const saved=JSON.parse(localStorage.getItem(key))
+ if(saved)state=saved
+ else{
+  const prior=JSON.parse(localStorage.getItem(legacyKey))
+  for(const {index} of cards){
+   const pick=prior?.votes?.[index]?.pick
+   if([0,1,'tie','neither'].includes(pick))state.votes[index]={pick,prior:true}
+  }
+ }
+}catch{}
 function save(){
- try{localStorage.setItem(key,JSON.stringify({votes,i,step}));$('#saved').textContent='Saved in this browser · No network · Only your ratings are stored.'}
+ try{localStorage.setItem(key,JSON.stringify(state));$('#saved').textContent='Saved in this browser · No network · Only your choices are stored.'}
  catch{$('#saved').textContent='Browser storage is off. Keep this page open until you finish.'}
 }
 function add(tag,t='',parent=root){const e=document.createElement(tag);e.textContent=t;parent.append(e);return e}
@@ -36,63 +45,77 @@ function button(label,fn,box=root,cls='',active){
  if(active!==undefined)b.setAttribute('aria-pressed',String(active))
  return b
 }
-function show(next=i,stage=step){i=next;step=stage;save();draw();window.scrollTo(0,0)}
+function show(i,mixed=state.mixed){
+ state.i=i
+ state.mixed=mixed
+ save();draw();window.scrollTo(0,0)
+}
 function draw(){
  root.replaceChildren()
+ const {i,mixed,votes}=state,deck=cards.filter(c=>c.mixed===mixed)
+ const language=mixed?'Arabizi + English':'English'
  $('progress').value=i
- $('#counter').textContent=i===30?'Results':(i+1)+' / 30'
- if(i===30)return results()
- const row=deck[i],vote=votes[i]??={},same=row.options[0]===row.options[1]
- const update=()=>{votes[i]=vote;save();draw()}
+ $('#counter').textContent=language+' · '+(i===deck.length?'Summary':(i+1)+' / '+deck.length)
+ if(i===deck.length)return results(deck)
+ const {intent,options,index}=deck[i],same=options[0]===options[1]
+ const vote=votes[index]??={}
  if(same)vote.pick='tie'
- add('h1',step?'Did the meaning survive?':same?'These came out the same.':'Which would you send?')
- const source=add('article');add('small',row.title+' · Your intention',source);add('h2',row.text,source)
- if(!step){
-   add('small','How this writer texts',source)
-   add('div',row.examples.join('   ·   '),source).id='examples'
-   add('p',same?'This counts as a tie. Check the meaning next.':'Choose for this writer. You’ll grade the meaning separately.')
-   if(same)add('h2',row.options[0])
-   else {
-    row.options.forEach((s,j)=>{
-     const b=button('',()=>{vote.pick=j;update()},root,'option',vote.pick===j)
-     add('strong',j?'B':'A',b);add('span',s,b)
-    })
-    const extra=add('div');extra.className='row'
-    for(const [k,l] of [['tie','Both equally'],['neither','Neither']])button(l,()=>{vote.pick=k;update()},extra,'',vote.pick===k)
-   }
- }else{
-   add('p','Critical means a changed speaker, commitment, deadline, refusal or boundary. Use Unsure if you can’t judge the language.')
-   row.options.slice(0,same?1:2).forEach((opt,j)=>{
-     const box=add('article');add('h2',(same?'':j?'B · ':'A · ')+opt,box)
-     const choices=add('div','',box);choices.className='row'
-     grades.forEach((g,k)=>button(labels[k],()=>{vote[j]=g;if(same)vote[1]=g;update()},choices,'',vote[j]===g))
-   })
+ function pick(value){
+  if(vote.pick!==value)delete vote.edit
+  vote.pick=value
+  vote.prior=false
+  save();draw()
+ }
+ add('h1',same?'Would you send this?':'Which sounds more like you?')
+ const source=add('article')
+ add('small','What you want to say',source)
+ add('h2',intent,source)
+ if(!same){
+  add('p',vote.prior?'Your earlier choice is selected. You can change it.':'Pick the closer one, even if you’d still edit it.')
+  options.forEach((s,j)=>{
+   const b=button('',()=>pick(j),root,'option',vote.pick===j)
+   add('strong',j?'B':'A',b);add('span',s,b)
+  })
+  const extra=add('div');extra.className='row'
+  for(const [k,l] of [['tie','Both equally'],['neither','Neither']])button(l,()=>pick(k),extra,'',vote.pick===k)
+ }else add('h2',options[0])
+ const chosen=[0,1,'tie'].includes(vote.pick)
+ if(chosen){
+  const box=add('article')
+  add('h2',same?'How much would you change?':vote.pick==='tie'?'How much would you change in either?':'What would you do with '+(vote.pick?'B':'A')+'?',box)
+  const row=add('div','',box);row.className='row'
+  for(const [k,l] of [['asIs','Send as is'],['edit','Edit a little'],['rewrite','Rewrite it']]){
+   button(l,()=>{vote.edit=k;vote.prior=false;save();draw()},row,'',vote.edit===k)
+  }
  }
  const nav=add('nav')
- button('Back',()=>step?show(i,0):show(i-1,1),nav).disabled=!step&&!i
- button(step?(i===29?'Show results':'Next message'):'Check meaning',()=>{votes[i]=vote;step?show(i+1,0):show(i,1)},nav,'next').disabled=step?!(vote[0]&&vote[1]):vote.pick===undefined
+ button('Back',()=>i?show(i-1):show(5,false),nav).disabled=!i&&!mixed
+ button(i===deck.length-1?'See summary':'Next',()=>show(i+1),nav,'next').disabled=!(vote.pick==='neither'||(chosen&&vote.edit))
+ button('Skip this one',()=>{votes[index]={pick:'skip'};show(i+1)})
 }
-function results(){
- const graded=deck.map((r,j)=>{
-  const vote=votes[j]
-  return {pick:typeof vote.pick==='number'?(vote.pick===r.a?'pairs':'base'):vote.pick,meaning:vote[r.a]}
+function results(deck){
+ const {votes,mixed}=state
+ add('h1','What you’d actually send')
+ add('p','A closer match can still need editing. These choices only measure wording.')
+ const choices=deck.map(({index,a})=>{
+  const {pick,edit}=votes[index]
+  return {choice:typeof pick==='number'?(a===pick?'personal':'default'):pick,edit}
  })
- const report=score(graded)
- add('h1',report.pass?'The voice test passed.':'Keep the current voice for now.')
- add('p','Worked examples vs the default. You can share the summary below without sharing any messages.')
+ const count=(key,val)=>choices.filter(c=>c[key]===val).length
  const box=add('article')
- add('h2',report.wins+' / 30 worked-example wins',box)
- add('p',graded.filter(g=>g.pick==='base').length+' default wins · '+report.neither+' neither · '+graded.filter(g=>g.pick==='tie').length+' ties',box)
- add('p',report.faithful+' / 30 intact · '+report.critical+' critical errors with worked examples',box)
- add('p','Bar set before the run · 18 wins, 29 intact, zero critical, at most 5 neither.',box)
- add('p','Exploratory versions below were not scored. Local spelling trials apply only to Madrid and Brazilian Portuguese.')
- deck.forEach((r,j)=>{
-  const d=add('details');add('summary',(j+1)+' · '+r.text,d)
-  const block=add('article','',d)
-  const variants=[r.options[1-r.a],r.options[r.a],...r.other]
-  variants.forEach((s,k)=>{add('b',['Default','Worked pairs','Loose examples','Second pass','Worked pairs + spelling'][k],block);add('p',s,block)})
- })
- button('Clear ratings and start over',()=>{if(confirm('Erase your 30 ratings?')){votes=[];show(0,0)}})
+ add('h2',mixed?'Arabizi + English':'English',box)
+ for(const [k,l] of [['asIs','Send as is'],['edit','Edit a little'],['rewrite','Rewrite it']])add('p',l+' · '+count('edit',k),box)
+ add('p','Neither · '+count('choice','neither')+'     Skipped · '+count('choice','skip'),box)
+ add('h2','Which was closer?',box)
+ for(const [k,l] of [['personal','Personalised'],['default','Default']]){
+  const unchanged=choices.filter(c=>c.choice===k&&c.edit==='asIs').length
+  add('p',l+' · '+count('choice',k)+' picked, '+unchanged+' as is',box)
+ }
+ add('p','Both equally · '+count('choice','tie'),box)
+ add('small','That’s it. Translation accuracy is checked separately.')
+ const nav=add('nav')
+ button('Back',()=>show(deck.length-1),nav)
+ button(mixed?'English summary':'Optional · 5 in Arabizi',()=>show(mixed?5:0,!mixed),nav,'next')
 }
 draw()
 </script></html>
