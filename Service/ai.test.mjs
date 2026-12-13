@@ -144,6 +144,24 @@ test('An unavailable regional endpoint never retries on a different host', async
 function sink() {
   return {body:'',setHeader(){},write(data){this.body+=data;return true},end(data){this.body+=data}}
 }
+test('practice distinguishes French fini from first-person Arabizi before authorizing delivery',async()=>{
+  async function send(practice,language,draft,text1) {
+    const request={...input,practice,language,draft,scene:'an old friend'}
+    completion(request)
+    const content=JSON.stringify({text1,meaning1:draft})
+    const res=sink()
+    await forward(Response.json({choices:[{finish_reason:'stop',message:{content}}]}),res,request)
+    return JSON.parse(JSON.parse(res.body).choices[0].message.content).text1
+  }
+  const french='tu peux venir quand tu as fini'
+  assert.equal(await send('translate','fr','you can come when you’re done',french),french)
+  const mixed='you can come quand t’as fini'
+  assert.equal(await send('polish','en',mixed,mixed),mixed)
+  await assert.rejects(send('translate','en','you can stay','fini dal chwe'),/incomplete/)
+  await assert.rejects(send('translate','fr','you can stay','fiyye dal chwe'),/incomplete/)
+  await assert.rejects(send('polish','en','I can come quand tu as fini','quand tu as fini, fik teje'),/incomplete/)
+})
+
 test('Mixed bubbles keep one explanation per reply without forcing the last detected language',()=>{
   const history = ['ma ra7 2e2dar abel l 8', 'commencez sans moi'].map(text=>({speaker:'them',text}))
   for (const kind of ['reply','guidance']) {

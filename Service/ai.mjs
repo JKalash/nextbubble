@@ -88,10 +88,14 @@ export function practiceCompletion(input) {
 }
 // Match Rehearsal.reversesAbility before settling a signed-in practice
 // request. Check only the first ability clause, never the partner's lines.
-function practiceReversesAbility(draft, text) {
+function practiceReversesAbility({draft,practice,language}, text) {
   const subject = draft.toLowerCase().match(/(?<![\p{L}\p{M}\p{N}_])(i can|you can|can you)(?![\p{L}\p{M}\p{N}_])/u)?.[1]
   if (!subject) return false
-  const verb = text.toLowerCase().match(/(?<![\p{L}\p{M}\p{N}_])(fiye|fiyye|fiyyi|fini|fik|fiki|feek)(?![\p{L}\p{M}\p{N}_])/u)?.[1]
+  // French “finished” also appears in mixed-language Polish results.
+  // Leave any subsequent ability in place for the speaker check.
+  const french = practice==='translate' && language==='fr'
+    ? /\bfini\b/gu : /\b(?:ai|as|a|avons|avez|ont|est|aurai|auras|aura)\s+fini\b/gu
+  const verb = text.toLowerCase().replace(french,' ').match(/(?<![\p{L}\p{M}\p{N}_])(fiye|fiyye|fiyyi|fini|fik|fiki|feek)(?![\p{L}\p{M}\p{N}_])/u)?.[1]
   return Boolean(verb) && (subject === 'i can') !== ['fiye','fiyye','fiyyi','fini'].includes(verb)
 }
 
@@ -104,7 +108,7 @@ function practiceResult(value,input) {
        (input.primary!==input.language && input.practice!=='polish' && !present(meaning))) throw incomplete()
     const text=bubble(raw),key=choiceKey(text)
     if ((input.practice==='translate' || input.practice==='polish') &&
-        practiceReversesAbility(input.draft,text)) throw incomplete()
+        practiceReversesAbility(input,text)) throw incomplete()
     if(!present(key) || (input.practice==='ideas' && seen.has(key))) throw incomplete()
     seen.add(key)
     clean['text'+i]=text

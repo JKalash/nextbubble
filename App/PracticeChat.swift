@@ -107,8 +107,13 @@ enum Rehearsal {
 
     // A narrow veto for the observed speaker reversal. The first ability
     // clause can be compared even if later clauses mention the other person.
-    static func reversesAbility(_ draft: String, _ result: String) -> Bool {
-        let input = draft.lowercased(), output = result.lowercased()
+    static func reversesAbility(_ draft: String, _ result: String, translatingToFrench: Bool = false) -> Bool {
+        let input = draft.lowercased()
+        // “Fini” can mean “finished” in French. Polish preserves language
+        // mixing even when the partner speaks a different language. Ignore
+        // only that ambiguous form, then check the next ability if present.
+        let french = translatingToFrench ? #"\bfini\b"# : #"\b(?:ai|as|a|avons|avez|ont|est|aurai|auras|aura)\s+fini\b"#
+        let output = result.lowercased().replacingOccurrences(of: french, with: " ", options: .regularExpression)
         guard let from = input.range(of: #"\b(?:i can|you can|can you)\b"#, options: .regularExpression),
               let to = output.range(of: #"\b(?:fiye|fiyye|fiyyi|fini|fik|fiki|feek)\b"#, options: .regularExpression)
         else { return false }
@@ -138,7 +143,8 @@ enum Rehearsal {
                   text.unicodeScalars.count <= 400, meaning.unicodeScalars.count <= 600,
                   !text.contains(where: \.isNewline),
                   language == base || action == .polish || meaning.hasVisibleText else { throw failure }
-            if (action == .translate || action == .polish) && reversesAbility(draft, text) {
+            if (action == .translate || action == .polish) &&
+                reversesAbility(draft, text, translatingToFrench: action == .translate && language == .fr) {
                 throw TranslateIssue("This may have changed who was speaking. Keep your draft.")
             }
             if action == .polish { text = AIClient.preservePolishStyle(text, draft: draft) }

@@ -851,6 +851,21 @@ struct VoiceChecks {
         check(!Rehearsal.reversesAbility("I can come later", "fiyye eje baaden") &&
                Rehearsal.reversesAbility("you can call later, I cannot", "fiyye te7ke ba3den, ma fiyye"),
               "Keep first person distinct even if a later clause switches speaker")
+        func practiceText(_ action: Rehearsal.Help, _ language: ChatLanguage, _ draft: String, _ text: String) throws -> String? {
+            let json = try JSONSerialization.data(withJSONObject: ["text1":text, "meaning1":draft])
+            let message = ["content":String(decoding: json, as: UTF8.self)]
+            let data = try JSONSerialization.data(withJSONObject: ["choices":[["message":message, "finish_reason":"stop"]]])
+            return try Rehearsal.decode(data, action: action, language: language, base: .en, draft: draft).first?.text
+        }
+        let french = "tu peux venir quand tu as fini"
+        let mixed = "you can come quand t’as fini"
+        check((try? practiceText(.translate, .fr, "you can come when you’re done", french)) == french &&
+              (try? practiceText(.polish, .en, mixed, mixed)) == mixed,
+              "French fini is not a first-person Arabizi ability in practice translation or mixed Polish")
+        check((try? practiceText(.translate, .en, "you can stay", "fini dal chwe")) == nil &&
+              (try? practiceText(.translate, .fr, "you can stay", "fiyye dal chwe")) == nil &&
+              (try? practiceText(.polish, .en, "I can come quand tu as fini", "quand tu as fini, fik teje")) == nil,
+              "Keep checking Arabizi ability even after a French clause")
         var settings = Preferences()
         settings.apiKey = "fixture-only"
         settings.myTexts = "never attach my saved examples"
