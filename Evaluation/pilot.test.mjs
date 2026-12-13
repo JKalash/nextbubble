@@ -6,7 +6,7 @@ import {runInNewContext} from 'node:vm'
 // Use the same offline calculator as the browser.
 const html = readFileSync(new URL('./pilot.html',import.meta.url),'utf8')
 const source = html.split('<script id="math">')[1].split('</script>')[0]
-const estimate = runInNewContext(source+'\nestimate')
+const {estimate,display} = runInNewContext(source+'\n({estimate,display})')
 const sample = {spend:30,days:10,insertions:60,users:10000,paid:500,
   freeCost:0.1,paidCost:1.1,fixed:100,net:4,introRequests:0,introCost:0}
 
@@ -53,4 +53,21 @@ test('sponsored requests reduce the monthly balance once, including trials that 
                        {introRequests:undefined},{introCost:undefined}]) {
     assert.throws(()=>estimate({...cohort,...change}))
   }
+})
+
+test('nonzero provider costs stay visible even below the usual display precision',()=>{
+  const result=estimate({...sample,spend:0.000001,insertions:300,days:3})
+  assert.notEqual(display(result.perInsertion,8),display(0,8))
+  assert.notEqual(display(result.dailyCost,6),display(0,6))
+  assert.equal(display(0.5,8),display(0.5,2))
+})
+test('zero fixed costs cannot make loss-making upgrades sustainable',()=>{
+  const row={...sample,freeCost:0,fixed:0,net:1,paidCost:2}
+  const result=estimate(row)
+  assert.equal(result.needed,0)
+  assert.equal(result.onlyZeroBreaksEven,true)
+  assert.equal(result.balance,-500)
+  assert.equal(estimate({...row,paid:0}).onlyZeroBreaksEven,true)
+  assert.equal(estimate({...row,paidCost:1}).onlyZeroBreaksEven,false)
+  assert.equal(estimate({...row,paidCost:0}).onlyZeroBreaksEven,false)
 })

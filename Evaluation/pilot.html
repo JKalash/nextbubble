@@ -34,9 +34,10 @@ fieldset p{font-size:14px;margin:0 0 10px}
 <p>Use the same testers and dates for both totals. Include guidance, translations and failed calls. Exclude sponsored practice here.</p>
 <label>Days measured <input id="days" type="number" min="1"></label>
 <label>Provider spend <input id="spend" type="number" min="0" step="any"></label>
-<label>Suggestions inserted <input id="insertions" type="number" min="0"></label>
+<label>Reply insertions <input id="insertions" type="number" min="0"></label>
 <output aria-live="polite"></output>
-<p>Use the change in “Inserted” under Privacy and data for testers who opted in. The keyboard counts a suggestion when it sees the text in the draft. A slow app may hide an insertion. Someone may edit or discard it, and leaving a message unanswered can be the right choice.</p>
+<p>Use the change in “Inserted” under Privacy and data for testers who opted in. This counts live reply choices the keyboard saw enter a draft. A slow app may hide an insertion. Count it once, even if it was edited or discarded. Never add edit counts or language previews.</p>
+<p>This measures cost per observed reply insertion. A useful translation, advice or decision to leave a message unanswered can help without an insertion. The keyboard cannot tell whether a message was sent.</p>
 <h2>What about free practice?</h2>
 <p>Divide actual sponsored spend by reserved requests for the same dates. Use that average and your expected monthly requests in Free introductions. Leave both at zero if it’s off.</p>
 <p>The pilot allows up to 12 requests per installation in 30 days. Each request can cost a different amount.</p>
@@ -85,13 +86,18 @@ function scenario({users,paid,freeCost,paidCost,fixed,net,introRequests,introCos
   const gain=micros(net)-micros(paidCost)+micros(freeCost)
   const minimum=base===0n ? 0n : gain<=0n ? null : (base+gain-1n)/gain
   return {balance:Number(subscribers*gain-base)/1e6,introSpend:Number(introductory)/1e6,
-    needed:minimum===null||minimum>active ? null : Number(minimum)}
+    needed:minimum===null||minimum>active ? null : Number(minimum),
+    onlyZeroBreaksEven:base===0n && gain<0n}
+}
+// Per-insertion and daily spend can be smaller than the input precision.
+function display(n,places=2){
+  const tiny=n!==0 && Math.abs(n)<10**-places
+  return n.toLocaleString(undefined,tiny ? {maximumSignificantDigits:3} : {maximumFractionDigits:places})
 }
 function estimate(row){return {...observed(row),...scenario(row)}}
 </script>
 <script>
 const byId=id=>document.getElementById(id)
-const display=(n,places=2)=>n.toLocaleString(undefined,{maximumFractionDigits:places})
 function draw(id,read){
   const panel=byId(id), output=panel.querySelector('output')
   const inputs=[...panel.querySelectorAll('input')]
@@ -106,8 +112,9 @@ function refresh(){
     return 'Provider cost per insertion<strong>'+(perInsertion===null?'No insertions yet':display(perInsertion,8))+'</strong>'+display(dailyCost,6)+' per day across the pilot'
   })
   draw('scenario',data=>{
-    const {needed,balance,introSpend}=scenario(data)
-    const threshold=needed===null?'Even 100% paid would fall short.':
+    const {needed,balance,introSpend,onlyZeroBreaksEven}=scenario(data)
+    const threshold=onlyZeroBreaksEven?'Only zero subscribers break even. Each paid user costs more than their net proceeds.':
+      needed===null?'Even 100% paid would fall short.':
       'Minimum to cover costs at this audience size → '+display(needed)+' paying users ('+display(needed*100/data.users,3)+'%)'
     return 'Monthly balance<strong>'+display(balance,6)+'</strong>Includes '+display(introSpend,6)+' for free introductions.<br>'+threshold
   })
