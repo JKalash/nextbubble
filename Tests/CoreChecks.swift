@@ -313,8 +313,9 @@ struct CoreChecks {
         saved.add(.me, "claro, ¿dónde?", language: .es)
         check(ChatThread.transcript(saved.thread.turns) == "Them: ¿Te apetece algo?\nMe: claro, ¿dónde?",
               "Transcript identifies both speakers")
-        saved.add(.me, String(repeating: "a", count: 5_000), language: .en)
-        check(saved.thread.turns.last?.text.count == ChatThread.maxTextLength, "Very long saved messages are trimmed")
+        let long = String(repeating: "a", count: 5_000) + " actually I can’t"
+        saved.add(.me, long, language: .en)
+        check(saved.thread.turns.last?.text == long, "A long saved message keeps the correction at its end")
         for index in 0...100 { saved.add(.them, "m\(index)", language: nil) }
         check(saved.thread.turns.count == 100 && saved.thread.turns.first?.text == "m1"
               && saved.thread.turns.last?.text == "m100", "Saved context retains the 100 latest turns in order")

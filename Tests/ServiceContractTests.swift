@@ -174,6 +174,39 @@ final class ServiceContractTests: XCTestCase {
         XCTAssertEqual(conversation.coaching?.nextMove,"guidance")
     }
 
+    func testLongCorrectionsSurviveStorageAndReachReplyAndGuidanceIntact() async throws {
+        let challenge: Challenge = try await LiveService.call("challenge")
+        let login: Login = try await LiveService.call("sign-in",data:["nonce":challenge.nonce,"code":"synthetic-long"])
+        let current = LiveSession(token:login.token,account:login.account,host:LiveService.host,consent:true)
+        try current.save()
+        defer {
+            try? Vault.eraseAccountData(host:current.host,id:login.account.accountID)
+            try? current.remove()
+        }
+        let store = SavedChatStore.keychain
+        let saved = SavedChat(name:"Work")
+        try store.save(saved)
+        _ = try store.append(id:saved.id,speaker:.me,text:"older context",language:.en)
+        let prefix = String(repeating:"👍🏽", count:2_995)
+        for ending in ["Monday 5pm", "Friday 5pm", "Friday 7pm"] {
+            _ = try store.append(id:saved.id,speaker:.them,text:prefix + ending,language:.en)
+        }
+        let read = try XCTUnwrap(store.load(id:saved.id))
+        let latest = prefix + "Friday 8pm"
+        let context = AIClient.ReplyContext(read.thread,language:.en,latest:latest)
+        XCTAssertEqual(context.turns.count,4)
+        XCTAssertEqual(context.omitted,1)
+        XCTAssertEqual(context.turns.reduce(0) { $0 + $1.text.unicodeScalars.count },24_000)
+        var client = AIClient(settings:Preferences(preferredLanguages:["en"]))
+        client.approvedChat = read
+        for guidance in [false,true] {
+            let result = try await client.coaching(context,language:.en,thinkFirst:true,guidance:guidance)
+            XCTAssertEqual(result.read,"Friday 8pm")
+            XCTAssertEqual(result.nextMove,guidance ? "guidance" : "reply")
+        }
+        XCTAssertEqual(try store.load(id:saved.id)?.thread.turns.last?.text.suffix(10),"Friday 7pm")
+    }
+
     func testExcludedQuestionStaysOutOfHostedReplyAndGuidance() async throws {
         let challenge: Challenge = try await LiveService.call("challenge")
         let login: Login = try await LiveService.call("sign-in",data:["nonce":challenge.nonce,"code":"synthetic-gap"])

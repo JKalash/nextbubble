@@ -26,6 +26,7 @@ const identity = {
       return {subject:'interrupted-stream',refreshToken:'test'}
     }
     if (code === 'synthetic-wording') return {subject:'wording',refreshToken:'test'}
+    if (code === 'synthetic-long') return {subject:'long-messages',refreshToken:'test'}
     if (code === 'synthetic-gap') return {subject:'gap',refreshToken:'test'}
     if (code === 'synthetic-mixed') return {subject:'mixed-bubbles',refreshToken:'test'}
     if (code === 'synthetic-last-use') return {subject:'last-use',refreshToken:'test'}
@@ -76,6 +77,14 @@ async function generate(body, signal) {
       : input.examples.length ? 'General only' : input.personal.length ? 'Personal only' : 'No examples'
     const content = JSON.stringify({read,next_move:input.kind,
       replies:['Let me check','What time?','I can’t'].map(reply=>({style:'short',reply,meaning:''}))})
+    return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
+  }
+  if (input.history.at(-1)?.text.endsWith('Friday 8pm')) {
+    const expected = ['Monday 5pm','Friday 5pm','Friday 7pm','Friday 8pm']
+    if (input.history.length !== expected.length || input.history.some((turn,i)=>
+      turn.speaker !== 'them' || turn.text !== '👍🏽'.repeat(2995) + expected[i])) throw Error()
+    const content = JSON.stringify({read:expected.at(-1),next_move:input.kind,
+      replies:['Let me check','Where on Friday?','I can’t at eight'].map(reply=>({style:'short',reply,meaning:''}))})
     return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
   }
   if (input.history.at(-1)?.text === 'I can bring it') {

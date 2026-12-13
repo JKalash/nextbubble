@@ -45,6 +45,7 @@ import Foundation
             precondition(!String(decoding: body, as: UTF8.self).contains("excluded"))
         }
         try checkSplitWording()
+        try checkReviewedMessageBudget()
         let plain = client.hostedInput(kind: "translation", language: .en, includeVoice: false)
         precondition(plain["personal"] == nil && plain["examples"] == nil)
         settings.myTexts = "ok\nAPI key:\nfictional\nsee u there"
@@ -56,6 +57,24 @@ import Foundation
         let heavy = AIClient(settings: settings, voice: nil).hostedInput(kind: "reply", language: .fr)
         precondition(heavy["examples"] as? [String] == Array(lines.prefix(10)))
         print("Hosted inputs passed for replies, guidance, incoming translation and outgoing drafts")
+    }
+
+    static func checkReviewedMessageBudget() throws {
+        // Each family has seven Unicode scalars but occupies one character.
+        let row = String(repeating:"👩‍👩‍👧‍👦", count:570) + " after 8pm"
+        precondition(row.unicodeScalars.count == 4_000)
+        var shot = ChatCapture(title:"Plans", lines:(0..<7).map { _ in
+            .init(speaker:.them,text:row)
+        })
+        precondition((try? shot.reviewedForKeyboard()) == nil)
+        shot.lines[0].speaker = .unknown
+        let accepted = try shot.reviewedForKeyboard()
+        let context = AIClient.ReplyContext(accepted.thread,language:.en)
+        precondition(context.turns.count == 6 && context.omitted == 0)
+        precondition(context.turns.allSatisfy { $0.text == row })
+        shot.lines[1].text = String(repeating:"a" + String(repeating:"\u{0301}",count:10), count:550)
+        precondition((try? shot.reviewedForKeyboard()) == nil)
+        print("Review requires all included messages to fit without clipping")
     }
 
     static func checkSplitWording() throws {

@@ -118,6 +118,38 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertNil(LiveSession.current())
     }
 
+    func testSavedMessagesKeepTheirEndingsAndRejectOversizedEditsAtomically() throws {
+        let session = fixture(consent:true)
+        try session.save()
+        defer {
+            try? Vault.eraseAccountData(host:session.host,id:session.account.accountID)
+            try? session.remove()
+        }
+        let store = SavedChatStore.keychain
+        let saved = SavedChat(name:"Plans")
+        try store.save(saved)
+        let common = String(repeating:"👍🏽", count:2_990)
+        let original = common + "Only after 6 tonight"
+        let revised = common + "Actually after 8"
+        XCTAssertEqual(original.unicodeScalars.count,6_000)
+        _ = try store.append(id:saved.id,speaker:.them,text:original,language:.en)
+        let first = try XCTUnwrap(store.load(id:saved.id))
+        XCTAssertEqual(first.thread.turns.first?.text.unicodeScalars.count,6_000)
+        XCTAssertTrue(first.thread.turns.first?.text.hasSuffix("Only after 6 tonight") == true)
+        let preview = AIClient.ReplyContext(first.thread,language:.en,latest:revised)
+        XCTAssertEqual(preview.turns.count,2)
+        _ = try store.append(id:saved.id,speaker:.them,text:revised,language:.en)
+        _ = try store.append(id:saved.id,speaker:.them,text:revised,language:.en)
+        let stored = try XCTUnwrap(store.load(id:saved.id))
+        XCTAssertEqual(stored.thread.turns.count,2)
+        XCTAssertTrue(stored.thread.turns.last?.text.hasSuffix("Actually after 8") == true)
+        let same = AIClient.ReplyContext(stored.thread,language:.en,latest:revised)
+        XCTAssertEqual(same.turns.count,2)
+        XCTAssertEqual(same.omitted,0)
+        XCTAssertThrowsError(try store.append(id:saved.id,speaker:.me,text:original+"!",language:.en))
+        XCTAssertTrue(try store.load(id:saved.id) == stored)
+    }
+
     func testOnlyApprovedExamplesAndNoPersonalBank() throws {
         var settings = Preferences()
         settings.myTexts = "sure\nabc@example.com"

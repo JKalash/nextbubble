@@ -185,7 +185,7 @@ struct AIClient {
             }
             if let latest {
                 var gapBefore: Bool?
-                if turns.last?.speaker == .them, turns.last?.text == String(latest.prefix(ChatThread.maxTextLength)) {
+                if turns.last?.speaker == .them, turns.last?.text == latest {
                     gapBefore = turns.removeLast().gapBefore
                 } else {
                     total += 1
@@ -193,7 +193,7 @@ struct AIClient {
                 turns.append(Turn(speaker: .them, text: latest, language: language, at: Date(), gapBefore: gapBefore))
             }
             var history: [Turn] = []
-            var remaining = 24_000
+            var remaining = ChatThread.maxContextLength
             for turn in turns.suffix(turnLimit).reversed() {
                 let length = turn.text.unicodeScalars.count
                 guard length <= remaining else { break }
@@ -234,7 +234,7 @@ struct AIClient {
             guard turns.allSatisfy(\.text.hasVisibleText) else {
                 throw TranslateIssue("Remove the empty message and try again.", retryable: false)
             }
-            guard !turns.contains(where: { $0.text.unicodeScalars.count > 6_000 }) else {
+            guard !turns.contains(where: { $0.text.unicodeScalars.count > ChatThread.maxTextLength }) else {
                 throw TranslateIssue("Select a shorter message.")
             }
         }
@@ -350,7 +350,7 @@ struct AIClient {
         guard text.hasVisibleText else {
             throw TranslateIssue("Copy a message or enter some text first.")
         }
-        guard text.unicodeScalars.count <= 6000 else { throw TranslateIssue("Select a shorter message (up to 6,000 characters).", retryable: false) }
+        guard text.unicodeScalars.count <= ChatThread.maxTextLength else { throw TranslateIssue("Select a shorter message (up to 6,000 characters).", retryable: false) }
         try validateKey()
     }
 

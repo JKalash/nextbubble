@@ -157,11 +157,17 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         var checked = self
         if let name { checked.title = Self.cleanTitle(name) }
         checked.lines.removeAll { $0.speaker == .unknown }
+        var remaining = ChatThread.maxContextLength
         for index in checked.lines.indices {
             let text = checked.lines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { throw TranslateIssue("Edit or exclude the empty message.") }
             guard text.count <= Self.maxLineLength else {
                 throw TranslateIssue("Shorten each message to \(Self.maxLineLength) characters or fewer.")
+            }
+            if let issue = ChatThread.messageIssue(text) { throw TranslateIssue(issue) }
+            remaining -= text.unicodeScalars.count
+            guard remaining >= 0 else {
+                throw TranslateIssue("Shorten or exclude a message so the entire reviewed exchange fits.")
             }
             checked.lines[index].text = text
         }

@@ -20,13 +20,24 @@ struct ChatThread: Codable, Equatable {
     private(set) var updated = Date.distantPast
 
     static let maxTurns = 100
-    static let maxTextLength = 1200
+    // Use the provider's Unicode scalar limits. Drop whole old turns only
+    // when assembling a request. Never remove the ending of a saved message.
+    static let maxTextLength = 6_000
+    static let maxContextLength = 24_000
+
+    static func messageIssue(_ text: String) -> String? {
+        guard text.hasVisibleText else { return "Enter a visible message." }
+        guard text.unicodeScalars.count <= maxTextLength else {
+            return "This message is too long. Shorten it or save it in parts. The limit is 6,000 characters, and some emoji count as several."
+        }
+        return nil
+    }
 
     var isEmpty: Bool { turns.isEmpty }
 
     mutating func add(_ speaker: Turn.Speaker, _ raw: String, language: ChatLanguage?, now: Date = Date(),
                       deduplicate: Bool = true, followsIncoming: Bool = false, gapBefore: Bool = false) {
-        let text = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxTextLength))
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         updated = max(updated, now)
         // Copying the same bubble twice, or reversing a translation, shouldn't duplicate it.
@@ -211,12 +222,17 @@ struct SavedChatStore {
     /// Returns false if this exact capture was already imported.
     @discardableResult
     func save(_ chat: SavedChat) throws -> Bool {
-        try Vault.insertRevisioned(chat, account: chat.id.uuidString, service: service)
+        for turn in chat.thread.turns {
+            if let issue = ChatThread.messageIssue(turn.text) { throw TranslateIssue(issue) }
+        }
+        return try Vault.insertRevisioned(chat, account: chat.id.uuidString, service: service)
     }
 
     func append(id: UUID, speaker: Turn.Speaker, text: String, language: ChatLanguage?) throws -> SavedChat {
-        try mutate(id: id) { chat in
-            chat.add(speaker, text, language: language)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let issue = ChatThread.messageIssue(trimmed) { throw TranslateIssue(issue) }
+        return try mutate(id: id) { chat in
+            chat.add(speaker, trimmed, language: language)
         }.chat
     }
 
@@ -247,6 +263,9 @@ struct SavedChatStore {
 
     func continueChat(id: UUID, with capture: ChatCapture,
                       expected: SavedChat? = nil) throws -> (chat: SavedChat, continuation: CaptureContinuation) {
+        for turn in capture.thread.turns {
+            if let issue = ChatThread.messageIssue(turn.text) { throw TranslateIssue(issue) }
+        }
         let updated = try mutate(id: id) { chat in
             if let expected, expected != chat {
                 throw TranslateIssue("The saved conversation changed. Review the screenshot and choose the chat again.")
