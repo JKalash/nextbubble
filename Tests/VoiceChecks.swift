@@ -355,6 +355,14 @@ struct VoiceChecks {
         for text in ["", "code: 9999", "see https://example.com", "me@example.org", "passcode 123456", "call +34612345678"] {
             check(DraftStyle(text) == nil,"Skip sensitive or empty drafts")
         }
+        let edited = StyleEdit("Que haces mañana?")!
+        check(edited.match("q haces mañana?")?.shorthand == true, "Abbreviation edits count")
+        check(edited.match("q haces hoy?") == nil && edited.match("Que haces mañana?") == nil,
+              "Changes of intent and unedited model output teach nothing")
+        check(StyleEdit("meet at 6.30")?.match("meet at 630") == nil, "Preserve internal punctuation")
+        var changes = TypingStyle()
+        for _ in 0..<3 { changes.recordEdit(from: edited.before, to: edited.match("q haces mañana?")!) }
+        check(changes.cues == [.lowercase,.shorthand], "Only changed traits vote")
         check(DraftStyle("ma3 mum")?.arabizi == true, "Recognized Arabizi is eligible")
         for _ in 0..<72 { style.record(DraftStyle("I tend to write a longer sentence these days.")!) }
         check(style.cues.contains(.sentenceCase) && style.cues.contains(.periods) && !style.cues.contains(.brief),

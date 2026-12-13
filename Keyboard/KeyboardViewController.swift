@@ -511,12 +511,14 @@ final class KeyboardState: ObservableObject {
     private var styleOwner: Vault.CaptureContext?
     private var styleDocument: UUID?
     private var stylePending = false
+    private var styleEdit: StyleEdit?
     private var styleJob: Task<Void, Never>?
 
     private func stopObservingDraft() {
         styleJob?.cancel()
         styleJob = nil
         styleDocument = nil
+        styleEdit = nil
         stylePending = false
     }
 
@@ -551,8 +553,13 @@ final class KeyboardState: ObservableObject {
         guard stylePending, canObserveDraft, let grant = styleGrant, let scope = styleOwner,
               let field = draftAnchor, field.document == styleDocument,
               let sample = DraftStyle(field.source) else { return }
+        let baseline = styleEdit
+        if let baseline, baseline.match(field.source) == nil { return }
         Task.detached(priority: .utility) {
-            _ = try? TypingStyle.update(owner: scope, permission: grant) { $0.record(sample) }
+            _ = try? TypingStyle.update(owner: scope, permission: grant) {
+                if let baseline { $0.recordEdit(from: baseline.before, to: sample) }
+                else { $0.record(sample) }
+            }
         }
     }
 
@@ -566,6 +573,12 @@ final class KeyboardState: ObservableObject {
             stopObservingDraft()
             if owner?.textDocumentProxy.hasText == false { styleDocument = field.document }
             return
+        }
+        if key != nil, let previous = draftAnchor, previous == undoAnchor,
+           let receipt = undoEdit, receipt.inserted == previous.before,
+           receipt.after?.isEmpty != false, let baseline = StyleEdit(receipt.inserted) {
+            styleDocument = previous.document
+            styleEdit = baseline
         }
         guard field.document == styleDocument, let previous = draftAnchor,
               previous.document == field.document, !previous.hasSelection else {

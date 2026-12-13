@@ -138,6 +138,26 @@ private final class SelectionAI: URLProtocol {
 }
 
 final class SelectionTests: XCTestCase {
+    @MainActor func testOnlyVerifiedStyleEditsTeachFromAnInsertion() async throws {
+        let owner = try Vault.captureContext()
+        let old = try TypingStyle.load()
+        defer { _ = try? TypingStyle.update(owner: owner) { $0 = old } }
+        try TypingStyle.update(owner: owner) { $0 = TypingStyle(); $0.setEnabled(true) }
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.host.proxy.field.text = "Can we meet tomorrow?"
+        f.state.sync()
+        f.state.prepareDraft(polish: false, to: .es)
+        try await f.settle { f.state.outgoing.finished }
+        f.state.useDraftTranslation()
+        try await f.settle { f.state.hasUndo && !f.state.editing }
+        XCTAssertEqual(try TypingStyle.load().samples, 0)
+        f.state.type("?")
+        f.host.proxy.field.text = ""
+        f.state.sync()
+        try await f.settle { (try? TypingStyle.load().samples) == 1 }
+    }
+
     @MainActor func testOrdinaryTypingFeedsOnlyAggregateStyleAndRespectsRevocation() async throws {
         let context = try Vault.captureContext()
         let old = try TypingStyle.load()

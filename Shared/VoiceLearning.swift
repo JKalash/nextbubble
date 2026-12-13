@@ -160,6 +160,39 @@ struct DraftStyle: Sendable {
     }
 }
 
+/// Session-only comparison. Do not retain text or reward unchanged model traits.
+/// Match words, digits and internal punctuation conservatively. A different day,
+/// amount, negation or question is not evidence about someone's style.
+struct StyleEdit: Sendable {
+    let before: DraftStyle
+    private let signature: Int
+    init?(_ text: String) {
+        guard let sample = DraftStyle(text) else { return nil }
+        before = sample
+        signature = Self.signature(text)
+    }
+    private static func signature(_ text: String) -> Int {
+        let words = text.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "¿¡. !"))
+            .replacingOccurrences(of: #"\?+$"#, with: "?", options: .regularExpression)
+            .split(whereSeparator: \.isWhitespace).map { word -> String in
+                switch word {
+                case "you", "u": return "you"
+                case "que", "q": return "que"
+                case "você", "vc": return "você"
+                case "please", "pls": return "please"
+                default: return String(word)
+                }
+            }
+        return words.hashValue
+    }
+    func match(_ text: String) -> DraftStyle? {
+        guard Self.signature(text) == signature, let after = DraftStyle(text),
+              before.lowercase != after.lowercase || before.period != after.period ||
+              before.shorthand != after.shorthand || before.emphatic != after.emphatic else { return nil }
+        return after
+    }
+}
+
 struct TypingStyle: Codable, Equatable, Sendable {
     // Invalidates pending work when paused, reset or re-enabled.
     private(set) var permission: UUID?
@@ -193,7 +226,19 @@ struct TypingStyle: Codable, Equatable, Sendable {
         samples = min(999_999, samples + 1)
     }
 
+    mutating func recordEdit(from before: DraftStyle, to after: DraftStyle) {
+        // Each correction has twice the weight of an ordinary observation.
+        for _ in 0..<2 {
+            if before.lowercase != after.lowercase { lower.add(after.lowercase) }
+            if before.period != after.period { period.add(after.period) }
+            if before.shorthand != after.shorthand { shorthand.add(after.shorthand) }
+            if before.emphatic != after.emphatic { emphatic.add(after.emphatic) }
+        }
+        samples = min(999_999, samples + 1)
+    }
+
     var cues: [WritingCue] {
+        guard samples >= 3 else { return [] }
         var result: [WritingCue] = []
         if lower.high { result.append(.lowercase) }
         if lower.low { result.append(.sentenceCase) }
