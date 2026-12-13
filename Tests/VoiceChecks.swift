@@ -459,6 +459,36 @@ struct VoiceChecks {
         }
         check(spanish.spellings(language:.es,mixed:false) == [.init(from:"por qué",to:"xq")],
               "A two-word spelling cannot also teach a change to its last word")
+        var phrases = EditMemory()
+        phrases.setEnabled(true)
+        phrases.learn(pair("I don't know yet, what about you?", "idk yet, wbu?")!)
+        phrases.learn(pair("I don’t know either, what about you?", "idk either wbu?")!)
+        let fresh = "i don’t know, what about you?"
+        check(phrases.styled(fresh, language:.en, mixed:false) == "idk, wbu?",
+              "New messages use repeated phrase edits even across apostrophe styles")
+        check(phrases.styled("I don't know yet", language:.en, mixed:false) == "Idk yet" &&
+              phrases.styled("I DON'T KNOW", language:.en, mixed:false) == "I DON'T KNOW",
+              "Capitals and emphasis survive abbreviated first-person phrases")
+        check(phrases.styled("i don't know, what about yours?", language:.en, mixed:false) == "idk, what about yours?" &&
+              phrases.styled(fresh, language:.en, mixed:true) == fresh,
+              "Phrase matches cannot consume a longer word or cross into another language profile")
+        phrases.learn(pair("idk yet", "i don’t know yet")!)
+        check(phrases.styled(fresh, language:.en, mixed:false) == "i don’t know, wbu?",
+              "An expanded phrase retires only that shortcut")
+        phrases.remove(phrases.pairs.last!.id)
+        check(phrases.styled(fresh, language:.en, mixed:false) == fresh,
+              "Deleting a distinct supporting edit removes the shortcut")
+        var requests = EditMemory()
+        requests.setEnabled(true)
+        for word in ["espera","ven"] {
+            requests.learn(EditMemory.Pair(source:.polish,language:.es,before:word+" por favor",after:word+" porfa")!)
+        }
+        check(requests.styled("avisa por favor",language:.es,mixed:false) == "avisa porfa" &&
+              requests.styled("avisa por favor",language:.pt,mixed:false) == "avisa por favor",
+              "Local phrase edits stay in the language that taught them")
+        requests.setEnabled(false)
+        check(requests.styled("avisa por favor",language:.es,mixed:false) == "avisa por favor",
+              "Pausing stops local phrase changes")
         var reactions = EditMemory()
         reactions.setEnabled(true)
         func emojiCues(_ state: EditMemory) -> [WritingCue] {

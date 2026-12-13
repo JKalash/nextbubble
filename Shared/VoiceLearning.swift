@@ -529,7 +529,11 @@ struct EditMemory: Codable, Equatable, Sendable {
     struct Spelling: Equatable {
         let from: String
         let to: String
-        var pattern: String { #"(?<![\p{L}\p{M}'’_-])"# + from + #"(?![\p{L}\p{M}'’_-])"# }
+        var pattern: String {
+            let phrase = NSRegularExpression.escapedPattern(for: from)
+                .replacingOccurrences(of: "'", with: "['’]")
+            return #"(?<![\p{L}\p{M}'’_-])"# + phrase + #"(?![\p{L}\p{M}'’_-])"#
+        }
     }
 
     // Settings and the local formatter use exactly the same evidence.
@@ -538,8 +542,12 @@ struct EditMemory: Codable, Equatable, Sendable {
         if mixed { forms = [("shway","chwe"), ("habibi","hbb"), ("bokra","bkra")] }
         else {
             switch language {
-            case .en: forms = [("let me","lemme"), ("please","pls"), ("by the way","btw"), ("to be honest","tbh")]
-            case .es: forms = [("por qué","xq"), ("qué","q")]
+            case .en: forms = [
+                ("let me","lemme"), ("please","pls"), ("by the way","btw"), ("to be honest","tbh"),
+                ("what about you","wbu"), ("i don't know","idk"), ("right now","rn"), ("talk to you later","ttyl")
+            ]
+            case .es: forms = [("por qué","xq"), ("qué","q"), ("por favor","porfa"), ("también","tmb")]
+            case .fr: forms = [("s'il te plaît","stp"), ("merci","mrc")]
             case .pt: forms = [("você","vc"), ("hoje","hj")]
             default: return []
             }
@@ -550,7 +558,8 @@ struct EditMemory: Codable, Equatable, Sendable {
         // changes in order, and require every changed word to be accounted
         // for by an approved form. A rewrite cannot teach arbitrary tokens.
         func tokens(_ text: String) -> [Substring] {
-            text.lowercased().split { $0.isWhitespace || ",.?!¿¡…".contains($0) }
+            text.lowercased().replacingOccurrences(of: "’", with: "'")
+                .split { $0.isWhitespace || ",.?!¿¡…".contains($0) }
         }
         let rules = forms.map { (words: tokens($0.0), short: Substring($0.1)) }
         var observations = [Int: Set<[Substring]>]()
