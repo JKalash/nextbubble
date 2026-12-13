@@ -40,7 +40,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
   const authorization = digest('Bearer '+config.webhookKey)
   // Allocate a strictly ordered attempt before network I/O. A slower response
   // cannot undo a later completed verification (e.g. refund or transfer).
-  async function check({customer,profile,periodic=false}, signal) {
+  async function check({customer,profile,periodic=false}, signal, background) {
     // Update and claim work atomically. The second replica re-evaluates the
     // cooldown after acquiring the row lock. No lock is held for network I/O.
     const {rows:[owner]} = await pool.query(`UPDATE rc_access
@@ -49,12 +49,21 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
         (NOT $3::boolean OR (subscription IS NOT NULL AND attempted_at < statement_timestamp()-interval '15 seconds'
         AND (checked_at < statement_timestamp()-interval '2 minutes'
           OR (expires_at<=statement_timestamp() AND checked_at<expires_at))))
-      RETURNING customer,attempt,attempted_at`,[profile,customer,periodic])
+      RETURNING customer,attempt,attempted_at,
+        expires_at > clock_timestamp() AND checked_at > clock_timestamp()-interval '5 minutes' AS active`,[profile,customer,periodic])
     if (!owner) {
       if (profile && !periodic) throw unavailable()
       return
     }
-    customer = owner.customer
+    const task = verify(owner,signal,periodic)
+    // Only the assist route may defer a routine check. Reservation still
+    // enforces both deadlines independently, even during a provider outage.
+    if (periodic && owner.active && background) background(task)
+    else await task
+  }
+
+  async function verify(owner,signal,periodic) {
+    const {customer}=owner
     const verified = await lookup(customer,signal,periodic)
     signal.throwIfAborted()
     if (verified === undefined) throw unavailable()
@@ -92,10 +101,10 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       return {billingCustomerID:customer, billingVerificationPending:row.known && !active ? true : undefined,
         revenueCat:active ? {plan,period,renews,expiresAt} : undefined}
     },
-    async refresh(profile,explicit=false) {
+    async refresh(profile,explicit=false,background) {
       // No request to RevenueCat for ordinary free users. Recheck previously
       // verified subscriptions periodically and on crossing a renewal.
-      await check({profile,periodic:!explicit},AbortSignal.timeout(8000))
+      await check({profile,periodic:!explicit},AbortSignal.timeout(8000),background)
     },
     authenticate(header) {
       if (typeof header!=='string' || !timingSafeEqual(authorization,digest(header))) {

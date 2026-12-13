@@ -163,6 +163,40 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     assert.equal((await db.status(token)).revenueCat.period,'grace')
     assert.equal((await db.status(token)).billingVerificationPending,undefined)
   })
+  await t.test('a valid grant delivers a reply before a stalled recheck and drains the late refund',async()=>{
+    const stall=Promise.withResolvers()
+    const content=JSON.stringify({read:'Invitation',next_move:'Decide',
+      replies:['let me check','sounds good','no thanks'].map(reply=>({style:'Option',reply,meaning:''}))})
+    let checks=0
+    const billing=sandboxBilling(pool,config,async()=>{checks++;return stall.promise})
+    const server=api({db:store(pool,master,{...limits,revenueCat:billing}),identity,plus,revenueCat:billing,
+      generate:async()=>Response.json({choices:[{finish_reason:'stop',message:{content}}]})})
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    const assist=()=>fetch('http://127.0.0.1:'+server.address().port+'/v1/assist',{
+      method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json','idempotency-key':randomUUID()},
+      body:JSON.stringify({kind:'reply',primary:'en',language:'en',history:[{speaker:'them',text:'free on Friday?'}]}),
+      signal:AbortSignal.timeout(4000)})
+    try {
+      await pool.query("UPDATE rc_access SET checked_at=now()-interval '3 minutes', attempted_at=now()-interval '3 minutes' WHERE customer=$1",[customer])
+      const result=await assist()
+      assert.equal(result.status,200)
+      assert.match(await result.text(),/let me check/)
+      assert.equal(checks,1)
+      let stopped=false
+      const closing=server.shutdown().then(()=>{stopped=true})
+      await new Promise(resolve=>setImmediate(resolve))
+      assert.equal(stopped,false)
+      stall.resolve(null)
+      await closing
+      assert.equal((await db.status(token)).paid,false)
+      answers.set(customer,()=>grant)
+      await refresh()
+    } finally {
+      stall.resolve(null)
+      await server.shutdown()
+    }
+  })
   await t.test('a transfer cannot double grant, erasure invalidates the old identifier',async()=>{
     const other=await login('other')
     const destination=(await db.status(other)).billingCustomerID

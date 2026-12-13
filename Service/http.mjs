@@ -83,6 +83,12 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
   const purchaseLimit = minuteLimit(8)
   const refreshing = new Map()
   const retryAfter = new Map()
+  const billingTasks = new Set()
+  function trackBilling(task) {
+    const tracked=task.catch(()=>count('subscription_refresh_failed'))
+      .finally(()=>billingTasks.delete(tracked))
+    billingTasks.add(tracked)
+  }
   let outcomes = {}
   function count(event) { outcomes[event] = (outcomes[event] ?? 0) + 1 }
   function measure(res,operation,start) {
@@ -254,7 +260,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       await revenueCat.refresh(user.incarnation,true)
       return json(res,await status(token))
     }
-    if (revenueCat && (path==='GET /v1/account' || path==='POST /v1/assist')) {
+    if (revenueCat && path==='GET /v1/account') {
       // Keep free help available during an outage. A failed refresh never
       // extends the previous subscription or its verification deadline.
       await revenueCat.refresh(user.incarnation).catch(()=>count('subscription_refresh_failed'))
@@ -274,6 +280,11 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     // output becomes a metric name. Count a partial stream only as a failure,
     // even if its HTTP 200 and initial bytes have already left the server.
     const operation = input.polish ? 'polish' : input.kind
+    if (revenueCat) {
+      await revenueCat.refresh(user.incarnation,false,trackBilling)
+        .catch(()=>count('subscription_refresh_failed'))
+      signal.throwIfAborted()
+    }
     const recordFirst = measure(res,input.practice ? 'practice' : operation,start)
     const info = await db.reserve(token,request,input.kind,signal)
     let charge = false
@@ -357,7 +368,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       if (routes === 0) resolve()
       else drained = resolve
     })
-  })
+  }).then(()=>Promise.all(billingTasks))
   server.drainCounters = () => {
     const snapshot = {...outcomes,active,peak_active:peak}
     peak = active
