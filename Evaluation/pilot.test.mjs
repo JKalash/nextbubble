@@ -8,7 +8,7 @@ const html = readFileSync(new URL('./pilot.html',import.meta.url),'utf8')
 const source = html.split('<script id="math">')[1].split('</script>')[0]
 const {estimate,display} = runInNewContext(source+'\n({estimate,display})')
 const sample = {spend:30,days:10,insertions:60,users:10000,paid:500,
-  freeCost:0.1,paidCost:1.1,fixed:100,net:4,introRequests:0,introCost:0}
+  freeCost:0.1,paidCost:1.1,fixed:100,net:4,introRequests:0,sampleSpend:0,sampleRequests:0}
 
 test('spend and insertion totals cover the same cohort and window',()=>{
   let result = estimate(sample)
@@ -39,18 +39,19 @@ test('missing values and mismatched totals never become silent zeroes',()=>{
 })
 
 test('sponsored requests reduce the monthly balance once, including trials that never convert',()=>{
-  const cohort = {...sample,introRequests:12000,introCost:0.003}
+  const cohort = {...sample,introRequests:12000,sampleSpend:0.3,sampleRequests:100}
   const result = estimate(cohort)
   assert.equal(result.introSpend,36)
   assert.equal(result.balance,364)
   assert.equal(result.needed,379)
   assert.equal(estimate({...cohort,paid:378}).balance,-2)
   assert.equal(estimate({...cohort,paid:379}).balance,1)
-  assert.equal(estimate({...cohort,introCost:0}).balance,400)
-  assert.equal(estimate({...cohort,introRequests:1,introCost:0.000001}).balance,399.999999)
-  assert.equal(estimate({...cohort,introRequests:50000,introCost:1}).needed,null)
-  for(const change of [{introRequests:-1},{introRequests:1.2},{introCost:null},{introCost:-1},
-                       {introRequests:undefined},{introCost:undefined}]) {
+  assert.equal(estimate({...cohort,sampleSpend:0}).balance,400)
+  assert.equal(estimate({...cohort,introRequests:1,sampleSpend:0.000001,sampleRequests:1}).balance,399.999999)
+  assert.equal(estimate({...cohort,introRequests:50000,sampleSpend:1,sampleRequests:1}).needed,null)
+  for(const change of [{introRequests:-1},{introRequests:1.2},{sampleSpend:null},{sampleSpend:-1},
+                       {introRequests:undefined},{sampleSpend:undefined},{sampleRequests:0},
+                       {sampleRequests:-1},{sampleRequests:null},{sampleRequests:1.2},{sampleRequests:undefined}]) {
     assert.throws(()=>estimate({...cohort,...change}))
   }
 })
@@ -70,4 +71,25 @@ test('zero fixed costs cannot make loss-making upgrades sustainable',()=>{
   assert.equal(estimate({...row,paid:0}).onlyZeroBreaksEven,true)
   assert.equal(estimate({...row,paidCost:1}).onlyZeroBreaksEven,false)
   assert.equal(estimate({...row,paidCost:0}).onlyZeroBreaksEven,false)
+})
+
+test('use the full sponsored sample ratio when rounding the average would hide a loss',()=>{
+  const row={...sample,fixed:100.01,paid:380,introRequests:120000,sampleRequests:30,sampleSpend:0.01}
+  const result=estimate(row)
+  assert.equal(result.introSpend,40)
+  assert.equal(result.balance,-0.01)
+  assert.equal(result.needed,381)
+  assert.equal(estimate({...row,paid:381}).balance,2.99)
+  assert.equal(estimate({...row,fixed:100}).needed,380)
+})
+test('a fractional micro-unit of sponsored spend still changes break-even at the boundary',()=>{
+  const row={...sample,paid:1,freeCost:0,net:1,paidCost:0,fixed:1,
+    introRequests:1,sampleRequests:3,sampleSpend:0.000001}
+  const result=estimate(row)
+  assert.equal(result.balance,-1/3000000)
+  assert.equal(result.needed,2)
+  assert.notEqual(display(result.balance,6),display(0,6))
+  assert.equal(estimate({...row,introRequests:0}).needed,1)
+  assert.throws(()=>estimate({...sample,sampleSpend:1}))
+  assert.throws(()=>estimate({...sample,introRequests:1}))
 })

@@ -39,7 +39,7 @@ fieldset p{font-size:14px;margin:0 0 10px}
 <p>Use the change in “Inserted” under Privacy and data for testers who opted in. This counts live reply choices the keyboard saw enter a draft. A slow app may hide an insertion. Count it once, even if it was edited or discarded. Never add edit counts or language previews.</p>
 <p>This measures cost per observed reply insertion. A useful translation, advice or decision to leave a message unanswered can help without an insertion. The keyboard cannot tell whether a message was sent.</p>
 <h2>What about free practice?</h2>
-<p>Divide actual sponsored spend by reserved requests for the same dates. Use that average and your expected monthly requests in Free introductions. Leave both at zero if it’s off.</p>
+<p>In Free introductions, enter total sponsored spend and reserved requests for the same dates. Include failed generations. The calculator applies that rate to your monthly forecast. Leave all three at zero if sponsorship is off.</p>
 <p>The pilot allows up to 12 requests per installation in 30 days. Each request can cost a different amount.</p>
 </section>
 <section id="scenario">
@@ -54,8 +54,9 @@ fieldset p{font-size:14px;margin:0 0 10px}
 <fieldset>
 <legend>Free introductions</legend>
 <p>Count all sponsored requests, including trials that never convert. Exclude this spend from both per-user costs above.</p>
-<label>Sponsored requests per month <input id="introRequests" type="number" min="0" value="0"></label>
-<label>Average cost per request <input id="introCost" type="number" min="0" step="any" value="0"></label>
+<label>Sample sponsored spend <input id="sampleSpend" type="number" min="0" step="any" value="0"></label>
+<label>Reserved requests in sample <input id="sampleRequests" type="number" min="0" value="0"></label>
+<label>Forecast requests per month <input id="introRequests" type="number" min="0" value="0"></label>
 </fieldset>
 <output aria-live="polite"></output>
 </section></div>
@@ -78,14 +79,20 @@ function observed({days,spend,insertions}){
   micros(spend)
   return {perInsertion:insertions ? spend/insertions : null,dailyCost:spend/days}
 }
-function scenario({users,paid,freeCost,paidCost,fixed,net,introRequests,introCost}){
+function scenario({users,paid,freeCost,paidCost,fixed,net,introRequests,sampleSpend,sampleRequests}){
   const active=whole(users,1), subscribers=whole(paid)
   if (subscribers>active) throw Error('Paying users cannot exceed active users.')
-  const introductory=whole(introRequests)*micros(introCost)
-  const base=micros(fixed)+active*micros(freeCost)+introductory
-  const gain=micros(net)-micros(paidCost)+micros(freeCost)
+  const forecast=whole(introRequests), attempts=whole(sampleRequests), spend=micros(sampleSpend)
+  if (!attempts && (forecast || spend)) throw Error('Enter the number of reserved requests in the sample.')
+  // Keep the sample rate as an exact ratio through the break-even calculation.
+  // Rounding a single request to a micro-unit can turn a monthly loss into a profit.
+  const denominator=attempts || 1n
+  const introductory=forecast*spend
+  const base=(micros(fixed)+active*micros(freeCost))*denominator+introductory
+  const gain=(micros(net)-micros(paidCost)+micros(freeCost))*denominator
   const minimum=base===0n ? 0n : gain<=0n ? null : (base+gain-1n)/gain
-  return {balance:Number(subscribers*gain-base)/1e6,introSpend:Number(introductory)/1e6,
+  const amount=value=>Number(value)/(Number(denominator)*1e6)
+  return {balance:amount(subscribers*gain-base),introSpend:amount(introductory),
     needed:minimum===null||minimum>active ? null : Number(minimum),
     onlyZeroBreaksEven:base===0n && gain<0n}
 }
@@ -124,8 +131,8 @@ function populate(values){
   byId('flag').textContent=values.days?'Fictional example. Clear before entering pilot data.':''
   refresh()
 }
-byId('example').onclick=()=>populate({spend:30,days:10,insertions:60,users:10000,paid:500,freeCost:0.1,paidCost:1.1,fixed:100,net:4,introRequests:12000,introCost:0.003})
-byId('clear').onclick=()=>populate({introRequests:0,introCost:0})
+byId('example').onclick=()=>populate({spend:30,days:10,insertions:60,users:10000,paid:500,freeCost:0.1,paidCost:1.1,fixed:100,net:4,introRequests:12000,sampleSpend:0.3,sampleRequests:100})
+byId('clear').onclick=()=>populate({introRequests:0,sampleSpend:0,sampleRequests:0})
 document.addEventListener('input',refresh)
 refresh()
 </script></body></html>
