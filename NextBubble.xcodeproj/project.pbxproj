@@ -21,6 +21,7 @@
 		EDBC545BCE0128544C5058F8 /* TourLesson.swift in Sources */ = {isa = PBXBuildFile; fileRef = 292FA8442D5ADB3621BEC1D4 /* TourLesson.swift */; };
 		9BB3FCF543FA006AF262F5C9 /* TourStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F6315474EF3CD7AF88CC562 /* TourStyle.swift */; };
 		09C46C18629F2251007E378A /* QuickSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09C46C18629F2251007E3789 /* QuickSetupView.swift */; };
+		214A53B84023502AFFFFEB23 /* PracticeChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 314A53B84023502AFFFFEB23 /* PracticeChat.swift */; };
 		813EA538ECC268DAFD745545 /* VoiceStudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A4E77CDE6C0F4FA00F799B7 /* VoiceStudio.swift */; };
 		BC1400000000000000000002 /* ConversationCaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC1400000000000000000001 /* ConversationCaptureView.swift */; };
 		09C46C18629F2251007E3787 /* ReplyComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09C46C18629F2251007E3785 /* ReplyComparison.swift */; };
@@ -116,6 +117,7 @@
 		292FA8442D5ADB3621BEC1D4 /* TourLesson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TourLesson.swift"; sourceTree = "<group>"; };
 		4F6315474EF3CD7AF88CC562 /* TourStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TourStyle.swift"; sourceTree = "<group>"; };
 		09C46C18629F2251007E3789 /* QuickSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickSetupView.swift; sourceTree = "<group>"; };
+		314A53B84023502AFFFFEB23 /* PracticeChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PracticeChat.swift; sourceTree = "<group>"; };
 		0A4E77CDE6C0F4FA00F799B7 /* VoiceStudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceStudio.swift; sourceTree = "<group>"; };
 		BC1400000000000000000001 /* ConversationCaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationCaptureView.swift; sourceTree = "<group>"; };
 		09C46C18629F2251007E3785 /* ReplyComparison.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyComparison.swift; sourceTree = "<group>"; };
@@ -161,6 +163,7 @@
 				26005D02803088791175550F /* Assets.xcassets */,
 				09C46C18629F2251007E3780 /* CaptureConversationIntent.swift */,
 				09C46C18629F2251007E3789 /* QuickSetupView.swift */,
+				314A53B84023502AFFFFEB23 /* PracticeChat.swift */,
 				0A4E77CDE6C0F4FA00F799B7 /* VoiceStudio.swift */,
 				194B33B9C3B2811C035A925A /* plusjakartasans-OFL.txt */,
 				A15B375E2FB78E7302CB681C /* fraunces-OFL.txt */,
@@ -387,6 +390,7 @@
 				03C78F25C987D61CC1C8705A /* AIClient.swift in Sources */,
 				09C46C18629F2251007E3781 /* CaptureConversationIntent.swift in Sources */,
 				09C46C18629F2251007E378A /* QuickSetupView.swift in Sources */,
+				214A53B84023502AFFFFEB23 /* PracticeChat.swift in Sources */,
 				813EA538ECC268DAFD745545 /* VoiceStudio.swift in Sources */,
 				1A11A244C5FB0BFEFE54D0F5 /* SetupFlow.swift in Sources */,
 				622B1F59C5B70EAC212AF41C /* SetupDetection.swift in Sources */,

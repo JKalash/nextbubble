@@ -4,7 +4,7 @@ enum PastePermissionHelp {
     static let instructions = "To stop repeated prompts, open NextBubble in iOS Settings and choose Paste from Other Apps → Allow. If the option is missing, first copy a message from another app with the keyboard open."
 }
 
-/// No account, clipboard, keyboard extension or network dependency during the tour.
+/// Guided lessons stay offline. Only the separate, explicitly started practice chat uses OpenAI.
 struct OnboardingTour: View {
     var replay = false
     var exit: (() -> Void)? = nil

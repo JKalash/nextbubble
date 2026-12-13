@@ -54,6 +54,8 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
+	<key>NBSponsoredPractice</key>
+	<string>$(NEXTBUBBLE_SPONSORED_PRACTICE)</string>
 	<key>NBSERVICE_HOST</key>
 	<string>$(NEXTBUBBLE_SERVICE_HOST)</string>
 	<key>NBPRIVACY_URL</key>

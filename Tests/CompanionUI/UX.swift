@@ -17,6 +17,41 @@ import XCTest
         guard item.waitForExistence(timeout: 5) else { shot("missing" + text); XCTFail(app.debugDescription); return }
         item.tap()
     }
+    func testSponsoredPractice() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        launch(false)
+        tap("Start my own chat")
+        tap("A match in Madrid")
+        tap("Start with OpenAI")
+        tap("See meaning")
+        XCTAssertTrue(app.staticTexts["still around?"].waitForExistence(timeout: 5))
+        let field = app.descendants(matching: .any)["voice.message"].firstMatch
+        field.tap()
+        field.typeText("maybe later")
+        tap("Say it in Spanish")
+        tap("igual luego")
+        app.buttons["voice.send"].tap()
+        for message in ["can u wait", "ill let u know"] {
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format:"label CONTAINS 'stuck'")).firstMatch.waitForExistence(timeout:5))
+            field.tap()
+            field.typeText(message)
+            app.buttons["voice.send"].tap()
+        }
+        tap("Finish")
+        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS 'te aviso'")).firstMatch
+        guard first.waitForExistence(timeout: 6) else {
+            shot("MissingPracticeChoices")
+            return XCTFail(app.debugDescription)
+        }
+        shot("OpenAIPracticeChoices")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'yo te digo'")).firstMatch.exists)
+        first.tap()
+        tap("Neither")
+        tap("Set up my keyboard")
+        XCTAssertTrue(app.buttons["voice.start"].waitForNonExistence(timeout: 5))
+    }
+
     func testPersonalPractice() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         launch(false)

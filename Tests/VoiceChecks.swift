@@ -1,7 +1,7 @@
 import Foundation
 
 // Checks for replies in my voice: the bank, the prompts and Think first. Build and run (bash):
-//   xcrun swiftc Shared/{AIClient,Models,Detection,ChatMemory,ChatCapture,Vault,VoiceBank,VoiceReplies,VoiceLearning,Conversation}.swift \
+//   xcrun swiftc Shared/{AIClient,Models,Detection,ChatMemory,ChatCapture,Vault,VoiceBank,VoiceReplies,VoiceLearning,Conversation}.swift App/PracticeChat.swift \
 //     Tests/VoiceChecks.swift -o /tmp/voicechecks && /tmp/voicechecks
 
 private final class VoiceStub: URLProtocol {
@@ -369,7 +369,47 @@ struct VoiceChecks {
               "New habits outweigh older samples")
     }
 
+    static func practiceChecks() throws {
+        var settings = Preferences()
+        settings.apiKey = "fixture-only"
+        settings.myTexts = "never attach my saved examples"
+        let client = AIClient(settings: settings, voice: sample())
+        let lines: [Rehearsal.Line] = [.init(mine:false,text:"qué tal?"),.init(mine:true,text:"bien",assisted:true)]
+        for action: Rehearsal.Help in [.partner, .translate, .polish, .ideas, .compare] {
+            let input = Rehearsal.payload(action, scene:"a friend",language:.es,base:.en,lines:lines,
+                                          draft:"my private draft",cues:[.lowercase])
+            let request = try Rehearsal.direct(action,input:input,language:.es,base:.en,client:client)
+            let data = request.httpBody!
+            let body = try JSONSerialization.jsonObject(with:data) as! [String:Any]
+            let raw = String(decoding:data,as:UTF8.self)
+            check(request.url?.host == "api.openai.com" && request.value(forHTTPHeaderField:"Authorization") == "Bearer fixture-only"
+                  && body["store"] as? Bool == false && body["model"] as? String == settings.modelName, "Practice uses configured OpenAI with storage disabled")
+            check(!raw.contains(settings.apiKey) && !raw.contains(settings.myTexts) && !raw.contains("Grindr")
+                  && raw.contains("assisted"), "No saved text, personal voice bank or credential in practice payload")
+            if action == .partner || action == .ideas {
+                check(!raw.contains("my private draft"), "Unsubmitted draft withheld")
+            }
+        }
+        let sent = lines + lines + lines
+        let last = Rehearsal.Line(mine:false,text:"late answer")
+        let early = Rehearsal.payload(.compare,scene:"friend",language:.es,base:.en,lines:sent,draft:"bien",cues:[])
+        let late = Rehearsal.payload(.compare,scene:"friend",language:.es,base:.en,lines:sent+[last],draft:"bien",cues:[])
+        let history = late["history"] as? [[String:String]]
+        check(history?.count == 6 && history == early["history"] as? [[String:String]],
+              "Finish before or after their reply compares the same outgoing turn")
+        let answer = ["text1":"¿a las 9?", "meaning1":"at 9?"]
+        func read(_ result:[String:String], finish:String = "stop") throws -> [Rehearsal.Option] {
+            let text = String(decoding: try JSONSerialization.data(withJSONObject:result),as:UTF8.self)
+            let data = try JSONSerialization.data(withJSONObject:["choices":[["message":["content":text],"finish_reason":finish]]])
+            return try Rehearsal.decode(data,action:.partner,language:.es,base:.en)
+        }
+        check(try read(answer) == [.init(text:"a las 9?",meaning:"at 9?")], "Preserve the meaning and strip generated opening marks")
+        check((try? read(answer,finish:"length")) == nil && (try? read(["text1":"a las 9?", "meaning1":""])) == nil,
+              "Reject incomplete practice replies and missing translations")
+    }
+
     static func main() async throws {
+        try practiceChecks()
         try checkTypingStyle()
         arabiziChecks()
         check(VoiceBank.words("¿Tienes SITIO? 😈 qué") == ["tienes", "sitio", "😈", "que"],

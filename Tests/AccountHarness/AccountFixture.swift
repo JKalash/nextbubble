@@ -101,6 +101,36 @@ final class AccountFixture: URLProtocol {
             client?.urlProtocolDidFinishLoading(self)
         }
         switch (request.httpMethod, url.path) {
+        case ("POST", "/v1/practice"):
+            precondition(ProcessInfo.processInfo.environment["PRACTICE_FIXTURE"] == "1")
+            precondition(request.value(forHTTPHeaderField: "Authorization") == nil)
+            precondition(UUID(uuidString: request.value(forHTTPHeaderField: "X-Practice-Installation") ?? "") != nil)
+            let json: Any
+            if let body = request.httpBody {
+                json = try! JSONSerialization.jsonObject(with: body)
+            } else {
+                let stream = request.httpBodyStream!
+                stream.open()
+                defer { stream.close() }
+                json = try! JSONSerialization.jsonObject(with: stream)
+            }
+            let input = json as! [String:Any]
+            precondition(Set(input.keys) == ["kind","practice","primary","language","history","draft","scene","styleHints"])
+            let history = input["history"] as! [[String:String]]
+            let action = input["practice"] as! String
+            var value = ["text1":"sigues por aquí?", "meaning1":"still around?"]
+            if action == "translate" {
+                precondition(input["draft"] as? String == "maybe later")
+                value = ["text1":"igual luego", "meaning1":"maybe later"]
+            } else if action == "compare" {
+                precondition(history.count == 6 && history[1]["speaker"] == "assisted")
+                value = ["text1":"te aviso", "meaning1":"I’ll let you know",
+                         "text2":"yo te digo", "meaning2":"I’ll tell you"]
+            } else {
+                precondition(action == "partner" && input["draft"] as? String == "")
+            }
+            let content = String(decoding: try! JSONSerialization.data(withJSONObject: value), as: UTF8.self)
+            send(["choices":[["message":["content":content]]]])
         case ("POST", "/v1/challenge"):
             if Self.host.hasPrefix("limited-"), Self.limitedChallenge {
                 Self.limitedChallenge = false

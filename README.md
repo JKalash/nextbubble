@@ -28,7 +28,9 @@ The tour uses fictional conversations and simulated replies. [GitHub Actions](ht
 
 ## Try it first
 
-On first launch, choose **Show me how it works** for five hands-on lessons. They use fictional conversations and a simulated keyboard. The tour works offline without an account, access to the clipboard or an API key.
+Choose **Start my own chat** to create a fictional conversation. Choose a scene or write your own, then pick the language. **Start with OpenAI** lets the other person open. You can write up to five replies, ask for ideas, translate or polish, and review your voice. **Practice my wording offline** lets you write both sides without a generative model. The same exercise is in **Your voice**.
+
+Choose **Show me how it works** for five hands-on lessons. They use fictional conversations and a simulated keyboard. The tour works offline without an account, access to the clipboard or an API key.
 
 1. Copy Noor’s question, browse three scripted replies and send one. Your choice stays in the demo. After setup, **Your voice** lets you write your own example and explicitly save it.
 2. Guess what Marta needs. Read the English meaning and insert just the Spanish.
@@ -67,6 +69,8 @@ For Back Tap on iOS 18 or later, create a shortcut with **Take Screenshot** foll
 
 ## What stays on the phone and what gets sent
 
+- Starting OpenAI practice shares the scene, practice messages, requested drafts and session style hints. It does not retrieve saved conversations or voice examples. The personal build uses your configured API key. The [private pilot](Service/practice.md) can sponsor a limited introduction with a random installation ID. Otherwise signed-in practice uses the reply allowance.
+- **Learn from my typing** is optional. It counts writing patterns on this device for the current profile, including unsent drafts. It does not archive typed words. Active style hints can accompany AI writing requests. The separate automatic help settings below control sending drafts. Pause learning or erase the counters in **Your voice**. Offline practice habits and signed-in habits are separate.
 - Screenshot recognition runs on-device. The shared inbox holds one capture of extracted text, usable once for up to ten minutes. Check the speaker labels before you ask for replies. The image is not sent to the model.
 - Settings and saved conversations use device-only Keychain items. Each chat keeps up to 100 messages. Choosing a saved conversation can append a copied message or extend the chat when a reviewed screenshot overlaps reliably. Without a reliable join, combined context is for that request only.
 - Remember stores the edited wording with the selected chat. Clearing a draft never counts as a send. Up to 24 examples are kept per chat and the latest eight can be used when you select it. Matching names alone cannot attach these examples. Deleting the conversation deletes its examples. **Privacy and data** can remove unused voice records left by older builds.
