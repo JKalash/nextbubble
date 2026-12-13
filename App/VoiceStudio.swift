@@ -61,6 +61,7 @@ struct VoiceStudio: View {
     @State private var samples: [DraftStyle] = []
     @State private var corrections: [(DraftStyle,DraftStyle)] = []
     @State private var draft = ""
+    @State private var confirmDiscard = false
     @State private var original: String?
     @State private var inserted: String?
     @State private var suggestions: [Rehearsal.Option] = []
@@ -95,8 +96,15 @@ struct VoiceStudio: View {
                 Text(page == .chat ? "\(count) of 3" : "NextBubble").font(Tour.body(14, .bold))
                 Spacer()
                 if page == .chat && count > 0 {
-                    Button("Finish") { review() }.font(Tour.body(14, .bold)).frame(minHeight: 44)
-                        .accessibilityIdentifier("voice.finish").disabled(request != nil && request != .partner)
+                    Button("Finish") {
+                        // Undo can still restore the writer’s original after clearing a suggestion.
+                        if !text.isEmpty || original?.isEmpty == false {
+                            writing = false
+                            confirmDiscard = true
+                        } else { review() }
+                    }
+                    .font(Tour.body(14, .bold)).frame(minHeight: 44)
+                    .accessibilityIdentifier("voice.finish").disabled(request != nil && request != .partner)
                 } else { TourMark(size: 24).frame(width: 44) }
             }.padding(.horizontal, 12).padding(.top, 8)
             if let issue {
@@ -110,6 +118,16 @@ struct VoiceStudio: View {
             }
         }
         .onboardingSurface()
+        // The Finish button disappears when the alert opens the review.
+        .alert("Discard this draft and finish?", isPresented: $confirmDiscard) {
+            Button("Keep editing", role: .cancel) { writing = true }
+            Button("Discard and finish", role: .destructive) {
+                clearComposer()
+                review()
+            }
+        } message: {
+            Text("Only messages you’ve already added will count toward practice.")
+        }
         .modifier(ConversationPrivacyCover())
         .onAppear {
             owner = try? Vault.captureContext()
@@ -398,13 +416,17 @@ struct VoiceStudio: View {
             }
         }
         withAnimation(changes) { lines.append(.init(mine: !other, text: text, assisted: inserted != nil)) }
+        clearComposer()
+        if count == 3 { review() }
+        else if live { request = .partner }
+    }
+
+    private func clearComposer() {
         original = nil
         inserted = nil
         draft = ""
         addingOther = false
         suggestions = []
-        if count == 3 { review() }
-        else if live { request = .partner }
     }
 
     private func review() {

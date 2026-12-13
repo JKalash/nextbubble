@@ -113,6 +113,48 @@ import XCTest
         XCTAssertFalse(app.buttons["Forget all automatic learning"].exists)
     }
 
+    func testFinishPracticeProtectsUnsentDraft() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        launch(false)
+        tap("Start my own chat")
+        tap("A match in Madrid")
+        tap("Start with OpenAI")
+        let field = app.descendants(matching: .any)["voice.message"].firstMatch
+        let ready = app.buttons.matching(NSPredicate(format: "label CONTAINS 'stuck'")).firstMatch
+        // Both submitted lines are filtered. A third would trigger the live comparison.
+        for line in ["meet at 6", "maybe 7"] {
+            XCTAssertTrue(ready.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(line)
+            app.buttons["voice.send"].tap()
+        }
+        XCTAssertTrue(ready.waitForExistence(timeout: 5))
+        let draft = "let me check"
+        field.tap()
+        field.typeText(draft)
+        let finish = app.buttons["voice.finish"]
+        finish.tap()
+        let cancel = app.alerts.buttons["Keep editing"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 4))
+        cancel.tap()
+        XCTAssertEqual(field.value as? String, draft)
+        XCTAssertTrue(app.staticTexts["2 of 3"].exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        field.typeText(" again")
+        XCTAssertEqual(field.value as? String, draft + " again")
+
+        finish.tap()
+        app.alerts.buttons["Discard and finish"].tap()
+        let optIn = app.switches["voice.optin"].firstMatch
+        XCTAssertTrue(optIn.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["maybe 7"].exists)
+        XCTAssertFalse(app.staticTexts[draft + " again"].exists)
+        optIn.switches.firstMatch.tap()
+        XCTAssertTrue(app.buttons["voice.save"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.buttons["voice.save"].label, "Turn on edit learning")
+    }
+
     func testFilteredPracticeOnlyEnablesEditLearning() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         launch(true)
