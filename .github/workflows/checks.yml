@@ -5,7 +5,8 @@ permissions:
 jobs:
   verify:
     runs-on: macos-latest
-    timeout-minutes: 35
+    # A full manual run includes both serial UI suites on one simulator.
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 100 || 35 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,7 +61,7 @@ jobs:
 
   service:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 20 || 10 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -81,6 +82,12 @@ jobs:
           bash Service/smoke.sh
           bash Deployment/rehearse-recovery.sh
           bash Deployment/rehearse-archive.sh
+      - name: Check timed arrivals, rollover and bilingual delivery during a rollout
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          NB_TEST_LOGIN_ROLLOVER=1 BENCH=1 PACED=1 bash Service/check.sh
+          PAIRED=1 bash Service/check.sh
       - name: Validate private staging without AWS credentials
         run: |
           python3 -B Deployment/test_preflight.py

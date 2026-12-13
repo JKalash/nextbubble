@@ -1,15 +1,23 @@
 # NextBubble onboarding on iPhone
 
-Run this before merging. Record the build number, commit, iPhone model, iOS version and any step that needed outside instructions. Use an install without previous app preferences. Removing an existing copy can delete local data, and iOS can retain Keychain entries. Use a separate test device or identifier if the current data matters.
+Start with the short pass below. Run the longer checks during the same session if you are signing off a release. Record the build number, commit, iPhone model, iOS version and any step that needed outside instructions. Use an install without previous app preferences. Removing an existing copy can delete local data, and iOS can retain Keychain entries. Use a separate test device or identifier if the current data matters.
 
 ## Short acceptance pass
 
-Use the same installed build throughout. This pass needs no translation grading. The longer regression list below is for release sign-off.
+Use a single candidate throughout. The personal build is **273** at `57e04d48cb74`. Verify the identifier before starting. An update preserves earlier preferences. Do not remove your working copy just to see the tour. Choose **Replay the tour** and mark clean-install behavior unverified if needed. No one needs to judge a language they don’t speak. Use fictional messages, even for screenshots.
 
-1. Open **Replay the tour → Start my own chat**. Pick a fictional scene, choose a language and start OpenAI practice. If offline, use **Practice my wording offline**. Try a turn in your own words, change a suggestion, then write one more message. Check the meaning before inserting foreign wording. At the end pick the closer version or **Neither** and write your own line. A pick means “closer”, even if you would edit it.
-2. Opt into edit learning. Open setup. On a signed-in test build check that **Keep my voice** is an explicit choice. On the personal build the profile stays on the phone. Return to **Your voice** to check your own change. Repeat with learning off to check that no new lines appear.
-3. In a real chat field insert a suggestion, change a word and pause. Reopen **Your voice** to inspect and delete the pair. Try an edit containing a number. It should be skipped. Disable learning and confirm nothing new is kept. Leave messages unsent if you prefer.
-4. Save two fictional chats with similar names. Copy a vague response like “yeah 😅” into a fresh field. Expect a request for context. Try a screenshot with overlap. No history or grammatical preference may apply before you choose a chat. Try **Make plans** and **Wrap it up** separately. The suggested actions should differ. A refusal must stay a refusal.
+For a single pre-release phone session covering Apple sign-in and sponsorship, wait for the separately configured private TestFlight export. The personal build can verify the keyboard and practice experience. It cannot verify the hosted pilot. For each issue record the step, expected result and what actually happened. Omit real chats and account details.
+
+1. **Make it yours.** Start your own chat. Pick a fictional scene or write one. Let the partner open, answer freely, change a suggestion, then write one more message. Check the meaning before inserting foreign wording. If the two options differ, pick the closer one or **Neither**. Writing your own version is optional. Offline practice lets you write both sides.
+2. **Choose what to keep.** Check that learning starts off on a fresh profile. Try **Save habits**. After sign-in, keeping the guest exercise should require an explicit choice.
+3. **Set up in one visit.** Enable the keyboard and Full Access together. Use the globe in the practice field. Copy the practice word from Notes. Try denying paste once, then retry. Confirm permanent permission separately in Settings. Defer screenshot practice and relaunch. Check that setup remembers your progress.
+4. **Type at speed.** Switch between English, emoji and NextBubble. Type with both thumbs. Try backspace, a long press and undoing autocorrection. Preview a translation, insert and undo it. Highlight only part of a line, try Polish and check the surrounding words.
+5. **Test context.** Use two fictional chats with similar names. A vague “yeah 😅” should prompt for context. Share a screenshot, check the last speaker and fix a line. No saved history should apply before you choose a chat. Compare **Make plans** and **Wrap it up**. Change the chat or draft while an answer loads. An old answer must never overwrite it.
+6. **Check control.** With edit learning on, insert a suggestion, change a word and pause for two seconds. Inspect it in **Your voice** and delete it. Try a change with a number, then one with learning off. Neither should be kept. Leave messages unsent if you prefer. Test bulk deletion only on a disposable profile.
+
+### Hosted pilot only
+
+Use the [private practice checklist](../Service/practice.md#pilot-acceptance) on the same TestFlight visit. Include a relaunch and one attempt past the cap. A blocked request keeps the draft offline without spending signed-in replies. Check Apple sign-in, explicit sharing consent, live generation, revocation and deletion with a disposable test identity. Keep sales disabled. Record which steps used genuine service responses.
 
 ## Walkthrough
 
