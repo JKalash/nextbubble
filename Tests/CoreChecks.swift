@@ -425,6 +425,11 @@ struct CoreChecks {
         let typed = try await api.translate("¿qué tal?", direction: spanish, polish: true) { _ in }
         let added = try await api.translate("qué tal?", direction: spanish, polish: true) { _ in }
         check(typed == "¿qué tal?" && added == "qué tal?", "Preserve authored marks and remove generated openings")
+        check(AIClient.preservePolishStyle("Te llamo mañana.", draft: "te llamo manana") == "te llamo mañana",
+              "Polish restores accents while retaining personal casing and the user's missing period")
+        check(AIClient.preservePolishStyle("Llamo a María.", draft: "Llamo a Maria.") == "Llamo a María.",
+              "Polish preserves authored periods and proper names")
+        check(AIClient.preservePolishStyle("USA", draft: "usa") == "USA", "Never recase acronyms one letter at a time")
         let inbound = "¿Te apetece tomar algo?"
         StubHTTP.respond = { req in
             let json = try Self.body(of: req)

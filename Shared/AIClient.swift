@@ -133,7 +133,27 @@ struct AIClient {
         #if NEXTBUBBLE_HOSTED
         try verifySession()
         #endif
-        return output
+        guard polish else { return output }
+        let final = Self.preservePolishStyle(output, draft: text)
+        if final != output { await update(final) }
+        return final
+    }
+
+    // Only undo incidental formatting on a matching draft. Do not recase
+    // names elsewhere in the message or remove punctuation from new wording.
+    static func preservePolishStyle(_ result: String, draft: String) -> String {
+        let source = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        var clean = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !source.contains("¿") && !source.contains("¡") { clean = chatPunctuation(clean) }
+        let extraStop = clean.hasSuffix(".") && !source.hasSuffix(".") && !clean.hasSuffix("..")
+        let body = extraStop ? String(clean.dropLast()) : clean
+        guard !source.isEmpty, body.compare(source, options: [.caseInsensitive,.diacriticInsensitive]) == .orderedSame
+        else { return clean }
+        if source.first?.isLowercase == true, body.first?.isUppercase == true,
+           body.dropFirst().first?.isUppercase != true {
+            return body.prefix(1).lowercased() + body.dropFirst()
+        }
+        return body
     }
 
     static func chatPunctuation(_ generated: String) -> String {
