@@ -148,7 +148,11 @@ struct SandboxPlans: View {
             if updated.account.paid {
                 noticeIsSuccess = true
                 notice = "Access verified."
-            } else if checkout == .ready && updated.account.billingVerificationPending != true {
+            } else if updated.account.billingVerificationPending == true {
+                // The unverified banner is authoritative. A failed check
+                // cannot establish inactivity or imply an approval reminder.
+                notice = nil
+            } else if checkout == .ready {
                 notice = "No active purchase found."
             } else {
                 notice = "No active subscription yet. We’ll keep the reminder."

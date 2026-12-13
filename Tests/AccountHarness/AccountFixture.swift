@@ -274,6 +274,9 @@ final class AccountFixture: URLProtocol {
             }
             Self.reads = 0
             send(["token": Self.token, "account": Self.account(3)])
+        case ("POST", "/v1/billing/refresh") where authorized && Self.host.hasPrefix("sandboxui-"):
+            Self.reads += 1
+            send(Self.account(3))
         case ("GET", "/v1/account") where authorized:
             if Self.host.hasPrefix("group-"), LiveSession.current()?.consent == false, try! ChatCaptureInbox.latest() == nil {
                 var prefs = try! Vault.load()
@@ -398,6 +401,20 @@ final class AccountFixture: URLProtocol {
             "expires":formatter.string(from: Date().addingTimeInterval(3600)),
             "reset":formatter.string(from: Date().addingTimeInterval(900))
         ]
+        if host.hasPrefix("sandboxui-") {
+            account.removeValue(forKey:"productID")
+            account["billingCustomerID"] = "08934567-1234-4567-89ab-cdef12345678"
+            if reads == 2 || reads == 3 {
+                account["paid"] = true
+                account["cap"] = account["plus"]
+                account["remaining"] = ["reply":91, "guidance":9, "translation":280]
+                account["revenueCat"] = ["plan":"annual", "period":reads == 2 ? "trial" : "grace",
+                                         "renews":false, "expiresAt":formatter.string(from:Date().addingTimeInterval(3600)),
+                                         "verifiedUntil":formatter.string(from:Date().addingTimeInterval(120))]
+            } else if reads == 4 {
+                account["billingVerificationPending"] = true
+            }
+        }
         if host.hasPrefix("planexpiry-"), reads == 2 {
             account.removeValue(forKey:"productID")
             account["billingCustomerID"] = "08934567-1234-4567-89ab-cdef12345678"

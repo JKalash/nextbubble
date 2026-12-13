@@ -11,6 +11,10 @@ mkdir -p "$out/Config"
 cp Config/*.plist Config/Signing.xcconfig Config/Shared.entitlements "$out/Config/"
 cp Tests/AccountHarness/AppleFixture.swift "$out/Hosted/App/"
 cp Tests/AccountHarness/AccountFixture.swift "$out/Hosted/Shared/"
+if [[ "${PURCHASE_QA_ONLY:-}" == 1 ]]; then
+  cp revenuecat-sandbox.yml Config/PurchaseQA.resolved "$out/"
+  cp Tests/AccountHarness/PurchaseAccountTests.swift "$out/CompanionUI/"
+fi
 cd "$out"
 # Patch only the temporary copy. Keep release targets completely free of test flags.
 python3 - <<'PYTHON'
@@ -74,6 +78,14 @@ schemes:
     test:
       targets: [CompanionUITests]
 EOF
+if [[ "${PURCHASE_QA_ONLY:-}" == 1 ]]; then
+  sed -i '' -e 's/^  - hosted.yml$/  - revenuecat-sandbox.yml/' \
+    -e '/^        NEXTBUBBLE_PRIVACY_URL:/a\
+        NEXTBUBBLE_RC_PUBLIC_KEY: appl_synthetic\
+        NEXTBUBBLE_RC_MONTHLY_SKU: test.month\
+        NEXTBUBBLE_RC_ANNUAL_SKU: test.year
+' ui.yml
+fi
 xcodegen generate --spec ui.yml
 result=0
 set --
@@ -90,6 +102,12 @@ if [[ "${PRACTICE_ONLY:-}" == 1 ]]; then
     -only-testing:CompanionUITests/UX/testPracticeLimitPreservesDraftAndFinishesOffline \
     -only-testing:CompanionUITests/SetupTests/testGuidedSetupAndResume \
     -only-testing:CompanionUITests/SetupTests/testBackFollowsSkippedStepsAndChecklistPrerequisites
+fi
+if [[ "${PURCHASE_QA_ONLY:-}" == 1 ]]; then
+  lock=CompanionTest.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+  mkdir -p "$(dirname "$lock")"
+  cp PurchaseQA.resolved "$lock"
+  set -- -onlyUsePackageVersionsFromResolvedFile -only-testing:CompanionUITests/PurchaseAccountTests
 fi
 xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=$device" \
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
