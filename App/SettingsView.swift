@@ -321,15 +321,30 @@ struct VoiceSettingsView: View {
     @FocusState private var editingExamples: Bool
 
     var body: some View {
-        ScrollViewReader { reader in
-            voiceContent
-                .onChange(of: editingExamples) { _, focused in
-                    if focused { reader.scrollTo("voice.examples", anchor: .center) }
+        // Reserve the button's height as soon as the field gets focus.
+        // Adding an overlay on the first keystroke can cover the last line.
+        VStack(spacing: 0) {
+            ScrollViewReader { reader in
+                voiceContent
+                    .onChange(of: editingExamples) { _, focused in
+                        if focused { reader.scrollTo("voice.examples", anchor: .center) }
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                        if editingExamples { reader.scrollTo("voice.examples", anchor: .center) }
+                    }
+            }
+            if loaded && (editingExamples || examples != saved) {
+                VStack(spacing: 8) {
+                    if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
+                    Button("Save examples") { save(examples) }
+                        .buttonStyle(TourPill(teal: true))
+                        .disabled(examples == saved)
                 }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                    if editingExamples { reader.scrollTo("voice.examples", anchor: .center) }
-                }
+                .padding(.horizontal, 18).padding(.vertical, 10)
+                .frame(maxWidth: 570)
+            }
         }
+        .background(Quiet.paper.ignoresSafeArea())
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $practice, onDismiss: refresh) { VoiceStudio() }
         .onAppear(perform: refresh)
@@ -366,21 +381,9 @@ struct VoiceSettingsView: View {
             .padding(.horizontal, 18).padding(.bottom, 24)
             .frame(maxWidth: 570).frame(maxWidth: .infinity)
         }
-        .background(Quiet.paper.ignoresSafeArea())
         .foregroundStyle(Quiet.ink)
         .tint(Quiet.teal)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if loaded && examples != saved {
-                VStack(spacing: 8) {
-                    if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
-                    Button("Save examples") { save(examples) }.buttonStyle(TourPill(teal: true))
-                }
-                .padding(.horizontal, 18).padding(.vertical, 10)
-                .frame(maxWidth: 570)
-                .background(Quiet.paper)
-            }
-        }
     }
 
     private var learningSummary: String {
