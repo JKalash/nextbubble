@@ -34,7 +34,11 @@ def validate():
     for name in files:
         if (SCREENS / f"{name}.webp").read_bytes()[8:12] != b"WEBP":
             raise SystemExit(f"Invalid WebP: {name}")
-    print(f"Verified {len(files)} screens")
+    wanted = set().union(*(expected(suite) for suite in SUITES))
+    missing = wanted - files
+    if missing:
+        print(f"::warning::Simulator screens absent from the snapshot: {sorted(missing)}")
+    print(f"Verified {len(files)} screens, covering {len(files & wanted)} of {len(wanted)} named captures")
 
 
 def add_new_screens(output):

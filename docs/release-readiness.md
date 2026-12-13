@@ -2,6 +2,16 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Pilot checks after build 283
+
+These changes affect local test fixtures, previews and operator tools. The signed iPhone build and translation behavior are unchanged.
+
+- **Namesakes.** In two separate fictional chats named Alex, one contact asked about rehearsal and the other about a contract. The companion test saved wording for the rehearsal, reopened the other chat after a relaunch and found neither the example nor its delete control. The original still had the example. Deleting it and reopening the app left it gone. This tests explicit profile selection. The physical keyboard and shared screenshots still need the [phone pass](onboarding-device-check.md).
+- **Practice and consent.** Eight distinct companion scenarios passed on iOS 27.2 Simulator. Two overlapping test runs interrupted edit deletion and guest handoff. Both passed on a separate simulator. The fictional partner now checks the earlier messages and distinguishes a translation from the writer’s own text. The four affected dialogue scenarios passed together. This verifies client behavior with test responses only.
+- **[Gallery](../showcase/index.html).** The tour starts with writing across languages and shows how edit learning works. Twelve screenshots were added or replaced using fictional chats. All 160 named captures have catalog entries and WebP files. The browser tour, back button and search were exercised at 320, 390, 815 and 1,180 pixels. Other screens include previous builds. The gallery remains local until approved for publication.
+- **Pilot costs.** The [calculator](../Evaluation/pilot.html) now uses the ratio of total sponsored spend to reserved requests until the last step. In a fictional 10,000-user scenario, rounding the cost per attempt previously predicted a small profit at 380 paid users. It takes 381 to break even. All 51 offline evaluation checks passed. This is a calculation check, not a conversion forecast.
+- **Deployment.** The private pilot template checks now follow the hostname to the listener, target group, task image and log group. An offline activation rehearsal accepted the database-backed readiness check and rejected a process-only probe. The 18 preflight tests, template lint and monitoring checks passed. Real DNS, traffic, alarms and recovery need the configured EU pilot.
+
 ## Local build 283
 
 Personal development build `iphone-build-283` at `256d1ec7bc50` is signed and saved locally. All three bundles match the build and revision, share the Keychain group and retain previous device coverage. Earliest development profile expiry is 18 December 2026 at 19:32:33 UTC. No phone installation or upload. The unsigned hosted simulator Release package from the same commit passed structure, revision, allowance and Sentry scrubbing checks with a fictional host.

@@ -2,6 +2,10 @@ const $ = selector => document.querySelector(selector);
 const screens = Object.entries(chapters).flatMap(([topic, entries]) =>
   Object.entries(entries).map(([id, title]) => ({id, title, topic})));
 const tour = {
+  PracticeMeaning: ["Still around?", "Try a fictional chat before installing the keyboard. In this example, a match in Madrid writes in Spanish. Tap See meaning in the app to read the line in English."],
+  PracticeTranslation: ["Your words first.", "Type “maybe later” and preview the Spanish. Use it, change it or keep the English. This practice chat stays out of your real conversations."],
+  OpenAIPracticeChoices: ["Which would you send?", "After three turns, compare two versions of the same thought in your language. You can pick one, rewrite it or choose neither."],
+  VoiceEditPreference: ["You took out the emoji.", "If you turn on edit learning, repeated changes can guide future replies. These two examples stay on your iPhone. You can pause learning or delete either edit."],
   MatchResult: ["Coffee after five?", "Mira suggests three. You’re at work until five. Choose Mira’s saved conversation and the keyboard can use that detail in your reply."],
   MatchContext: ["See what went into it.", "Open the messages behind a suggestion. You can go back to just the latest message if the earlier conversation doesn’t fit."],
   SpanishPanel: ["Read both sides.", "Lucía’s invitation and the replies appear with English meanings. Pick a reply and only the Spanish goes into your draft."],
@@ -58,7 +62,10 @@ function show(i) {
   history.replaceState(null, "", "#" + id);
 }
 $("#phone").onclick = () => openScreen("MatchResult");
-$("#tour").onclick = () => openScreen("MatchResult", Object.keys(tour).map(id => screens.find(s => s.id === id)), true);
+$("#tour").onclick = () => {
+  const steps = Object.keys(tour).map(id => screens.find(s => s.id === id));
+  openScreen(steps[0].id, steps, true);
+};
 $("#close").onclick = () => dialog.close();
 $("#prev").onclick = () => show(index - 1);
 $("#next").onclick = () => index === sequence.length - 1 ? dialog.close() : show(index + 1);

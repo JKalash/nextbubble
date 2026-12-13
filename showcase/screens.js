@@ -5,7 +5,9 @@ const chapters = {
     PracticeScene: "Choose who you’re texting",
     PracticeMeaning: "Read the opening line in your language",
     PracticeTranslation: "Try your own draft in another language",
+    PracticeUnsent: "Keep an unfinished practice draft",
     OpenAIPracticeChoices: "Pick the closer wording or write your own",
+    PracticeSameWording: "Write your own version when both suggestions match",
     VoicePractice: "Choose what to keep on your iPhone",
     TourNoor: "Browse three ways to reply to Noor",
     TourWin: "Send your first practice message",
@@ -36,6 +38,7 @@ const chapters = {
     Review: "Check who said what",
     Settings: "Keyboard preferences",
     Voice: "Your voice across chats",
+    VoiceEditPreference: "See why the keyboard suggests fewer emoji",
     PerPerson: "How you text one person"
   },
   "Translation": {

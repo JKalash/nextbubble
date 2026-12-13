@@ -34,6 +34,8 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 
 ## Release and business
 
+- [Pilot checks after build 283](release-readiness.md#pilot-checks-after-build-283) cover two conversations with the same name, the practice partner’s response to earlier lines and the [interactive preview](../showcase/index.html). Use total sponsor spend and reserved attempts from the same window in the [pilot calculator](../Evaluation/pilot.html). Before activation, verify that live alarms and database readiness cover the actual service behind the private hostname.
+
 - [Build 283 evidence](release-readiness.md#local-build-283) covers split refusals, linked messages in long histories and screenshot previews. The keyboard can now keep a qualifier with the line it modifies. The model and prompt are unchanged. Separate [offline reviews](../Evaluation/README.md#fluent-review-of-saved-translation-contrasts) are available for bilingual readers. Their judgments remain outstanding.
 
 - [Build 282 evidence](release-readiness.md#local-build-282) covers the order of practice corrections, mixed-language hints and the keyboard’s next suggestion after two short edits. These tests demonstrate supported shortcuts. Broader phrasing and translation quality still require independent evaluation.
