@@ -82,6 +82,10 @@ final class Conversation: ObservableObject {
         reset()
         source = text
         self.origin = origin
+        if let issue = AIClient.inputIssue(text) {
+            error = issue.message
+            return
+        }
         let chosen = override ?? prefs.direction(for: text, origin: origin, theirs: theirs)
         direction = chosen
         var client = makeClient(prefs)
@@ -107,7 +111,7 @@ final class Conversation: ObservableObject {
         job = Task {
             do {
                 try Task.checkCancellation()
-                if client.settings.liveRepliesAvailable, text.unicodeScalars.count <= 6000, text.hasVisibleText {
+                if client.settings.liveRepliesAvailable {
                     _ = LocalMetrics.Ticket(.translation, store: metrics)
                 }
                 let result = try await client.translate(text, direction: chosen, polish: polish) { partial in
@@ -142,8 +146,10 @@ final class Conversation: ObservableObject {
         origin = .incoming
         let trimmed = incoming?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         source = trimmed
-        guard trimmed.count <= 6_000 else {
-            coachError = "Paste a message up to 6,000 characters."
+        // nil requests the chosen history itself. An empty or unusable new
+        // paste must never silently turn into a request about previous messages.
+        if incoming != nil, let issue = AIClient.inputIssue(trimmed) {
+            coachError = issue.message
             return
         }
         let thread = history ?? ChatThread()
@@ -243,7 +249,7 @@ final class Conversation: ObservableObject {
     func refine(_ direction: String) {
         let cleaned = direction.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !thinking, request != nil, let coaching, !coaching.replies.isEmpty,
-              (1...600).contains(cleaned.unicodeScalars.count) else { return }
+              cleaned.hasVisibleText, cleaned.unicodeScalars.count <= 600 else { return }
         previous = PreviousReplies(coaching: coaching, intent: replyIntent, offered: offered)
         replyIntent = cleaned
         self.coaching = nil

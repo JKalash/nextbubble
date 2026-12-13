@@ -235,7 +235,7 @@ struct AIClient {
                 throw TranslateIssue("Remove the empty message and try again.", retryable: false)
             }
             guard !turns.contains(where: { $0.text.unicodeScalars.count > ChatThread.maxTextLength }) else {
-                throw TranslateIssue("Select a shorter message.")
+                throw TranslateIssue("Select a shorter message.", retryable: false)
             }
         }
     }
@@ -346,11 +346,18 @@ struct AIClient {
         guard settings.liveRepliesAvailable else { throw TranslateIssue(Self.connectionHint) }
     }
 
-    private func validate(_ text: String) throws {
+    static func inputIssue(_ text: String) -> TranslateIssue? {
         guard text.hasVisibleText else {
-            throw TranslateIssue("Copy a message or enter some text first.")
+            return TranslateIssue("Copy a message or enter some text first.", retryable: false)
         }
-        guard text.unicodeScalars.count <= ChatThread.maxTextLength else { throw TranslateIssue("Select a shorter message (up to 6,000 characters).", retryable: false) }
+        guard text.unicodeScalars.count <= ChatThread.maxTextLength else {
+            return TranslateIssue("Select a shorter message. The limit is 6,000 characters, and some emoji count as several.", retryable: false)
+        }
+        return nil
+    }
+
+    private func validate(_ text: String) throws {
+        if let issue = Self.inputIssue(text) { throw issue }
         try validateKey()
     }
 

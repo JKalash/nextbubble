@@ -110,6 +110,21 @@ private final class MetricsHTTP: URLProtocol {
         chat.recordInsertion()
         chat.recordEdit()
         chat.reply(to: "", with: prefs)
+        var approved = ChatThread()
+        approved.add(.them, "Are the doors open?", language: .en)
+        // Only nil is a deliberate request to answer the selected history.
+        // Never answer a stale question because a new paste had no visible text.
+        for invalid in ["   ", "\u{200D}", String(repeating:"👍🏽", count:3_000) + "?"] {
+            chat.reply(to:invalid, using:approved, with:prefs)
+            check(!chat.isBusy && !chat.canRetry && chat.coachError != nil && chat.replyContext == nil,
+                  "Reject an invalid copy before using history or counting an attempt")
+            chat.translateOnly(invalid,origin:.incoming,with:prefs)
+            try await wait { !chat.isBusy }
+            check(chat.translationRetryID == nil && chat.error != nil,
+                  "An invalid copy requires new text, never a translation retry")
+        }
+        check(try snapshot().replyRequests == 0 && snapshot().translationRequests == 0,
+              "Rejected text is excluded from pilot measurements")
         let lone = ChatCapture(title: nil, lines: [.init(speaker: .them, text: "¡Sí!")])
         for latest in [nil, "¡Sí!"] as [String?] {
             chat.reply(to: latest, using: lone.thread, with: prefs)
@@ -127,6 +142,9 @@ private final class MetricsHTTP: URLProtocol {
         chat.reply(to: "Are we on for tomorrow?", with: prefs)
         try await wait { !chat.isBusy }
         check(chat.coaching?.replies.count == 3, "live route stubbed")
+        chat.refine("\u{200D}")
+        check(!chat.isBusy && chat.replyIntent == nil && chat.coaching?.replies.count == 3,
+              "Invisible instructions leave the offered replies alone")
         chat.requestGuidance()
         try await wait { !chat.isBusy }
         chat.recordInsertion()

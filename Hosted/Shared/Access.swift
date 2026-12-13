@@ -97,6 +97,8 @@ enum LiveService {
         switch (http.statusCode, error) {
         case (503, "capacity"):
             throw TranslateIssue("NextBubble is busy. Try again shortly.")
+        case (400, "invalid_json") where request?.url?.path == "/v1/assist":
+            throw TranslateIssue("The message couldn’t be read. Copy it again.", retryable: false)
         case (400, "empty_text"):
             throw TranslateIssue("Include visible text in each message and example.", retryable: false)
         case (502, "incomplete"):

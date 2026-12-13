@@ -555,6 +555,17 @@ final class HostedAccountTests: XCTestCase {
         }
     }
 
+    func testUnreadableOutgoingTextAsksForANewCopy() throws {
+        let request = try LiveService.request("assist")
+        let response = HTTPURLResponse(url:try XCTUnwrap(request.url),statusCode:400,
+                                       httpVersion:nil,headerFields:nil)!
+        let payload = Data(#"{"error":"invalid_json"}"#.utf8)
+        XCTAssertThrowsError(try LiveService.check(response,payload,request:request)) { error in
+            XCTAssertEqual((error as? TranslateIssue)?.retryable,false)
+            XCTAssertTrue(error.localizedDescription.contains("Copy it again"))
+        }
+    }
+
     func testDailyLimitUsesConsumerWording() throws {
         let response = HTTPURLResponse(url:URL(string:"https://synthetic.invalid")!,statusCode:429,
                                       httpVersion:nil,headerFields:nil)!
