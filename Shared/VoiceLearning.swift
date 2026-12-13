@@ -490,9 +490,38 @@ struct EditMemory: Codable, Equatable, Sendable {
                 summary.recordEdit(from: before, to: after)
             }
         }
-        if mixed { return summary.cues }
-        let cues = summary.reinforced(by: preferences?[language] ?? [:], typing: typing)
-        return cues.filter { $0 != .arabizi }
+        var cues = mixed ? summary.cues : summary.reinforced(by: preferences?[language] ?? [:], typing: typing)
+            .filter { $0 != .arabizi }
+        if let reaction = reactionPreference(language: language, mixed: mixed) {
+            cues.removeAll { $0 == .emoji || $0 == .noEmoji }
+            cues.append(reaction)
+        }
+        return cues
+    }
+
+    /// Require the same trailing change on two different phrases. A reversal
+    /// starts fresh. No extra storage, so deleting either edit retracts its vote.
+    func reactionPreference(language: ChatLanguage, mixed: Bool) -> WritingCue? {
+        guard enabled else { return nil }
+        var vote: WritingCue?
+        var phrase: [String]?
+        for pair in pairs where pair.mixed == mixed && (mixed || pair.language == language) {
+            let adding = VoiceBank.hasEmoji(pair.after)
+            guard adding != VoiceBank.hasEmoji(pair.before) else { continue }
+            let plain = (adding ? pair.before : pair.after).trimmingCharacters(in: .whitespaces)
+            var decorated = (adding ? pair.after : pair.before)[...]
+            while let last = decorated.last, last.isWhitespace || LanguageDetector.isReaction(last) {
+                decorated.removeLast()
+            }
+            guard decorated == plain else { continue }
+            let current: WritingCue = adding ? .emoji : .noEmoji
+            if let vote, vote != current { return nil }
+            let key = Self.words(plain)
+            if let phrase, phrase != key { return current }
+            vote = current
+            phrase = key
+        }
+        return nil
     }
 
     struct Spelling: Equatable {

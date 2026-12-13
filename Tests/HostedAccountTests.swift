@@ -170,6 +170,37 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertFalse(String(decoding:data,as:UTF8.self).contains("excluded"))
     }
 
+    func testReactionLearningSendsOnlyAnOptedInHintForRepliesAndPolish() throws {
+        let session = fixture(consent: true)
+        try session.save()
+        defer {
+            try? Vault.eraseAccountData(host: session.host, id: session.account.accountID)
+            try? session.remove()
+        }
+        let owner = try Vault.captureContext()
+        try EditMemory.update(owner: owner) { memory in
+            memory.setEnabled(true)
+            for line in ["fictional marigolds", "fictional daisies"] {
+                memory.learn(.init(source: .reply, language: .en, before: line + " 😅", after: line)!)
+            }
+        }
+        let client = AIClient(settings: Preferences())
+        let reply = client.hostedInput(kind: "reply", language: .en)
+        var polish = client.hostedInput(kind: "translation", language: .en, includeVoice: false)
+        client.addStyle(to: &polish, language: .en)
+        for payload in [reply, polish] {
+            XCTAssertEqual(payload["styleHints"] as? [String], ["rarely use emoji"])
+            let body = try JSONSerialization.data(withJSONObject: payload)
+            XCTAssertFalse(String(decoding: body, as: UTF8.self).contains("fictional"))
+        }
+        var translation = client.hostedInput(kind: "translation", language: .en)
+        client.addStyle(to: &translation)
+        XCTAssertNil(translation["styleHints"])
+        XCTAssertNil(client.hostedInput(kind: "reply", language: .es)["styleHints"])
+        try EditMemory.update(owner: owner) { $0.setEnabled(false) }
+        XCTAssertNil(client.hostedInput(kind: "reply", language: .en)["styleHints"])
+    }
+
     func testCachedWordingIsNotReusedAfterRemovingOrChangingExamples() throws {
         let session = fixture(consent:true)
         try session.save()

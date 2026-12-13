@@ -18,7 +18,10 @@ enum LanguageDetector {
     private static let reactions = Set("😅😂🤣🥲😊🙂🙃😬😆😁😀😄😃😌😉🤭🤔😳🥹🥺😩😭😢😔😕😐😶🙄😏😎😍🥰😘🤗😋😜😝🫠🫣👀❤💕💗💖🫶👍👌🙏🙌👏".unicodeScalars)
 
     private static func answerDecoration(_ character: Character) -> Bool {
-        if character.isWhitespace || "¡!¿?.,…".contains(character) { return true }
+        character.isWhitespace || "¡!¿?.,…".contains(character) || isReaction(character)
+    }
+
+    static func isReaction(_ character: Character) -> Bool {
         let scalars = character.unicodeScalars
         guard let first = scalars.first, reactions.contains(first) else { return false }
         return scalars.dropFirst().allSatisfy { $0.properties.isEmojiModifier || $0.value == 0xFE0F }

@@ -234,6 +234,13 @@ struct VoiceSettingsView: View {
         ForEach(groups.keys.sorted(), id: \.self) { name in
             if let pairs = groups[name], let example = pairs.first {
                 DisclosureGroup("\(name) · \(pairs.count) edits") {
+                    if let preference = memory.reactionPreference(language: example.language, mixed: example.mixed) {
+                        Label(preference == .noEmoji ? "Suggest fewer emoji" : "Use emoji when they fit",
+                              systemImage: "face.smiling")
+                            .font(.subheadline.weight(.semibold))
+                        Text("You edited emoji in several suggestions. This guides replies and Polish.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     let spellings = memory.spellings(language: example.language, mixed: example.mixed)
                     ForEach(spellings, id: \.from) { item in
                         Text("\(item.from) → \(item.to)").font(.headline)

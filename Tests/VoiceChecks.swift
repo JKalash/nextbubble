@@ -401,6 +401,40 @@ struct VoiceChecks {
         }
         check(spanish.spellings(language:.es,mixed:false) == [.init(from:"por qué",to:"xq")],
               "A two-word spelling cannot also teach a change to its last word")
+        var reactions = EditMemory()
+        reactions.setEnabled(true)
+        func emojiCues(_ state: EditMemory) -> [WritingCue] {
+            state.hints(language: .en, mixed: false, typing: [.emoji]).filter { $0 == .emoji || $0 == .noEmoji }
+        }
+        let noHeart = pair("sounds good ❤️", "sounds good")!
+        reactions.learn(noHeart)
+        reactions.learn(pair("Sounds good! 😅", "Sounds good!")!)
+        check(emojiCues(reactions).isEmpty, "A repeated phrase is one observation even with a different reaction")
+        reactions.learn(pair("yes please 🙌", "no thanks")!)
+        reactions.learn(pair("meet here 📍", "meet here")!)
+        reactions.learn(pair("keep 😅 this", "keep this")!)
+        check(emojiCues(reactions).isEmpty, "A rewrite, location or internal emoji never counts as a reaction edit")
+        let noHands = pair("will do 🙌🏾", "will do")!
+        reactions.learn(noHands)
+        check(emojiCues(reactions) == [.noEmoji], "Two distinct trailing reaction removals override an emoji tendency")
+        check(!reactions.hints(language: .es, mixed: false).contains(.noEmoji) &&
+              !reactions.hints(language: .en, mixed: true).contains(.noEmoji),
+              "Reaction edits stay in the same language and script group")
+        check(reactions.styled("great 😅", language:.en, mixed:false) == "great 😅",
+              "A preference never strips emoji from the user's text")
+        var reloaded = try JSONDecoder().decode(EditMemory.self, from: JSONEncoder().encode(reactions))
+        check(emojiCues(reloaded) == [.noEmoji], "Recompute emoji preference from the local pairs after relaunch")
+        reloaded.remove(noHands.id)
+        check(emojiCues(reloaded).isEmpty, "Deletion immediately retracts an emoji preference")
+        reactions.learn(pair("see you soon", "see you soon 😊")!)
+        check(emojiCues(reactions).isEmpty, "One opposite edit withdraws the preference")
+        reactions.learn(pair("that works", "that works❤️")!)
+        check(emojiCues(reactions) == [.emoji], "Repeated additions can reverse the preference")
+        reactions.setEnabled(false)
+        check(emojiCues(reactions).isEmpty, "Pausing learning also pauses use of reaction edits")
+        reactions.setEnabled(true)
+        reactions.prune(now: Date().addingTimeInterval(EditMemory.lifetime+1))
+        check(emojiCues(reactions).isEmpty, "Emoji preferences expire with their evidence")
         let previous = memory.permission
         memory.remove(second.id)
         check(memory.permission != previous && memory.styled("let me go",language:.en,mixed:false) == "let me go", "Deletion retracts evidence")
