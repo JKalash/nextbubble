@@ -9,7 +9,7 @@ main{width:min(1040px,93%);margin:0 auto;padding:5vh 0}small{color:#7ee1c2;lette
 h1{font-size:clamp(34px,5vw,62px);letter-spacing:-.036em;line-height:1.04;margin:22px 0}
 h2{font-size:25px;line-height:1.15;margin:0 0 10px;letter-spacing:-.03em}
 p,footer{color:#bbbfc8;margin:0 0 18px;max-width:76ch}p,footer,label{font-size:15px}
-.grid{display:grid;grid-template-columns:4fr 5fr;gap:18px;margin:18px 0}
+.grid{display:grid;align-items:start;grid-template-columns:4fr 5fr;gap:18px;margin:18px 0}
 section{min-width:0;overflow-wrap:anywhere;padding:clamp(17px,2.4vw,32px);border:1px solid #383b43;background:#191b20;border-radius:26px}
 label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0}
 input{width:37%;min-width:102px;flex-shrink:0;padding:10px 9px;border:1px solid #545864;background:#111217;color:inherit;text-align:right;font:inherit;border-radius:10px}
@@ -18,6 +18,9 @@ button{color:#101114;background:#7ee1c2;border:none;border-radius:30px;font:inhe
 output{display:block;color:#81e7c7;font-variant-numeric:tabular-nums;margin:22px 0 5px;padding-top:14px;border-top:1px solid #373941}
 output strong{display:block;font-size:30px;letter-spacing:-.025em;line-height:1.2;margin:5px 0 10px}
 #flag{font-size:14px;color:#ffba97;min-height:21px;margin-top:8px;display:block}
+fieldset{margin:18px 0 0;border:1px solid #494c55;border-radius:16px;min-width:0;padding:10px 14px}
+legend{font-weight:600;padding:0 6px}
+fieldset p{font-size:14px;margin:0 0 10px}
 @media(max-width:760px){main{padding:24px 0}.grid{grid-template-columns:1fr}}
 </style></head>
 <body><main>
@@ -28,12 +31,15 @@ output strong{display:block;font-size:30px;letter-spacing:-.025em;line-height:1.
 <span id="flag" role="status"></span>
 <div class="grid"><section id="observed">
 <h2>Measure the pilot</h2>
-<p>Use the same testers and dates for both totals. Include guidance, translations and failed calls in actual provider spend.</p>
+<p>Use the same testers and dates for both totals. Include guidance, translations and failed calls. Exclude sponsored practice here.</p>
 <label>Days measured <input id="days" type="number" min="1"></label>
 <label>Provider spend <input id="spend" type="number" min="0" step="any"></label>
 <label>Suggestions inserted <input id="insertions" type="number" min="0"></label>
 <output aria-live="polite"></output>
 <p>Use the change in “Inserted” under Privacy and data for testers who opted in. The keyboard counts a suggestion when it sees the text in the draft. A slow app may hide an insertion. Someone may edit or discard it, and leaving a message unanswered can be the right choice.</p>
+<h2>What about free practice?</h2>
+<p>Divide actual sponsored spend by reserved requests for the same dates. Use that average and your expected monthly requests in Free introductions. Leave both at zero if it’s off.</p>
+<p>The pilot allows up to 12 requests per installation in 30 days. Each request can cost a different amount.</p>
 </section>
 <section id="scenario">
 <h2>Could a subscription cover costs?</h2>
@@ -44,6 +50,12 @@ output strong{display:block;font-size:30px;letter-spacing:-.025em;line-height:1.
 <label>Cost per free user <input id="freeCost" type="number" min="0" step="any"></label>
 <label>Cost per paying user <input id="paidCost" type="number" min="0" step="any"></label>
 <label>Fixed costs <input id="fixed" type="number" min="0" step="any"></label>
+<fieldset>
+<legend>Free introductions</legend>
+<p>Count all sponsored requests, including trials that never convert. Exclude this spend from both per-user costs above.</p>
+<label>Sponsored requests per month <input id="introRequests" type="number" min="0" value="0"></label>
+<label>Average cost per request <input id="introCost" type="number" min="0" step="any" value="0"></label>
+</fieldset>
 <output aria-live="polite"></output>
 </section></div>
 <footer>Include the model, hosting, support and other costs once. The estimate assumes constant costs per user and a fixed audience. It cannot predict retention, demand or how usage changes with pricing.</footer>
@@ -65,13 +77,14 @@ function observed({days,spend,insertions}){
   micros(spend)
   return {perInsertion:insertions ? spend/insertions : null,dailyCost:spend/days}
 }
-function scenario({users,paid,freeCost,paidCost,fixed,net}){
+function scenario({users,paid,freeCost,paidCost,fixed,net,introRequests,introCost}){
   const active=whole(users,1), subscribers=whole(paid)
   if (subscribers>active) throw Error('Paying users cannot exceed active users.')
-  const base=micros(fixed)+active*micros(freeCost)
+  const introductory=whole(introRequests)*micros(introCost)
+  const base=micros(fixed)+active*micros(freeCost)+introductory
   const gain=micros(net)-micros(paidCost)+micros(freeCost)
   const minimum=base===0n ? 0n : gain<=0n ? null : (base+gain-1n)/gain
-  return {balance:Number(subscribers*gain-base)/1e6,
+  return {balance:Number(subscribers*gain-base)/1e6,introSpend:Number(introductory)/1e6,
     needed:minimum===null||minimum>active ? null : Number(minimum)}
 }
 function estimate(row){return {...observed(row),...scenario(row)}}
@@ -93,10 +106,10 @@ function refresh(){
     return 'Provider cost per insertion<strong>'+(perInsertion===null?'No insertions yet':display(perInsertion,8))+'</strong>'+display(dailyCost,6)+' per day across the pilot'
   })
   draw('scenario',data=>{
-    const {needed,balance}=scenario(data)
+    const {needed,balance,introSpend}=scenario(data)
     const threshold=needed===null?'Even 100% paid would fall short.':
       'Minimum to cover costs at this audience size → '+display(needed)+' paying users ('+display(needed*100/data.users,3)+'%)'
-    return 'Monthly balance<strong>'+display(balance,6)+'</strong>'+threshold
+    return 'Monthly balance<strong>'+display(balance,6)+'</strong>Includes '+display(introSpend,6)+' for free introductions.<br>'+threshold
   })
 }
 function populate(values){
@@ -104,8 +117,8 @@ function populate(values){
   byId('flag').textContent=values.days?'Fictional example. Clear before entering pilot data.':''
   refresh()
 }
-byId('example').onclick=()=>populate({spend:30,days:10,insertions:60,users:10000,paid:500,freeCost:0.1,paidCost:1.1,fixed:100,net:4})
-byId('clear').onclick=()=>populate({})
+byId('example').onclick=()=>populate({spend:30,days:10,insertions:60,users:10000,paid:500,freeCost:0.1,paidCost:1.1,fixed:100,net:4,introRequests:12000,introCost:0.003})
+byId('clear').onclick=()=>populate({introRequests:0,introCost:0})
 document.addEventListener('input',refresh)
 refresh()
 </script></body></html>

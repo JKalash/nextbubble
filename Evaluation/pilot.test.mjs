@@ -8,7 +8,7 @@ const html = readFileSync(new URL('./pilot.html',import.meta.url),'utf8')
 const source = html.split('<script id="math">')[1].split('</script>')[0]
 const estimate = runInNewContext(source+'\nestimate')
 const sample = {spend:30,days:10,insertions:60,users:10000,paid:500,
-  freeCost:0.1,paidCost:1.1,fixed:100,net:4}
+  freeCost:0.1,paidCost:1.1,fixed:100,net:4,introRequests:0,introCost:0}
 
 test('spend and insertion totals cover the same cohort and window',()=>{
   let result = estimate(sample)
@@ -35,5 +35,22 @@ test('missing values and mismatched totals never become silent zeroes',()=>{
   for (const change of [{days:0},{paid:10001},{paid:1.1},{users:0},{spend:NaN},{net:null},
                         {fixed:''},{freeCost:-1},{insertions:Infinity},{net:1e60}]) {
     assert.throws(()=>estimate({...sample,...change}))
+  }
+})
+
+test('sponsored requests reduce the monthly balance once, including trials that never convert',()=>{
+  const cohort = {...sample,introRequests:12000,introCost:0.003}
+  const result = estimate(cohort)
+  assert.equal(result.introSpend,36)
+  assert.equal(result.balance,364)
+  assert.equal(result.needed,379)
+  assert.equal(estimate({...cohort,paid:378}).balance,-2)
+  assert.equal(estimate({...cohort,paid:379}).balance,1)
+  assert.equal(estimate({...cohort,introCost:0}).balance,400)
+  assert.equal(estimate({...cohort,introRequests:1,introCost:0.000001}).balance,399.999999)
+  assert.equal(estimate({...cohort,introRequests:50000,introCost:1}).needed,null)
+  for(const change of [{introRequests:-1},{introRequests:1.2},{introCost:null},{introCost:-1},
+                       {introRequests:undefined},{introCost:undefined}]) {
+    assert.throws(()=>estimate({...cohort,...change}))
   }
 })
