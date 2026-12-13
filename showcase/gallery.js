@@ -2,6 +2,10 @@ const $ = selector => document.querySelector(selector);
 const screens = Object.entries(chapters).flatMap(([topic, entries]) =>
   Object.entries(entries).map(([id, title]) => ({id, title, topic})));
 const tour = {
+  Situations: ["Pick a situation.", "Try any of three fictional conversations before setup. You can also explore the app or go straight to adding the keyboard."],
+  SpanishPreview: ["Does Saturday work?", "Lucía isn’t sure about Friday. Check the Spanish preview, then decide whether to use it or keep your English."],
+  SamReview: ["What did Sam agree to?", "Fix the speaker on the question about Jake. Leave the door code out of the three lines you use."],
+  DaniIntent: ["Your decision first.", "Dani needs cover on Saturday. Choose how you want to answer, then try three ways to phrase it."],
   PracticeMeaning: ["Still around?", "Try a fictional chat before installing the keyboard. In this example, a match in Madrid writes in Spanish. Tap See meaning in the app to read the line in English."],
   PracticeTranslation: ["Your words first.", "Type “maybe later” and preview the Spanish. Use it, change it or keep the English. This practice chat stays out of your real conversations."],
   OpenAIPracticeChoices: ["Which would you send?", "After three turns, compare two versions of the same thought in your language. You can pick one, rewrite it or choose neither."],

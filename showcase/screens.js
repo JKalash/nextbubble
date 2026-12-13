@@ -1,5 +1,16 @@
 // Each key is the name of a simulator attachment. Keep the order of each story.
 const chapters = {
+  "First conversation": {
+    Situations: "Pick a situation before setup",
+    SpanishPreview: "Check what Lucía will read",
+    SamReview: "Fix the speaker and leave a private line out",
+    SamContext: "Choose which Sam or use just the screenshot",
+    DaniIntent: "Decide what you want to say before choosing the words",
+    DaniEdited: "Edit a reply before sending it in practice",
+    SecondTurn: "Finish the conversation or switch to setup",
+    ExploreHome: "Look around before adding the keyboard",
+    WelcomeLarge: "Start with larger text"
+  },
   "Walkthrough": {
     TourWelcome: "Meet NextBubble",
     PracticeScene: "Choose who you’re texting",
@@ -28,16 +39,24 @@ const chapters = {
     SetupPasteHelp: "Try again after a blocked paste",
     Setup4Allow: "Choose Allow in Settings",
     SetupMode: "Choose when to suggest replies",
+    RecommendedMode: "Choose what can happen automatically",
+    SetupPermissionChoice: "Review permissions before turning on live help",
     SetupSignIn: "Connect for live replies",
     SetupReady: "Check what’s ready",
     Setup5: "Optional · Pin NextBubble in the share sheet",
     PracticeShare: "Share the practice chat"
   },
   "In the app": {
-    Home: "Capture a conversation",
+    Home: "See the next step",
+    ReadyHome: "See when the keyboard is ready",
+    ReadyChecks: "What it needs · Check access",
+    HowTo: "Try a single example",
+    Finder: "Find a feature or control",
     Review: "Check who said what",
-    Settings: "Keyboard preferences",
-    Voice: "Your voice across chats",
+    Settings: "What it does · Control automatic help and learning",
+    Voice: "What it knows · Inspect saved patterns",
+    ShortcutEvidence: "See the edits behind a shortcut",
+    ShortcutConfirmation: "Review what forgetting a shortcut will remove",
     VoiceEditPreference: "See why the keyboard suggests fewer emoji",
     PerPerson: "How you text one person"
   },
@@ -151,6 +170,7 @@ const chapters = {
     OfflineAccount: "Use the offline demo",
     BeforeSignIn: "Before signing in",
     Account: "Review daily allowances",
+    TesterAccess: "Check when tester access ends",
     ConsentChoice: "Choose a sharing mode",
     ConsentOn: "Enable live replies",
     TapOnlySharing: "Share only on request",
