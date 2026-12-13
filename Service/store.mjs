@@ -121,12 +121,17 @@ export function store(pool, master, limits) {
     }
   }
 
+  // Check again at reservation, even when the app has cached a higher cap.
+  const pilot = limits.privatePilot === true && limits.salesEnabled === false
+  const pilotColumn = pilot
+    ? '(SELECT expires_at FROM pilot_access WHERE profile=$2 AND expires_at>statement_timestamp()) AS tester_until,'
+    : ''
   async function allowance(db, user) {
     // Take one database timestamp after waiting for the account lock. A
     // transaction can start yesterday, and the burst window crosses midnight.
     // The provider deadline is 35 seconds. Release a stranded reservation
     // after two minutes even if periodic cleanup has not run yet.
-    const {rows:[counts]} = await db.query(`SELECT statement_timestamp() AS observed,
+    const {rows:[counts]} = await db.query(`SELECT statement_timestamp() AS observed, ${pilotColumn}
       count(*) FILTER(WHERE kind='reply' AND charged)::int AS reply,
       count(*) FILTER(WHERE kind='guidance' AND charged)::int AS guidance,
       count(*) FILTER(WHERE kind='translation' AND charged)::int AS translation,
@@ -137,10 +142,11 @@ export function store(pool, master, limits) {
       FROM (SELECT kind,started,pending,billable AND started>=date_trunc('day',statement_timestamp(),'UTC')
           AND (NOT pending OR started>statement_timestamp()-interval '2 minutes') AS charged
         FROM usage WHERE account=$1 AND started>=least(date_trunc('day',statement_timestamp(),'UTC'),
-          statement_timestamp()-interval '1 minute')) recent`,[user.id])
+          statement_timestamp()-interval '1 minute')) recent`,pilot ? [user.id,user.incarnation] : [user.id])
     const now = counts.observed.getTime()
     const paid = limits.salesEnabled === true && user.paid_until > now && user.checked_at > now-86400000
-    const cap = paid ? limits.plus : limits.free
+    const testerUntil = counts.tester_until ?? undefined
+    const cap = paid || testerUntil ? limits.plus : limits.free
     const remaining = Object.fromEntries(Object.keys(cap).map(k=>[k,Math.max(0,cap[k]-counts[k])]))
     // Count only slots that a refund could actually restore at the current
     // cap. After a downgrade, settled usage alone may exhaust the free tier.
@@ -149,6 +155,7 @@ export function store(pool, master, limits) {
     // The device profile survives repeat sign-ins but ends at deletion.
     // Only the purchase token may link a new account to an old transaction.
     return {observed:counts.observed,accountID:user.incarnation,appAccountToken:limits.salesEnabled === true ? user.id : undefined,
+      ...(pilot ? {pilotEligible:true, testerUntil} : {}),
       paid,remaining,held,cap,burst:counts.burst,expires:user.expires,
       reset:new Date((Math.floor(now/86400000)+1)*86400000)}
   }
@@ -164,6 +171,7 @@ export function store(pool, master, limits) {
       await pool.query('SELECT pending FROM usage LIMIT 0')
       await pool.query('SELECT subject,encrypted_refresh,queued_at,retry_at,attempt FROM pending_revocations LIMIT 0')
       await pool.query('SELECT minute,source_tag,attempts FROM login_windows LIMIT 0')
+      if (pilot) await pool.query('SELECT profile,expires_at FROM pilot_access LIMIT 0')
       // Both background cleanup and the request paths need write privileges.
       const {rows:[grants]} = await pool.query(`SELECT
         has_table_privilege('pending_revocations','INSERT') AND

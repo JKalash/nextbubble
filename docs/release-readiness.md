@@ -2,6 +2,10 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Private tester allowances · local source only
+
+[Operator steps](subscriptions.md#granting-free-private-pilot-access). The service passed 148 tests with zero skips on isolated PostgreSQL 17, including the interactive operator command, profile recreation, budget limits and revocation. Local TLS startup refused missing read permission. Logical and archive recovery drills passed. The iOS simulator passed testPilotGrantAndExpiry and testConsentAndDelete with fictional accounts. The pilot still needs a database migration, deployment and device check. No real grants issued.
+
 ## Pilot image and load checks after build 284
 
 The [GitHub service job at 81649db](https://github.com/JKalash/nextbubble/actions/runs/49102726446/job/151044305275) passed the deletion and recovery scenario, then failed while importing the timing bounds to check the final service summary. Commit `f06006b` reads them from `config.mjs`. The complete [local image check](../Deployment/README.md#local-image-check) passed with this one-line fix on Linux amd64, Node 24.24.0 and PostgreSQL 17. Local image ID `709e8081e5d4`. The VM was removed. Both jobs in the [GitHub run at 3deea5b](https://github.com/JKalash/nextbubble/actions/runs/49103740358) passed with the fix.

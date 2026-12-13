@@ -91,8 +91,9 @@ console.log('Production startup refused the wrong master key before listening')
 JS
 
 # Check the actual runtime role with each required grant removed in turn.
-for relation in pending_revocations login_windows practice_keys practice_challenges practice_budget; do
+for relation in pending_revocations login_windows practice_keys practice_challenges practice_budget pilot_access; do
   for permission in SELECT INSERT UPDATE DELETE; do
+    if [[ "$relation" == pilot_access && "$permission" != SELECT ]]; then continue; fi
     psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 \
       -c "REVOKE $permission ON $relation FROM nb_runtime" >/dev/null
     node --input-type=module <<'JS'

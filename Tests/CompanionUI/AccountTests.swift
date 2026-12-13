@@ -124,8 +124,40 @@ import XCTest
         XCTAssertFalse(automatic.exists)
     }
 
+    func testPilotGrantAndExpiry() {
+        openAccount("pilot")
+        let testerID = app.descendants(matching:.any)["Tester ID"].firstMatch
+        let identifier = app.staticTexts["01234567-1234-4567-89ab-cdef12345678"]
+        XCTAssertFalse(identifier.exists)
+        XCTAssertTrue(testerID.waitForExistence(timeout:5))
+        testerID.tap()
+        XCTAssertTrue(identifier.waitForExistence(timeout:5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Share it privately'")).firstMatch.exists)
+        testerID.tap()
+        XCTAssertTrue(identifier.waitForNonExistence(timeout:5))
+        tap("Refresh allowance")
+        let granted = app.staticTexts["Reply requests, 91 of 100 left"]
+        let notice = app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Free tester access until' AND label CONTAINS 'No charge'")).firstMatch
+        XCTAssertTrue(granted.waitForExistence(timeout:5))
+        XCTAssertTrue(notice.exists)
+        XCTAssertEqual(consent.value as? String, "0")
+        assertNoSales()
+        shot("TesterAccess")
+        tap("Refresh allowance")
+        XCTAssertTrue(app.staticTexts["Refresh to check your current allowance."].waitForExistence(timeout:5))
+        XCTAssertFalse(granted.exists)
+        XCTAssertFalse(notice.exists)
+        tap("Refresh allowance")
+        XCTAssertTrue(app.staticTexts["Reply requests, 1 of 10 left"].waitForExistence(timeout:5))
+        XCTAssertFalse(granted.exists)
+        XCTAssertFalse(notice.exists)
+        XCTAssertEqual(consent.value as? String, "0")
+        assertNoSales()
+    }
+
     func testConsentAndDelete() {
         openAccount("free")
+        XCTAssertFalse(app.descendants(matching:.any)["Tester ID"].firstMatch.exists)
         XCTAssertEqual(consent.value as? String, "0")
         toggleConsent(true)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'Only text you ask the keyboard'")).firstMatch.exists)

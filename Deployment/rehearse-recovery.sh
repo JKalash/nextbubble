@@ -66,6 +66,11 @@ try {
   await live.bind(binding)
   await assert.rejects(source.query('DELETE FROM service_binding'), {code:'42501'})
   await assert.rejects(source.query('UPDATE service_binding SET tag=tag'), {code:'42501'})
+  assert.equal((await source.query('SELECT profile,expires_at FROM pilot_access')).rowCount,0)
+  for (const statement of ['DELETE FROM pilot_access','UPDATE pilot_access SET granted_at=now()',
+    'INSERT INTO pilot_access(profile,expires_at) SELECT incarnation,now() FROM accounts']) {
+    await assert.rejects(source.query(statement), {code:'42501'})
+  }
   const accounts = ['deleted','revoked','logged-out','active']
   const tokens = []
   for (const person of accounts) tokens.push(await live.signIn(fixture(person)))
@@ -83,7 +88,7 @@ try {
   for (const token of tokens.slice(0,3)) await completeReply(token)
   const args = ['-h',socket,'-p','5432','-U',owner,'-w','--no-owner','--no-privileges']
   const file = socket+'/fixture.dump'
-  execFileSync('pg_dump',[...args,'--exclude-table-data=public.login_windows','--exclude-table-data=public.practice_challenges','-Fc','-f',file,'pilot_source'])
+  execFileSync('pg_dump',[...args,'--exclude-table-data=public.login_windows','--exclude-table-data=public.practice_challenges','--exclude-table-data=public.pilot_access','-Fc','-f',file,'pilot_source'])
 
   // Changes deliberately occur AFTER the backup, including one more billable reservation.
   await live.consume(nonce)
@@ -113,7 +118,7 @@ try {
   console.log('PASS  Isolated restore reproduces four stale sessions, a replayable challenge and an undercount')
 
   // Only reconciled aggregate totals cross the boundary. The source remains available in this fixture.
-  for (const table of ['accounts','sessions','challenges','usage','daily_budget','login_windows','practice_keys','practice_budget','practice_challenges']) {
+  for (const table of ['accounts','pilot_access','sessions','challenges','usage','daily_budget','login_windows','practice_keys','practice_budget','practice_challenges']) {
     assert.equal((await candidate.query('SELECT 1 FROM '+table+' LIMIT 1')).rowCount,0)
   }
   const totals = (await source.query('SELECT day::text, requests FROM daily_budget')).rows

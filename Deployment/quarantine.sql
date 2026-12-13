@@ -13,7 +13,9 @@ BEGIN
     RAISE EXCEPTION 'Isolate the recovered database and disable runtime login first';
   END IF;
 END $$;
-LOCK TABLE accounts, sessions, challenges, usage, daily_budget, pending_revocations, login_windows, practice_challenges, practice_keys, practice_budget IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE accounts, pilot_access, sessions, challenges, usage, daily_budget, pending_revocations, login_windows, practice_challenges, practice_keys, practice_budget IN ACCESS EXCLUSIVE MODE;
+-- Fresh operator approval is required after recovery.
+DELETE FROM pilot_access;
 DELETE FROM sessions;
 DELETE FROM challenges;
 DELETE FROM login_windows;

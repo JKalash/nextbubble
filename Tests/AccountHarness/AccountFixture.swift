@@ -346,7 +346,7 @@ final class AccountFixture: URLProtocol {
     private static func account(_ left: Int) -> [String:Any] {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
-        return [
+        var account: [String:Any] = [
             // Even a misconfigured endpoint cannot activate StoreKit in a free build.
             "accountID":"01234567-1234-4567-89ab-cdef12345678", "paid":false, "productID":"unexpected.test.plus",
             "cap":["reply":10, "guidance":2, "translation":40],
@@ -355,5 +355,15 @@ final class AccountFixture: URLProtocol {
             "expires":formatter.string(from: Date().addingTimeInterval(3600)),
             "reset":formatter.string(from: Date().addingTimeInterval(900))
         ]
+        if host.hasPrefix("pilot-") {
+            account.removeValue(forKey:"productID")
+            account["pilotEligible"] = true
+            if reads == 2 || reads == 3 {
+                account["cap"] = account["plus"]
+                account["remaining"] = ["reply":91, "guidance":9, "translation":280]
+                account["testerUntil"] = formatter.string(from:Date().addingTimeInterval(reads == 2 ? 3600 : -5))
+            }
+        }
+        return account
     }
 }

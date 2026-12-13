@@ -32,13 +32,25 @@ enum StoreAccess {
     }
 }
 
+private extension LiveAccount {
+    var isFreePilot: Bool {
+        #if NEXTBUBBLE_SALES
+        false
+        #else
+        pilotEligible == true && !paid && productID == nil && appAccountToken == nil
+        #endif
+    }
+
+    var pilotEnd: Date? { isFreePilot ? testerUntil : nil }
+}
+
 struct AllowanceNotice: View {
     @State private var balance: LiveAccount?
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         Group {
-            if let balance, balance.remaining.reply <= 5 {
+            if let balance, balance.remaining.reply <= 5, (balance.pilotEnd ?? .distantFuture) > Date() {
                 let left = balance.remaining.reply
                 let pending = left == 0 && (balance.held?.reply ?? 0) > 0
                 NavigationLink(value: CompanionRoute.connection) {
@@ -88,6 +100,8 @@ struct AccountView: View {
     var setupChoice: (owner: Vault.CaptureContext, automatic: Bool)? = nil
     @State private var proposedMode: Bool?
     @State private var session = LiveSession.current()
+    @Environment(\.scenePhase) private var phase
+    @State private var checkedPilot = false
     @State private var attempt: AccountSignIn?
     @State private var sources: AutomaticSources?
     @State private var message: String?
@@ -239,6 +253,18 @@ struct AccountView: View {
             sources = try? automaticSources()
         }
         .onDisappear { attempt = nil }
+        .onChange(of: phase) { _, phase in
+            guard phase == .active, session?.account.isFreePilot == true else { return }
+            run { try await load() }
+        }
+        .task(id: session?.account.pilotEnd) {
+            guard let end = session?.account.pilotEnd, end > Date() else { return }
+            do { try await Task.sleep(for: .seconds(end.timeIntervalSinceNow)) }
+            catch { return }
+            guard !Task.isCancelled, session?.account.pilotEnd == end else { return }
+            checkedPilot = false
+            if phase == .active { await perform { try await load() } }
+        }
         .task {
             unassignedData = (try? Vault.hasUnassignedData()) == true
             if LiveService.ready { await perform { try await load() } }
@@ -339,20 +365,42 @@ struct AccountView: View {
             let held = account.held?[keyPath:kind] ?? 0
             return held > 0 ? "\(left) left · \(held) pending" : "\(left) of \(account.cap[keyPath:kind]) left"
         }
+        let end = account.pilotEnd
+        let stale = end.map { !checkedPilot || $0 <= Date() } ?? false
+        let title = showsBilling && account.paid ? "NextBubble Plus" :
+            end == nil ? "Free daily allowance" : "Tester allowance"
         return Section {
-            LabeledContent("Reply requests",value:count(\.reply))
-            LabeledContent("Think it through",value:count(\.guidance))
-            LabeledContent("Language previews",value:count(\.translation))
-            Button("Refresh allowance") { run { try await load() } }
-        } header: { Text(showsBilling && account.paid ? "NextBubble Plus" : "Free daily allowance") }
-        footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                if let held = account.held, held.reply > 0 || held.translation > 0 || held.guidance > 0 {
-                    Text("A pending use is returned if the service receives your cancellation before sending any text back.")
+            if stale {
+                Text("Refresh to check your current allowance.")
+            } else {
+                if let end {
+                    Text("Free tester access until \(end.formatted(date:.abbreviated, time:.shortened)). No charge when it ends.")
+                        .font(.subheadline)
                 }
-                Text("Resets at \(account.reset.formatted(date:.omitted,time:.shortened)). Swiping through the same options costs nothing extra.")
+                LabeledContent("Reply requests",value:count(\.reply))
+                LabeledContent("Think it through",value:count(\.guidance))
+                LabeledContent("Language previews",value:count(\.translation))
             }
-            .fixedSize(horizontal: false, vertical: true)
+            Button("Refresh allowance") { run { try await load() } }
+            if account.isFreePilot {
+                DisclosureGroup("Tester ID") {
+                    Text("This ID identifies your account. Share it privately only with the NextBubble team to request extra test access.")
+                        .font(.subheadline)
+                    Text(account.accountID.uuidString.lowercased())
+                        .font(.callout.monospaced()).textSelection(.enabled)
+                }.id(account.accountID)
+            }
+        } header: { Text(stale ? "Daily allowance" : title) }
+        footer: {
+            if !stale {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let held = account.held, held.reply > 0 || held.translation > 0 || held.guidance > 0 {
+                        Text("A pending use is returned if the service receives your cancellation before sending any text back.")
+                    }
+                    Text("Resets at \(account.reset.formatted(date:.omitted,time:.shortened)). Swiping through the same options costs nothing extra.")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -444,8 +492,11 @@ struct AccountView: View {
             #if NEXTBUBBLE_SALES
             await StoreAccess.recover()
             #endif
-            do { session = try await StoreAccess.refresh(current) }
-            catch {
+            do {
+                session = try await StoreAccess.refresh(current)
+                checkedPilot = session?.account.isFreePilot == true
+            } catch {
+                checkedPilot = false
                 if error.localizedDescription == LiveService.signIn {
                     try current.remove()
                     session = nil
@@ -488,6 +539,7 @@ struct AccountView: View {
         #endif
         carry.advance(from: guest)
         proposedMode = challenge.proposedMode(from: setupChoice)
+        checkedPilot = false
         session = current
         try await load()
     }

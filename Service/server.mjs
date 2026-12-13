@@ -19,6 +19,7 @@ function integer(name, fallback) {
 }
 const limits = {
   salesEnabled:Boolean(productID),
+  privatePilot:stage==='eu-staging' && privateALB && !productID,
   free:freeAllowance(env),
   plus:{reply:integer('PLUS_REPLIES',100), guidance:integer('PLUS_GUIDANCE',10), translation:integer('PLUS_TRANSLATIONS',300)},
   practice: env.MAX_DAILY_PRACTICE && env.MAX_DAILY_PRACTICE!=='0' ? integer('MAX_DAILY_PRACTICE') : 0,

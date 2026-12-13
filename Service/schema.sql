@@ -63,6 +63,16 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS verified_at timestamptz NOT NULL D
 -- the same stable Apple appAccountToken.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS incarnation uuid NOT NULL DEFAULT gen_random_uuid();
 
+-- Operator-issued free pilot access ends with this specific profile.
+CREATE UNIQUE INDEX IF NOT EXISTS account_profile ON accounts(incarnation);
+CREATE TABLE IF NOT EXISTS pilot_access (
+  profile uuid PRIMARY KEY REFERENCES accounts(incarnation) ON DELETE CASCADE,
+  granted_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+  expires_at timestamptz NOT NULL,
+  CHECK (isfinite(granted_at) AND expires_at > granted_at
+    AND expires_at <= granted_at + interval '2160 hours')
+);
+
 -- Order overlapping StoreKit checks across replicas without holding a lock
 -- while waiting on Apple. Failed attempts never advance the applied counter.
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS subscription_attempt bigint NOT NULL DEFAULT 0;

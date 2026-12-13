@@ -207,6 +207,9 @@ struct LiveAccount: Codable {
     let plus: Allowance
     let expires: Date
     let reset: Date
+    // Older sessions and non-pilot services omit both fields.
+    var pilotEligible: Bool? = nil
+    var testerUntil: Date? = nil
 }
 
 struct LiveSession: Codable {

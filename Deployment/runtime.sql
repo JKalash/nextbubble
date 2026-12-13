@@ -10,5 +10,7 @@ END $$;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO nb_runtime;
 GRANT SELECT, INSERT ON service_binding TO nb_runtime;
+REVOKE ALL ON pilot_access FROM PUBLIC, nb_runtime;
+GRANT SELECT ON pilot_access TO nb_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON accounts, sessions, challenges, usage, daily_budget, pending_revocations, login_windows, practice_budget, practice_challenges, practice_keys TO nb_runtime;
 COMMIT;

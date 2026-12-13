@@ -60,6 +60,8 @@ only pg_verifybackup "$work/base"
 # Ensure the final writes are beyond the WAL included with the base backup.
 sql -c "SELECT pg_switch_wal()" >/dev/null
 only node recovery-fixture.mjs "$work" after
+sql -c "INSERT INTO pilot_access(profile,expires_at) SELECT incarnation,now()+interval '1 hour' FROM accounts LIMIT 1"
+expect_sql 1 'SELECT count(*) FROM pilot_access'
 sql -c 'ALTER ROLE nb_runtime NOLOGIN'
 expect_sql 0 "SELECT count(*) FROM pg_stat_activity WHERE usename='nb_runtime'"
 marker="cutover_$(only node -p "require('node:crypto').randomUUID().replaceAll('-','')")"
@@ -118,7 +120,9 @@ replay incomplete empty
 echo 'PASS  Missing archive refused promotion before cutover'
 replay recovered archive
 expect_sql f "SELECT rolcanlogin FROM pg_roles WHERE rolname='nb_runtime'"
+expect_sql 1 'SELECT count(*) FROM pilot_access'
 sql -f ../Deployment/quarantine.sql
+expect_sql 0 'SELECT count(*) FROM pilot_access'
 expect_sql 0 'SELECT count(*) FROM sessions'
 expect_sql 0 'SELECT count(*) FROM challenges'
 expect_sql 0 'SELECT count(*) FROM login_windows'
