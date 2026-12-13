@@ -15,7 +15,7 @@ import XCTest
         app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
         func openVoice() {
             app.launch()
-            let voice = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Your voice'")).firstMatch
+            let voice = app.buttons["What it knows"].firstMatch
             XCTAssertTrue(voice.waitForExistence(timeout: 5))
             voice.tap()
         }
@@ -56,7 +56,7 @@ import XCTest
         app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
         func openVoice() {
             app.launch()
-            let voice = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Your voice'")).firstMatch
+            let voice = app.buttons["What it knows"].firstMatch
             XCTAssertTrue(voice.waitForExistence(timeout: 5))
             voice.tap()
         }
@@ -64,15 +64,28 @@ import XCTest
         openVoice()
         let group = app.buttons["English · 2 edits"]
         XCTAssertTrue(group.waitForExistence(timeout: 5))
-        group.tap()
         let hint = app.staticTexts["Suggest fewer emoji"]
         XCTAssertTrue(hint.waitForExistence(timeout: 4))
-        let toggle = app.switches["voice.edits"].firstMatch.switches.firstMatch
-        toggle.tap()
+        XCTAssertFalse(app.switches["voice.edits"].firstMatch.exists)
+        let controls = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Learning controls'")).firstMatch
+        func setLearning(_ enabled: Bool) {
+            XCTAssertTrue(controls.waitForExistence(timeout: 5))
+            controls.tap()
+            let toggle = app.switches["voice.edits"].firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+            XCTAssertEqual(toggle.value as? String, enabled ? "0" : "1")
+            let inner = toggle.switches.firstMatch
+            (inner.exists ? inner : toggle).tap()
+            XCTAssertEqual(toggle.value as? String, enabled ? "1" : "0")
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(group.waitForExistence(timeout: 4))
+        }
+        setLearning(false)
         XCTAssertTrue(hint.waitForNonExistence(timeout: 3))
-        toggle.tap()
+        setLearning(true)
         XCTAssertTrue(hint.waitForExistence(timeout: 3))
         shot("VoiceEditPreference")
+        group.tap()
         app.buttons["Delete edit"].firstMatch.tap()
         XCTAssertTrue(hint.waitForNonExistence(timeout: 3))
         app.terminate()

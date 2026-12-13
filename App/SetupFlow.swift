@@ -796,7 +796,7 @@ struct SetupFlow: View {
                 do { learn = try EditMemory.update(owner: owner) { $0.setEnabled(value) }.enabled }
                 catch { self.error = error.localizedDescription }
             })).font(Tour.body(16, .bold))
-            note("Keep up to 40 suggestions and your edits on this iPhone for up to 90 days, even if unsent. Style hints from these edits can go to OpenAI for replies and Polish. Pause or delete in Your voice.")
+            note("Keep up to 40 suggestions and your edits on this iPhone for up to 90 days, even if unsent. Style hints from these edits can go to OpenAI for replies and Polish. Pause in What it does or delete in What it knows.")
         }.padding(16).tourCard().task(id: owner) {
             learn = (try? owner.withCurrent { try EditMemory.load().enabled }) ?? false
         }

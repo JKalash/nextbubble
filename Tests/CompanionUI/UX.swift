@@ -23,7 +23,7 @@ import XCTest
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
         launch(fromSettings)
         if fromSettings {
-            tap("Your voice")
+            tap("What it knows")
             XCTAssertFalse(app.buttons["Forget practice patterns"].exists)
             tap("Practice a conversation")
         } else {
@@ -99,7 +99,7 @@ import XCTest
         XCTAssertFalse(app.buttons["Forget all automatic learning"].exists)
         app.terminate()
         launch(true)
-        tap("Your voice")
+        tap("What it knows")
         XCTAssertTrue(app.buttons["Practice a conversation"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(group.exists)
         XCTAssertFalse(app.buttons["Forget practice edits and patterns"].exists)
@@ -171,7 +171,7 @@ import XCTest
     func testFilteredPracticeOnlyEnablesEditLearning() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         launch(true)
-        tap("Your voice")
+        tap("What it knows")
         tap("Practice a conversation")
         tap("A match in Madrid")
         tap("Practice my wording offline")
@@ -188,6 +188,7 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Learning is on for future edits. No practice data saved."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Habits saved to this profile"].exists)
         app.buttons["voice.done"].tap()
+        tap("Learning controls")
         let edits = app.switches["voice.edits"].firstMatch
         XCTAssertTrue(edits.waitForExistence(timeout: 5))
         XCTAssertEqual(edits.value as? String, "1")
@@ -308,7 +309,7 @@ import XCTest
         XCTAssertTrue(app.buttons["Start fresh"].waitForExistence(timeout: 6))
         tap("Keep my voice")
         tap("Start chatting")
-        tap("Your voice")
+        tap("What it knows")
         let learned = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'lowercase starts'")).firstMatch
         XCTAssertTrue(learned.waitForExistence(timeout: 5))
         let habit = "keep Arabizi spellings when present"
@@ -324,7 +325,7 @@ import XCTest
     func testOwnWordingIsOptionalAndExplicit() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "freshsetup-" + UUID().uuidString.lowercased() + ".invalid"
         launch(true)
-        tap("Your voice")
+        tap("What it knows")
         let prompt = app.staticTexts["What would you text back?"]
         XCTAssertTrue(prompt.waitForExistence(timeout: 5))
         let field = app.descendants(matching: .any)["voice.examples"].firstMatch
@@ -332,7 +333,7 @@ import XCTest
         field.typeText("one drink w lina")
         XCTAssertTrue(app.buttons["Save examples"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
-        tap("Your voice")
+        tap("What it knows")
         XCTAssertTrue(prompt.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Save examples"].exists)
         field.tap()
@@ -340,7 +341,7 @@ import XCTest
         tap("Save examples")
         XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
-        tap("Your voice")
+        tap("What it knows")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, "just one then home")
     }
@@ -369,13 +370,14 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Add NextBubble to your keyboards"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Screenshot ready"].exists)
         tap("Back")
-        XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["What it knows"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
     }
 
     func testKeyboardSignOutClosesReplayPractice() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "saved-end-" + UUID().uuidString.lowercased() + ".invalid"
         launch(true)
+        tap("How do I")
         tap("Replay the tour")
         tap("Start my own chat")
         tap("A match in Madrid")
@@ -390,6 +392,7 @@ import XCTest
     func testKeyboardSignOutClosesSavedConversation() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "saved-end-" + UUID().uuidString.lowercased() + ".invalid"
         launch(true)
+        tap("What it knows")
         tap("Saved conversations")
         tap("Morgan")
         let privateLine = app.staticTexts["I got the job"]
@@ -398,7 +401,8 @@ import XCTest
         field.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout:5))
         XCTAssertFalse(privateLine.exists)
-        XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["What it knows"].waitForExistence(timeout:5))
+        tap("What it knows")
         tap("Saved conversations")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Morgan'")).firstMatch.exists)
     }
@@ -406,14 +410,14 @@ import XCTest
     func testKeyboardSignOutClosesPersonalExamples() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "saved-end-" + UUID().uuidString.lowercased() + ".invalid"
         launch(true)
-        tap("Your voice")
+        tap("What it knows")
         tap("Morgan")
         let field = app.descendants(matching:.any)["Something you’d say to Morgan"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout:5))
         field.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout:5))
         XCTAssertFalse(app.buttons["Add example"].exists)
-        XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["What it knows"].waitForExistence(timeout:5))
     }
 
     func testLongSavedMessageKeepsItsEnding() {
@@ -423,6 +427,7 @@ import XCTest
         app.launchEnvironment["LONG_DRAFT"] = "1"
         func openChat() {
             launch(true)
+            tap("What it knows")
             tap("Saved conversations")
             tap("Weekend " + id.prefix(6))
         }
@@ -454,6 +459,9 @@ import XCTest
     func testHome() {
         launch(true)
         shot("Home")
+        tap("How do I")
+        shot("HowTo")
+        tap("Capture a conversation")
         tap("Try a sample")
         XCTAssertTrue(app.buttons["Use this context"].waitForExistence(timeout: 5))
         shot("Review")
@@ -469,7 +477,8 @@ import XCTest
         let forget = app.buttons["Forget example " + line]
         func openChat(_ clue: String) {
             launch(true)
-            tap("Your voice")
+            tap("What it knows")
+            tap("Show last messages")
             let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Alex' AND label CONTAINS %@", clue)).firstMatch
             if !row.waitForExistence(timeout: 3) || !row.isHittable { app.swipeUp() }
             XCTAssertTrue(row.waitForExistence(timeout: 4))
@@ -504,9 +513,10 @@ import XCTest
 
     func testHostedAccountUnavailable() {
         launch(true)
-        tap("Settings")
-        XCTAssertTrue(app.switches["Automatic suggestions"].firstMatch.waitForExistence(timeout: 4))
+        tap("What it does")
+        XCTAssertTrue(app.switches["Help when I copy or pause a draft"].firstMatch.waitForExistence(timeout: 4))
         shot("Settings")
+        app.navigationBars.buttons.firstMatch.tap()
         app.openAccountRow()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'configured in this build'")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.secureTextFields.firstMatch.exists)

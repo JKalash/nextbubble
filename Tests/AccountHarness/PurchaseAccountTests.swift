@@ -21,7 +21,6 @@ import XCTest
         app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "sandboxui-" + UUID().uuidString.lowercased() + ".invalid"
         app.launch()
-        tap("Settings")
         app.openAccountRow()
         let offers = app.buttons["Check sandbox offers"]
         XCTAssertFalse(offers.exists)

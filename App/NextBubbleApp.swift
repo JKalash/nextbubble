@@ -65,7 +65,8 @@ struct ConversationPrivacyCover: ViewModifier {
 }
 
 enum CompanionRoute: Hashable {
-    case demo, setup, capture, shortcut, conversations, voice, privacy, settings, connection
+    case demo, setup, capture, conversations, voice, privacy, settings, connection
+    case help, finder, needs, lesson(Int)
 }
 
 struct HomeView: View {
@@ -73,7 +74,8 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("onboardingSetupActive") private var setupActive = false
     @State private var didRestore = false
-    @State private var setupComplete = false
+    @State private var checks = SetupDetection()
+    @State private var summary = QuietSummary()
     @State private var practiceCarry = PracticeCarry()
     // Scoped to the current walkthrough. A stored signed-out preference
     // alone must never opt a new account into automatic sharing.
@@ -81,8 +83,8 @@ struct HomeView: View {
     @State private var path: [CompanionRoute] = []
     @State private var profile: Vault.CaptureContext?
     @State private var captureIdentity = UUID()
-    #if NEXTBUBBLE_HOSTED
     @State private var sessionEnded = false
+    #if NEXTBUBBLE_HOSTED
 
     private var watchedProfile: Vault.CaptureContext? {
         guard scenePhase == .active, profile?.hasLogin == true,
@@ -103,19 +105,10 @@ struct HomeView: View {
             }
             .navigationTitle("NextBubble")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if seenDemo {
-                    ToolbarItem(placement: .primaryAction) {
-                        NavigationLink(value: CompanionRoute.settings) {
-                            Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
-                        }
-                    }
-                }
-            }
             .navigationDestination(for: CompanionRoute.self, destination: destination)
         }
         .environment(practiceCarry)
-        .tint(Style.accent)
+        .tint(Quiet.teal)
         .modifier(ConversationPrivacyCover())
         .onAppear {
             if !didRestore {
@@ -173,7 +166,7 @@ struct HomeView: View {
     }
 
     private func refreshShortcut() {
-        guard path.last == .setup || (!seenDemo && path.isEmpty) else {
+        guard path.last == .setup || path.isEmpty else {
             pendingUntil = nil
             return
         }
@@ -189,59 +182,24 @@ struct HomeView: View {
             // Restart at setup even if this review was opened from setup itself.
             finishDemo()
         }
-        // The Home capture can own a presented review even with an empty
-        // navigation path. Drop its pending title, image task and sheet together.
+        // Drop the pending title, image task and sheet together on account changes.
         .id(captureIdentity)
     }
 
     private var home: some View {
-        CompanionPage {
+        QuietHome(checks: checks, summary: summary, sessionEnded: sessionEnded) {
+            pendingShortcut
+        } balance: {
             #if NEXTBUBBLE_HOSTED
-            let current = LiveSession.current()
-            if sessionEnded && current == nil && path.isEmpty {
-                NavigationLink(value: CompanionRoute.connection) {
-                    CompanionRow("Your session ended", icon: "person.crop.circle.badge.exclamationmark",
-                                 detail: "Sign in again to see your saved conversations.")
-                }.buttonStyle(.plain).cardSurface()
-            }
-            if !setupActive && path.isEmpty && current?.pendingDeletion == true {
-                NavigationLink(value: CompanionRoute.connection) {
-                    CompanionRow("Account deletion unconfirmed", icon: "exclamationmark.circle",
-                                 detail: "Live replies are off. Review your options.")
-                }.buttonStyle(.plain).cardSurface()
-            }
-            #endif
-            capturePage
-            #if NEXTBUBBLE_HOSTED
-            if !setupActive && path.isEmpty && current != nil && current?.pendingDeletion != true {
+            if !setupActive && path.isEmpty && checks.signedIn && !checks.pendingDeletion {
                 AllowanceNotice()
             }
             #endif
-            if !setupComplete {
-                NavigationLink(value: CompanionRoute.setup) {
-                    CompanionRow("Finish setup", icon: "keyboard", detail: "Pick up where you left off")
-                        .background(Style.accentWash, in: RoundedRectangle(cornerRadius: 16))
-                }.buttonStyle(.plain)
-            }
-            NavigationLink(value: CompanionRoute.demo) {
-                CompanionRow("Replay the tour", icon: "play.circle",
-                             detail: "Five hands-on moments, available offline")
-            }.buttonStyle(.plain).cardSurface()
-            VStack(alignment: .leading, spacing: 9) {
-                Text("Make it yours").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                VStack(spacing: 0) {
-                    NavigationLink(value: CompanionRoute.voice) {
-                        CompanionRow("Your voice", icon: "waveform", detail: "Teach it how you text")
-                    }
-                    Divider().padding(.leading, 50)
-                    NavigationLink(value: CompanionRoute.conversations) {
-                        CompanionRow("Saved conversations", icon: "bubble.left.and.bubble.right",
-                                     detail: "Choose when to use earlier messages")
-                    }
-                }
-                .buttonStyle(.plain).cardSurface()
-            }
         }
+    }
+
+    private func leaveExample() {
+        if case .lesson = path.last { path.removeLast() }
     }
 
     @ViewBuilder private func destination(_ route: CompanionRoute) -> some View {
@@ -256,8 +214,16 @@ struct HomeView: View {
         case .capture:
             CompanionPage { capturePage }
                 .navigationTitle("Capture").navigationBarTitleDisplayMode(.inline)
-        case .shortcut:
-            CaptureShortcutView()
+        case .help:
+            QuietHelp()
+        case .needs:
+            QuietNeeds()
+        case .finder:
+            QuietFinder()
+        case let .lesson(number):
+            TourLesson(number: number, close: leaveExample, next: leaveExample, standalone: true)
+                .frame(maxWidth: 580).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onboardingSurface()
         case .conversations:
             if let profile {
                 SavedChatsView(owner: profile)
@@ -293,12 +259,13 @@ struct HomeView: View {
             sessionEnded = !leavingAccount && path.last != .connection &&
                 profile?.hasLogin == true && current?.hasLogin == false
             #endif
-            if !leavingAccount, path.contains(where: { [CompanionRoute.conversations, .voice, .privacy, .capture].contains($0) }) {
+            if !leavingAccount, path.contains(where: { [CompanionRoute.conversations, .voice, .settings, .privacy, .capture].contains($0) }) {
                 path = []
             }
         }
         profile = current
-        setupComplete = SetupDetection.complete
+        checks = SetupDetection.current()
+        summary = seenDemo && path.isEmpty ? QuietSummary.read(checks) : QuietSummary()
         refreshShortcut()
     }
 }

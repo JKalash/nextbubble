@@ -79,7 +79,7 @@ struct LessonContent {
             ],
             afterAction: .init(55, "What would you do?", "Pick the closest idea. The exact words can change."),
             celebration: "That's the whole trick.",
-            takeaway: "Your pick stays in this demo. Want replies that sound like you? After setup, open Your voice and answer Noor in your own words.",
+            takeaway: "Your pick stays in this demo. Want replies that sound like you? After setup, open What it knows and answer Noor in your own words.",
             advance: "Next: another language"
         ),
         LessonContent(

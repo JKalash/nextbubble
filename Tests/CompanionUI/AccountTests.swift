@@ -2,11 +2,10 @@ import XCTest
 
 @MainActor extension XCUIApplication {
     func openAccountRow() {
-        // Automatic-sharing controls can move the row below the visible list.
-        let row = buttons["Account and allowance"].firstMatch
-        if !row.exists || !row.isHittable { swipeUp() }
+        let row = buttons["Account & plan"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
+        XCTAssertTrue(staticTexts["Account and plan"].waitForExistence(timeout: 5))
     }
 }
 
@@ -31,13 +30,13 @@ import XCTest
         app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = scenario + "-" + UUID().uuidString.lowercased() + ".invalid"
         app.launch()
-        tap("Settings")
         app.openAccountRow()
         XCTAssertTrue(app.buttons["Simulate sign-in"].waitForExistence(timeout: 5), app.debugDescription)
         shot("BeforeSignIn")
         tap("Simulate sign-in")
         XCTAssertTrue(consent.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Reply requests, 3 of 10 left"].exists)
+        XCTAssertTrue(app.staticTexts["Reply requests, 3 of 10 left"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH 'Resets at '")).firstMatch.exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'through our service to OpenAI'")).firstMatch.exists)
         assertNoSales()
         shot("Account")
@@ -46,6 +45,8 @@ import XCTest
     private var consent: XCUIElement { app.switches["Allow live replies"].firstMatch }
 
     private func toggleConsent(_ enabled: Bool, choice: String? = "Only when I tap") {
+        if !consent.isHittable { app.swipeDown() }
+        XCTAssertTrue(consent.isHittable)
         consent.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         if enabled, let choice {
             XCTAssertTrue(app.alerts.buttons[choice].waitForExistence(timeout: 4))
@@ -69,7 +70,6 @@ import XCTest
         app.launchArguments = ["-companionSeenDemo", "YES", "-onboardingSetupActive", "NO"]
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "limited-" + UUID().uuidString.lowercased() + ".invalid"
         app.launch()
-        tap("Settings")
         app.openAccountRow()
         let warning = app.staticTexts["Too many sign-in requests from this network. Try again in a minute."]
         XCTAssertTrue(warning.waitForExistence(timeout: 5))
@@ -143,7 +143,6 @@ import XCTest
         app.terminate()
         app.launchEnvironment.removeValue(forKey:"SEED_PERSONAL")
         app.launch()
-        tap("Settings")
         app.openAccountRow()
         XCTAssertTrue(consent.waitForExistence(timeout:5))
         XCTAssertEqual(consent.value as? String,"0")
@@ -276,7 +275,6 @@ import XCTest
         XCTAssertFalse(app.buttons["Try deleting again"].exists)
         app.terminate()
         app.launch()
-        tap("Settings")
         app.openAccountRow()
         XCTAssertTrue(consent.waitForExistence(timeout: 5))
         XCTAssertEqual(consent.value as? String, "0")
@@ -353,7 +351,6 @@ import XCTest
         let row = openQuotaNotice("pending", "Language preview in progress")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format:"label CONTAINS 'Daily limit'")).firstMatch.exists)
         XCTAssertTrue(row.waitForNonExistence(timeout:8))
-        tap("Settings")
         app.openAccountRow()
         XCTAssertTrue(app.staticTexts["Language previews, 1 of 40 left"].waitForExistence(timeout:5))
         XCTAssertTrue(app.staticTexts["Think it through, 1 of 2 left"].exists)
@@ -433,6 +430,9 @@ import XCTest
         toggleConsent(true)
         app.terminate()
         app.launch()
+        let capture = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Screenshot ready'")).firstMatch
+        XCTAssertTrue(capture.waitForExistence(timeout: 5))
+        capture.tap()
         tap("Review screenshot")
         tap("Draft a request for a group")
         XCTAssertFalse(app.buttons["Create group drafts"].isEnabled)
@@ -465,6 +465,9 @@ import XCTest
         toggleConsent(true)
         app.terminate()
         app.launch()
+        let capture = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Screenshot ready'")).firstMatch
+        XCTAssertTrue(capture.waitForExistence(timeout: 5))
+        capture.tap()
         tap("Review screenshot")
         tap("Draft a request for a group")
         tap("Main building front desk")
@@ -473,7 +476,8 @@ import XCTest
         XCTAssertFalse(app.buttons["I have a job interview and need cover"].exists)
         XCTAssertFalse(app.staticTexts["Private Person"].exists)
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
-        XCTAssertTrue(app.buttons["Try a sample"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'What it knows'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(capture.exists)
         let ended = app.buttons.matching(NSPredicate(format:"label CONTAINS 'Your session ended'")).firstMatch
         XCTAssertTrue(ended.waitForExistence(timeout:5))
         shot("SessionEndedHome")

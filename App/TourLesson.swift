@@ -6,10 +6,11 @@ struct TourLesson: View {
     let number: Int
     let close: () -> Void
     let next: () -> Void
+    var standalone = false
     @State private var attempt = 0
 
     var body: some View {
-        LessonScene(number: number, close: close, replay: { attempt += 1 }, next: next)
+        LessonScene(number: number, close: close, replay: { attempt += 1 }, next: next, standalone: standalone)
             .id(attempt)
     }
 }
@@ -18,6 +19,7 @@ private struct LessonScene: View {
     typealias Phase = LessonContent.Phase
     let number: Int
     let lesson: LessonContent
+    let standalone: Bool
     let close: () -> Void
     let replay: () -> Void
     let next: () -> Void
@@ -37,7 +39,8 @@ private struct LessonScene: View {
     @State private var consulted = false
     @State private var flash = false
 
-    init(number: Int, close: @escaping () -> Void, replay: @escaping () -> Void, next: @escaping () -> Void) {
+    init(number: Int, close: @escaping () -> Void, replay: @escaping () -> Void, next: @escaping () -> Void, standalone: Bool) {
+        self.standalone = standalone
         self.number = number
         self.close = close
         self.replay = replay
@@ -800,7 +803,7 @@ private struct LessonScene: View {
             }
             .fixedSize()
             .accessibilityIdentifier("tour.replay")
-            Button(lesson.advance, action: next).buttonStyle(TourPill()).accessibilityIdentifier("tour.next")
+            Button(standalone ? "Done" : lesson.advance, action: next).buttonStyle(TourPill()).accessibilityIdentifier("tour.next")
         }
         .padding(.top, 6)
     }

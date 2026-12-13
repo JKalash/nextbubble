@@ -263,7 +263,7 @@ import XCTest
         XCTAssertTrue(app.buttons["Practise screenshot sharing (optional)"].exists)
         shot("SetupReady")
         tap("Start chatting")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Replay the tour'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'What it knows'")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Finish setup'")).firstMatch.exists)
     }
 
@@ -301,13 +301,12 @@ import XCTest
         app.navigationBars.buttons.firstMatch.tap()
         see("You’re ready.")
         tap("Start chatting")
-        tap("Settings")
-        for label in ["Automatic suggestions", "Suggest from clear screenshots", "Help with highlighted text"] {
+        tap("What it does")
+        for label in ["Help when I copy or pause a draft", "Use clear screenshots without review", "Help with highlighted text"] {
             let item = app.switches[label].firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 5), label)
             XCTAssertEqual(item.value as? String, "1", label)
         }
-        tap("Your voice")
         for key in ["voice.edits", "voice.learning"] {
             let item = app.switches[key].firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 5))
@@ -323,9 +322,8 @@ import XCTest
         app.navigationBars.buttons.firstMatch.tap()
         see("You’re ready.")
         tap("Start chatting")
-        tap("Settings")
-        XCTAssertEqual(app.switches["Automatic suggestions"].firstMatch.value as? String, "0")
-        tap("Your voice")
+        tap("What it does")
+        XCTAssertEqual(app.switches["Help when I copy or pause a draft"].firstMatch.value as? String, "0")
         XCTAssertTrue(app.switches["voice.edits"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(app.switches["voice.edits"].firstMatch.value as? String, "0")
         XCTAssertEqual(app.switches["voice.learning"].firstMatch.value as? String, "0")
@@ -395,7 +393,40 @@ import XCTest
 
     func testReadyHasNoSetupReminder() {
         start("ready")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Replay the tour'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'What it knows'")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Finish setup'")).firstMatch.exists)
+    }
+
+    func testReadyShowsChecksWithoutRepeatingSetup() {
+        start("ready", largerText: true)
+        see("Ready to try in a chat.")
+        XCTAssertFalse(app.buttons["Settings"].exists)
+        shot("ReadyHome")
+        tap("What it needs")
+        XCTAssertTrue(app.buttons["Review setup"].waitForExistence(timeout: 4))
+        shot("ReadyChecks")
+        tap("Review setup")
+        see("You’re ready.")
+    }
+
+    func testFindSwitchAndTrySingleLesson() {
+        start("ready")
+        tap("Find something")
+        let search = app.textFields["Search controls and help"]
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        search.tap()
+        search.typeText("highlight")
+        shot("Finder")
+        tap("Stop automatic help")
+        XCTAssertTrue(app.switches["Help with highlighted text"].firstMatch.waitForExistence(timeout: 4))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("How do I")
+        tap("Write in another language")
+        let close = app.buttons["tour.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        XCTAssertTrue(app.buttons["Write in another language"].waitForExistence(timeout: 4))
     }
 }

@@ -196,6 +196,11 @@ struct SavedChatStore {
     static let keychain = SavedChatStore()
     private let service = "Smart Translate Saved Chats"
 
+    /// Home needs only the account identifiers, never the transcripts.
+    func count() throws -> Int {
+        try Vault.accounts(service: service).compactMap(UUID.init(uuidString:)).count
+    }
+
     func list() throws -> [SavedChat] {
         try Vault.accounts(service: service)
             .compactMap { UUID(uuidString: $0) }

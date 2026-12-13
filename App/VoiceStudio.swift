@@ -524,7 +524,7 @@ struct VoiceStudio: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Your writing so far").font(Tour.body(15, .bold))
                     if style.cues.isEmpty {
-                        Text("No clear pattern yet. Learning from typing is a separate option in Your voice.")
+                        Text("No clear pattern yet. Learning from typing is a separate option in What it does.")
                     } else {
                         ForEach(style.cues, id: \.rawValue) { cue in
                             Label(cue.rawValue, systemImage: "checkmark")
@@ -558,7 +558,7 @@ struct VoiceStudio: View {
                 } else {
                     Toggle("Learn from my edits", isOn: $allowLearning).font(Tour.body(15, .bold))
                         .accessibilityIdentifier("voice.optin")
-                    Text("Keep practice patterns, preferences and up to 40 suggestions with your edits on this iPhone for up to 90 days, even if unsent. Style hints can go to OpenAI for replies and Polish. Pause or delete in Your voice.")
+                    Text("Keep practice patterns, preferences and up to 40 suggestions with your edits on this iPhone for up to 90 days, even if unsent. Style hints can go to OpenAI for replies and Polish. Pause in What it does or delete in What it knows.")
                         .font(Tour.body(13)).foregroundStyle(Tour.muted)
                     if allowLearning {
                         Button(hasPracticeData ? "Save habits and turn on learning" : "Turn on edit learning", action: save)

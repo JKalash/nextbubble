@@ -1,96 +1,199 @@
 import SwiftUI
 
+private struct CompanionSection<Content: View>: View {
+    let title: String
+    let color: Color
+    @ViewBuilder let content: Content
+
+    init(_ title: String, color: Color = Quiet.muted, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.color = color
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).textCase(.uppercase).font(.caption.bold()).foregroundStyle(color)
+                .padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 12) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+}
+
+private struct CompanionAction: View {
+    let title: String
+    var detail: String? = nil
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline).foregroundStyle(Quiet.ink)
+                if let detail { Text(detail).font(.footnote).foregroundStyle(Quiet.muted) }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Quiet.ink).accessibilityHidden(true)
+        }
+        .frame(minHeight: 44).contentShape(Rectangle())
+    }
+}
+
+private struct CompanionSwitch: View {
+    let title: String
+    let detail: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline).foregroundStyle(Quiet.ink)
+                Text(detail).font(.footnote).foregroundStyle(Quiet.muted)
+            }
+        }
+        .accessibilityLabel(title)
+        .accessibilityHint(detail)
+    }
+}
+
 struct SettingsView: View {
-    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
     @State private var automatic = false
     @State private var automaticScreens = false
     @State private var automaticSelections = false
+    @State private var liveAvailable = false
     @State private var settingsOwner: Vault.CaptureContext?
     @State private var loaded = false
+    @State private var edits = false
+    @State private var typing = false
+    @State private var learningLoaded = false
     @State private var error: String?
+    @State private var learningError: String?
+
+    private var availability: String {
+        if !loaded { return "Check what the keyboard can send and what it can keep." }
+        if liveAvailable {
+            return "When you ask for help, the messages you choose go to OpenAI. Choose what else the keyboard may send or learn."
+        }
+        #if NEXTBUBBLE_HOSTED
+        return "Live replies are unavailable. Check Account & plan. These choices apply when you turn on live replies."
+        #else
+        return "Live replies need an AI connection. These choices apply when you connect."
+        #endif
+    }
 
     var body: some View {
-        Form {
-            Section {
-                Toggle("Automatic suggestions", isOn: Binding(get: { automatic }, set: setAutomatic))
-                    .disabled(!loaded)
-            } footer: {
-                Text(automatic
-                     ? "While the keyboard is open, new copies go to OpenAI for replies. In chats in another language, drafts can also go to OpenAI for translation as you type."
-                     : "Tap Paste or confirm a screenshot to ask for a reply. When enabled, the keyboard sends new copies to OpenAI for replies and can send drafts for translation.")
-            }
-            if automatic {
-                Section {
-                    Button("Open iOS Settings", systemImage: "arrow.up.right") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                QuietHeader(title: "What it does", detail: availability, color: Quiet.mint)
+                CompanionSection("Automatically sent to OpenAI", color: Quiet.clay) {
+                    CompanionSwitch(title: "Help when I copy or pause a draft",
+                        detail: "While the keyboard is open, it sends new copies for replies and paused drafts for translation in chats in another language.",
+                        isOn: Binding(get: { automatic }, set: setAutomatic))
+                    Divider()
+                    CompanionSwitch(title: "Help with highlighted text",
+                        detail: "Sends text you select in another language for translation and reply ideas. You choose what to replace.",
+                        isOn: Binding(get: { automaticSelections }, set: setSelections))
+                    Divider()
+                    CompanionSwitch(title: "Use clear screenshots without review",
+                        detail: "After you share and choose Use in keyboard, clear messages go for reply ideas. You still check uncertain speakers and saved chats.",
+                        isOn: Binding(get: { automaticScreens }, set: setScreens))
+                        .disabled(!automatic)
+                    if !automatic {
+                        Text("Automatic screenshots need help with copies and drafts.")
+                            .font(.footnote).foregroundStyle(Quiet.muted)
+                    } else if automaticScreens || automaticSelections {
+                        Text("Turning off help with copies and drafts also turns off the other automatic options.")
+                            .font(.footnote).foregroundStyle(Quiet.muted)
                     }
-                } header: {
-                    Text("Paste permission")
-                } footer: {
-                    Text(PastePermissionHelp.instructions)
                 }
-                Section {
-                    Toggle("Suggest from clear screenshots", isOn: Binding(get: { automaticScreens }, set: setScreens))
-                } footer: {
-                    Text("After you share to NextBubble and choose Use in keyboard, clearly recognized messages can go to OpenAI when you open an empty draft. You’ll review uncertain speakers and possible saved chats first.")
+                .disabled(!loaded)
+                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                CompanionSection("Learn on this iPhone", color: Quiet.teal) {
+                    CompanionSwitch(title: "Learn from my edits",
+                        detail: "Keeps up to 40 suggestions and your changes for up to 90 days, even if unsent. Only style hints can go to OpenAI with replies and Polish.",
+                        isOn: Binding(get: { edits }, set: setEdits))
+                        .accessibilityIdentifier("voice.edits")
+                    Divider()
+                    CompanionSwitch(title: "Learn from my typing",
+                        detail: "With Full Access, counts habits in typing and corrections, even if unsent. Only counts are stored. Style hints can go with AI writing requests.",
+                        isOn: Binding(get: { typing }, set: setTyping))
+                        .accessibilityIdentifier("voice.learning")
+                    Text("Turning either off pauses learning and use. See or delete saved patterns in What it knows.")
+                        .font(.footnote).foregroundStyle(Quiet.muted)
                 }
-            }
-            Section {
-                Toggle("Help with highlighted text", isOn: Binding(get: { automaticSelections }, set: setSelections))
-                    .disabled(!loaded)
-            } footer: {
-                Text(automaticSelections
-                     ? "While this keyboard is open, highlighting text in another recognized language sends it to OpenAI for translation and reply ideas. You choose what to replace."
-                     : "Highlight text in the message box to translate or polish it with a tap. Turn this on to send foreign-language selections to OpenAI automatically for translation and reply ideas.")
-            }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
-            Section {
-                row("Your voice", "waveform", .voice)
-                row("Saved conversations", "bookmark", .conversations)
-                row("Privacy and data", "hand.raised", .privacy)
-            }
-            Section("Keyboard") {
-                row("Set up the keyboard", "keyboard", .setup)
-                if #available(iOS 18.0, *) { row("Back Tap shortcut", "bolt", .shortcut) }
-                row("Replay the tour", "play.circle", .demo)
-            }
-            #if NEXTBUBBLE_HOSTED
-            Section { row("Account and allowance", "person.crop.circle", .connection) }
-            #else
-            Section {
-                row("AI connection", "key", .connection)
-            } header: {
-                Text("Development build")
-            } footer: {
-                if let sha = Bundle.main.object(forInfoDictionaryKey: "NBSourceRevision") as? String,
-                   sha.count == 40, sha.allSatisfy(\.isHexDigit),
-                   let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
-                    Text("Build \(build) · \(String(sha.prefix(12)))")
-                        .monospacedDigit()
-                        .textSelection(.enabled)
-                        .accessibilityLabel("Build \(build), commit \(String(sha.prefix(12)))")
+                .disabled(!learningLoaded)
+                if let learningError { Text(learningError).font(.footnote).foregroundStyle(.red) }
+                CompanionSection("Sharing and diagnostics") {
+                    NavigationLink(value: CompanionRoute.privacy) {
+                        CompanionAction(title: "Privacy and data", detail: "Data use, crash reports, usage and local counts")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            #endif
+            .padding(.horizontal, 18).padding(.bottom, 24)
+            .frame(maxWidth: 570).frame(maxWidth: .infinity)
         }
-        .scrollContentBackground(.hidden).background(Style.paper)
-        .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-        .onAppear {
+        .background(Quiet.paper.ignoresSafeArea())
+        .tint(Quiet.teal)
+        .navigationTitle("").navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: refresh)
+        .onChange(of: phase) { _, value in if value == .active { refresh() } }
+    }
+
+    private func refresh() {
+        loaded = false
+        learningLoaded = false
+        settingsOwner = nil
+        learningError = nil
+        do {
+            let context = try Vault.captureContext()
+            let prefs = try context.withCurrent { try Vault.load() }
+            settingsOwner = context
+            automaticSelections = prefs.automaticSelections == true
+            automatic = prefs.suggestsRepliesAutomatically
+            automaticScreens = prefs.automaticScreenshotsSince != nil
+            liveAvailable = prefs.liveRepliesAvailable
+            loaded = true
+            error = nil
+            // A damaged learning store must not prevent someone from disabling
+            // automatic network requests.
             do {
-                let context = try Vault.captureContext()
-                let prefs = try context.withCurrent { try Vault.load() }
-                settingsOwner = context
-                automaticSelections = prefs.automaticSelections == true
-                automatic = prefs.suggestsRepliesAutomatically
-                automaticScreens = prefs.automaticScreenshotsSince != nil
-                loaded = true
-                error = nil
-            } catch { loaded = false; self.error = error.localizedDescription }
+                try context.withCurrent {
+                    edits = try EditMemory.load().enabled
+                    typing = try TypingStyle.load().enabled
+                }
+                learningLoaded = true
+            } catch {
+                edits = false
+                typing = false
+                learningError = error.localizedDescription
+            }
+        } catch {
+            automatic = false
+            automaticScreens = false
+            automaticSelections = false
+            edits = false
+            typing = false
+            self.error = error.localizedDescription
         }
     }
 
-    private func row(_ title: String, _ symbol: String, _ route: CompanionRoute) -> some View {
-        NavigationLink(value: route) { Label(title, systemImage: symbol) }
+    private func setEdits(_ enabled: Bool) {
+        guard let settingsOwner, learningLoaded else { return }
+        do {
+            edits = try EditMemory.update(owner: settingsOwner) { $0.setEnabled(enabled) }.enabled
+            learningError = nil
+        } catch { learningError = error.localizedDescription }
+    }
+
+    private func setTyping(_ enabled: Bool) {
+        guard let settingsOwner, learningLoaded else { return }
+        do {
+            typing = try TypingStyle.update(owner: settingsOwner) { $0.setEnabled(enabled) }.enabled
+            learningError = nil
+        } catch { learningError = error.localizedDescription }
     }
 
     // The Settings sheet can outlive a login or sharing grant. A switch
@@ -126,14 +229,20 @@ private struct ShortcutRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("\(evidence.spelling.from) → \(evidence.spelling.to)").font(.headline)
+            Text("“\(evidence.spelling.from)” → “\(evidence.spelling.to)”")
+                .font(Tour.serif(18, italic: true)).foregroundStyle(Quiet.clay)
             Text("Learned from \(evidence.distinctDrafts) different drafts.")
-                .font(.footnote).foregroundStyle(.secondary)
-            Button(role: .destructive) {
-                confirmation = evidence
-            } label: {
-                Text("Forget “\(evidence.spelling.to)”").frame(minHeight: 44).contentShape(Rectangle())
-            }.buttonStyle(.borderless)
+                .font(.subheadline)
+            HStack {
+                Text("Up to 90 days per edit").font(.footnote).foregroundStyle(Quiet.muted)
+                Spacer()
+                Button { confirmation = evidence } label: {
+                    Text("Forget").font(.footnote.bold()).padding(.horizontal, 14)
+                        .frame(minHeight: 44).background(Quiet.stone, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Forget “\(evidence.spelling.to)”")
+            }
         }
         .alert("Forget this shortcut?", isPresented: Binding(
             get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }
@@ -142,6 +251,43 @@ private struct ShortcutRow: View {
             Button("Delete \(snapshot.edits.count) supporting edits", role: .destructive) { forget(snapshot) }
         } message: { _ in
             Text("Each supporting edit will be deleted in full. Other habits learned from those edits may change too.")
+        }
+    }
+}
+
+/// Show the pattern first. The exact before-and-after texts stay collapsed.
+private struct EditHistory: View {
+    let group: String
+    let pairs: [EditMemory.Pair]
+    let remove: (UUID) -> Void
+    @State private var expanded = false
+
+    var body: some View {
+        let title = "\(group) · \(pairs.count) " + (pairs.count == 1 ? "edit" : "edits")
+        Button { expanded.toggle() } label: {
+            HStack {
+                Text(title).font(.subheadline.bold())
+                Spacer()
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                    .font(.footnote).accessibilityHidden(true)
+            }
+            .foregroundStyle(Quiet.deep).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        if expanded {
+            ForEach(pairs) { pair in
+                VStack(alignment: .leading, spacing: 5) {
+                    Divider()
+                    Text(pair.source.rawValue.capitalized).font(.caption).foregroundStyle(Quiet.muted)
+                    Text(verbatim: pair.before).foregroundStyle(Quiet.muted)
+                    Text(verbatim: pair.after).fontWeight(.medium)
+                    Button(role: .destructive) { remove(pair.id) } label: {
+                        Text("Delete edit").frame(minHeight: 44).contentShape(Rectangle())
+                    }.buttonStyle(.borderless)
+                }
+                .padding(.vertical, 4)
+            }
         }
     }
 }
@@ -161,94 +307,165 @@ struct VoiceSettingsView: View {
     @State private var error: String?
     @State private var loaded = false
 
+    @State private var showPreviews = false
+    @State private var pendingUntil: Date?
+
     var body: some View {
-        Form {
-            Section {
-                Button { practice = true } label: {
-                    Label("Practice a conversation", systemImage: "bubble.left.and.text.bubble.right")
-                }.disabled(!loaded)
-                Toggle("Learn from my edits", isOn: Binding(
-                    get: { memory.enabled }, set: { active in changeMemory { $0.setEnabled(active) } }
-                )).disabled(!loaded).accessibilityIdentifier("voice.edits")
-                Text("Keep up to 40 suggestions and your edits on this iPhone for up to 90 days, even if unsent. Style hints from these edits can go to OpenAI for replies and Polish. Turn off to pause learning and use.").font(.footnote).foregroundStyle(.secondary)
-                learnedVoice
-            }
-            Section {
-                Toggle("Learn from my typing", isOn: Binding(
-                    get: { habits.enabled },
-                    set: { enabled in changeHabits { $0.setEnabled(enabled) } }
-                )).disabled(!loaded).accessibilityIdentifier("voice.learning")
-                if habits.samples > 0 {
-                    Text("\(habits.samples) observations · " + (habits.enabled ? "Active" : "Paused"))
-                    Text(habits.cues.isEmpty ? "Still getting to know your style." :
-                         habits.cues.map(\.rawValue).joined(separator: " · ")).font(.footnote)
-                    Button("Erase typing habits", role: .destructive) { erase = true }
-                        .confirmationDialog("Erase habits and stop learning?", isPresented: $erase) {
-                            Button("Erase habits", role: .destructive) { changeHabits { $0 = TypingStyle() } }
-                        } message: { Text("Your saved examples and chats stay as they are.") }
-                }
-            } footer: {
-                Text("With Full Access, NextBubble can count patterns in what you type and correct, even if you don’t send it. Only counts are saved on this device for this profile. Active hints like “short phrasing” go with AI writing requests. Pause to stop learning and using hints.")
-            }
-            Section {
-                if chats.isEmpty {
-                    NavigationLink(value: CompanionRoute.capture) {
-                        Label("Capture a conversation", systemImage: "viewfinder")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                QuietHeader(title: "What it knows",
+                    detail: "Saved on this iPhone. Short style hints can go with requests for help. A saved chat is only used when you choose it.",
+                    color: Quiet.peach)
+                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                screenshot
+                CompanionSection("How you write · in every chat") {
+                    Button { practice = true } label: {
+                        CompanionAction(title: "Practice a conversation")
+                    }.buttonStyle(.plain).disabled(!loaded)
+                    if loaded {
+                        Divider()
+                        learnedVoice
+                        typingSummary
+                        NavigationLink(value: CompanionRoute.settings) {
+                            CompanionAction(title: "Learning controls", detail: learningSummary)
+                        }.buttonStyle(.plain)
                     }
                 }
+                people
+                manualExamples
+            }
+            .padding(.horizontal, 18).padding(.bottom, 24)
+            .frame(maxWidth: 570).frame(maxWidth: .infinity)
+        }
+        .background(Quiet.paper.ignoresSafeArea())
+        .foregroundStyle(Quiet.ink)
+        .tint(Quiet.teal)
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("").navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $practice, onDismiss: refresh) { VoiceStudio() }
+        .onAppear(perform: refresh)
+        .onDisappear { showPreviews = false }
+        .onChange(of: phase) { _, value in
+            if value == .active { refresh() } else { showPreviews = false }
+        }
+    }
+
+    private var learningSummary: String {
+        switch (memory.enabled, habits.enabled) {
+        case (true, true): "Learning from edits and typing"
+        case (true, false): "Learning from edits only"
+        case (false, true): "Learning from typing only"
+        case (false, false): "Learning is off"
+        }
+    }
+
+    private var screenshot: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Right now · gone in minutes").textCase(.uppercase).font(.caption.bold())
+                .foregroundStyle(Quiet.muted).accessibilityAddTraits(.isHeader)
+            NavigationLink(value: CompanionRoute.capture) {
+                if let pendingUntil {
+                    CompanionAction(title: "Screenshot ready",
+                        detail: "Review or discard by \(pendingUntil.formatted(date: .omitted, time: .shortened)).")
+                } else {
+                    CompanionAction(title: "Capture a conversation",
+                        detail: "Screenshots are read on this iPhone. Unused messages expire after 10 minutes.")
+                }
+            }.buttonStyle(.plain)
+        }
+        .padding(.horizontal, 4)
+        .task(id: pendingUntil) {
+            guard let pendingUntil else { return }
+            do { try await Task.sleep(for: .seconds(max(0, pendingUntil.timeIntervalSinceNow) + 0.1)) }
+            catch { return }
+            refreshCapture()
+        }
+    }
+
+    private func refreshCapture() {
+        pendingUntil = (try? ChatCaptureInbox.latest())?.capturedAt.addingTimeInterval(ChatCapture.lifetime)
+    }
+
+    @ViewBuilder private var typingSummary: some View {
+        if habits.samples > 0 {
+            Divider()
+            Text("Typing · \(habits.samples) observations · " + (habits.enabled ? "Active" : "Paused"))
+                .font(.subheadline.weight(.semibold))
+            Text(habits.cues.isEmpty ? "Still getting to know your style." :
+                habits.cues.map(\.rawValue).joined(separator: " · ")).font(.footnote)
+            Button("Erase typing habits", role: .destructive) { erase = true }
+                .frame(minHeight: 44)
+                .confirmationDialog("Erase habits and stop learning?", isPresented: $erase) {
+                    Button("Erase habits", role: .destructive) { changeHabits { $0 = TypingStyle() } }
+                } message: { Text("Your saved examples and chats stay as they are.") }
+        }
+    }
+
+    private var people: some View {
+        CompanionSection("People · until you forget them") {
+            NavigationLink(value: CompanionRoute.conversations) {
+                CompanionAction(title: "Saved conversations", detail: "Read, edit or forget a conversation")
+            }.buttonStyle(.plain)
+            if chats.isEmpty {
+                Text("Save a conversation to add wording just for them. Each chat stays separate, even when two people share a name.")
+                    .font(.footnote).foregroundStyle(Quiet.muted)
+            } else {
+                Text("Choose a person to add examples. The keyboard only uses them when you pick that conversation.")
+                    .font(.footnote).foregroundStyle(Quiet.muted)
+                Button(showPreviews ? "Hide last messages" : "Show last messages") { showPreviews.toggle() }
+                    .font(.subheadline.bold()).frame(minHeight: 44)
                 ForEach(chats) { chat in
+                    Divider()
                     NavigationLink {
                         if let owner { ChatVoiceView(chat: chat, owner: owner) }
                     } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(chat.name).fontWeight(.medium)
-                                if let last = chat.thread.turns.last {
-                                    Text(last.text).lineLimit(1).font(.caption).foregroundStyle(.secondary)
+                                if showPreviews, let last = chat.thread.turns.last {
+                                    Text(last.text).lineLimit(1).font(.caption).foregroundStyle(Quiet.muted)
                                 }
                             }
                             Spacer(minLength: 0)
                             let count = chat.wording?.count ?? 0
                             Text(count == 0 ? "Add examples" : count == 1 ? "1 example" : "\(count) examples")
-                                .font(.footnote.weight(.medium)).foregroundStyle(Style.accent)
+                                .font(.footnote.weight(.medium)).foregroundStyle(Quiet.teal)
                         }
-                    }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
                 }
-            } header: {
-                Text("For one conversation")
-            } footer: {
-                Text(chats.isEmpty
-                     ? "Save a conversation to give it its own examples. You can sound different with friends, family and colleagues."
-                     : "Choose a chat to add examples. You can also edit a suggestion on the keyboard and tap Remember when using a saved chat.")
             }
-            Section {
-                if loaded && saved.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("What would you text back?").font(.headline)
-                        Text("Noor asks “are you still coming tonight??” You’re exhausted. Write what you’d actually send, in any mix of languages.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-                TextField("Your own wording", text: $examples, axis: .vertical)
-                    .accessibilityIdentifier("voice.examples")
-                    .lineLimit(3...8).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .disabled(!loaded)
-                if examples != saved { Button("Save examples", action: save) }
-            } header: {
-                Text("Across all chats")
-            } footer: {
-                Text("Only save words you’d use across chats. Use one message per line. Up to 40 saved examples can go to OpenAI with live replies and draft translations. Leave out passwords and codes.")
-            }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         }
-        .scrollContentBackground(.hidden).background(Style.paper)
-        .navigationTitle("Your voice").navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $practice, onDismiss: refresh) { VoiceStudio() }
-        .onAppear(perform: refresh)
-        .onChange(of: phase) { _, value in if value == .active { refresh() } }
+    }
+
+    private var manualExamples: some View {
+        CompanionSection("Examples you added yourself") {
+            if loaded && saved.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("What would you text back?").font(.headline)
+                    Text("Noor asks “are you still coming tonight??” You’re exhausted. Write what you’d actually send, in any mix of languages.")
+                        .font(.subheadline).foregroundStyle(Quiet.muted)
+                }
+            }
+            TextField("Your own wording", text: $examples, axis: .vertical)
+                .accessibilityIdentifier("voice.examples")
+                .lineLimit(3...8).textInputAutocapitalization(.never).autocorrectionDisabled()
+                .padding(12).background(Quiet.paper, in: RoundedRectangle(cornerRadius: 12))
+                .disabled(!loaded)
+            Text("Only save words you’d use across chats. Use one message per line. Up to 40 saved examples can go to OpenAI with live replies and draft translations. Leave out passwords and codes.")
+                .font(.footnote).foregroundStyle(Quiet.muted)
+            if examples != saved {
+                Button("Save examples", action: save).buttonStyle(.borderedProminent)
+                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+            }
+        }
     }
 
     @ViewBuilder private var learnedVoice: some View {
+        if memory.pairs.isEmpty && !memory.hasPractice && habits.samples == 0 {
+            Text("No writing patterns yet. Practise here or turn on learning in What it does.")
+                .font(.subheadline).foregroundStyle(Quiet.muted)
+        }
         if memory.hasPracticePatterns {
             Text("Practice · " + (memory.practice.cues.isEmpty ? "Still learning" :
                 memory.practice.cues.map(\.rawValue).joined(separator: " · "))).font(.footnote)
@@ -270,11 +487,11 @@ struct VoiceSettingsView: View {
         let groups = Dictionary(grouping: memory.pairs, by: \.group)
         ForEach(groups.keys.sorted(), id: \.self) { name in
             if let pairs = groups[name], let example = pairs.first {
-                DisclosureGroup("\(name) · \(pairs.count) " + (pairs.count == 1 ? "edit" : "edits")) {
+                Group {
                     if let preference = memory.reactionPreference(language: example.language, mixed: example.mixed) {
                         Label(preference == .noEmoji ? "Suggest fewer emoji" : "Use emoji when they fit",
                               systemImage: "face.smiling")
-                            .font(.subheadline.weight(.semibold))
+                            .font(Tour.serif(18, italic: true)).foregroundStyle(Quiet.clay)
                         Text("You changed emoji at the end of at least two different suggestions. This can guide replies and Polish.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
@@ -290,16 +507,10 @@ struct VoiceSettingsView: View {
                             }
                         }
                     }
-                    ForEach(pairs) { pair in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(pair.source.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
-                            Text(verbatim: pair.before).foregroundStyle(.secondary)
-                            Text(verbatim: pair.after).fontWeight(.medium)
-                            Button("Delete edit", role: .destructive) {
-                                changeMemory { $0.remove(pair.id) }
-                            }.buttonStyle(.borderless)
-                        }.padding(.vertical, 4)
+                    EditHistory(group: name, pairs: pairs) { id in
+                        changeMemory { $0.remove(id) }
                     }
+                    Divider()
                 }
             }
         }
@@ -331,6 +542,7 @@ struct VoiceSettingsView: View {
     }
 
     private func refresh() {
+        refreshCapture()
         do {
             let context = try Vault.captureContext()
             try context.withCurrent {
@@ -443,8 +655,8 @@ struct ChatVoiceView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden).background(Style.paper)
-        .navigationTitle("Your voice").navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden).background(Quiet.paper)
+        .navigationTitle("How you write to them").navigationBarTitleDisplayMode(.inline)
     }
 
     private func add() {
@@ -489,11 +701,11 @@ struct CompanionPrivacyView: View {
     @ViewBuilder private var sharingSummary: some View {
         switch sharing {
         case .off:
-            detail("Live replies are off", "Practice works offline. You can turn on live replies in Account and allowance after signing in.")
+            detail("Live replies are off", "Practice works offline. You can turn on live replies in Account & plan after signing in.")
         case .allowed(let sources):
             detail("Live replies allowed", sources.description)
         case .unavailable:
-            detail("Can’t check sharing", "Check Account and allowance before using live replies.")
+            detail("Can’t check sharing", "Check Account & plan before using live replies.")
         case nil:
             ProgressView()
         }
@@ -558,10 +770,10 @@ struct CompanionPrivacyView: View {
             }
             Section("On this iPhone") {
                 detail("Screenshots", "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.")
-                detail("Learning from edits", "If you turn this on, NextBubble keeps up to 40 edited suggestions and your versions, even unsent ones. Edits expire after 90 days. Pause or delete them in Your voice.")
+                detail("Learning from edits", "If you turn this on, NextBubble keeps up to 40 edited suggestions and your versions, even unsent ones. Edits expire after 90 days. Pause in What it does or delete them in What it knows.")
                 detail("Saved conversations", "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.")
                 NavigationLink("Manage saved conversations", value: CompanionRoute.conversations)
-                NavigationLink("Manage voice examples", value: CompanionRoute.voice)
+                NavigationLink("What it knows", value: CompanionRoute.voice)
             }
             Section {
                 Toggle("Measure replies on this iPhone", isOn: Binding(get: { counts != nil }, set: { enabled in
@@ -613,7 +825,7 @@ struct CompanionPrivacyView: View {
             }
             if let error { Text(error).font(.footnote).foregroundStyle(.red) }
         }
-        .scrollContentBackground(.hidden).background(Style.paper)
+        .scrollContentBackground(.hidden).background(Quiet.paper)
         .navigationTitle("Privacy and data").navigationBarTitleDisplayMode(.inline)
         .onAppear {
             updateMetrics {}
