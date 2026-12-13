@@ -38,6 +38,8 @@ SENTRY_ORG=pinklinkservices SENTRY_PROJECT=nextbubble-ios \
 
 This limits the upload to the supplied dSYM directory and does not include source files. CI can use an operator-provided Sentry credential; the repository contains none. Do this for every release before distribution. The simulator verification confirmed delivery and scrubbing, but its event lacks symbols; it is not evidence of production symbolication.
 
+On 13 December 2026, an unsigned device Release archive from commit `693e2d2e3b5b7fb3855eb7d1e936f7784dfe811d` was built at `/private/tmp/NextBubble-integrations.xcarchive`. Sentry processed all three dSYMs successfully for `pinklinkservices/nextbubble-ios`: app `6f2c61a8-100a-3dbf-9e11-c4aab9a57f00`, keyboard `7e7bbfc8-2fd0-378f-99f0-077b29d571c3`, and capture share `f209e141-02fa-3643-9802-561dba3c7ac6`. This archive was not distributed. These symbols match that archive only; upload symbols again for the actual distributed archive. They do not resolve the earlier simulator event's different binary IDs.
+
 ## Promptfoo
 
 Use Node `^22.22.2`, `^24.15.0`, or `>=26`:
@@ -56,6 +58,12 @@ To measure AI quality, supply `OPENAI_API_KEY` through your shell or secret mana
 NEXTBUBBLE_LIVE_EVAL=1 npm run eval:live --prefix Evaluation
 ```
 
+Alternatively, save `OPENAI_API_KEY` in the Git-ignored `Evaluation/.env` and run from the repository root with the supported Node version:
+
+```sh
+NEXTBUBBLE_LIVE_EVAL=1 node --env-file=Evaluation/.env Evaluation/promptfoo/run.mjs --live
+```
+
 This incurs provider charges for 22 generation calls plus model grading. Generation uses production prompts, structured outputs, `store: false` and production response validation. No real conversations or app storage are loaded. The grading rubric stays outside generation requests. Live assertions combine deterministic shape/boundary/literal-leak checks with a separate LLM rubric for speaker, meaning, constraints, uncertainty and language. Fluent human review is still required, especially for Arabizi and personal voice.
 
 Optional environment variables:
@@ -70,6 +78,6 @@ Inspect `live-results.json` locally; do not use Promptfoo's share command for pr
 
 Run `./scripts/check.sh` and build both Xcode projects. The analytics checks intercept requests with a local URL protocol and verify no request before consent, deduplication, the allowed payload fields and withdrawal. After resolving the Sentry package, run `scripts/check-diagnostics.sh <DerivedData path>` to verify Sentry scrubbing against the pinned SDK without sending an event.
 
-For a configured signed test build, opt in, reopen the app and replay setup; confirm test events in TelemetryDeck. Verify a controlled test crash and symbolication in a development-only build, then disable sharing and inspect network traffic. On 13 December 2026 a temporary handled error from the running simulator app reached Sentry (NEXTBUBBLE-IOS-1), and TelemetryDeck accepted a marked synthetic event with HTTP 200. The temporary trigger was removed. The test event has native frames but reports missing dSYMs, so readable production stacks require the symbol-upload step below. A physical-device TestFlight crash and paid model evaluations remain separate checks.
+For a configured signed test build, opt in, reopen the app and replay setup; confirm test events in TelemetryDeck. Verify a controlled test crash and symbolication in a development-only build, then disable sharing and inspect network traffic. On 13 December 2026 a temporary handled error from the running simulator app reached Sentry (NEXTBUBBLE-IOS-1), and TelemetryDeck accepted a marked synthetic event with HTTP 200. The temporary trigger was removed. The test event has native frames but reports missing dSYMs. Device Release symbols were subsequently uploaded as recorded above; a physical-device TestFlight crash remains a separate check. Paid model evaluations remain blocked until an operator supplies `OPENAI_API_KEY`; no key was present in the shell or the checked local environment files.
 
 References: [Sentry Apple SDK](https://docs.sentry.io/platforms/apple/), [TelemetryDeck ingestion v3](https://docs.telemetrydeck.com/ingest/v3/), [Promptfoo JavaScript providers](https://www.promptfoo.dev/docs/providers/custom-api/), [Promptfoo rubric assertions](https://www.promptfoo.dev/docs/configuration/expected-outputs/model-graded/llm-rubric/).
