@@ -20,11 +20,18 @@ if (process.env.LOGIN_BENCH==='1') test('10,000 HTTP sign-ins during replica ove
     await Promise.all(servers.map(server=>server.shutdown()))
     await Promise.all(pools.map(pool=>pool.end()))
   })
-  let exchanges = 0
-  const identity = {async signIn({code}) {
-    exchanges++
-    return {subject:code,refreshToken:'fictional'}
-  }}
+  let exchanges = 0, checks = 0, outage = false
+  const identity = {
+    async signIn({code}) {
+      exchanges++
+      return {subject:code,refreshToken:'fictional:'+code}
+    },
+    async refreshIdentity(grant) {
+      checks++
+      if (outage) throw Error('interrupted synthetic response')
+      return grant.slice('fictional:'.length)
+    }
+  }
   async function replica() {
     const pool = new pg.Pool({host:socket,database:'postgres',max:4,options:'-c search_path=login_load',
       connectionTimeoutMillis:3000,statement_timeout:5000})
@@ -40,19 +47,19 @@ if (process.env.LOGIN_BENCH==='1') test('10,000 HTTP sign-ins during replica ove
     server.listen(0,'127.0.0.1')
     await once(server,'listening')
     const url = 'http://127.0.0.1:'+server.address().port+'/v1/'
-    return async (ip,path,body,token)=>{
+    return async (ip,path,body,token,expected=200)=>{
       const response = await fetch(url+path,{method:token?'GET':'POST',
         headers:{'content-type':'application/json','x-forwarded-for':ip,
           ...(token?{authorization:'Bearer '+token}:{})},
         body:body && JSON.stringify(body)})
       const result = await response.json()
-      assert.equal(response.status,200,path+' '+response.status)
+      assert.equal(response.status,expected,path+' '+response.status)
       return result
     }
   }
   const peers = [await replica(),await replica()]
   const n = 10000, parallel = 12, sources = 100
-  const profiles = new Set(), elapsed = []
+  const profiles = new Set(), elapsed = [], sessions = []
   const start = performance.now()
   let cursor = 0
   const workers = Array.from({length:parallel},async()=>{
@@ -70,6 +77,7 @@ if (process.env.LOGIN_BENCH==='1') test('10,000 HTTP sign-ins during replica ove
       assert.equal(account.productID,undefined)
       assert.deepEqual(account.remaining,free)
       profiles.add(account.accountID)
+      sessions.push({ip,token,id:account.accountID,issue,exchange})
       const confirmed = await issue(ip,'account',null,token)
       assert.equal(confirmed.accountID,account.accountID)
       elapsed.push(performance.now()-begin)
@@ -91,4 +99,40 @@ if (process.env.LOGIN_BENCH==='1') test('10,000 HTTP sign-ins during replica ove
   elapsed.sort((a,b)=>a-b)
   console.log({profiles:n,sources,parallel,loginsPerSecond:Math.round(n*1000/ms),
     p50ms:Math.round(elapsed[4999]),p95ms:Math.round(elapsed[9499])})
+
+  // With every grant due at once, an incomplete identity response must
+  // block access across both tasks without forcing a second login wave.
+  assert.equal(checks,0)
+  await pools[0].query("UPDATE accounts SET verified_at=now()-interval '25 hours'")
+  for (const interrupted of [true,false]) {
+    outage = interrupted
+    checks = 0
+    cursor = 0
+    const started = performance.now()
+    const requests = Array.from({length:parallel},async()=>{
+      while (cursor<n) {
+        const {ip,token,id,issue,exchange} = sessions[cursor++]
+        if (interrupted) {
+          const denied = await issue(ip,'account',null,token,503)
+          assert.deepEqual(denied,{error:'temporarily_unavailable'})
+        } else {
+          const restored = await exchange(ip,'account',null,token)
+          assert.equal(restored.accountID,id)
+          assert.deepEqual(restored.remaining,free)
+        }
+      }
+    })
+    for (const result of await Promise.allSettled(requests)) {
+      if (result.status==='rejected') throw result.reason
+    }
+    const duration = performance.now()-started
+    assert.equal(checks,n)
+    assert.equal(exchanges,n)
+    const {rows:[summary]} = await pools[0].query(`SELECT
+      (SELECT count(*)::int FROM accounts WHERE verified_at<=now()-interval '24 hours') AS due,
+      (SELECT count(*)::int FROM sessions) AS sessions,
+      (SELECT count(*)::int FROM usage) AS charges`)
+    assert.deepEqual(summary,{due:interrupted?n:0,sessions:n,charges:0})
+    console.log({interrupted,checks,...summary,elapsedMs:Math.round(duration)})
+  }
 })
