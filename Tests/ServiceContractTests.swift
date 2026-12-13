@@ -45,6 +45,59 @@ final class ServiceContractTests: XCTestCase {
         XCTAssertEqual(account.remaining.translation,login.account.remaining.translation)
     }
 
+    @MainActor func testDamagedReplyAndInterruptedMeaningRecoverIndependently() async throws {
+        let challenge: Challenge = try await LiveService.call("challenge")
+        let login: Login = try await LiveService.call("sign-in",data:["nonce":challenge.nonce,"code":"synthetic-recovery"])
+        let current = LiveSession(token:login.token,account:login.account,host:LiveService.host,consent:true)
+        try current.save()
+        let reply = Conversation(), meaning = Conversation()
+        defer {
+            reply.reset()
+            meaning.reset()
+            try? Vault.eraseAccountData(host:current.host,id:login.account.accountID)
+            try? current.remove()
+        }
+        func settled() async throws -> LiveAccount {
+            for _ in 0..<120 {
+                if !reply.isBusy && !meaning.isBusy {
+                    let info: LiveAccount = try await LiveService.call("account",method:"GET",token:login.token)
+                    if info.held?.translation == 0 && info.held?.reply == 0 { return info }
+                }
+                try await Task.sleep(for:.milliseconds(25))
+            }
+            throw TranslateIssue("Expected both results and allowance settlements")
+        }
+        let settings = Preferences(preferredLanguages:["en"])
+        let question = "¿Te viene bien mañana a las ocho?"
+        reply.reply(to:question,with:settings)
+        meaning.translateOnly(question,origin:.incoming,with:settings,direction:Direction(from:.es,to:.en))
+        for _ in 0..<120 {
+            if !reply.isBusy && !meaning.translation.isEmpty { break }
+            try await Task.sleep(for:.milliseconds(25))
+        }
+        XCTAssertNil(reply.coaching)
+        XCTAssertEqual(reply.coachError,"No complete result came through. Try again.")
+        XCTAssertTrue(reply.canRetry)
+        XCTAssertEqual(meaning.translation,"Does tomorrow")
+        XCTAssertFalse(meaning.finished)
+        reply.retryApprovedContext()
+        let partial = try await settled()
+        XCTAssertEqual(reply.coaching?.read,"Tomorrow at 8?")
+        XCTAssertEqual(reply.coaching?.replies.first?.reply,"¿Dónde?")
+        XCTAssertTrue(meaning.translation.isEmpty)
+        XCTAssertNotNil(meaning.error)
+        XCTAssertEqual(partial.remaining.reply,login.account.remaining.reply-1)
+        XCTAssertEqual(partial.remaining.translation,login.account.remaining.translation)
+
+        meaning.retryIncomingTranslation(try XCTUnwrap(meaning.translationRetryID))
+        let recovered = try await settled()
+        XCTAssertTrue(meaning.finished)
+        XCTAssertEqual(meaning.translation,"Does tomorrow at eight work?")
+        XCTAssertEqual(reply.coaching?.replies.first?.reply,"¿Dónde?")
+        XCTAssertEqual(recovered.remaining.reply,partial.remaining.reply)
+        XCTAssertEqual(recovered.remaining.translation,partial.remaining.translation-1)
+    }
+
     @MainActor func testLeavingChatReleasesBothPendingUsesForRetry() async throws {
         let challenge: Challenge = try await LiveService.call("challenge")
         let login: Login = try await LiveService.call("sign-in", data:["nonce":challenge.nonce,"code":"synthetic-last-use"])

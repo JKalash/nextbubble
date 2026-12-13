@@ -18,6 +18,8 @@ const plus = billing ? {reply:10,guidance:3,translation:10} : free
 const productID = billing ? 'invalid.billing.test.plus' : undefined
 const db = store(pool,randomBytes(32),{free,plus,global:100,salesEnabled:billing})
 const continueTranslation = Promise.withResolvers()
+const retryReply = Promise.withResolvers()
+let damageReply = true, interruptTranslation = true
 const identity = {
   async signIn({code}) {
     if (billing && code === 'synthetic-other') return {subject:'another-user',refreshToken:'test'}
@@ -26,6 +28,7 @@ const identity = {
       return {subject:'interrupted-stream',refreshToken:'test'}
     }
     if (code === 'synthetic-wording') return {subject:'wording',refreshToken:'test'}
+    if (code === 'synthetic-recovery') return {subject:'retry-both',refreshToken:'test'}
     if (code === 'synthetic-long') return {subject:'long-messages',refreshToken:'test'}
     if (code === 'synthetic-gap') return {subject:'gap',refreshToken:'test'}
     if (code === 'synthetic-mixed') return {subject:'mixed-bubbles',refreshToken:'test'}
@@ -37,6 +40,38 @@ const identity = {
 }
 async function generate(body, signal) {
   const input = JSON.parse(body.messages[1].content)
+  // The keyboard has seen the translation prefix by the time the test
+  // retries the damaged reply. Only then interrupt the first translation.
+  if (!billing && (input.text ?? input.history?.at(-1)?.text) === '¿Te viene bien mañana a las ocho?') {
+    if (input.kind === 'translation') {
+      const frame = (content,finish_reason=null)=>'data: '+JSON.stringify({choices:[{delta:{content},finish_reason}]})+'\n\n'
+      if (!interruptTranslation) return new Response(frame('Does tomorrow at eight work?','stop'))
+      interruptTranslation = false
+      let sent = false
+      return new Response(new ReadableStream({async pull(controller){
+        if (!sent) {
+          sent = true
+          controller.enqueue(Buffer.from(frame('Does tomorrow')))
+          return
+        }
+        await Promise.race([retryReply.promise,once(signal,'abort')])
+        signal.throwIfAborted()
+        controller.enqueue(Buffer.from(frame('👋'.repeat(16384),'stop')))
+        controller.close()
+      }}))
+    }
+    const replies = [['¿Dónde?', 'Where?'],['Te confirmo luego','I’ll confirm later'],['No puedo','I can’t']]
+      .map(([reply,meaning])=>({style:'Option',reply,meaning}))
+    const content = JSON.stringify({read:'Tomorrow at 8?',next_move:'Check the time',replies})
+    const bytes = Buffer.from(JSON.stringify({choices:[{finish_reason:'stop',message:{content}}]}))
+    if (damageReply) {
+      damageReply = false
+      bytes[bytes.indexOf('8')] = 0xff
+    } else {
+      retryReply.resolve()
+    }
+    return new Response(bytes)
+  }
   // Hold both providers before any delivery until the real Swift tasks cancel.
   if ((input.text ?? input.history?.at(-1)?.text) === '¿Sigue en pie?') {
     const stop = AbortSignal.any([signal,AbortSignal.timeout(10000)])
