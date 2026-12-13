@@ -1,14 +1,14 @@
 import UIKit
 
 enum SetupStage: Int {
-    case add, access, switching, sample, permission, share, mode, signIn, done
+    case add, access, switching, sample, pasteHelp, permission, share, mode, signIn, done
 
     var number: Int {
         switch self {
         case .add: 1
         case .access: 2
         case .switching: 3
-        case .sample, .permission: 4
+        case .sample, .pasteHelp, .permission: 4
         case .share: 5
         case .mode, .signIn, .done: 6
         }
@@ -74,7 +74,7 @@ struct SetupDetection: Equatable {
             result.switched = reached >= 3
             result.pasted = reached >= 4
             result.allowed = reached >= 5
-            result.shared = reached >= 6
+            result.shared = reached >= 6 || store.bool(forKey: fixtureKey + ".share")
             if reached >= 7 {
                 result.live = true
                 result.signedIn = true
@@ -130,6 +130,9 @@ struct SetupDetection: Equatable {
     }
 
     static func confirmAllow() {
+        // Settings cannot prove that the sample reached this keyboard.
+        // Never carry an early confirmation into a later practice attempt.
+        guard current().pasted else { return }
         #if ONBOARDING_TESTS
         if advanceFixture(to: 5) { return }
         #endif
@@ -153,13 +156,23 @@ struct SetupDetection: Equatable {
     }
     private static var fixture: Int? {
         let map = ["missing":0, "added":1, "access":2, "switched":3, "paste":4,
-                   "allowed":5, "shared":6, "ready":7, "interactive":0]
+                   "allowed":5, "shared":6, "ready":7, "interactive":0, "retryPaste":3]
         return map[ProcessInfo.processInfo.environment["SETUP_FIXTURE"] ?? ""]
     }
     static func advanceFixture(to value: Int) -> Bool {
         guard fixture != nil else { return false }
-        if ProcessInfo.processInfo.environment["SETUP_FIXTURE"] == "interactive" {
-            store.set(max(value, store.integer(forKey: fixtureKey)), forKey: fixtureKey)
+        let scenario = ProcessInfo.processInfo.environment["SETUP_FIXTURE"]
+        if scenario == "retryPaste" && value == 4 && !store.bool(forKey: fixtureKey + ".attempted") {
+            store.set(true, forKey: fixtureKey + ".attempted")
+            return true
+        }
+        if scenario == "interactive" || scenario == "retryPaste" {
+            if value == 6 {
+                // A successful share proves nothing about earlier keyboard or paste steps.
+                store.set(true, forKey: fixtureKey + ".share")
+            } else {
+                store.set(max(value, store.integer(forKey: fixtureKey)), forKey: fixtureKey)
+            }
         }
         return true
     }

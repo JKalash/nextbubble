@@ -12,6 +12,7 @@ struct SetupFlow: View {
     @FocusState private var focused: Bool
     @AccessibilityFocusState private var titleFocus: Bool
     @State private var stage: SetupStage
+    @State private var visited: [SetupStage] = []
     @State private var state: SetupDetection
     @State private var automatic: Bool
     @State private var requestedSettings = false
@@ -113,6 +114,7 @@ struct SetupFlow: View {
         case .access: fullAccess
         case .switching: switchKeyboard
         case .sample: sample
+        case .pasteHelp: pasteHelp
         case .permission: permission
         case .share: share
         case .mode, .signIn:
@@ -138,10 +140,27 @@ struct SetupFlow: View {
         if next != state {
             withAnimation(.easeInOut(duration: 0.2)) { state = next }
         }
+        if stage == .pasteHelp && next.pasted { go(.sample) }
+        if stage == .permission && !next.pasted { go(next.firstUnfinished) }
         if stage == .signIn && next.live && next.automatic != nil { go(.done) }
     }
 
+    // Back follows the path taken. Skipping a check must not put its
+    // confirmation screen in the path. Returning to a previous screen
+    // removes the detour (for example, opening Full Access help twice).
     private func go(_ target: SetupStage) {
+        guard target != stage else { return }
+        if target == .done {
+            visited.removeAll()
+        } else if let index = visited.firstIndex(of: target) {
+            visited.removeSubrange(index...)
+        } else {
+            visited.append(stage)
+        }
+        show(target)
+    }
+
+    private func show(_ target: SetupStage) {
         focused = false
         draft = ""
         fieldOpened = nil
@@ -156,10 +175,46 @@ struct SetupFlow: View {
     }
 
     private func back() {
-        if stage == .done { go(.mode) }
-        else if stage == .signIn && state.pendingDeletion { go(.share) }
-        else if let last = SetupStage(rawValue: stage.rawValue - 1) { go(last) }
-        else { onFinish() }
+        if let previous = visited.last {
+            go(previous)
+            return
+        }
+        // A relaunch starts with the first unfinished check and no path.
+        // Revisit the previous check, never an optional help page.
+        switch stage {
+        case .add: onFinish()
+        case .access: show(.add)
+        case .switching: show(.access)
+        case .sample: show(.switching)
+        case .pasteHelp, .permission: show(.sample)
+        case .share: show(state.pasted ? .permission : .sample)
+        case .mode: show(.share)
+        case .signIn: show(state.pendingDeletion ? .share : .mode)
+        case .done: show(.mode)
+        }
+    }
+
+    private func finishKeyboardPractice() {
+        if visited.contains(.done) { go(.done) }
+        else if state.shared { finishShare() }
+        else { go(.share) }
+    }
+
+    private func finishShare() {
+        // Fixing an individual checklist item should not ask someone to
+        // change a mode they chose earlier or reconnect an active account.
+        if visited.contains(.done) || (state.live && state.automatic != nil) { go(.done) }
+        else { go(.mode) }
+    }
+
+    private func openCheck(_ target: SetupStage) {
+        switch target {
+        case .switching, .sample, .permission:
+            // These checks need the keyboard, access and a switch first.
+            go(state.firstUnfinished)
+        default:
+            go(target)
+        }
     }
 
     private func settings() {
@@ -213,9 +268,12 @@ struct SetupFlow: View {
     }
 
     private func link(_ title: String, _ perform: @escaping () -> Void) -> some View {
-        Button(title, action: perform)
-            .font(Tour.body(13.5, .semibold)).foregroundStyle(Tour.soft)
-            .frame(maxWidth: .infinity, minHeight: 44)
+        Button(action: perform) {
+            Text(title)
+                .font(Tour.body(13.5, .semibold)).foregroundStyle(Tour.soft)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        }
     }
 
     private func note(_ text: String) -> some View {
@@ -340,7 +398,7 @@ struct SetupFlow: View {
                     link("Need help? Check Full Access") { go(.access) }
                 }
                 Spacer(minLength: 0)
-                link("Skip for now") { go(.share) }
+                link("Skip for now", finishKeyboardPractice)
             }
         }
     }
@@ -352,16 +410,13 @@ struct SetupFlow: View {
             VStack(alignment: .leading, spacing: 12) {
                 bubble(KeyboardPracticeSample.cinema.message, mine: false)
                 if !state.pasted {
-                    Button(copied ? "Copy again" : "Copy message", systemImage: "doc.on.doc") {
-                        draft = ""
-                        SetupDetection.copySample()
-                        if copied { focused = true }
-                        copied = true
-                        refresh()
+                    Button(action: copyPractice) {
+                        Label(copied ? "Copy again" : "Copy message", systemImage: "doc.on.doc")
+                            .font(Tour.body(14, .semibold)).foregroundStyle(copied ? Tour.deep : Color.white)
+                            .padding(.horizontal, 17).frame(minHeight: 44)
+                            .background(copied ? Tour.wash : Tour.teal, in: Capsule())
+                            .contentShape(Rectangle())
                     }
-                    .font(Tour.body(14, .semibold)).foregroundStyle(copied ? Tour.deep : Color.white)
-                    .padding(.horizontal, 17).frame(minHeight: 44)
-                    .background(copied ? Tour.wash : Tour.teal, in: Capsule())
                     .tourHalo(!copied, radius: 48)
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading).tourCard()
@@ -372,14 +427,51 @@ struct SetupFlow: View {
                 Text("Choose NextBubble with the globe, then tap Paste above the keys. If iOS asks, tap Allow Paste.")
                     .font(Tour.body(14, .semibold)).lineSpacing(2)
                 practiceField.onAppear { focused = true }
-                link("Trouble pasting? Check Full Access") { go(.access) }
+                link("Paste didn’t work?") { go(.pasteHelp) }
             }
             Spacer(minLength: 0)
             if !state.pasted {
                 note("This practice message works offline. Copying replaces your current clipboard.")
-                link("Skip for now") { go(.share) }
+                link("Skip for now", finishKeyboardPractice)
             }
         }
+    }
+
+    private func copyPractice() {
+        draft = ""
+        SetupDetection.copySample()
+        if copied { focused = true }
+        copied = true
+        refresh()
+    }
+
+    private var pasteHelp: some View {
+        Group {
+            heading("Paste help", "Try the practice paste again",
+                    "If you tapped Don’t Allow Paste, you can change your choice in Settings.")
+            VStack(alignment: .leading, spacing: 14) {
+                instruction("1", "Open NextBubble in Settings and find Paste from Other Apps.")
+                instruction("2", "Choose Ask to decide each time, or Allow to stop repeated prompts.")
+                instruction("3", "Come back here, copy the practice message again and tap Paste on NextBubble.")
+            }.padding(16).tourCard()
+            Text("No Paste option? Check Keyboards → NextBubble → Allow Full Access. Then try the practice paste again.")
+                .font(Tour.body(14)).foregroundStyle(Tour.muted).lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if requestedSettings {
+                action("Copy and try again", perform: retryPaste)
+                link("Open Settings again", settings)
+            } else {
+                action("Open Settings", perform: settings)
+                link("Copy and try again", retryPaste)
+            }
+            note("Copying replaces your clipboard. Only a successful practice paste completes this check.")
+        }
+    }
+
+    private func retryPaste() {
+        go(.sample)
+        copyPractice()
     }
 
     private var permission: some View {
@@ -406,7 +498,7 @@ struct SetupFlow: View {
                    checked: state.allowed, waiting: requestedSettings)
             Spacer(minLength: 0)
             if state.allowed {
-                action("Continue", verified: true) { go(.share) }
+                action("Continue", verified: true, perform: finishKeyboardPractice)
             } else {
                 Text(PastePermissionHelp.instructions).font(Tour.body(13)).lineSpacing(2).foregroundStyle(Tour.muted)
                 if requestedSettings {
@@ -418,7 +510,7 @@ struct SetupFlow: View {
                 } else {
                     action("Open Settings", perform: settings)
                 }
-                link("Skip for now") { go(.share) }
+                link("Skip for now", finishKeyboardPractice)
             }
         }
     }
@@ -464,7 +556,7 @@ struct SetupFlow: View {
             }
             Spacer(minLength: 0)
             if state.shared {
-                action("Continue", verified: true) { go(.mode) }
+                action("Continue", verified: true, perform: finishShare)
                 note("Last step: how much help you want.")
             } else {
                 if !shooting {
@@ -476,7 +568,7 @@ struct SetupFlow: View {
                         refresh()
                     }
                 }
-                link("Skip for now") { go(.mode) }
+                link("Skip for now", finishShare)
             }
         }
     }
@@ -621,7 +713,7 @@ struct SetupFlow: View {
     private func row(_ title: String, _ checked: Bool, _ target: SetupStage) -> some View {
         VStack(spacing: 0) {
             Button {
-                go(target)
+                openCheck(target)
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: checked ? "checkmark.circle.fill" : "clock.fill")
