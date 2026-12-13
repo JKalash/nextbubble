@@ -22,8 +22,19 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate --spec hosted.yml
-          xcodebuild -quiet -project NextBubbleHosted.xcodeproj -scheme NextBubble -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Hosted" NEXTBUBBLE_SERVICE_HOST=synthetic.invalid NEXTBUBBLE_PRIVACY_URL=https://synthetic.invalid/privacy CODE_SIGNING_ALLOWED=NO build
-          python3 scripts/check-release.py --fixture "$RUNNER_TEMP/Hosted/Build/Products/Release-iphonesimulator/NextBubble.app"
+          allowance="$(python3 scripts/check-release.py --print-allowance)"
+          xcodebuild -quiet -project NextBubbleHosted.xcodeproj -scheme NextBubble -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Hosted" \
+            NEXTBUBBLE_SERVICE_HOST=synthetic.invalid NEXTBUBBLE_PRIVACY_URL=https://synthetic.invalid/privacy \
+            NEXTBUBBLE_SOURCE_REVISION="$GITHUB_SHA" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            NEXTBUBBLE_DAILY_ALLOWANCE="$allowance" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/Hosted/Build/Products/Release-iphonesimulator/NextBubble.app"
+          python3 scripts/check-release.py --fixture "$app"
+          test "$(plutil -extract NBDailyAllowance raw "$app/Info.plist")" = "$allowance"
+          for bundle in "$app" "$app"/PlugIns/*.appex; do
+            test "$(plutil -extract NBSourceRevision raw "$bundle/Info.plist")" = "$GITHUB_SHA"
+            test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = "$GITHUB_RUN_NUMBER"
+          done
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: github.event_name == 'workflow_dispatch'

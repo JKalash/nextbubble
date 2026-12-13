@@ -1,10 +1,26 @@
 """Check the actual hosted app bundle before beta upload. Does not publish."""
 import argparse
+import json
 from pathlib import Path
 import plistlib
 import re
 import subprocess
 from urllib.parse import urlparse
+
+
+def pilot_allowance():
+    # The EU template permits no per-account overrides. Keep the text in
+    # the signed export tied to the same defaults as the packaged service.
+    source = Path(__file__).resolve().parents[1] / "Service" / "free-allowance.json"
+    values = json.loads(source.read_text())
+    if (set(values) != {"reply", "guidance", "translation"} or
+            not all(type(v) is int and 0 < v <= 2**53 - 1 for v in values.values())):
+        raise ValueError("Invalid service allowance")
+    def count(key, noun):
+        n = values[key]
+        return f"{n} {noun}" + ("" if n == 1 else "s")
+    return (count("reply", "reply request") + ", " + count("guidance", "second opinion")
+            + " and " + count("translation", "translation or Polish request") + ". Resets at midnight UTC")
 
 
 def valid_host(host, fixture):
@@ -27,7 +43,8 @@ def signed_entitlements(bundle):
     return plistlib.loads(run("-d", "--entitlements", ":-"))
 
 
-def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, privacy_url=None):
+def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, privacy_url=None,
+             revision=None, build=None, sponsored_practice=False):
     issues = []
     def require(ok, what):
         if not ok:
@@ -46,10 +63,13 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
     sponsored = main.get("NBSponsoredPractice") == "YES"
     require(main.get("NBSponsoredPractice", "") in ("", "NO", "YES"), "Unexpected sponsorship flag")
     if not fixture:
-        allowance = main.get("NBDailyAllowance")
-        require(isinstance(allowance, str) and allowance.strip()
-                and not any(token in allowance.upper() for token in ("[DAILY ALLOWANCE]", "$(", "${")),
+        require(main.get("NBDailyAllowance") == pilot_allowance(),
                 "Set NEXTBUBBLE_DAILY_ALLOWANCE for onboarding")
+        require(isinstance(revision, str) and re.fullmatch("[0-9a-f]{40}", revision)
+                and main.get("NBSourceRevision") == revision, "Expected the reviewed source revision")
+        require(isinstance(build, str) and re.fullmatch("[1-9][0-9]{0,8}", build)
+                and main.get("CFBundleVersion") == build, "Expected the reviewed pilot build number")
+        require(sponsored == sponsored_practice, "Unexpected sponsored practice mode")
         require(identity != "org.example.nextbubble.staging", "Placeholder app identifier")
         require(bundle_id and identity == bundle_id, "Expected the reviewed Apple bundle ID")
         require(privacy_url and main.get("NBPRIVACY_URL") == privacy_url, "Expected the reviewed privacy notice")
@@ -65,6 +85,7 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
     require(group and group.endswith(identity+".shared"), "Incorrect shared Keychain group")
     for item, fields in components:
         require(fields.get("CFBundleVersion") == main.get("CFBundleVersion"), "Inconsistent build versions")
+        require(fields.get("NBSourceRevision") == main.get("NBSourceRevision"), "Inconsistent source revisions")
         require(fields.get("TranslateAccessGroup") == group, "Inconsistent Keychain group")
         identifier = fields.get("CFBundleIdentifier", "")
         if not fixture:
@@ -91,6 +112,8 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
                             "Unexpected extension attestation entitlement")
             except (OSError, ValueError, plistlib.InvalidFileException, subprocess.SubprocessError):
                 issues.append(f"{item.name} signature or entitlements invalid")
+        require("NSPhotoLibraryUsageDescription" not in fields and "NSPhotoLibraryAddUsageDescription" not in fields,
+                "Unexpected Photos permissions in the keyboard pilot")
         require("NSMicrophoneUsageDescription" not in fields and "NSSpeechRecognitionUsageDescription" not in fields,
                 "Unexpected audio permissions in the keyboard pilot")
         if item != app:
@@ -169,16 +192,29 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("app", type=Path)
+    parser.add_argument("app", nargs="?", type=Path)
+    parser.add_argument("--print-allowance", action="store_true", help="Print the private pilot build setting only")
+    parser.add_argument("--revision", help="Reviewed full Git commit of the exported build")
+    parser.add_argument("--build", help="Reviewed TestFlight build number")
+    parser.add_argument("--sponsored-practice", action="store_true", help="Expect separately approved sponsored practice")
     parser.add_argument("--fixture",action="store_true",help="Allow synthetic endpoint names in CI")
     parser.add_argument("--team",help="Expected Apple team ID of the signed archive")
     parser.add_argument("--service-host",help="Reviewed EU staging hostname")
     parser.add_argument("--bundle-id",help="Apple bundle ID configured on the service")
     parser.add_argument("--privacy-url",help="Reviewed HTTPS privacy notice")
     args = parser.parse_args()
-    if args.fixture and any((args.team, args.service_host, args.bundle_id, args.privacy_url)):
+    distribution = (args.team, args.service_host, args.bundle_id, args.privacy_url, args.revision, args.build)
+    reviewing = any(v is not None for v in distribution) or args.sponsored_practice
+    if args.print_allowance:
+        if args.app or args.fixture or reviewing:
+            parser.error("--print-allowance runs separately from export validation")
+        print(pilot_allowance())
+        parser.exit()
+    if not args.app:
+        parser.error("Specify the exported NextBubble.app")
+    if args.fixture and reviewing:
         parser.error("Use --fixture only for unsigned test bundles without distribution options")
-    errors = validate(args.app,args.fixture,args.team,args.service_host,args.bundle_id,args.privacy_url)
+    errors = validate(args.app, args.fixture, *distribution, sponsored_practice=args.sponsored_practice)
     if errors:
         raise SystemExit("Bundle checks failed\n" + "\n".join(errors))
     print("Hosted fixture structure passed" if args.fixture else "Hosted bundle structure passed")

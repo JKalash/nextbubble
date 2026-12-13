@@ -1,5 +1,7 @@
 """Exercise the private pilot archive checks without signing material."""
 import plistlib
+import subprocess
+import sys
 from pathlib import Path
 import runpy
 import tempfile
@@ -8,6 +10,7 @@ from unittest.mock import patch
 
 validate = runpy.run_path(str(Path(__file__).with_name("check-release.py")))["validate"]
 team = "ABCDEF1234"
+revision = "a" * 40
 base = "org.nextbubble.pilot"
 host = "pilot.nextbubble.internal"
 group = team + "." + base + ".shared"
@@ -24,10 +27,10 @@ class ArchiveTests(unittest.TestCase):
         for bundle, suffix in [(self.app,""), (self.keyboard,".keyboard"), (self.share,".capture")]:
             bundle.mkdir(parents=True)
             fields = dict(CFBundleIdentifier=base+suffix, CFBundleExecutable="Executable",
-                          CFBundleVersion="3", TranslateAccessGroup=group, NBSERVICE_HOST=host,
+                          CFBundleVersion="3", NBSourceRevision=revision, TranslateAccessGroup=group, NBSERVICE_HOST=host,
                           NBPRIVACY_URL="https://privacy.nextbubble.internal/policy")
             if not suffix:
-                fields["NBDailyAllowance"] = "a sample allowance"
+                fields["NBDailyAllowance"] = "10 reply requests, 2 second opinions and 40 translation or Polish requests. Resets at midnight UTC"
             if suffix:
                 kind = "com.apple.share-services" if suffix == ".capture" else "com.apple.keyboard-service"
                 entry, attrs = ("ScreenshotShareViewController",
@@ -51,9 +54,11 @@ class ArchiveTests(unittest.TestCase):
         actions.mkdir()
         (actions / "extract.actionsdata").write_bytes(b"CaptureConversationIntent")
 
-    def check(self, endpoint=host, bundle=base, notice="https://privacy.nextbubble.internal/policy"):
+    def check(self, endpoint=host, bundle=base, notice="https://privacy.nextbubble.internal/policy", **options):
         with patch.dict(validate.__globals__, signed_entitlements=self.signatures.__getitem__):
-            return validate(self.app, team=team, service_host=endpoint, bundle_id=bundle, privacy_url=notice)
+            options.setdefault("revision", revision)
+            options.setdefault("build", "3")
+            return validate(self.app, team=team, service_host=endpoint, bundle_id=bundle, privacy_url=notice, **options)
 
     def test_require_the_reviewed_app_and_notice(self):
         for wrong in (None, "org.nextbubble.personal"):
@@ -64,7 +69,7 @@ class ArchiveTests(unittest.TestCase):
     def test_unconfigured_allowance_is_only_for_fixtures(self):
         path = self.app / "Info.plist"
         fields = plistlib.loads(path.read_bytes())
-        for value in (None, 42, "  ", "[DAILY ALLOWANCE]", "$(NEXTBUBBLE_DAILY_ALLOWANCE)",
+        for value in (None, 42, "  ", "Unlimited replies", "11 replies", "[DAILY ALLOWANCE]", "$(NEXTBUBBLE_DAILY_ALLOWANCE)",
                       "${NEXTBUBBLE_DAILY_ALLOWANCE} replies"):
             with self.subTest(value=value):
                 fields.pop("NBDailyAllowance", None)
@@ -84,7 +89,8 @@ class ArchiveTests(unittest.TestCase):
             self.signatures[self.app][key] = wrong
             self.assertIn("Sponsored practice requires production App Attest", self.check())
         self.signatures[self.app][key] = "production"
-        self.assertEqual(self.check(), [])
+        self.assertIn("Unexpected sponsored practice mode", self.check())
+        self.assertEqual(self.check(sponsored_practice=True), [])
         for extension in (self.keyboard,self.share):
             self.signatures[extension][key] = "production"
             self.assertIn("Unexpected extension attestation entitlement",self.check())
@@ -92,6 +98,34 @@ class ArchiveTests(unittest.TestCase):
         fields["NBSponsoredPractice"] = "unexpected"
         path.write_bytes(plistlib.dumps(fields))
         self.assertIn("Unexpected sponsorship flag", self.check())
+
+    def test_reviewed_revision_and_build(self):
+        for build in ("4", "", None, "03"):
+            self.assertIn("Expected the reviewed pilot build number", self.check(build=build))
+        for sha in ("b" * 40, "", None, revision[:12]):
+            self.assertIn("Expected the reviewed source revision", self.check(revision=sha))
+        self.assertIn("Unexpected sponsored practice mode", self.check(sponsored_practice=True))
+        for bundle in self.signatures:
+            path = bundle/"Info.plist"
+            original = path.read_bytes()
+            for field, value, reason in (("CFBundleVersion", "4", "Inconsistent build versions"),
+                                         ("NBSourceRevision", "d" * 40, "Inconsistent source revisions")):
+                data = plistlib.loads(original)
+                data[field] = value
+                path.write_bytes(plistlib.dumps(data))
+                self.assertIn(reason, self.check())
+            path.write_bytes(original)
+
+    def test_screenshot_handoff_never_requires_photos_permissions(self):
+        for bundle in self.signatures:
+            path = bundle/"Info.plist"
+            original = path.read_bytes()
+            for field in ("NSPhotoLibraryUsageDescription", "NSPhotoLibraryAddUsageDescription"):
+                data = plistlib.loads(original)
+                data[field] = "Unexpected"
+                path.write_bytes(plistlib.dumps(data))
+                self.assertIn("Unexpected Photos permissions in the keyboard pilot", self.check())
+            path.write_bytes(original)
 
     def test_signed_components(self):
         self.assertEqual(self.check(), [])
@@ -179,6 +213,18 @@ class ArchiveTests(unittest.TestCase):
         path.write_bytes(original)
         (self.share/"PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps({"NSPrivacyTracking":True}))
         self.assertIn("Unexpected tracking or collection in screenshot handoff",self.check())
+
+    def test_command_does_not_confuse_print_fixture_and_export_modes(self):
+        def run(*options):
+            return subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("check-release.py")),
+                                   *options], capture_output=True, text=True)
+        result = run("--print-allowance")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip(), plistlib.loads((self.app/"Info.plist").read_bytes())["NBDailyAllowance"])
+        for args in [("--print-allowance", self.app), ("--fixture", "--revision", revision, self.app),
+                     ("--print-allowance", "--fixture"), ("--fixture", "--sponsored-practice", self.app),
+                     ("--fixture","--team","", self.app)]:
+            self.assertEqual(run(*args).returncode, 2)
 
     def test_domain_rules(self):
         valid = validate.__globals__["valid_host"]
