@@ -1,5 +1,6 @@
 """Run with python3 -B Deployment/test_preflight.py. All values are synthetic."""
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -131,7 +132,9 @@ class ActivationTests(unittest.TestCase):
     def setUp(self):
         self.topic = "private-notices"
         self.topic_arn = f"arn:aws:sns:eu-west-1:{ACCOUNT}:{self.topic}"
-        self.reviewed = dict(EXPECTED, topic_name=self.topic)
+        stopped = json.dumps(entries()).encode()
+        self.reviewed = dict(EXPECTED, topic_name=self.topic, stopped_parameters=stopped,
+                             stopped_sha256=hashlib.sha256(stopped).hexdigest())
         del self.reviewed["region"]
         self.active = dict(EnableAfterReview="yes", EuropeanProjectVerified="true", AlarmTopicName=self.topic)
         self.evidence = dict(Owner=ACCOUNT, TopicArn=self.topic_arn, PendingConfirmation="false", FilterPolicy=None,
@@ -150,6 +153,38 @@ class ActivationTests(unittest.TestCase):
                            ("Host", "other.private.internal"), ("APPLE_PRODUCT_ID", "test")):
             with self.subTest(field=key), self.assertRaises(ValueError):
                 self.verify({key: wrong})
+
+    def test_activation_cannot_change_other_reviewed_values(self):
+        for changes in (dict(TesterGroup=VALUES["OperatorGroup"], OperatorGroup=VALUES["TesterGroup"]),
+                        dict(DailyRequests="1000"), dict(PrivateA="subnet-03abc123"),
+                        dict(Vpc="vpc-01234567"),
+                        dict(Certificate=VALUES["Certificate"].replace("/12345678", "/12345679")),
+                        dict(RuntimeSecret=VALUES["RuntimeSecret"].replace("service-", "alternate-"))):
+            with self.subTest(keys=list(changes)), self.assertRaises(ValueError):
+                self.verify(changes)
+
+    def test_activation_requires_the_exact_approved_stopped_file(self):
+        for changed in (self.reviewed["stopped_parameters"] + b" ", json.dumps(entries(DailyRequests="500")).encode()):
+            with patch.dict(self.reviewed, stopped_parameters=changed), self.assertRaisesRegex(ValueError, "SHA-256"):
+                self.verify({"DailyRequests": "500"})
+        for value in ("", "0" * 64):
+            with patch.dict(self.reviewed, stopped_sha256=value), self.assertRaisesRegex(ValueError, "SHA-256"):
+                self.verify()
+
+    def test_activation_rechecks_the_stopped_configuration(self):
+        for changes in (dict(EnableAfterReview="yes"), dict(EuropeanProjectVerified="true"),
+                        dict(AlarmTopicName=self.topic), dict(DailyRequests="1001"),
+                        dict(OperatorGroup=VALUES["TesterGroup"])):
+            stopped = json.dumps(entries(**changes)).encode()
+            with patch.dict(self.reviewed, stopped_parameters=stopped, stopped_sha256=hashlib.sha256(stopped).hexdigest()):
+                with self.subTest(keys=list(changes)), self.assertRaises(ValueError):
+                    self.verify({**changes, **self.active})
+
+    def test_activation_allows_reordered_fields_and_preserves_a_custom_cap(self):
+        stopped = json.dumps(entries(DailyRequests="17")).encode()
+        active = json.dumps(entries(DailyRequests="17", **self.active)[::-1], indent=2).encode()
+        reviewed = dict(self.reviewed, stopped_parameters=stopped, stopped_sha256=hashlib.sha256(stopped).hexdigest())
+        check_activation.validate_activation(active, json.dumps(self.evidence).encode(), **reviewed)
 
     def test_confirmed_unfiltered_subscription_only(self):
         for key, wrong in (("PendingConfirmation", "true"), ("PendingConfirmation", False),

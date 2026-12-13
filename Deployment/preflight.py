@@ -71,6 +71,7 @@ def validate(raw, **reviewed):
     require(values["EnableAfterReview"] == "no" and values["EuropeanProjectVerified"] == "false",
             "Initial change set must keep both activation flags off")
     validate_pilot(values, **reviewed)
+    return values
 
 
 def validate_pilot(values, *, region, account, service_host, private_zone, image):

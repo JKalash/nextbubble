@@ -1,7 +1,8 @@
 """Offline gate for the first active pilot change set. Never contacts AWS.
 
-Use a separately reviewed topic name and a redacted subscription snapshot as
-described in Deployment/README.md. Check delivery before admitting testers.
+Use the approved stopped parameters and their recorded SHA-256, a separately
+reviewed topic name and a redacted subscription snapshot. See Deployment/README.md.
+Check delivery before admitting testers.
 """
 import argparse
 import hashlib
@@ -9,7 +10,7 @@ import json
 from pathlib import Path
 import re
 
-from preflight import KEYS, parse_parameters, require, unique, validate_pilot
+from preflight import KEYS, parse_parameters, require, unique, validate as validate_stopped
 
 
 TOPIC_PATTERN = "[A-Za-z0-9_-]{1,256}"
@@ -38,13 +39,15 @@ def validate_routes(template):
                 and actions == {"AlarmActions": [ACTION]}, "Each alarm must notify only the reviewed topic")
 
 
-def validate_activation(raw, evidence, *, account, topic_name, **reviewed):
+def validate_activation(raw, evidence, *, stopped_parameters, stopped_sha256, account, topic_name, **reviewed):
+    require(hashlib.sha256(stopped_parameters).hexdigest() == stopped_sha256,
+            "Stopped parameters differ from the approved SHA-256")
+    stopped = validate_stopped(stopped_parameters, account=account, region="eu-west-1", **reviewed)
     values = parse_parameters(raw, KEYS | {"AlarmTopicName"})
-    require(values["EnableAfterReview"] == "yes" and values["EuropeanProjectVerified"] == "true",
-            "Use the separately approved activation file")
-    validate_pilot(values, account=account, region="eu-west-1", **reviewed)
-    require(re.fullmatch(TOPIC_PATTERN, topic_name) and topic_name != "off"
-            and values["AlarmTopicName"] == topic_name, "Expected the reviewed pilot topic name")
+    require(re.fullmatch(TOPIC_PATTERN, topic_name) and topic_name != "off",
+            "Expected the reviewed pilot topic name")
+    expected = dict(stopped, EnableAfterReview="yes", EuropeanProjectVerified="true", AlarmTopicName=topic_name)
+    require(values == expected, "Only the two activation flags and the reviewed alarm topic may change")
     topic = f"arn:aws:sns:eu-west-1:{account}:{topic_name}"
     attrs = json.loads(evidence.decode("utf-8"), object_pairs_hook=unique)
     require(isinstance(attrs, dict) and set(attrs) == {
@@ -70,6 +73,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("account", "service-host", "private-zone", "image", "topic-name"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--stopped-parameters", type=Path, required=True, help="Approved initial parameter file")
+    parser.add_argument("--stopped-sha256", required=True, help="Recorded SHA-256 from the initial preflight")
     parser.add_argument("--subscription", type=Path, required=True)
     parser.add_argument("parameters", type=Path)
     args = vars(parser.parse_args())
@@ -78,12 +83,13 @@ def main():
         require(not errors, "Cannot read the staging template")
         validate_routes(template)
         raw = read(args.pop("parameters"))
+        args["stopped_parameters"] = read(args["stopped_parameters"])
         validate_activation(raw, read(args.pop("subscription")), **args)
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, KeyError, TypeError):
         parser.error("Cannot read the template, parameters or redacted subscription")
     except ValueError as error:
         parser.error(str(error))
-    print("Offline check passed for 13 alarm routes. Delivery unverified. Parameter SHA-256",
+    print("Reviewed parameter changes and 13 alarm routes passed. Delivery unverified. Activation SHA-256",
           hashlib.sha256(raw).hexdigest())
 
 
