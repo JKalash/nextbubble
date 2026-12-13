@@ -2173,7 +2173,7 @@ final class KeyboardState: ObservableObject {
     /// Only read once the host has an insertion point. It can be missing while the
     /// keyboard animates in or the user dismisses a message's Copy menu.
     func openClipboardIfEnabled(read: (UIPasteboard) -> String? = { $0.string }) {
-        guard !readingClipboard, !editing, !hasWaitingCapture, captureReview == nil,
+        guard !readingClipboard, !automaticPastePaused, !editing, !hasWaitingCapture, captureReview == nil,
               preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true else { return }
         // A new copy must not replace a question, direction or selection mid-review.
         guard !reviewing, !manualDraftPreview, pasteReview == nil, capture()?.hasSelection != true else { return }
@@ -2198,14 +2198,14 @@ final class KeyboardState: ObservableObject {
             skipCopy(version, notice: AIClient.connectionHint)
             return
         }
-        guard practice || !automaticPastePaused else { return }
         // The system paste prompt can run the event loop and re-enter the timer.
         guard copyStillCurrent(version) else { return }
         readingClipboard = true
         defer { readingClipboard = false }
         let value = read(board)
-        guard board.changeCount == version, !hasWaitingCapture, captureReview == nil,
-              owner?.hasFullAccess == true else { return }
+        // disappear() clears preferences. Don't reload them for a dismissed keyboard.
+        guard preferences.suggestsRepliesAutomatically, owner?.hasFullAccess == true,
+              board.changeCount == version, !hasWaitingCapture, captureReview == nil else { return }
         refreshPreferences()
         guard revision == profileRevision, preferences.suggestsRepliesAutomatically, preferences.clipboardOptInChangeCount == baseline,
               practice || preferences.liveRepliesAvailable, copyStillCurrent(version) else { return }

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(\.openURL) private var openURL
     @State private var automatic = false
     @State private var automaticScreens = false
     @State private var automaticSelections = false
@@ -19,6 +20,15 @@ struct SettingsView: View {
                      : "Tap Paste or confirm a screenshot to ask for a reply. When enabled, the keyboard sends new copies to OpenAI for replies and can send drafts for translation.")
             }
             if automatic {
+                Section {
+                    Button("Open iOS Settings", systemImage: "arrow.up.right") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                } header: {
+                    Text("Paste permission")
+                } footer: {
+                    Text(PastePermissionHelp.instructions)
+                }
                 Section {
                     Toggle("Suggest from clear screenshots", isOn: Binding(get: { automaticScreens }, set: setScreens))
                 } footer: {

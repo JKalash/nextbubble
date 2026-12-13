@@ -48,6 +48,8 @@ On first launch, choose **Show me how it works** for five hands-on lessons. They
 
 ## Use it in a chat
 
+If iOS asks on every copy, go to **Settings → Apps → NextBubble → Paste from Other Apps → Allow**. On iOS 17, find NextBubble directly in Settings. This gives NextBubble ongoing permission to read copies from other apps. Full Access is separate. If the option is missing, try copying a message from another app with live replies connected and NextBubble open. If a read fails, automatic reads pause until you tap **Paste** or reopen the keyboard.
+
 | What you need | What to do |
 | --- | --- |
 | Reply to one bubble | Copy it while NextBubble is open or bring up the keyboard after copying. Tap Paste if you chose tap-only mode. |

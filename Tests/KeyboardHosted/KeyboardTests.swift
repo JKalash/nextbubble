@@ -8,6 +8,11 @@ import XCTest
     private let field = UITextField()
     var text: String { field.text ?? "" }
     var documentIdentifier = UUID()
+    var documentReady = true
+    override func value(forKey key: String) -> Any? {
+        if key == "documentIdentifier", !documentReady { return nil }
+        return super.value(forKey: key)
+    }
     var documentContextBeforeInput: String? { text }
     var documentContextAfterInput: String? { "" }
     var documentInputMode: UITextInputMode? { nil }
@@ -112,6 +117,114 @@ private final class FakeAI: URLProtocol {
 }
 
 final class KeyboardTests: XCTestCase {
+    @MainActor func testDismissingKeyboardDuringPasteDoesNotSend() throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close() }
+        f.board.string = "Are you free tomorrow?"
+        f.state.openClipboardIfEnabled { board in
+            f.state.disappear()
+            return board.string
+        }
+        XCTAssertNil(f.state.latestIncoming)
+        XCTAssertFalse(f.state.chat.thinking)
+        XCTAssertFalse(f.state.preferences.suggestsRepliesAutomatically)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
+    @MainActor func testDeniedReadWaitsForUserPasteAndThenResumes() async throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close() }
+        let message = "Are you free tomorrow?"
+        f.board.string = message
+        f.state.openClipboardIfEnabled { _ in
+            f.state.openClipboardIfEnabled { _ in XCTFail("Reentrant read"); return nil }
+            return nil
+        }
+        XCTAssertNotNil(f.state.clipboardNotice)
+        f.state.openClipboardIfEnabled { _ in XCTFail("Repeated read"); return nil }
+        f.board.string = message
+        f.state.openClipboardIfEnabled { _ in XCTFail("Prompt after denial"); return nil }
+        XCTAssertTrue(f.requests.isEmpty)
+        f.state.pasteAndSuggest(message)
+        try await f.waitFor { f.state.chat.coaching != nil }
+        XCTAssertNil(f.state.clipboardNotice)
+        f.state.openClipboardIfEnabled { _ in XCTFail("Read again after manual paste"); return nil }
+        f.board.string = "Are you free tonight?"
+        f.state.openClipboardIfEnabled()
+        try await f.waitFor { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.requests.count, 2)
+    }
+
+    @MainActor func testCopyRequiresLiveConnectionBeforeRead() throws {
+        let f = try Fixture(automatic: true, connected: false)
+        defer { f.close() }
+        f.board.string = "Are you free tomorrow?"
+        f.state.openClipboardIfEnabled { _ in XCTFail("Unnecessary read"); return nil }
+        XCTAssertEqual(f.state.clipboardNotice, AIClient.connectionHint)
+        XCTAssertNil(f.state.latestIncoming)
+    }
+
+    @MainActor func testChangedClipboardOrConsentDuringPromptDiscardsRead() throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close() }
+        f.board.string = "Are you free tomorrow?"
+        f.state.openClipboardIfEnabled { board in
+            let old = board.string
+            board.string = "How about tonight?"
+            return old
+        }
+        XCTAssertNil(f.state.latestIncoming)
+        var settings = try Vault.load()
+        settings.setAutomaticReplies(false, pasteboardVersion: f.board.changeCount)
+        f.state.openClipboardIfEnabled { board in
+            do { try Vault.save(settings) } catch { XCTFail(error.localizedDescription) }
+            return board.string
+        }
+        XCTAssertFalse(f.state.preferences.suggestsRepliesAutomatically)
+        XCTAssertNil(f.state.latestIncoming)
+        XCTAssertTrue(f.requests.isEmpty)
+    }
+
+    @MainActor func testCopyWaitsForDocumentAndHandlesEachVersionOnce() async throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close() }
+        f.host.field.documentReady = false
+        let message = "Are you free tomorrow?"
+        f.board.string = message
+        f.state.openClipboardIfEnabled()
+        XCTAssertNil(f.state.latestIncoming)
+        f.host.field.documentReady = true
+        f.state.openClipboardIfEnabled()
+        try await f.waitFor { f.state.chat.coaching != nil }
+        f.state.openClipboardIfEnabled()
+        XCTAssertEqual(f.requests.count, 1)
+
+        f.state.type("h")
+        f.state.deleteCharacter()
+        XCTAssertFalse(f.state.showsInlineReplies)
+        f.board.string = message
+        f.state.openClipboardIfEnabled()
+        try await f.waitFor { f.state.chat.coaching != nil }
+        XCTAssertEqual(f.requests.count, 2)
+        f.state.disappear()
+        f.state.appear()
+        f.state.openClipboardIfEnabled()
+        XCTAssertNil(f.state.latestIncoming)
+    }
+
+    @MainActor func testCopyAfterAutomaticConsentRevokedWithDraft() throws {
+        let f = try Fixture(automatic: true)
+        defer { f.close() }
+        f.state.type("my draft")
+        var settings = try Vault.load()
+        settings.setAutomaticReplies(false, pasteboardVersion: f.board.changeCount)
+        try Vault.save(settings)
+        f.board.string = "¿Estás libre mañana?"
+        f.state.openClipboardIfEnabled()
+        XCTAssertNil(f.state.latestIncoming)
+        XCTAssertTrue(f.state.incoming.source.isEmpty)
+    }
+
     @MainActor func testSharedScreenRequiresConsentAndEndsOnThem() async throws {
         let f = try Fixture(automatic: true)
         defer { f.close() }
@@ -352,8 +465,10 @@ final class KeyboardTests: XCTestCase {
         f.board.string = "OTP: 123456"
         f.state.openClipboardIfEnabled()
         XCTAssertNil(f.state.latestIncoming)
+        XCTAssertNotNil(f.state.clipboardNotice)
         f.board.string = "Are you free tomorrow?"
         f.state.openClipboardIfEnabled()
+        XCTAssertNil(f.state.clipboardNotice)
         try await f.waitFor { f.state.chat.coaching != nil }
         XCTAssertEqual(f.requests, [Preferences.defaultModel])
         f.state.requestGuidance()
