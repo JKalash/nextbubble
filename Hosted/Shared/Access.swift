@@ -168,14 +168,14 @@ extension AIClient {
         return try LiveService.assist(data, using: approvedSession)
     }
 
-    func addStyle(to input: inout Object) {
-        let cues = typingCues
+    func addStyle(to input: inout Object, language: ChatLanguage? = nil, mixed: Bool = false) {
+        let cues = language.map { writingHints($0, mixed: mixed) } ?? typingCues
         if !cues.isEmpty { input["styleHints"] = cues.map(\.rawValue) }
     }
 
-    func hostedInput(kind: String, language: ChatLanguage, includeVoice: Bool = true) -> Object {
+    func hostedInput(kind: String, language: ChatLanguage, includeVoice: Bool = true, mixed: Bool = false) -> Object {
         var input: Object = ["kind":kind,"primary":settings.primary.rawValue,"language":language.rawValue]
-        if kind != "translation" { addStyle(to: &input) }
+        if kind != "translation" { addStyle(to: &input, language: language, mixed: mixed) }
         if includeVoice {
             input["examples"] = (try? VoiceLearning.generalExamples(settings.myTexts)) ?? []
             input["personal"] = VoiceLearning.personalExamples(learned)
@@ -184,9 +184,11 @@ extension AIClient {
     }
 
     func hostedCoaching(_ context: ReplyContext, language: ChatLanguage, guidance: Bool) async throws -> Coaching {
-        var input = hostedInput(kind: guidance ? "guidance" : "reply", language: language)
+        var input = hostedInput(kind: guidance ? "guidance" : "reply", language: language, mixed: context.mixed)
         if context.mixed { input["mixed"] = true }
-        if let replyIntent { input["intent"] = replyIntent }
+        let direction = [replyIntent, approvedChat?.addressForm?.instruction].compactMap { $0 }.joined(separator: "\n")
+        if !direction.isEmpty && direction.unicodeScalars.count <= 600 { input["intent"] = direction }
+        else if let replyIntent { input["intent"] = replyIntent }
         input["history"] = context.turns.enumerated().map { index, turn -> [String:Any] in
             var row: [String:Any] = ["speaker":turn.speaker.rawValue, "text":turn.text]
             if index > 0 && turn.gapBefore == true { row["gapBefore"] = true }

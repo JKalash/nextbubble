@@ -511,7 +511,8 @@ final class KeyboardState: ObservableObject {
     // confirmed keyboard edits inside that span can become evidence.
     private struct ObservedInsertion {
         var id = UUID()
-        let permission: UUID
+        let permission: UUID?
+        let metric: LocalMetrics.EditTracker?
         let owner: Vault.CaptureContext
         let source: EditMemory.Source
         let language: ChatLanguage
@@ -541,7 +542,7 @@ final class KeyboardState: ObservableObject {
                 dirty = true
             } else if full(next) != full(field) { return false }
             field = next
-            return !after.isEmpty && after.utf8.count <= 360
+            return true
         }
     }
     private var editGrant: UUID?
@@ -558,13 +559,18 @@ final class KeyboardState: ObservableObject {
     private func saveTrackedEdit() {
         guard let item = tracked, item.dirty, canObserveEdit, item.permission == editGrant else { return }
         tracked?.dirty = false
+        if item.after.utf8.count <= 360 {
+            item.metric?.settle(before: item.before, after: item.after, source: item.source)
+        }
+        guard let permission = item.permission else { return }
         let previous = editWrite
+        let id = item.id, owner = item.owner
+        let pair = EditMemory.Pair(id: id, source: item.source, language: item.language,
+                                   before: item.before, after: item.after)
         editWrite = Task.detached(priority: .utility) {
             await previous?.value
-            let pair = EditMemory.Pair(id: item.id, source: item.source, language: item.language,
-                                       before: item.before, after: item.after)
-            _ = try? EditMemory.update(owner: item.owner, permission: item.permission) {
-                $0.replaceObservation(id: item.id, with: pair)
+            _ = try? EditMemory.update(owner: owner, permission: permission) {
+                $0.replaceObservation(id: id, with: pair)
             }
         }
     }
@@ -580,6 +586,13 @@ final class KeyboardState: ObservableObject {
         }
         guard item.advance(field, key: key) else { endTracking(); return }
         tracked = item
+        // A verified backspace through the whole insertion withdraws an
+        // earlier settled edit. Never follow the next, unrelated draft.
+        if item.after.isEmpty || item.after.utf8.count > 360 {
+            saveTrackedEdit()
+            endTracking()
+            return
+        }
         guard key != nil else { return }
         settleEdit?.cancel()
         settleEdit = Task { [weak self] in
@@ -2075,9 +2088,11 @@ final class KeyboardState: ObservableObject {
                 self.undoEdit = receipt
                 self.undoAnchor = confirmed
                 self.endTracking()
-                if eligible, let grant, grant == self.editGrant, let owner = self.styleOwner,
+                if eligible, grant == self.editGrant, let owner = self.styleOwner,
                    receipt.expectedBefore == confirmed.before, EditMemory.safe(value) {
-                    self.tracked = ObservedInsertion(permission: grant, owner: owner, source: source,
+                    let metric = LocalMetrics.EditTracker()
+                    guard metric != nil || grant != nil else { return }
+                    self.tracked = ObservedInsertion(permission: grant, metric: metric, owner: owner, source: source,
                         language: language, before: value, prefix: prefix, suffix: current.after ?? "", field: confirmed)
                 }
             }

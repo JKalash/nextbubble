@@ -310,15 +310,23 @@ struct EditMemory: Codable, Equatable, Sendable {
         }
 
         // Surface actual changes only. Do not assign a contact, intent or meaning.
-        var newWords: [String] {
-            let previous = Set(EditMemory.words(before))
-            return EditMemory.words(after).filter { !previous.contains($0) }
-        }
+        var group: String { mixed ? "Arabizi" : language.name }
     }
 
     private(set) var permission: UUID?
     private(set) var pairs: [Pair] = []
     private(set) var practice = TypingStyle()
+    private var practiceStarted: Date?
+    private func expiredPractice(at now: Date) -> Bool {
+        guard practice.samples > 0 else { return false }
+        guard let start = practiceStarted else { return true }
+        return !(0..<Self.lifetime).contains(now.timeIntervalSince(start))
+    }
+    mutating func removePractice() {
+        practice = TypingStyle()
+        practiceStarted = nil
+        if enabled { permission = UUID() }
+    }
     var enabled: Bool { permission != nil }
     static let lifetime: TimeInterval = 90 * 86400
     static let limit = 40
@@ -345,6 +353,7 @@ struct EditMemory: Codable, Equatable, Sendable {
         if enabled { permission = UUID() } // invalidate queued writes
     }
     mutating func prune(now: Date = Date()) {
+        if expiredPractice(at: now) { removePractice() }
         pairs.removeAll { !(0..<Self.lifetime).contains(now.timeIntervalSince($0.date)) }
     }
     mutating func replaceObservation(id: UUID, with pair: Pair?) {
@@ -360,6 +369,9 @@ struct EditMemory: Codable, Equatable, Sendable {
     }
     mutating func learnPractice(_ samples: [DraftStyle]) {
         guard enabled else { return }
+        guard !samples.isEmpty else { return }
+        // Later practice cannot extend the retention window of earlier samples.
+        if practiceStarted == nil { practiceStarted = Date() }
         for sample in samples { practice.record(sample) }
     }
 
@@ -376,10 +388,14 @@ struct EditMemory: Codable, Equatable, Sendable {
         return summary.cues
     }
 
-    // Apply a narrow list of equivalent short forms locally, after repeated
-    // evidence in two different drafts. Never replay a personal message.
-    func styled(_ text: String, language: ChatLanguage, mixed: Bool) -> String {
-        guard enabled, Self.safe(text) else { return text }
+    struct Spelling: Equatable {
+        let from: String
+        let to: String
+        var pattern: String { #"(?<![\p{L}\p{M}'’_-])"# + from + #"(?![\p{L}\p{M}'’_-])"# }
+    }
+
+    // Settings and the local formatter use exactly the same evidence.
+    func spellings(language: ChatLanguage, mixed: Bool) -> [Spelling] {
         let forms: [(String,String)]
         if mixed { forms = [("shway","chwe"), ("habibi","hbb"), ("bokra","bkra")] }
         else {
@@ -387,35 +403,37 @@ struct EditMemory: Codable, Equatable, Sendable {
             case .en: forms = [("let me","lemme"), ("please","pls"), ("by the way","btw"), ("to be honest","tbh")]
             case .es: forms = [("por qué","xq"), ("qué","q")]
             case .pt: forms = [("você","vc"), ("hoje","hj")]
-            default: return text
+            default: return []
             }
         }
         let evidence = pairs.filter { $0.mixed == mixed && (mixed || $0.language == language) }
-        var result = text
-        for (from,to) in forms {
-            let pattern = #"(?<![\p{L}\p{M}'’_-])"# + from + #"(?![\p{L}\p{M}'’_-])"#
-            guard result.range(of: pattern, options: .regularExpression) != nil else { continue }
+        guard evidence.count >= 2 else { return [] }
+        return forms.compactMap { from, to in
+            let spelling = Spelling(from: from, to: to)
             var matches = Set<String>()
             for pair in evidence {
                 let old = pair.before.lowercased(), new = pair.after.lowercased()
-                if Set(Self.words(old)).contains(to), new.contains(from), !Self.words(new).contains(to) { break }
-                guard old.replacingOccurrences(of: pattern, with: to, options: .regularExpression) == new,
-                      old != new else { continue }
+                if Self.words(old).contains(to), new.contains(from), !Self.words(new).contains(to) { break }
+                guard old != new, old.replacingOccurrences(of: spelling.pattern, with: to, options: .regularExpression) == new else { continue }
                 matches.insert(old)
-                if matches.count == 2 {
-                    result = result.replacingOccurrences(of: pattern, with: to, options: .regularExpression)
-                    break
-                }
+                if matches.count == 2 { return spelling }
             }
+            return nil
         }
-        return result
+    }
+
+    func styled(_ text: String, language: ChatLanguage, mixed: Bool) -> String {
+        guard enabled, Self.safe(text) else { return text }
+        return spellings(language: language, mixed: mixed).reduce(text) { result, spelling in
+            result.replacingOccurrences(of: spelling.pattern, with: spelling.to, options: .regularExpression)
+        }
     }
 
     static func load(now: Date = Date()) throws -> Self {
         let owner = try Vault.captureContext()
         return try owner.withCurrent {
             let value = try Vault.load(Self.self, account: key, service: service) ?? Self()
-            guard value.pairs.contains(where: { !(0..<lifetime).contains(now.timeIntervalSince($0.date)) }) else { return value }
+            guard value.expiredPractice(at: now) || value.pairs.contains(where: { !(0..<lifetime).contains(now.timeIntervalSince($0.date)) }) else { return value }
             return try update(owner: owner) { $0.prune(now: now) }
         }
     }

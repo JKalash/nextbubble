@@ -138,6 +138,29 @@ private final class SelectionAI: URLProtocol {
 }
 
 final class SelectionTests: XCTestCase {
+    @MainActor func testErasingASettledEditWithdrawsItsObservation() async throws {
+        let owner = try Vault.captureContext()
+        let old = try EditMemory.load()
+        defer { _ = try? EditMemory.update(owner: owner) { $0 = old } }
+        try EditMemory.update(owner: owner) { $0 = EditMemory(); $0.setEnabled(true) }
+        let f = try HighlightFixture()
+        defer { f.close() }
+        f.host.proxy.field.text = "Can we meet tomorrow?"
+        f.state.sync()
+        f.state.prepareDraft(polish: false, to: .es)
+        try await f.settle { f.state.outgoing.finished }
+        f.state.useDraftTranslation()
+        try await f.settle { f.state.hasUndo && !f.state.editing }
+        f.state.type(" please")
+        try await f.settle { (try? EditMemory.load().pairs.count) == 1 }
+        for _ in f.host.proxy.field.text! { f.state.deleteCharacter() }
+        try await f.settle { (try? EditMemory.load().pairs.isEmpty) == true }
+        f.state.type("a new topic")
+        f.host.proxy.field.text = ""
+        f.state.sync()
+        XCTAssertTrue(try EditMemory.load().pairs.isEmpty)
+    }
+
     @MainActor func testEditedSuggestionLearnsWithoutApprovalsOrOrdinaryDrafts() async throws {
         let owner = try Vault.captureContext()
         let old = try EditMemory.load()

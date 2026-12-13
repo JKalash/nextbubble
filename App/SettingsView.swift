@@ -121,6 +121,8 @@ struct SettingsView: View {
 
 struct VoiceSettingsView: View {
     @State private var habits = TypingStyle()
+    @State private var memory = EditMemory()
+    @State private var forgetEdits = false
     @State private var practice = false
     @State private var erase = false
     @Environment(\.scenePhase) private var phase
@@ -137,6 +139,13 @@ struct VoiceSettingsView: View {
                 Button { practice = true } label: {
                     Label("Practice a conversation", systemImage: "bubble.left.and.text.bubble.right")
                 }.disabled(!loaded)
+                Toggle("Learn from my edits", isOn: Binding(
+                    get: { memory.enabled }, set: { active in changeMemory { $0.setEnabled(active) } }
+                )).disabled(!loaded).accessibilityIdentifier("voice.edits")
+                Text("Keep the last 40 suggestions you edit and your versions on this iPhone for up to 90 days, including unsent edits. Only style hints go to AI. Turn off to pause learning and use.").font(.footnote).foregroundStyle(.secondary)
+                learnedVoice
+            }
+            Section {
                 Toggle("Learn from my typing", isOn: Binding(
                     get: { habits.enabled },
                     set: { enabled in changeHabits { $0.setEnabled(enabled) } }
@@ -211,6 +220,54 @@ struct VoiceSettingsView: View {
         .onChange(of: phase) { _, value in if value == .active { refresh() } }
     }
 
+    @ViewBuilder private var learnedVoice: some View {
+        if memory.practice.samples > 0 {
+            Text("Practice · " + (memory.practice.cues.isEmpty ? "Still learning" :
+                memory.practice.cues.map(\.rawValue).joined(separator: " · "))).font(.footnote)
+            Button("Forget practice patterns", role: .destructive) { changeMemory { $0.removePractice() } }
+        }
+        let groups = Dictionary(grouping: memory.pairs, by: \.group)
+        ForEach(groups.keys.sorted(), id: \.self) { name in
+            if let pairs = groups[name], let example = pairs.first {
+                DisclosureGroup("\(name) · \(pairs.count) edits") {
+                    let spellings = memory.spellings(language: example.language, mixed: example.mixed)
+                    ForEach(spellings, id: \.from) { item in
+                        Text("\(item.from) → \(item.to)").font(.headline)
+                    }
+                    ForEach(pairs) { pair in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(pair.source.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: pair.before).foregroundStyle(.secondary)
+                            Text(verbatim: pair.after).fontWeight(.medium)
+                            Button("Delete edit", role: .destructive) {
+                                changeMemory { $0.remove(pair.id) }
+                            }.buttonStyle(.borderless)
+                        }.padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+        if !memory.pairs.isEmpty || memory.practice.samples > 0 || habits.samples > 0 {
+            Button("Forget all automatic learning", role: .destructive) { forgetEdits = true }
+                .confirmationDialog("Forget edits, practice patterns and typing habits?", isPresented: $forgetEdits) {
+                    Button("Forget and stop learning", role: .destructive) {
+                        guard let owner else { return }
+                        do {
+                            memory = try EditMemory.update(owner: owner) { $0 = EditMemory() }
+                            habits = try TypingStyle.update(owner: owner) { $0 = TypingStyle() }
+                            error = nil
+                        } catch { self.error = error.localizedDescription }
+                    }
+                } message: { Text("Examples you added and saved chats stay separate.") }
+        }
+    }
+
+    private func changeMemory(_ change: (inout EditMemory) -> Void) {
+        guard let owner else { return }
+        do { memory = try EditMemory.update(owner: owner, change); error = nil }
+        catch { self.error = error.localizedDescription }
+    }
+
     private func changeHabits(_ change: (inout TypingStyle) -> Void) {
         guard let owner else { return }
         do { habits = try TypingStyle.update(owner: owner, change); error = nil }
@@ -222,6 +279,7 @@ struct VoiceSettingsView: View {
             let context = try Vault.captureContext()
             try context.withCurrent {
                 habits = try TypingStyle.load()
+                memory = try EditMemory.load()
                 if !loaded || owner != context {
                     examples = try Vault.load().myTexts
                     saved = examples
@@ -240,6 +298,7 @@ struct VoiceSettingsView: View {
             owner = nil
             loaded = false
             habits = TypingStyle()
+            memory = EditMemory()
             examples = ""
             saved = ""
             chats = []
@@ -286,6 +345,22 @@ struct ChatVoiceView: View {
     var body: some View {
         Form {
             Section {
+                Picker("Address them as", selection: Binding(
+                    get: { chat.addressForm },
+                    set: { value in
+                        do {
+                            chat = try owner.withCurrent { try store.setAddressForm(value, in: chat) }
+                            error = nil
+                        } catch { self.error = error.localizedDescription }
+                    }
+                )) {
+                    Text("No preference").tag(SavedChat.AddressForm?.none)
+                    ForEach(SavedChat.AddressForm.allCases, id: \.rawValue) { form in
+                        Text(form.label).tag(Optional(form))
+                    }
+                }
+                Text("For languages with different forms of “you”. Used only when you choose this chat.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 TextField("Something you’d say to \(chat.name)", text: $message, axis: .vertical)
                     .lineLimit(2...5).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Add example", action: add).disabled(!(1...600).contains(cleaned.count))
@@ -392,6 +467,8 @@ struct CompanionPrivacyView: View {
                 detail("Replies", "OpenAI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.")
                 detail("Automatic help", "If you enable it, copies and paused drafts in another language can be sent while the keyboard is open. Highlighted text and shared screenshots have separate switches.")
                 #endif
+                detail("Writing style", "With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.")
+                detail("Practice", "Starting live practice shares your scene, messages, requests for help and style hints. Your optional rewrite at the end stays on this iPhone.")
                 detail("Drafts", "Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.")
                 Link("OpenAI API data controls", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
@@ -406,6 +483,7 @@ struct CompanionPrivacyView: View {
             #endif
             Section("On this iPhone") {
                 detail("Screenshots", "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.")
+                detail("Learning from edits", "If you turn this on, NextBubble keeps up to 40 edited suggestions and your versions, even unsent ones. Edits expire after 90 days. Pause or delete them in Your voice.")
                 detail("Saved conversations", "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.")
                 NavigationLink("Manage saved conversations", value: CompanionRoute.conversations)
                 NavigationLink("Manage voice examples", value: CompanionRoute.voice)
@@ -431,6 +509,12 @@ struct CompanionPrivacyView: View {
                     LabeledContent("Language previews", value: String(counts.translationRequests))
                     LabeledContent("Inserted", value: String(counts.inserted))
                     LabeledContent("Edited after insertion", value: String(counts.edited))
+                    LabeledContent("Replies with no observed edit", value: String(counts.uneditedInsertions))
+                    LabeledContent("Small edits", value: String(counts.smallEdits))
+                    LabeledContent("Larger rewrites", value: String(counts.substantialEdits))
+                    LabeledContent("Translation edits", value: String(counts.translationCorrections))
+                    LabeledContent("Polish edits", value: String(counts.polishCorrections))
+                    LabeledContent("Days with requests", value: String(counts.activeDays))
                     LabeledContent("Dismissed", value: String(counts.dismissed))
                     Button("Reset counts") { updateMetrics { try LocalMetrics.reset() } }
                 }

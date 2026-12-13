@@ -41,6 +41,7 @@ struct AIClient {
     #endif
     /// One explicit instruction for this exchange. Never persisted as voice or history.
     var replyIntent: String? = nil
+    var addressForm: SavedChat.AddressForm?
     var useTypingStyle = true
     var writingDraft: Bool?
 
@@ -52,6 +53,23 @@ struct AIClient {
         #endif
         return (try? TypingStyle.load().activeCues) ?? []
     }
+    var editMemory: EditMemory? {
+        guard useTypingStyle else { return nil }
+        #if NEXTBUBBLE_HOSTED
+        guard let approvedSession, approvedSession == LiveSession.approvedToken else { return nil }
+        #endif
+        guard let memory = try? EditMemory.load(), memory.enabled else { return nil }
+        return memory
+    }
+
+    func writingHints(_ language: ChatLanguage, mixed: Bool) -> [WritingCue] {
+        let edits = editMemory?.hints(language: language, mixed: mixed) ?? []
+        let conflicts: [Set<WritingCue>] = [[.sentenceCase,.lowercase],[.periods,.noPeriod],[.emoji,.noEmoji]]
+        return edits + typingCues.filter { cue in
+            !edits.contains(cue) && !conflicts.contains { $0.contains(cue) && !$0.isDisjoint(with: edits) }
+        }
+    }
+
     typealias Object = [String: Any]
 
     private struct Chunk: Decodable {
@@ -74,11 +92,12 @@ struct AIClient {
         var input = hostedInput(kind: "translation", language: direction.to,
                                 includeVoice: !polish && outgoing && direction.to != settings.primary)
         if polish { input["polish"] = true }
-        if polish || outgoing { addStyle(to: &input) }
+        if polish { addStyle(to: &input, language: direction.to, mixed: LanguageDetector.usesArabiziSpelling(text)) }
+        else if outgoing { addStyle(to: &input) }
         input["text"] = text
         let request = try approvedRequest(input)
         #else
-        let prompt = polish ? Self.polishPrompt + "\n" + WritingCue.instruction(typingCues)
+        let prompt = polish ? Self.polishPrompt + "\n" + WritingCue.instruction(writingHints(direction.to, mixed: LanguageDetector.usesArabiziSpelling(text)))
                             : translationPrompt(direction, text: text)
         let request = try makeRequest(system: prompt, user: text,
                                       options: ["stream": true, "reasoning_effort": "none"])
@@ -134,7 +153,8 @@ struct AIClient {
         try verifySession()
         #endif
         guard polish else { return output }
-        let final = Self.preservePolishStyle(output, draft: text)
+        let cleaned = Self.preservePolishStyle(output, draft: text)
+        let final = editMemory?.styled(cleaned, language: direction.to, mixed: LanguageDetector.usesArabiziSpelling(text)) ?? cleaned
         if final != output { await update(final) }
         return final
     }
@@ -300,17 +320,25 @@ struct AIClient {
     func coaching(_ context: ReplyContext, language: ChatLanguage, thinkFirst: Bool?, guidance: Bool) async throws -> Coaching {
         if let advice = context.localAdvice(primary: settings.primary) { return advice }
         try context.validate(for: self)
+        let result: Coaching
         #if NEXTBUBBLE_HOSTED
-        return try await hostedCoaching(context, language: language, guidance: guidance)
+        result = try await hostedCoaching(context, language: language, guidance: guidance)
         #else
         if !guidance && (thinkFirst ?? settings.plansReplies) {
-            return try await thinkFirstCoaching(context, language: language)
-        }
-        return try await requestCoaching(system: coachingPrompt(context, language: language, guidance: guidance),
+            result = try await thinkFirstCoaching(context, language: language)
+        } else {
+            result = try await requestCoaching(system: coachingPrompt(context, language: language, guidance: guidance),
                                          user: coachingInput(context.turns, unstitchedScreenTurns: context.screenTurns),
                                          effort: "low", requireMeaning: language != settings.primary || context.mixed,
                                          model: guidance ? settings.plannerModelName : settings.modelName)
+        }
         #endif
+        guard let memory = editMemory else { return result }
+        let choices = result.replies.map {
+            Suggestion(style: $0.style, reply: memory.styled($0.reply, language: language, mixed: context.mixed), meaning: $0.meaning)
+        }
+        let styled = Coaching(read: result.read, nextMove: result.nextMove, replies: choices)
+        return styled.hasThreeChoices ? styled : result
     }
 
     static let mixedRule = "The incoming message may mix Lebanese Arabizi with English or French. "
@@ -359,7 +387,8 @@ struct AIClient {
         ]
         if language == .es || primary == .es { lines.append(settings.spanish.instruction) }
         if guidance { lines.append(Self.guidanceRule) }
-        lines += voiceSection(history)
+        if let addressForm { lines.append(addressForm.instruction) }
+        lines += voiceSection(history, language: language, mixed: mixed)
         lines.append(Self.writingRule)
         lines.append("Exception: if they explicitly ask for no further contact, return an empty replies array instead. Explain this in read and recommend no reply in next_move.")
         return lines.joined(separator: "\n")

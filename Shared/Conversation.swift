@@ -189,6 +189,7 @@ final class Conversation: ObservableObject {
         client.voiceChat = savedChat?.name
         client.learned = savedChat?.wording ?? []
         #endif
+        client.addressForm = savedChat?.addressForm
         request = { [client] guidance, intent in
             var client = client
             client.replyIntent = intent

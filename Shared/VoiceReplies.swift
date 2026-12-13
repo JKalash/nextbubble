@@ -47,8 +47,8 @@ extension AIClient {
         + "\n" + textingRule + "\nFollow any explicit tone request in my private direction."
 
     /// Voice section for the reply prompt: my real examples when the bank is there, else my pasted texts.
-    func voiceSection(_ history: [Turn]) -> [String] {
-        let cues = WritingCue.instruction(typingCues)
+    func voiceSection(_ history: [Turn], language: ChatLanguage? = nil, mixed: Bool = false) -> [String] {
+        let cues = WritingCue.instruction(writingHints(language ?? settings.primary, mixed: mixed))
         let learnedLines = VoiceLearning.promptSection(learned) + (cues.isEmpty ? [] : [cues])
         guard let voice else { return (voiceExamples.map { [$0] } ?? []) + learnedLines }   // learning works without a bank
         let context = history.suffix(4).map { ($0.speaker == .them ? "Them: " : "Me: ") + $0.text }
@@ -116,7 +116,8 @@ extension AIClient {
             "Set read and next_move to empty strings."
         ]
         if language == .es || settings.primary == .es { system.append(settings.spanish.instruction) }
-        system += voiceSection(recent)
+        if let addressForm { system.append(addressForm.instruction) }
+        system += voiceSection(recent, language: language, mixed: mixed)
         system.append(Self.writingRule)
         let written = try await requestCoaching(
             system: system.joined(separator: "\n"),
