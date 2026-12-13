@@ -2,6 +2,12 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Purchase QA · verifier and checkout recheck
+
+[Dashboard setup and testing](revenuecat-sandbox.md#first-dashboard-check). The two Release simulator fixtures passed again. 54 synthetic adapter checks exercised trial eligibility, price and currency changes, session changes, sandbox-only receipts, purchase and restore. The private terminal checker passed four offline tests. All 13 archive tests passed. The service passed 162 tests with zero skips, including shared provider budgets, cooldowns and suppressing repeat offers when verification is stale. The temporary TLS smoke test passed.
+
+The general synthetic workload completed 10,000 requests at 1,907 requests per second and 31 ms p95 with 32 in flight. It bypasses real model and billing traffic. Active subscription refresh capacity remains a separate release gate. The QA client now explains the SDK's vendor identifier and post-sign-out behavior. The dashboard, provider retention and deletion workflow still need verification. No secret key or real customer was used.
+
 ## Purchase QA · isolated local checks
 
 [Sandbox configuration and limits](revenuecat-sandbox.md). Both Release simulator builds passed their own checks and failed the other build’s checks. Neither extension contained billing SDK markers. All 13 archive tests passed. The service passed 160 tests with no skips including a simulated v2 trial and refund across two servers. Both modes booted on disposable PostgreSQL over TLS with runtime grants. A synthetic general service run delivered and settled 10,000 requests at 32 concurrent workers, 1,789 requests per second and 32 ms p95. This measures local service overhead only.
