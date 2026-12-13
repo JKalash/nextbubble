@@ -10,6 +10,8 @@ The owner can optionally review five English outputs and then five Lebanese Arab
 
 Ask which wording feels closer, then whether the writer would use it unchanged, edit a little or rewrite it. A preference by itself says nothing about readiness. Keep ties, neither and skips distinct. A tie can count toward overall readiness but gives neither method an individual win. These are stated intentions. No send event is observed. Report the two languages separately and never extrapolate from this exercise to a 30-case pass.
 
+“Send as is” means good enough to send without bothering to edit. It is not evidence that the writer prefers every word or character. The optional free-text version records how they would phrase the same intent. Keep that evidence separate even when someone would happily send the suggestion unchanged. Missing free text tells us nothing about exact preference. Wording stays in browser storage, can be reviewed and cleared per item, and is excluded from all scores and training.
+
 ## Original evaluation criteria
 
 The reference is the existing translator. The challenger uses three worked translations with the same model. Keep the 30 unseen drafts, randomized sides and original thresholds for a full review by people fluent in the relevant languages. Judge fidelity independently from wording. A changed speaker, commitment, deadline, refusal or boundary is critical. Identical texts count as a tie. Neither, ties and uncertain meanings count against the thresholds.

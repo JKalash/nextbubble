@@ -16,6 +16,10 @@ button.option strong{color:#075e50;font-size:14px;background:#ddf5ed;border-radi
 button:disabled{opacity:.42;cursor:default}.row button{flex:1;padding:9px;font-size:14px;border-radius:14px}
 nav{display:flex;gap:12px;margin:20px auto 12px}.next{flex:1}b{color:#075e50}details{margin:8px auto}summary{cursor:pointer;color:#675d63}#saved{margin-top:12px}
 button.option[aria-pressed=true] strong{background:#fff} .row button{min-width:105px} button:hover:not([aria-pressed=true]):not(.next){border-color:#117663}h3{font-size:16px}article p{overflow-wrap:anywhere}
+label{display:block;font-weight:600;margin:18px 0 6px}
+textarea{display:block;width:100%;margin:6px 0;padding:12px 14px;font:inherit;color:inherit;background:white;border:1px solid #baafa5;border-radius:14px;resize:vertical}
+textarea:focus-visible{outline:3px solid #117663}
+summary{padding:10px 0}article p.wording{white-space:pre-wrap;color:#075e50}
 </style>
 <main><header>NextBubble <span id="counter"></span></header>
 <progress aria-label="Cases rated" max="5" value="0"></progress>
@@ -36,7 +40,11 @@ try{
  }
 }catch{}
 function save(){
- try{localStorage.setItem(key,JSON.stringify(state));$('#saved').textContent='Saved in this browser · No network · Only your choices are stored.'}
+ try{
+  localStorage.setItem(key,JSON.stringify(state))
+  const message='Your choices and any wording you add stay in this browser.'
+  if($('#saved').textContent!==message)$('#saved').textContent=message
+ }
  catch{$('#saved').textContent='Browser storage is off. Keep this page open until you finish.'}
 }
 function add(tag,t='',parent=root){const e=document.createElement(tag);e.textContent=t;parent.append(e);return e}
@@ -49,6 +57,25 @@ function show(i,mixed=state.mixed){
  state.i=i
  state.mixed=mixed
  save();draw();window.scrollTo(0,0)
+}
+function wording(vote){
+ const label=add('label','How would you write it? (optional)')
+ label.htmlFor='wording'
+ const input=add('textarea')
+ input.id='wording'
+ input.rows=2
+ input.autocapitalize='off'
+ input.setAttribute('autocorrect','off')
+ input.autocomplete='off'
+ input.spellcheck=false
+ input.placeholder='Type it exactly how you’d text it'
+ input.value=vote.wording??''
+ input.oninput=()=>{
+  if(input.value.trim())vote.wording=input.value
+  else delete vote.wording
+  save()
+ }
+ add('small','This won’t change your rating. Clear the field to remove your version.')
 }
 function draw(){
  root.replaceChildren()
@@ -83,20 +110,22 @@ function draw(){
  if(chosen){
   const box=add('article')
   add('h2',same?'How much would you change?':vote.pick==='tie'?'How much would you change in either?':'What would you do with '+(vote.pick?'B':'A')+'?',box)
+  add('p','“Send as is” means it’s good enough to send, even if you’d phrase it differently.',box)
   const row=add('div','',box);row.className='row'
   for(const [k,l] of [['asIs','Send as is'],['edit','Edit a little'],['rewrite','Rewrite it']]){
    button(l,()=>{vote.edit=k;vote.prior=false;save();draw()},row,'',vote.edit===k)
   }
  }
+ if(vote.edit||vote.pick==='neither'||vote.wording)wording(vote)
  const nav=add('nav')
  button('Back',()=>i?show(i-1):show(5,false),nav).disabled=!i&&!mixed
  button(i===deck.length-1?'See summary':'Next',()=>show(i+1),nav,'next').disabled=!(vote.pick==='neither'||(chosen&&vote.edit))
- button('Skip this one',()=>{votes[index]={pick:'skip'};show(i+1)})
+ button('Skip this one',()=>{votes[index]={pick:'skip',wording:vote.wording};show(i+1)})
 }
 function results(deck){
  const {votes,mixed}=state
- add('h1','What you’d actually send')
- add('p','A closer match can still need editing. These choices only measure wording.')
+ add('h1','What felt ready to send?')
+ add('p','“Send as is” counts messages you’d leave alone. Your own wording can still be different.')
  const choices=deck.map(({index,a})=>{
   const {pick,edit}=votes[index]
   return {choice:typeof pick==='number'?(a===pick?'personal':'default'):pick,edit}
@@ -112,7 +141,21 @@ function results(deck){
   add('p',l+' · '+count('choice',k)+' picked, '+unchanged+' as is',box)
  }
  add('p','Both equally · '+count('choice','tie'),box)
- add('small','That’s it. Translation accuracy is checked separately.')
+ const versions=deck.filter(({index})=>votes[index].wording)
+ if(versions.length){
+  const review=add('details')
+  add('summary','Review your own wording ('+versions.length+')',review)
+  add('small','Only share the examples you want to discuss. Nothing is sent automatically.',review)
+  versions.forEach(card=>{
+   const {pick,wording}=votes[card.index]
+   const item=add('article','',review)
+   add('small',card.intent,item)
+   if(typeof pick==='number')add('p','Closest · '+card.options[pick],item)
+   add('p',wording,item).className='wording'
+   button('Edit my wording',()=>show(deck.indexOf(card)),item)
+  })
+ }
+ add('small','Translation accuracy is checked separately.')
  const nav=add('nav')
  button('Back',()=>show(deck.length-1),nav)
  button(mixed?'English summary':'Optional · 5 in Arabizi',()=>show(mixed?5:0,!mixed),nav,'next')
