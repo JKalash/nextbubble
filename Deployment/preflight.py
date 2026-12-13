@@ -36,6 +36,16 @@ def require(valid, reason):
         raise ValueError(reason)
 
 
+def validate_service(resources):
+    """Check the parsed template before trusting the pilot task’s environment."""
+    expected = {"Cluster": "AWS::ECS::Cluster", "Service": "AWS::ECS::Service", "Task": "AWS::ECS::TaskDefinition"}
+    actual = {name: row["Type"] for name, row in resources.items() if row["Type"] in expected.values()}
+    require(actual == expected, "Expected only the reviewed ECS cluster, service and task definition")
+    service = resources["Service"]["Properties"]
+    require(service.get("Cluster") == {"Ref": "Cluster"} and service.get("TaskDefinition") == {"Ref": "Task"},
+            "The pilot service must run the reviewed task in its own cluster")
+
+
 def unique(pairs):
     require(len(dict(pairs)) == len(pairs), "Duplicate JSON field")
     return dict(pairs)

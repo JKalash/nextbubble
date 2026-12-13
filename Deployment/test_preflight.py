@@ -50,6 +50,22 @@ class PreflightTests(unittest.TestCase):
         for cap in ("1", "100", "1000"):
             check(entries(DailyRequests=cap))
 
+    def test_only_the_reviewed_task_can_run(self):
+        bindings = {"Cluster": {"Ref": "Cluster"}, "TaskDefinition": {"Ref": "Task"}}
+        resources = {
+            "Cluster": {"Type": "AWS::ECS::Cluster"},
+            "Task": {"Type": "AWS::ECS::TaskDefinition"},
+            "Service": {"Type": "AWS::ECS::Service", "Properties": bindings},
+        }
+        preflight.validate_service(resources)
+        for key, wrong in (("TaskDefinition", "legacy:4"), ("TaskDefinition", {"Ref": "OtherTask"}),
+                           ("Cluster", "other-cluster")):
+            with self.subTest(field=key, value=wrong), patch.dict(bindings, {key: wrong}), self.assertRaises(ValueError):
+                preflight.validate_service(resources)
+        for name in ("Task", "Service"):
+            with self.subTest(extra=name), self.assertRaises(ValueError):
+                preflight.validate_service({**resources, "Other" + name: resources[name]})
+
     def test_closed_schema(self):
         for data in (VALUES, entries()[1:], entries() + entries()[:1], entries(APPLE_PRODUCT_ID="product"),
                      entries(DailyRequests=100), entries(EuropeanProjectVerified=False),

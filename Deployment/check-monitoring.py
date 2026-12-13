@@ -1,6 +1,7 @@
 """Offline pilot alarm contract. Run using the virtualenv that contains cfn-lint."""
 from pathlib import Path
 from cfnlint.decode import decode
+from preflight import validate_service
 
 root = Path(__file__).resolve().parent
 template, errors = decode(str(root / "eu-staging.yaml"))
@@ -77,6 +78,7 @@ for rule in [
 require(template["Parameters"]["EuropeanProjectVerified"]["Default"] == "false", "unverified EU project")
 require(str(template["Parameters"]["DailyPractice"]["Default"]) == "0" and
         template["Parameters"]["PracticeBuilds"]["Default"] == "off", "practice must default to off")
+validate_service(resources)
 container, = properties("Task")["ContainerDefinitions"]
 require(properties("Pool").get("TargetGroupAttributes") == [
     {"Key": "load_balancing.algorithm.type", "Value": "least_outstanding_requests"}
