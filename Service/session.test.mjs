@@ -112,7 +112,7 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
     assert.ok(await db.remove(current,async grant=>assert.equal(grant,'new')))
   })
 
-  async function duringCheck(subject,action,{count=1,failed=false}={}) {
+  async function duringCheck(subject,action,{count=1,rejected=false}={}) {
     const token = await login(subject)
     const {id,incarnation} = await db.account(token)
     await pool.query("UPDATE accounts SET verified_at=now()-interval '25 hours' WHERE id=$1",[id])
@@ -124,7 +124,7 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
       checks++
       notify(grant)
       await release
-      if (failed) throw new Error('simulated unavailable identity service')
+      if (rejected) return null
       return subject
     }
     const results = Promise.allSettled(Array.from({length:count},()=>db.account(token,refresh)))
@@ -149,9 +149,9 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
     },{count:16})
     assert.ok(results.every(result=>result.status==='fulfilled'))
   })
-  await t.test('a late failed refresh cannot invalidate a newer grant',async()=>{
+  await t.test('a late grant rejection cannot invalidate a newer grant',async()=>{
     let fresh
-    await duringCheck('renew',async()=>{fresh = await login('renew','new')},{failed:true})
+    await duringCheck('renew',async()=>{fresh = await login('renew','new')},{rejected:true})
     await db.account(fresh)
     assert.ok(await db.remove(fresh,async grant=>assert.equal(grant,'new')))
   })
@@ -165,16 +165,16 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
     assert.equal(result.reason?.status,401)
     await db.account(replacement)
   })
-  await t.test('a late failure from one replica cannot undo another replica’s successful check',async()=>{
+  await t.test('a late rejection from one replica cannot undo another replica’s successful check',async()=>{
     const peer = store(pool,master,limits)
     const [result] = await duringCheck('replica',async token=>{
       await peer.account(token,async()=> 'replica')
-    },{failed:true})
+    },{rejected:true})
     assert.equal(result.status,'fulfilled')
   })
-  await t.test('failure invalidates the unchanged grant and all its sessions',async()=>{
+  await t.test('explicit rejection invalidates the unchanged grant and all its sessions',async()=>{
     const sibling = await login('expired')
-    const results = await duringCheck('expired',async()=>{},{count:4,failed:true})
+    const results = await duringCheck('expired',async()=>{},{count:4,rejected:true})
     assert.ok(results.every(result=>result.reason?.status===401))
     await assert.rejects(db.account(sibling),unauthorized)
   })

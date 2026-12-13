@@ -83,12 +83,13 @@ export function store(pool, master, limits) {
     const grant = open(row.encrypted_refresh,row.subject)
     let subject
     try { subject = await refreshIdentity(grant) }
-    catch (error) {
-      // Keep verification overdue during a temporary outage. Every waiting
-      // request checks its own session again and must still fail closed.
-      if (error?.retryable === true) return
-      subject = null
+    catch {
+      // Only an explicit rejection (null) or a verified different subject
+      // ends sessions. Leave an inconclusive check due so account() denies
+      // access unless another check or a fresh sign-in succeeded meanwhile.
+      return
     }
+    if (subject !== null && (typeof subject !== 'string' || !subject)) return
     await transaction(pool,async db => {
       // Only a still-due, identical grant can accept this result. This also
       // fences off late responses from another replica after a successful check.
@@ -96,7 +97,7 @@ export function store(pool, master, limits) {
         AND encrypted_refresh=$3 AND verified_at<=clock_timestamp()-interval '24 hours' FOR UPDATE`,
         [id,incarnation,row.encrypted_refresh])
       if (!result.rowCount) return
-      if (!subject || !keyed('subject:',subject).equals(row.subject)) {
+      if (subject === null || !keyed('subject:',subject).equals(row.subject)) {
         await db.query('DELETE FROM sessions WHERE account=$1',[id])
       } else {
         await db.query('UPDATE accounts SET verified_at=clock_timestamp() WHERE id=$1',[id])

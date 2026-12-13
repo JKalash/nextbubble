@@ -164,7 +164,10 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       requireInput(typeof code === 'string' && code.length>0 && code.length<=4096 &&
         typeof nonce === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(nonce))
       await db.consume(nonce)
-      const user = await identity.signIn({code,nonce}).catch(()=>{throw new Failure(401,'apple_sign_in')})
+      const user = await identity.signIn({code,nonce}).catch(error=>{
+        if (error?.retryable === true) throw new Failure(503,'temporarily_unavailable')
+        throw new Failure(401,'apple_sign_in')
+      })
       const token = await db.signIn(user)
       if (productID) await recheckPurchase(await db.account(token,identity.refreshIdentity),true)
       return json(res,{token, account:await status(token)})

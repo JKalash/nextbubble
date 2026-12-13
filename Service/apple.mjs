@@ -72,15 +72,15 @@ export function apple(env) {
       body: new URLSearchParams({ client_id: bundle, client_secret: secret, ...params })
     }).catch(() => { throw new AppleUnavailable() })
     if (response.status !== 200) {
-      // Only a token-specific rejection is terminal for revocation. A
-      // rejected client secret still needs operator repair and a retry.
-      if (path === '/auth/revoke' && response.status === 400) {
+      // Only an explicit rejection of the submitted token is conclusive.
+      // A bad client secret or broken error response can affect every account.
+      if (response.status === 400) {
         const reason = await response.json().catch(()=>null)
-        if (reason?.error === 'invalid_token' || reason?.error === 'invalid_grant') return
+        if (reason?.error === 'invalid_token' || reason?.error === 'invalid_grant') return null
+      } else {
+        await response.body?.cancel().catch(() => {})
       }
-      await response.body?.cancel().catch(() => {})
-      if (response.status === 429 || response.status >= 500) throw new AppleUnavailable()
-      throw new Error('Apple authorization failed')
+      throw new AppleUnavailable()
     }
     return response
   }
@@ -90,6 +90,7 @@ export function apple(env) {
       // The caller must consume a one-time server challenge before exchanging the code.
       check(nonempty(code, 4096) && nonempty(nonce, 256) && nonce.length >= 16)
       const result = await post('/auth/token', { code, grant_type: 'authorization_code' })
+      check(result)
       const { id_token, refresh_token } = await result.json()
       const { payload } = await jwtVerify(id_token, keys, {
         issuer, audience: bundle, algorithms: ['RS256'], maxTokenAge: '5m',
@@ -102,6 +103,7 @@ export function apple(env) {
     refreshIdentity: guarded(async refreshToken => {
       check(nonempty(refreshToken,8192))
       const result = await post('/auth/token', { grant_type:'refresh_token', refresh_token:refreshToken })
+      if (result === null) return null
       const {id_token} = await result.json()
       const {payload} = await jwtVerify(id_token, keys, {
         issuer, audience:bundle, algorithms:['RS256'], maxTokenAge:'5m',

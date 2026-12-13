@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { generateKeyPairSync, randomUUID, X509Certificate } from 'node:crypto'
+import { generateKeyPairSync, randomBytes, randomUUID, X509Certificate } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +8,11 @@ import { rootCertificates } from 'node:tls'
 import { jwtVerify, SignJWT } from 'jose'
 import { APIError, SignedDataVerifier, Status, VerificationException, VerificationStatus } from '@apple/app-store-server-library'
 import { apple } from './apple.mjs'
+import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
+import pg from 'pg'
+import { store as database } from './store.mjs'
+import { api as service } from './http.mjs'
 
 const tmp = mkdtempSync(join(tmpdir(), 'apple-test-'))
 after(() => rmSync(tmp, { recursive: true, force: true }))
@@ -264,7 +269,7 @@ test('Inline Apple sign-in key works without a file and rejects malformed or amb
   }
 })
 
-test('temporary token service outages carry a sanitized retry signal, invalid grants do not',async t=>{
+test('ambiguous token errors carry a sanitized retry signal',async t=>{
   let status
   mockSignIn(t,async ()=>{
     if (!status) throw new Error(refreshToken)
@@ -274,10 +279,24 @@ test('temporary token service outages carry a sanitized retry signal, invalid gr
   for (status of [undefined,429,500,503,400,401]) {
     await assert.rejects(api.refreshIdentity(refreshToken),error=>{
       assert.equal(error.message, denied.message)
-      assert.equal(error.retryable===true, !status || status===429 || status>=500)
+      assert.equal(error.retryable,true)
       assert.ok(!JSON.stringify(error).includes(refreshToken))
       return true
     })
+  }
+})
+
+test('only explicit token rejections end a refresh and cannot complete a sign-in',async t=>{
+  let reason
+  mockSignIn(t,()=>Response.json({error:reason},{status:400}))
+  const api = apple(env)
+  for (reason of ['invalid_token','invalid_grant']) {
+    assert.equal(await api.refreshIdentity(refreshToken),null)
+    await assert.rejects(api.signIn(signInRequest),error=>error.message===denied.message && !error.retryable)
+  }
+  for (reason of ['invalid_client','invalid_request','unrecognized']) {
+    await assert.rejects(api.refreshIdentity(refreshToken),{...denied,retryable:true})
+    await assert.rejects(api.signIn(signInRequest),{...denied,retryable:true})
   }
 })
 
@@ -293,3 +312,72 @@ test('daily identity refresh requires a signed identity for this app',async t=>{
   aud = 'another-app'
   await assert.rejects(api.refreshIdentity(refreshToken),denied)
 })
+
+const socket = process.env.NB_TEST_SOCKET
+test('an inconclusive Apple check blocks inference without ending either device session',
+  {skip:!socket,timeout:15000},async t=>{
+    assert.match(socket,/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/)
+    const pool = new pg.Pool({host:socket,database:'postgres',options:'-c search_path=apple_refresh_tests'})
+    t.after(()=>pool.end())
+    await pool.query('CREATE SCHEMA apple_refresh_tests')
+    await pool.query(await readFile(new URL('schema.sql',import.meta.url),'utf8'))
+    const db = database(pool,randomBytes(32),{free:{reply:3},global:10,salesEnabled:false})
+    const login = ()=>db.signIn({subject:'person',refreshToken})
+    const first = await login(), second = await login()
+    const age = ()=>pool.query("UPDATE accounts SET verified_at=now()-interval '25 hours'")
+    const local = globalThis.fetch
+    let response, generations = 0
+    mockSignIn(t,()=>response())
+    const identity = apple({...env,APPLE_PRODUCT_ID:''})
+    const server = service({db,identity,generate:async()=>{generations++;throw Error()}})
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    t.after(()=>server.shutdown())
+    const endpoint = 'http://127.0.0.1:'+server.address().port+'/v1/'
+    const request = (session,assist=false)=>local(endpoint+(assist?'assist':'account'),{
+      method:assist?'POST':'GET',signal:AbortSignal.timeout(3000),
+      headers:{authorization:'Bearer '+session,'content-type':'application/json','idempotency-key':randomUUID()},
+      body:assist?JSON.stringify({kind:'reply',primary:'en',language:'en',history:[{speaker:'them',text:'Coming?'}]}):undefined
+    })
+    const exchange = nonce=>local(endpoint+'sign-in',{
+      method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({code:signInRequest.code,nonce})
+    })
+    response = ()=>Response.json({error:'invalid_client'},{status:400})
+    const nonce = await db.challenge()
+    const unavailable = await exchange(nonce)
+    assert.equal(unavailable.status,503)
+    assert.deepEqual(await unavailable.json(),{error:'temporarily_unavailable'})
+    assert.deepEqual(await (await exchange(nonce)).json(),{error:'invalid_challenge'})
+    response = ()=>Response.json({error:'invalid_grant'},{status:400})
+    const rejected = await exchange(await db.challenge())
+    assert.equal(rejected.status,401)
+    assert.deepEqual(await rejected.json(),{error:'apple_sign_in'})
+
+    await age()
+    for (response of [
+      ()=>Response.json({error:'invalid_client'},{status:400}),
+      ()=>new Response('{'),
+      ()=>Response.json({id_token:'unverified'}),
+      async()=>Response.json({id_token:await token({aud:'wrong-app'})})
+    ]) {
+      const blocked = await request(first,true)
+      assert.equal(blocked.status,503)
+      assert.deepEqual(await blocked.json(),{error:'temporarily_unavailable'})
+      assert.equal((await request(second)).status,503)
+    }
+    assert.equal(generations,0)
+    assert.equal((await pool.query('SELECT 1 FROM usage')).rowCount,0)
+    response = async()=>Response.json({id_token:await token()})
+    for (const session of [first,second]) {
+      const recovered = await request(session)
+      assert.equal(recovered.status,200)
+      assert.equal((await recovered.json()).remaining.reply,3)
+    }
+    await age()
+    response = ()=>Response.json({error:'invalid_grant'},{status:400})
+    assert.equal((await request(first,true)).status,401)
+    response = async()=>Response.json({id_token:await token()})
+    assert.equal((await request(second)).status,401)
+    assert.equal(generations,0)
+  })
