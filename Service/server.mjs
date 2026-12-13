@@ -4,7 +4,7 @@ import { apple } from './apple.mjs'
 import { store } from './store.mjs'
 import { provider } from './ai.mjs'
 import { api } from './http.mjs'
-import { decodeSecret, serviceConfig } from './config.mjs'
+import { decodeSecret, serviceConfig, freeAllowance } from './config.mjs'
 
 const env = process.env
 const {stage, ssl, privateALB, productID} = serviceConfig(env)
@@ -19,7 +19,7 @@ function integer(name, fallback) {
 }
 const limits = {
   salesEnabled:Boolean(productID),
-  free:{reply:integer('FREE_REPLIES',10), guidance:integer('FREE_GUIDANCE',2), translation:integer('FREE_TRANSLATIONS',40)},
+  free:freeAllowance(env),
   plus:{reply:integer('PLUS_REPLIES',100), guidance:integer('PLUS_GUIDANCE',10), translation:integer('PLUS_TRANSLATIONS',300)},
   practice: env.MAX_DAILY_PRACTICE && env.MAX_DAILY_PRACTICE!=='0' ? integer('MAX_DAILY_PRACTICE') : 0,
   global:integer('MAX_DAILY_REQUESTS')

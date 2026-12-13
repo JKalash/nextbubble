@@ -1,4 +1,20 @@
 import { X509Certificate } from 'node:crypto'
+import defaults from './free-allowance.json' with {type:'json'}
+
+// The reviewed EU task uses these defaults. The archive gate reads the same
+// numbers. Local tests and other deployments can override individual limits.
+export function freeAllowance(env) {
+  function count(key, fallback) {
+    const value = env[key] === undefined ? fallback : Number(env[key])
+    if (!Number.isSafeInteger(value) || value < 1) throw new Error('Set a positive integer for '+key)
+    return value
+  }
+  return {
+    reply:count('FREE_REPLIES',defaults.reply),
+    guidance:count('FREE_GUIDANCE',defaults.guidance),
+    translation:count('FREE_TRANSLATIONS',defaults.translation)
+  }
+}
 
 // Buffer.from accepts malformed base64. Only accept canonical, single-line encoding.
 export function decodeSecret(encoded, name) {

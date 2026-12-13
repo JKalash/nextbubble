@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { rootCertificates } from 'node:tls'
-import { serviceConfig } from './config.mjs'
+import { serviceConfig, freeAllowance } from './config.mjs'
+
+test('private pilot allowance uses the reviewed caps and preserves explicit overrides', () => {
+  const caps = {reply:10,guidance:2,translation:40}
+  assert.deepEqual(freeAllowance({}), caps)
+  for (const [name,kind] of [['FREE_REPLIES','reply'],['FREE_GUIDANCE','guidance'],['FREE_TRANSLATIONS','translation']]) {
+    assert.deepEqual(freeAllowance({[name]:'7'}), {...caps,[kind]:7})
+    for (const bad of ['', '0','-1','1.25','NaN','9007199254740992']) {
+      assert.throws(()=>freeAllowance({[name]:bad}), new RegExp(name))
+    }
+  }
+  assert.deepEqual(freeAllowance({}), caps)
+})
 
 const ca = rootCertificates.slice(0, 2).join('\n')
 const stage = {

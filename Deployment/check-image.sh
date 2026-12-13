@@ -25,12 +25,14 @@ runtime=(--platform linux/amd64 --network "$net" --read-only --cap-drop ALL --se
 docker run --rm -i "${runtime[@]}" "$image" node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import {readdirSync} from 'node:fs'
+import {freeAllowance} from './config.mjs'
+assert.deepEqual(freeAllowance(process.env),{reply:10,guidance:2,translation:40})
 assert.equal(process.platform,'linux')
 assert.equal(process.arch,'x64')
 assert.equal(process.versions.node.split('.')[0],'24')
 assert.notEqual(process.getuid(),0)
 assert.equal(process.env.NODE_ENV,'production')
-assert.deepEqual(readdirSync('/app').sort(),['ai.mjs','apple.mjs','config.mjs','http.mjs','node_modules',
+assert.deepEqual(readdirSync('/app').sort(),['ai.mjs','apple.mjs','config.mjs','free-allowance.json','http.mjs','node_modules',
   'package-lock.json','package.json','practice-proof.mjs','server.mjs','store.mjs'])
 console.log('PASS  linux/amd64, Node '+process.version+', non-root and expected application files')
 JS

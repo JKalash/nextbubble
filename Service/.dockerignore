@@ -3,6 +3,7 @@
 !package-lock.json
 !server.mjs
 !config.mjs
+!free-allowance.json
 !ai.mjs
 !apple.mjs
 !http.mjs
