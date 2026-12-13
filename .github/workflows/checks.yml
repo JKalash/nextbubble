@@ -138,6 +138,7 @@ jobs:
         run: |
           export PATH="$(pg_config --bindir):$PATH"
           BILLING_PAIRED_BENCH=1 bash Service/check.sh
+          BILLING_COMPETING_BENCH=1 bash Service/check.sh
       - name: Validate private staging without AWS credentials
         run: |
           python3 -B Deployment/test_preflight.py

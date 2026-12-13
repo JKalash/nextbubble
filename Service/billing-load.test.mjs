@@ -12,8 +12,10 @@ import {providerBudget,revenueCatProvider} from './revenuecat-provider.mjs'
 
 // Deliberate synchronization stress, not a forecast of the normal subscriber mix.
 // All accounts have one free use. Every second use requires fresh Plus access.
-const mixed=process.env.BILLING_PAIRED_BENCH==='1'
-if (mixed || process.env.BILLING_BENCH==='1') test(mixed ? '10,000 paired keyboard copies on two replicas'
+const competing=process.env.BILLING_COMPETING_BENCH==='1'
+const mixed=competing || process.env.BILLING_PAIRED_BENCH==='1'
+if (mixed || process.env.BILLING_BENCH==='1') test(competing ? '10,000 paired keyboard copies with competing background refreshes'
+  : mixed ? '10,000 paired keyboard copies on two replicas'
   : '10,000 QA subscribers at the verification boundary',{timeout:240000},async t=>{
   const host=process.env.NB_TEST_SOCKET
   assert.match(host,/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/)
@@ -21,6 +23,7 @@ if (mixed || process.env.BILLING_BENCH==='1') test(mixed ? '10,000 paired keyboa
   // Only the artificial provider reports this rate. No live quota is assumed.
   const elevated=process.env.BILLING_CONFIRMED_BENCH==='1'
   if (mixed) assert.ok(!elevated && process.env.BILLING_BENCH!=='1','run paired and synchronized tests separately')
+  if (competing) assert.notEqual(process.env.BILLING_PAIRED_BENCH,'1','choose one paired workload')
   const sent=[], checked=new Set()
   const rpm=elevated ? 24000 : 480
   const master=randomBytes(32)
@@ -104,7 +107,7 @@ if (mixed || process.env.BILLING_BENCH==='1') test(mixed ? '10,000 paired keyboa
   await pool.query(`UPDATE rc_access SET connected=true,subscription='sub-'||customer,plan='monthly',period='paid',
     expires_at=now()+interval '1 hour',checked_at=now()-interval '3 minutes',attempted_at=now()-interval '3 minutes'`)
   if (mixed) {
-    // All proofs are stale. A bilingual copy uses both tools across replicas.
+    // A bilingual copy uses both tools across replicas.
     // 1 in 20 has already spent the free reply. Half of those also spent the
     // free translation. No product mix or live quota is implied by this input.
     await pool.query(`UPDATE rc_access SET checked_at=now()-interval '6 minutes',
@@ -126,7 +129,14 @@ if (mixed || process.env.BILLING_BENCH==='1') test(mixed ? '10,000 paired keyboa
     })
     assert.equal(required.size,500)
     assert.equal(seeded,750)
-    const start=performance.now(), lag=[], freeTimes=[], paidTimes=[]
+    if (competing) {
+      // The exact same uncovered accounts now contend with 9,500 active
+      // grants due for background refresh. Keep their proof valid throughout.
+      const current=await pool.query(`UPDATE rc_access SET checked_at=now()-interval '125 seconds',
+        attempted_at=now()-interval '125 seconds' WHERE NOT (customer=ANY($1::uuid[]))`,[[...required]])
+      assert.equal(current.rowCount,n-required.size)
+    }
+    const start=performance.now(), lag=[], coveredTimes=[], recheckTimes=[]
     let served=0, deferred=0
     await batch(async i=>{
       // Start 100 pairs per second. Vary which worker gets the paid reply.
@@ -148,7 +158,7 @@ if (mixed || process.env.BILLING_BENCH==='1') test(mixed ? '10,000 paired keyboa
       }))
       if (pair.every(Boolean)) served++
       deferred+=pair.filter(success=>!success).length
-      const times=i%20 ? freeTimes : paidTimes
+      const times=i%20 ? coveredTimes : recheckTimes
       times.push(performance.now()-then)
     })
     await Promise.all(servers.map(server=>server.shutdown()))
@@ -160,9 +170,10 @@ if (mixed || process.env.BILLING_BENCH==='1') test(mixed ? '10,000 paired keyboa
           count(*) FILTER(WHERE kind='translation') AS translations
         FROM usage WHERE billable AND NOT pending AND request=ANY($1::uuid[]) GROUP BY account) pairs`,[sent])
     const {rows:[budget]}=await pool.query(`SELECT sum(requests)::int AS spent FROM daily_budget`)
-    console.log(JSON.stringify({phase:'paired',rpm,parallel,served,deferred,providerCalls,catalogueCalls,
+    const requiredReads=[...required].filter(id=>checked.has(id)).length
+    console.log(JSON.stringify({phase:competing ? 'competing' : 'paired',requiredReads,rpm,parallel,served,deferred,providerCalls,catalogueCalls,
       modelCalls,seeded,...result,seconds:Math.round((performance.now()-start)/100)/10,
-      dispatchP95ms:percentile(lag),freeP95ms:percentile(freeTimes),paidP95ms:percentile(paidTimes)}))
+      dispatchP95ms:percentile(lag),coveredP95ms:percentile(coveredTimes),recheckP95ms:percentile(recheckTimes)}))
     assert.equal(sent.length,n*2)
     assert.equal(result.settled,modelCalls)
     assert.equal(budget.spent,modelCalls+seeded)
@@ -171,8 +182,12 @@ if (mixed || process.env.BILLING_BENCH==='1') test(mixed ? '10,000 paired keyboa
     assert.equal(result.owners,n)
     assert.equal(result.incomplete,0)
     assert.equal(modelCalls,n*2)
-    assert.equal(providerCalls,required.size)
-    assert.deepEqual(checked,required)
+    assert.equal(requiredReads,required.size)
+    assert.equal(providerCalls,checked.size)
+    if (competing) {
+      assert.ok(providerCalls>required.size)
+      assert.ok(providerCalls<=24+Math.floor((performance.now()-start)/150))
+    } else assert.deepEqual(checked,required)
     return
   }
   for (const phase of ['valid','stale']) {
@@ -204,7 +219,8 @@ if (mixed || process.env.BILLING_BENCH==='1') test(mixed ? '10,000 paired keyboa
     const lookups=providerCalls-before
     const products=catalogueCalls-catalogueBefore
     assert.ok(products>0 && products<=pools.length)
-    const upperBound=(elevated ? 128 : 24)+Math.floor((performance.now()-start)/(elevated ? 3 : 150))
+    const burst=phase==='valid' ? (elevated ? 64 : 12) : (elevated ? 128 : 24)
+    const upperBound=burst+Math.floor((performance.now()-start)/(elevated ? 3 : 150))
     assert.ok(lookups>0 && lookups<=upperBound)
     assert.equal(served+deferred,n)
     assert.equal(served,phase==='valid' ? n : lookups)
