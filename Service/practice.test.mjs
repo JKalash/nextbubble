@@ -32,7 +32,8 @@ test('intro is off unless configured, only valid requests go upstream and bad ou
   const servers=[]
   t.after(()=>Promise.all(servers.map(s=>s.shutdown())))
   async function endpoint(sponsored){
-    const s=api({sponsored,db:{async reservePractice(){calls++}},generate:async body=>{
+    const s=api({verifyPractice:sponsored?()=>({}):undefined,db:{
+      async consumePracticeChallenge(){},async reservePractice(){calls++}},generate:async body=>{
       assert.equal(body.model,'gpt-6-luna')
       const content=JSON.stringify({text1:them.text,meaning1:broken?'':'coming tomorrow?',extra:'not for delivery'})
       return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
@@ -40,8 +41,10 @@ test('intro is off unless configured, only valid requests go upstream and bad ou
     servers.push(s)
     s.listen(0,'127.0.0.1')
     await once(s,'listening')
-    return (args=input,id=randomUUID())=>fetch('http://127.0.0.1:'+s.address().port+'/v1/practice',{
-      method:'POST',headers:{'content-type':'application/json','x-practice-installation':id},body:JSON.stringify(args)})
+    return (args=input,id=randomBytes(32).toString("base64"))=>fetch('http://127.0.0.1:'+s.address().port+'/v1/practice',{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+        keyId:id,challenge:randomBytes(32).toString('base64url'),assertion:'AQ==',
+        payload:Buffer.from(JSON.stringify(args)).toString('base64')})})
   }
   const off=await endpoint(false),on=await endpoint(true)
   assert.equal((await off()).status,404)
@@ -64,10 +67,12 @@ test('intro allowance spans replicas and preserves signed-in quota',{skip:!socke
   const key=randomBytes(32),limits={practice:13,global:15}
   const a=store(pool,key,limits),b=store(pool,key,limits)
   const id=randomUUID(), address='192.0.2.1'
-  const attempts=await Promise.allSettled(Array.from({length:18},(_,i)=>(i%2?a:b).reservePractice(id,address)))
-  assert.equal(attempts.filter(x=>x.status==='fulfilled').length,12)
-  await b.reservePractice(randomUUID(),address)
-  await assert.rejects(a.reservePractice(randomUUID(),address),/practice_limit/)
+  const proof=signCount=>({signCount,register:signCount===1,publicKey:'test',build:'272'})
+  for(let n=1;n<12;n++)await a.reservePractice(id,address,proof(n))
+  const attempts=await Promise.allSettled(Array.from({length:7},(_,i)=>(i%2?a:b).reservePractice(id,address,proof(i+12))))
+  assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1)
+  await b.reservePractice(randomUUID(),address,proof(1))
+  await assert.rejects(a.reservePractice(randomUUID(),address,proof(1)),/practice_limit/)
   assert.equal((await pool.query('select requests from daily_budget')).rows[0].requests,13)
   assert.equal((await pool.query('select * from usage')).rowCount,0)
   await pool.query("update practice_budget set expires=now()-interval '1 hour'")

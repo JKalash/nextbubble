@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
 unset PGHOST PGHOSTADDR PGDATABASE PGSERVICE PGPORT PGUSER PGOPTIONS PGSSLMODE PGPASSWORD
-unset APPLE_PRODUCT_ID NODE_EXTRA_CA_CERTS APPLE_STORE_ENVIRONMENT APPLE_STORE_APP_ID
+unset MAX_DAILY_PRACTICE PRACTICE_BUILDS APPLE_PRODUCT_ID NODE_EXTRA_CA_CERTS APPLE_STORE_ENVIRONMENT APPLE_STORE_APP_ID
 unset APPLE_STORE_KEY_FILE APPLE_STORE_KEY_ID APPLE_STORE_ISSUER_ID
 work=$(mktemp -d /tmp/nb-tls.XXXXXXXX)
 cleanup() {
@@ -33,6 +33,7 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out "$work/
 unset APPLE_SIGN_IN_KEY_FILE
 export NB_STAGE=eu-staging NB_EU_PROJECT_CONFIRMED=true NODE_ENV=production NB_LOGIN_INGRESS=private-alb
 export APPLE_SIGN_IN_KEY_BASE64="$(openssl base64 -A -in "$work/test.p8")" APPLE_SIGN_IN_KEY_ID=test APPLE_TEAM_ID=test
+export MAX_DAILY_PRACTICE=1 PRACTICE_BUILDS=272
 export APPLE_BUNDLE_ID=org.example.offline OPENAI_API_KEY=synthetic MAX_DAILY_REQUESTS=1
 export PG_CA_BASE64="$(openssl base64 -A -in "$work/db/server.crt")"
 export DATABASE_URL="postgresql://nb_runtime:$(cat "$work/runtime")@127.0.0.1:$dbport/postgres"
@@ -55,6 +56,21 @@ const challenge = await (await fetch(origin+'/v1/challenge',{
 })).json()
 assert.equal(challenge.nonce.length,43)
 assert.equal((await fetch(origin+'/v1/assist',{method:'POST'})).status,401)
+const headers={'x-forwarded-for':'192.0.2.1','content-type':'application/json'}
+const keyId=Buffer.alloc(32,1).toString('base64')
+const practice=await fetch(origin+'/v1/practice/challenge',{method:'POST',headers,body:JSON.stringify({keyId})})
+assert.equal(practice.status,200)
+const nonce=await practice.json()
+assert.equal(nonce.registered,false)
+assert.match(nonce.challenge,/^[a-zA-Z0-9_-]{43}$/)
+const payload=Buffer.from(JSON.stringify({kind:'reply',practice:'partner',scene:'friends',
+  primary:'en',language:'en',draft:'',history:[]})).toString('base64')
+const proof=JSON.stringify({keyId,challenge:nonce.challenge,payload,assertion:'AQ=='})
+for(const expected of [403,409]){
+  const rejected=await fetch(origin+'/v1/practice',{method:'POST',headers,body:proof})
+  assert.equal(rejected.status,expected)
+}
+console.log('Production TLS rejected unsigned practice and reuse of its challenge')
 console.log('Production server started over verified Postgres TLS, issued a challenge and refused unauthenticated inference')
 JS
 
@@ -75,7 +91,7 @@ console.log('Production startup refused the wrong master key before listening')
 JS
 
 # Check the actual runtime role with each required grant removed in turn.
-for relation in pending_revocations login_windows; do
+for relation in pending_revocations login_windows practice_keys practice_challenges practice_budget; do
   for permission in SELECT INSERT UPDATE DELETE; do
     psql -X -U nbtest -h "$work" -p "$dbport" -d postgres -v ON_ERROR_STOP=1 \
       -c "REVOKE $permission ON $relation FROM nb_runtime" >/dev/null
@@ -107,12 +123,12 @@ for (const line of reports) {
   let summary
   try { summary = JSON.parse(line) } catch { assert.fail('unexpected output during the TLS check') }
   assert.ok(Object.entries(summary).every(([key,n])=>
-    ['active','peak_active','http_200','http_400','http_401','under_1s','under_2_5s','under_5s','over_5s'].includes(key) &&
+    ['active','peak_active','http_200','http_400','http_401','http_403','http_409','under_1s','under_2_5s','under_5s','over_5s'].includes(key) &&
     Number.isSafeInteger(n) && n>=0))
   successes += summary.http_200 ?? 0
   rejected += summary.http_401 ?? 0
 }
-assert.equal(successes,2)
+assert.equal(successes,3)
 assert.equal(rejected,1)
 assert.equal(JSON.parse(reports.at(-1)).active,0)
 console.log('Graceful stop preserved the final numeric summary without request details')

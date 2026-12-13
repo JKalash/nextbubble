@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "test": "node --test *.test.mjs",
@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@apple/app-store-server-library": "3.1.0",
+    "cbor2": "2.4.2",
     "jose": "6.3.1",
+    "node-app-attest": "2.2.0",
     "pg": "8.23.1"
   }
 }

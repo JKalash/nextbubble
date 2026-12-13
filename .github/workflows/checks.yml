@@ -24,6 +24,11 @@ jobs:
           xcodebuild -quiet -project NextBubbleHosted.xcodeproj -scheme NextBubble -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Hosted" NEXTBUBBLE_SERVICE_HOST=synthetic.invalid NEXTBUBBLE_PRIVACY_URL=https://synthetic.invalid/privacy CODE_SIGNING_ALLOWED=NO build
           python3 scripts/check-release.py --fixture "$RUNNER_TEMP/Hosted/Build/Products/Release-iphonesimulator/NextBubble.app"
 
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Run the on-demand iOS integration suite with synthetic data
         if: github.event_name == 'workflow_dispatch'
         run: |
@@ -60,6 +65,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Verify the API with isolated PostgreSQL and synthetic fixtures
         run: |
           export PATH="$(pg_config --bindir):$PATH"

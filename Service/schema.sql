@@ -85,3 +85,20 @@ CREATE TABLE IF NOT EXISTS practice_budget (
   attempts integer NOT NULL CHECK (attempts>0)
 );
 CREATE INDEX IF NOT EXISTS practice_expiry ON practice_budget(expires);
+
+-- No account link or messages. Registration is scoped to the service's
+-- bundle and team via service_binding. A restart may invalidate challenges.
+CREATE UNLOGGED TABLE IF NOT EXISTS practice_challenges (
+  digest bytea PRIMARY KEY CHECK (octet_length(digest)=32),
+  key_tag bytea NOT NULL CHECK (octet_length(key_tag)=32),
+  expires timestamptz NOT NULL DEFAULT (now()+interval '2 minutes')
+);
+CREATE INDEX IF NOT EXISTS practice_nonce_expiry ON practice_challenges(expires);
+CREATE TABLE IF NOT EXISTS practice_keys (
+  tag bytea PRIMARY KEY CHECK (octet_length(tag)=32),
+  public_key text NOT NULL CHECK (length(public_key) BETWEEN 1 AND 1024),
+  build text NOT NULL CHECK (build ~ '^[1-9][0-9]{0,8}$'),
+  sign_count bigint NOT NULL CHECK (sign_count BETWEEN 1 AND 4294967295),
+  expires timestamptz NOT NULL DEFAULT (now()+interval '30 days')
+);
+CREATE INDEX IF NOT EXISTS practice_key_expiry ON practice_keys(expires);

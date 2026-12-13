@@ -1,7 +1,8 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { isIPv4 } from 'node:net'
 import { createServer } from 'node:http'
-import { completion, practiceCompletion, Failure, forward, requireInput } from './ai.mjs'
+import { challengeKey, practiceEnvelope } from './practice-proof.mjs'
+import { completion, Failure, forward, requireInput } from './ai.mjs'
 
 // Same upper bounds as the keyboard's optional timing display. Keep the
 // server clock separate from the user's wait, which starts at clipboard read.
@@ -68,7 +69,7 @@ function source(req,privateALB) {
   return address
 }
 
-export function api({db, identity, generate, productID, plus, concurrency=64, privateALB=false, sponsored=false}) {
+export function api({db, identity, generate, productID, plus, concurrency=64, privateALB=false, verifyPractice}) {
   let active = 0, peak = 0
   let routes = 0, drained, shutdown
   // A full inference window must not prevent an account from being closed
@@ -152,19 +153,24 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       return json(res,{ok:true})
     }
     if (path === 'GET /health') return json(res,{ok:true})
-    if(path==='POST /v1/practice'){
-      if(!sponsored)throw new Failure(404,'practice_unavailable')
+    if(path==='POST /v1/practice/challenge' || path==='POST /v1/practice'){
+      if(!verifyPractice)throw new Failure(404,'practice_unavailable')
       const address=source(req,privateALB)
       practiceLimit(address)
-      const id=req.headers['x-practice-installation']
-      requireInput(typeof id==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
-      const input=await read(req)
-      const body=practiceCompletion(input)
+      if(path==='POST /v1/practice/challenge'){
+        const id=challengeKey(await read(req))
+        await db.admitLogin('practice/'+address,18)
+        return json(res,await db.practiceChallenge(id))
+      }
+      const envelope=practiceEnvelope(await read(req))
+      const {keyId,challenge,input,body}=envelope
+      const registration=await db.consumePracticeChallenge(keyId,challenge)
+      const proof=verifyPractice(envelope,registration)
       const cancel=new AbortController()
       res.on('close',()=>cancel.abort())
       const signal=AbortSignal.any([cancel.signal,AbortSignal.timeout(35000)])
       if(res.destroyed)return
-      await db.reservePractice(id.toLowerCase(),address)
+      await db.reservePractice(keyId,address,proof)
       signal.throwIfAborted()
       await forward(await generate(body,signal),res,input,signal,async()=>signal.throwIfAborted())
       return

@@ -80,7 +80,7 @@ try {
   for (const token of tokens.slice(0,3)) await completeReply(token)
   const args = ['-h',socket,'-p','5432','-U',owner,'-w','--no-owner','--no-privileges']
   const file = socket+'/fixture.dump'
-  execFileSync('pg_dump',[...args,'--exclude-table-data=public.login_windows','-Fc','-f',file,'pilot_source'])
+  execFileSync('pg_dump',[...args,'--exclude-table-data=public.login_windows','--exclude-table-data=public.practice_challenges','-Fc','-f',file,'pilot_source'])
 
   // Changes deliberately occur AFTER the backup, including one more billable reservation.
   await live.consume(nonce)

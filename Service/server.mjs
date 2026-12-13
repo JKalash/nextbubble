@@ -1,4 +1,5 @@
 import pg from 'pg'
+import { practiceVerifier } from './practice-proof.mjs'
 import { apple } from './apple.mjs'
 import { store } from './store.mjs'
 import { provider } from './ai.mjs'
@@ -20,7 +21,7 @@ const limits = {
   salesEnabled:Boolean(productID),
   free:{reply:integer('FREE_REPLIES',10), guidance:integer('FREE_GUIDANCE',2), translation:integer('FREE_TRANSLATIONS',40)},
   plus:{reply:integer('PLUS_REPLIES',100), guidance:integer('PLUS_GUIDANCE',10), translation:integer('PLUS_TRANSLATIONS',300)},
-  practice: env.MAX_DAILY_PRACTICE ? integer('MAX_DAILY_PRACTICE') : 0,
+  practice: env.MAX_DAILY_PRACTICE && env.MAX_DAILY_PRACTICE!=='0' ? integer('MAX_DAILY_PRACTICE') : 0,
   global:integer('MAX_DAILY_REQUESTS')
 }
 let url
@@ -38,7 +39,7 @@ if(limits.practice && (stage!=='eu-staging'||!privateALB||limits.practice>limits
 const db = store(pool,decodeSecret(required('MASTER_KEY'),'MASTER_KEY'),limits)
 const identity = apple(env)
 const service = api({db, identity, generate:provider(required('OPENAI_API_KEY'),stage),
-  sponsored:limits.practice>0, privateALB, productID, plus:limits.plus, concurrency:integer('MAX_IN_FLIGHT',64)})
+  verifyPractice:limits.practice ? practiceVerifier(env) : undefined, privateALB, productID, plus:limits.plus, concurrency:integer('MAX_IN_FLIGHT',64)})
 await db.bind({stage,team:required('APPLE_TEAM_ID'),bundle:required('APPLE_BUNDLE_ID')})
   .catch(() => { throw new Error('Check database binding, schema, runtime grants and service configuration') })
 await db.clean().catch(() => { throw new Error('Database initialization failed') })

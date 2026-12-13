@@ -42,6 +42,7 @@ async function settle(pool, sql, args) {
 export function store(pool, master, limits) {
   if (master.length !== 32) throw new Error('MASTER_KEY must decode to 32 bytes')
   const keyed = (purpose,value) => createHmac('sha256', master).update(purpose).update(value).digest()
+  const practiceTag = keyId => keyed('practice-key:v1:',keyId)
   const encryptionKey = keyed('refresh','v1')
   function seal(token, subject) {
     const iv = randomBytes(12)
@@ -171,7 +172,11 @@ export function store(pool, master, limits) {
         (SELECT relpersistence='u' FROM pg_class WHERE oid='login_windows'::regclass) AND
         has_table_privilege('login_windows','INSERT') AND
         has_table_privilege('login_windows','UPDATE') AND
-        has_table_privilege('login_windows','DELETE') AS complete`)
+        has_table_privilege('login_windows','DELETE') AND
+        (SELECT relpersistence='u' FROM pg_class WHERE oid='practice_challenges'::regclass) AND
+        NOT EXISTS (SELECT FROM unnest(ARRAY['practice_keys','practice_budget','practice_challenges']) AS tables(rel)
+          CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS grants(priv)
+          WHERE NOT has_table_privilege(rel,priv)) AS complete`)
       if (!grants.complete) throw new Error('Incomplete runtime grants')
       const expected = keyed('service-binding:v1:', JSON.stringify([stage,team,bundle]))
       // A unique row serializes competing first launches. Read in a new
@@ -182,14 +187,41 @@ export function store(pool, master, limits) {
       const {rows:[row]} = await pool.query('SELECT tag FROM service_binding WHERE singleton')
       if (!row?.tag.equals(expected)) throw new Error('Database binding mismatch')
     },
-    // Work is charged before the provider call. Disconnects and malformed
-    // output cannot create unlimited sponsored retries. All replicas share
-    // these counters. An installation ID is a quota key, not device proof.
-    async reservePractice(install,address) {
+    async practiceChallenge(keyId) {
+      const challenge=secret()
+      const {rows:[result]}=await pool.query(`INSERT INTO practice_challenges(digest,key_tag)
+        VALUES ($1,$2) RETURNING EXISTS(SELECT FROM practice_keys WHERE tag=$2
+          AND expires>clock_timestamp()) AS registered`,[digest(challenge),practiceTag(keyId)])
+      return {challenge,registered:result.registered}
+    },
+    async consumePracticeChallenge(keyId,challenge) {
+      // Consume before expensive verification, even when the proof is bad.
+      const {rows:[row]}=await pool.query(`WITH used AS (
+        DELETE FROM practice_challenges WHERE digest=$1 AND key_tag=$2 AND expires>clock_timestamp()
+        RETURNING key_tag
+      ) SELECT public_key,sign_count,build FROM used LEFT JOIN practice_keys
+        ON tag=key_tag AND expires>clock_timestamp()`,[digest(challenge),practiceTag(keyId)])
+      if(!row)throw new Failure(409,'practice_challenge')
+      if(row.public_key)return {publicKey:row.public_key,signCount:Number(row.sign_count),build:row.build}
+    },
+    // The provider is contacted only after the new counter and all four
+    // spending limits commit together. Race losers never reach the provider.
+    async reservePractice(install,address,proof) {
       const cap=limits.practice
       if(!Number.isSafeInteger(cap)||cap<1)throw new Failure(404,'practice_unavailable')
       await transaction(pool,async db=>{
         const {rows:[{day}]}=await db.query("SELECT (now() AT TIME ZONE 'UTC')::date::text AS day")
+        if(!proof)throw new Failure(403,'practice_proof')
+        const params=[practiceTag(install),proof.publicKey,proof.signCount,proof.build]
+        const saved=proof.register
+          ? await db.query(`INSERT INTO practice_keys(tag,public_key,sign_count,build)
+              VALUES ($1,$2,$3,$4) ON CONFLICT(tag) DO UPDATE SET
+              public_key=$2,sign_count=$3,build=$4,expires=now()+interval '30 days'
+              WHERE practice_keys.expires<=clock_timestamp()`,params)
+          : await db.query(`UPDATE practice_keys SET sign_count=$3,expires=now()+interval '30 days'
+              WHERE tag=$1 AND public_key=$2 AND sign_count<$3 AND build=$4
+              AND expires>clock_timestamp()`,params)
+        if(!saved.rowCount)throw new Failure(403,'practice_proof')
         for (const [bucket,id,max,ttl] of [
           ['install',install,12,30], ['source',day+'/'+address,120,2], ['total',day,cap,2]
         ]){
@@ -372,7 +404,10 @@ export function store(pool, master, limits) {
       await pool.query('SELECT 1 FROM accounts LIMIT 1')
     },
     async clean() {
-      if(limits.practice)await pool.query('DELETE FROM practice_budget WHERE expires<=now()')
+      // Retention applies even if the operator switches sponsorship off.
+      await pool.query(`DELETE FROM practice_challenges WHERE expires<=now();
+        DELETE FROM practice_keys WHERE expires<=now();
+        DELETE FROM practice_budget WHERE expires<=now()`)
       await pool.query(`DELETE FROM challenges WHERE expires<=now();
         DELETE FROM login_windows WHERE minute<floor(extract(epoch FROM statement_timestamp())/60)::bigint;
         DELETE FROM sessions WHERE expires<=now();
