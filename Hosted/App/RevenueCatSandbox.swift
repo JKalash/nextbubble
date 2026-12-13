@@ -28,6 +28,12 @@ final class RevenueCatSandbox {
         let trialDuration: String?
         fileprivate let generation: UUID
         fileprivate let offeringID: String
+        // Two storefronts can render different currencies with the same symbol.
+        // Compare the underlying terms as well as what was on screen.
+        fileprivate let packageID: String
+        fileprivate let groupID: String
+        fileprivate let price: Decimal
+        fileprivate let currency: String
     }
 
     enum Issue: LocalizedError {
@@ -129,14 +135,18 @@ final class RevenueCatSandbox {
     private func offers(_ session: LiveSession, _ catalog: Catalog, _ stamp: UUID) async throws -> [(Offer, RevenueCat.Package)] {
         let result = try await Purchases.shared.offerings()
         _ = try checked(session, stamp)
-        guard let offering = result.current, let monthly = offering.monthly, let annual = offering.annual,
+        guard let offering = result.current, !offering.identifier.isEmpty,
+              let monthly = offering.monthly, monthly.packageType == .monthly,
+              let annual = offering.annual, annual.packageType == .annual,
               let group = monthly.storeProduct.subscriptionGroupIdentifier, !group.isEmpty,
-              group == annual.storeProduct.subscriptionGroupIdentifier else { throw Issue.unavailable }
+              group == annual.storeProduct.subscriptionGroupIdentifier,
+              let currency = monthly.storeProduct.currencyCode, !currency.isEmpty,
+              currency == annual.storeProduct.currencyCode else { throw Issue.unavailable }
         var list: [(Offer, RevenueCat.Package)] = []
         for package in [annual, monthly] {
             let yearly = package.packageType == .annual
             let product = package.storeProduct
-            guard product.productIdentifier == (yearly ? catalog.annualSKU : catalog.monthlySKU),
+            guard !package.identifier.isEmpty, product.productIdentifier == (yearly ? catalog.annualSKU : catalog.monthlySKU),
                   product.productType == .autoRenewableSubscription, !product.isFamilyShareable,
                   product.price > 0, !product.localizedPriceString.isEmpty,
                   let period = product.subscriptionPeriod, period.value == 1,
@@ -156,7 +166,9 @@ final class RevenueCatSandbox {
             }
             list.append((Offer(plan: yearly ? .annual : .monthly, sku: product.productIdentifier,
                                localizedPrice: product.localizedPriceString, localizedPeriod: try Self.duration(period),
-                               trialDuration: trial, generation: stamp, offeringID: offering.identifier), package))
+                               trialDuration: trial, generation: stamp, offeringID: offering.identifier,
+                               packageID: package.identifier, groupID: group,
+                               price: product.price, currency: currency), package))
         }
         return list
     }
@@ -203,6 +215,7 @@ final class RevenueCatSandbox {
         guard let package = available.first(where: { $0.0 == offer })?.1 else { throw Issue.changedOffer }
         let active = try checked(session, stamp)
         if active.account.paid { return active }
+        guard active.account.billingVerificationPending != true else { throw Issue.verification }
         offeredTo = nil
         do {
             let result = try await Purchases.shared.purchase(package: package)

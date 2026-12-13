@@ -85,6 +85,7 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
   assert.equal(profile.appAccountToken,undefined)
   assert.equal(profile.productID,undefined)
   assert.equal(profile.paid,false)
+  assert.equal(profile.billingVerificationPending,undefined)
   assert.equal((await second('account',await login('first'))).billingCustomerID,customer)
   assert.equal(lookups.length,0)
   const grant={plan:'annual',period:'trial',renews:true,expiresAt:new Date(Date.now()+3600000),subscriptionID:'subtrial'}
@@ -140,6 +141,7 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     const after=await db.status(token)
     assert.deepEqual(after.cap,free)
     assert.equal(after.revenueCat,undefined)
+    assert.equal(after.billingVerificationPending,undefined)
     assert.equal(after.remaining.reply,0)
     await assert.rejects(db.reserve(token,randomUUID(),'reply'),{message:'daily_limit'})
   })
@@ -148,7 +150,9 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     await refresh()
     await pool.query("UPDATE rc_access SET checked_at=now()-interval '6 minutes',attempted_at=now()-interval '6 minutes'")
     answers.set(customer,()=>{throw Error('offline')})
-    assert.equal((await first('account',token)).paid,false)
+    const unavailable=await first('account',token)
+    assert.equal(unavailable.paid,false)
+    assert.equal(unavailable.billingVerificationPending,true)
     await pool.query("UPDATE rc_access SET checked_at=now()-interval '40 seconds',attempted_at=now()-interval '30 seconds', expires_at=now()-interval '20 seconds'")
     assert.equal((await db.status(token)).paid,false)
     answers.set(customer,()=>({...grant,period:'grace',renews:null}))
@@ -157,6 +161,7 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     assert.equal(lookups.length,n+1)
     assert.ok(reports.some(report=>report.revenueCat?.period==='grace'))
     assert.equal((await db.status(token)).revenueCat.period,'grace')
+    assert.equal((await db.status(token)).billingVerificationPending,undefined)
   })
   await t.test('a transfer cannot double grant, erasure invalidates the old identifier',async()=>{
     const other=await login('other')
@@ -210,6 +215,7 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     const after=await second('account',appToken)
     assert.equal(after.paid,false)
     assert.equal(after.revenueCat,undefined)
+    assert.equal(after.billingVerificationPending,undefined)
     assert.deepEqual(after.cap,free)
   })
   await t.test('replicas reserve provider capacity for restores and share Retry-After by domain',async()=>{

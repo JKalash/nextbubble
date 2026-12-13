@@ -15,6 +15,8 @@ jobs:
       - run: bash scripts/check-account-privacy.sh
       - run: ./scripts/check-screenshots.sh
       - run: python3 scripts/test-release.py
+      - run: python3 -I scripts/test-revenuecat.py
+      - run: bash scripts/check-sandbox-offers.sh
       - name: Build app and extensions without signing
         run: xcodebuild -quiet -project NextBubble.xcodeproj -scheme NextBubble -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/NextBubble" CODE_SIGNING_ALLOWED=NO build
 

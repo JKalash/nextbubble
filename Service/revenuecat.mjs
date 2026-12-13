@@ -84,12 +84,13 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
         ON CONFLICT (profile) DO NOTHING`,[id])
     },
     async access(db,profile) {
-      const {rows:[row]} = await db.query(`SELECT customer,plan,period,renews,expires_at,
+      const {rows:[row]} = await db.query(`SELECT customer,plan,period,renews,expires_at,subscription IS NOT NULL AS known,
         expires_at > statement_timestamp() AND checked_at > statement_timestamp()-interval '5 minutes' AS active
         FROM rc_access WHERE profile=$1`,[profile])
       if (!row) throw unavailable()
       const {customer,plan,period,renews,expires_at:expiresAt,active} = row
-      return {billingCustomerID:customer, revenueCat:active ? {plan,period,renews,expiresAt} : undefined}
+      return {billingCustomerID:customer, billingVerificationPending:row.known && !active ? true : undefined,
+        revenueCat:active ? {plan,period,renews,expiresAt} : undefined}
     },
     async refresh(profile,explicit=false) {
       // No request to RevenueCat for ordinary free users. Recheck previously

@@ -37,10 +37,15 @@ struct SandboxPlans: View {
                 }
                 if plan.renews == false { Text("Automatic renewal is off.") }
             }
+            if current.account.billingVerificationPending == true {
+                Text("We couldn’t verify your subscription. Free limits apply for now. Check purchase status before buying again.")
+            }
+            Text("Checking purchase status shares a random account ID with RevenueCat. Checking offers or restoring also shares Apple purchase data, your device’s vendor ID when available, device details, language preferences and storefront. No chat text is included.")
+                .font(.footnote)
+            Text("Purchase updates can continue after sign-out while this app runs. Deleting your NextBubble account won’t erase RevenueCat’s test records.")
+                .font(.footnote)
             if let catalog {
-                Text("Checking offers or restoring connects this test account to RevenueCat. It receives a random ID and Apple purchase data, including later transaction updates. No chat text is included. Deleting your NextBubble account won’t erase RevenueCat’s test records.")
-                    .font(.footnote)
-                if !current.account.paid && !awaitingVerification {
+                if !current.account.paid && !awaitingVerification && current.account.billingVerificationPending != true {
                     Button("Check sandbox offers") {
                         perform {
                             offers = try await RevenueCatSandbox.shared.load(for:current, catalog:catalog)

@@ -1,0 +1,250 @@
+// Standalone adapter tests only. No imports of or calls to either vendor SDK.
+import Foundation
+
+struct LiveSession {
+    @MainActor static var active = LiveSession()
+    @MainActor static func current() -> Self? { active }
+    struct Account {
+        let accountID = UUID()
+        var billingCustomerID: UUID? = UUID()
+        var productID: String?
+        var appAccountToken: UUID?
+        var pilotEligible: Bool?
+        var revenueCat: Bool?
+        var paid = false
+        var billingVerificationPending: Bool?
+    }
+    var token = UUID().uuidString
+    let host = "fixture.invalid"
+    var account = Account()
+    var pendingDeletion: Bool?
+}
+
+enum StoreKit {
+    struct AppTransaction {
+        enum Environment { case sandbox, production, xcode }
+        enum Verification { case verified(AppTransaction), unverified }
+        var environment: Environment = .sandbox
+        var bundleID = "org.example.purchase-check"
+        @MainActor static var fixture = Verification.verified(AppTransaction())
+        @MainActor static var shared: Verification { get async throws { fixture } }
+    }
+}
+
+@MainActor enum AppStore { static var canMakePayments = true }
+
+enum RevenueCat {
+    struct Configuration {
+        var user = ""
+        static func builder(withAPIKey: String) -> Self { Self() }
+        func with(appUserID: String) -> Self { Self(user: appUserID) }
+        func with(automaticDeviceIdentifierCollectionEnabled enabled: Bool) -> Self { precondition(!enabled); return self }
+        func with(diagnosticsEnabled enabled: Bool) -> Self { precondition(!enabled); return self }
+        func build() -> Self { self }
+    }
+    enum ErrorCode: Error { case paymentPendingError, purchaseCancelledError, interrupted }
+    struct SubscriptionPeriod {
+        enum Unit { case day, week, month, year }
+        var value = 1
+        var unit: Unit
+    }
+    struct Discount {
+        enum Mode { case freeTrial, payAsYouGo }
+        var paymentMode = Mode.freeTrial
+        var price: Decimal = 0
+        var subscriptionPeriod = SubscriptionPeriod(unit: .week)
+        var numberOfPeriods = 2
+    }
+    struct Product {
+        enum Kind { case autoRenewableSubscription, consumable }
+        var productIdentifier: String
+        var subscriptionGroupIdentifier: String? = "group"
+        var productType = Kind.autoRenewableSubscription
+        var isFamilyShareable = false
+        var price: Decimal = 5
+        var currencyCode: String? = "USD"
+        var localizedPriceString = "$5"
+        var subscriptionPeriod: SubscriptionPeriod?
+        var installmentsInfo: Bool?
+        var introductoryDiscount: Discount?
+    }
+    struct Package {
+        enum Kind { case monthly, annual, weekly }
+        var packageType: Kind
+        var identifier: String
+        var storeProduct: Product
+    }
+    struct Offering {
+        var identifier = "first"
+        var monthly: Package? = .init(packageType: .monthly, identifier: "monthly",
+                                      storeProduct: Product(productIdentifier: "month", subscriptionPeriod: .init(unit: .month)))
+        var annual: Package? = .init(packageType: .annual, identifier: "annual",
+                                     storeProduct: Product(productIdentifier: "year", price: 37, localizedPriceString: "$37",
+                                                           subscriptionPeriod: .init(unit: .year), introductoryDiscount: Discount()))
+    }
+}
+
+@MainActor final class Purchases {
+    static var logHandler: ((String, String) -> Void)?
+    static let shared = Purchases()
+    static var isConfigured = false
+    static func configure(with config: RevenueCat.Configuration) {
+        precondition(!isConfigured)
+        shared.appUserID = config.user
+        isConfigured = true
+    }
+    enum Eligibility { case eligible, ineligible, unknown, noIntroOfferExists }
+    struct Offerings { let current: RevenueCat.Offering? }
+    struct Result { let userCancelled: Bool }
+    var isAnonymous = false
+    var appUserID = ""
+    var offer = RevenueCat.Offering()
+    var eligibility = Eligibility.eligible
+    var transactions = 0
+    var restores = 0
+    var error: RevenueCat.ErrorCode?
+    var cancel = false
+    var duringEligibility: (() -> Void)?
+    var duringPurchase: (() -> Void)?
+    func logIn(_ id: String) async throws -> Bool { appUserID = id; return true }
+    func offerings() async throws -> Offerings { Offerings(current: offer) }
+    func checkTrialOrIntroDiscountEligibility(product: RevenueCat.Product) async -> Eligibility {
+        duringEligibility?()
+        return eligibility
+    }
+    func purchase(package: RevenueCat.Package) async throws -> Result {
+        transactions += 1
+        duringPurchase?()
+        if let error { throw error }
+        return Result(userCancelled: cancel)
+    }
+    func restorePurchases() async throws -> Bool { restores += 1; return true }
+}
+
+@main @MainActor
+struct SandboxOfferChecks {
+    static func main() async throws {
+        typealias Adapter = RevenueCatSandbox
+        typealias Receipt = StoreKit.AppTransaction
+        let catalog = Adapter.Catalog(publicKey: "appl_fixture", monthlySKU: "month", annualSKU: "year")
+        let app = Adapter.shared, sdk = Purchases.shared
+        let first = LiveSession.active
+        var checks = 0, verifications = 0
+        func expect(_ ok: Bool, line: Int = #line) {
+            precondition(ok, "Unexpected result at line \(line)")
+            checks += 1
+        }
+        func reject<T>(_ issue: Adapter.Issue, line: Int = #line, _ operation: () async throws -> T) async {
+            do {
+                _ = try await operation()
+                fatalError("Unexpected success at line \(line)")
+            } catch { expect((error as? Adapter.Issue) == issue, line: line) }
+        }
+        func load() async throws -> [Adapter.Offer] { try await app.load(for: first, catalog: catalog) }
+        func buy(_ offer: Adapter.Offer) async throws -> LiveSession? {
+            try await app.purchase(offer, for: first) { session in
+                verifications += 1
+                return session
+            }
+        }
+
+        for receipt in [Receipt.Verification.unverified, .verified(.init(environment: .production)),
+                        .verified(.init(environment: .xcode)), .verified(.init(bundleID: "different"))] {
+            Receipt.fixture = receipt
+            await reject(.unavailable, load)
+        }
+        expect(!Purchases.isConfigured)
+        Receipt.fixture = .verified(Receipt())
+        let loaded = try await load()
+        expect(loaded.map(\.sku) == ["year", "month"])
+        expect(loaded.first?.trialDuration?.isEmpty == false && loaded.last?.trialDuration == nil)
+        expect(sdk.appUserID == first.account.billingCustomerID?.uuidString.lowercased())
+        sdk.eligibility = .ineligible
+        let returning = try await load()
+        expect(returning.count == 2 && returning.allSatisfy { $0.trialDuration == nil })
+        for uncertain in [Purchases.Eligibility.unknown, .noIntroOfferExists] {
+            sdk.eligibility = uncertain
+            expect(try await load().map(\.sku) == ["month"])
+        }
+        sdk.offer.annual?.storeProduct.introductoryDiscount = nil
+        expect(try await load().count == 2)
+        sdk.eligibility = .eligible
+
+        let invalid: [(inout RevenueCat.Offering) -> Void] = [
+            { $0.monthly = nil }, { $0.identifier = "" }, { $0.annual?.packageType = .weekly },
+            { $0.annual?.storeProduct.productIdentifier = "wrong" },
+            { $0.monthly?.storeProduct.subscriptionGroupIdentifier = "different" },
+            { $0.monthly?.storeProduct.currencyCode = nil }, { $0.monthly?.storeProduct.currencyCode = "CAD" },
+            { $0.monthly?.storeProduct.localizedPriceString = "" }, { $0.annual?.storeProduct.price = 0 },
+            { $0.annual?.storeProduct.productType = .consumable },
+            { $0.monthly?.storeProduct.isFamilyShareable = true }, { $0.annual?.storeProduct.installmentsInfo = true },
+            { $0.monthly?.storeProduct.subscriptionPeriod?.value = 2 },
+            { $0.annual?.storeProduct.subscriptionPeriod?.unit = .week },
+            { $0.monthly?.storeProduct.introductoryDiscount = .init() },
+            { $0.annual?.storeProduct.introductoryDiscount?.price = 1 },
+            { $0.annual?.storeProduct.introductoryDiscount?.paymentMode = .payAsYouGo },
+            { $0.annual?.storeProduct.introductoryDiscount?.numberOfPeriods = 0 },
+            { $0.annual?.storeProduct.introductoryDiscount?.subscriptionPeriod.value = Int.max }
+        ]
+        for change in invalid {
+            sdk.offer = .init()
+            change(&sdk.offer)
+            await reject(.unavailable, load)
+        }
+        sdk.offer = .init()
+        let shown = try await load()[0]
+        let changes: [(inout RevenueCat.Offering) -> Void] = [
+            { $0.identifier = "second" }, { $0.annual?.identifier = "new-package" },
+            { $0.annual?.storeProduct.localizedPriceString = "$42" }, { $0.annual?.storeProduct.price = 42 },
+            { $0.annual?.storeProduct.currencyCode = "CAD"; $0.monthly?.storeProduct.currencyCode = "CAD" },
+            { $0.annual?.storeProduct.subscriptionGroupIdentifier = "new"; $0.monthly?.storeProduct.subscriptionGroupIdentifier = "new" },
+            { $0.annual?.storeProduct.introductoryDiscount?.numberOfPeriods = 1 }
+        ]
+        for change in changes {
+            sdk.offer = .init()
+            change(&sdk.offer)
+            await reject(.changedOffer) { try await buy(shown) }
+        }
+        sdk.offer = .init()
+        for eligibility in [Purchases.Eligibility.unknown, .ineligible] {
+            sdk.eligibility = eligibility
+            await reject(.changedOffer) { try await buy(shown) }
+        }
+        sdk.eligibility = .eligible
+        let current = try await load()[0]
+        await reject(.accountChanged) { try await buy(shown) }
+        sdk.duringEligibility = { LiveSession.active = LiveSession() }
+        await reject(.accountChanged) { try await buy(current) }
+        sdk.duringEligibility = nil
+        LiveSession.active = first
+        expect(sdk.transactions == 0 && verifications == 0)
+
+        LiveSession.active.account.billingVerificationPending = true
+        await reject(.verification) { try await buy(current) }
+        expect(sdk.transactions == 0)
+        LiveSession.active = first
+
+        sdk.cancel = true
+        expect(try await buy(current) == nil)
+        sdk.cancel = false
+        sdk.error = .paymentPendingError
+        await reject(.pending) { try await buy(current) }
+        await reject(.unavailable) { try await buy(current) }
+        expect(sdk.transactions == 2 && verifications == 0)
+        sdk.error = nil
+        await reject(.verification) { try await buy(load()[0]) }
+        expect(sdk.transactions == 3 && verifications == 1)
+        sdk.duringPurchase = { LiveSession.active = LiveSession() }
+        await reject(.accountChanged) { try await buy(load()[0]) }
+        expect(sdk.transactions == 4 && verifications == 1)
+
+        LiveSession.active = first
+        let restored = try await app.restore(for: first, catalog: catalog) { _ in
+            LiveSession.active.account.paid = true
+            LiveSession.active.account.revenueCat = true
+            return LiveSession.active
+        }
+        expect(restored.account.paid && sdk.restores == 1 && sdk.transactions == 4)
+        print("\(checks) offline sandbox adapter checks passed")
+    }
+}

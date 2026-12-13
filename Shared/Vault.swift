@@ -222,6 +222,7 @@ struct LiveAccount: Codable {
     // Preserve the server snapshot when an extension updates the shared session.
     // Only the purchase QA companion contains a billing SDK.
     var billingCustomerID: UUID? = nil
+    var billingVerificationPending: Bool? = nil
     var revenueCat: LivePlan? = nil
 }
 
