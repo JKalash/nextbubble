@@ -2,6 +2,12 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Paid requests during background checks
+
+- [Competing refreshes](revenuecat-sandbox.md#background-checks-competing-with-replies) previously left 498 of 500 users needing fresh proof without a complete translation and reply. With shared headroom all 10,000 pairs completed. The separate all-stale paired workload also completed every pair. Both ran on two local workers with synthetic providers.
+- The [synchronized test](revenuecat-sandbox.md#synchronized-subscription-stress-test) still deferred 9,944 of 10,000 simultaneous forced rechecks at the default rate. All 10,000 succeeded at a hypothetical 24,000 RPM. The default run passed all 186 accounting and service tests. Real paid capacity, sustained demand across repeated refresh windows and sandbox purchase lifecycles remain unverified. Keep sales off.
+- In the local TLS smoke check, a crowded customer budget deferred cleanup without contacting even the stub. A paced job then completed the simulated request and confirmed absence after restart. The external worker remains disabled.
+
 ## Daily reset times in the keyboard
 
 The original service returned only an error code when the user ran out of one tool. Tests for all three tools reproduced the missing time. The server now includes the ISO reset date from the same PostgreSQL snapshot as the refused request. A pending use still returns only `allowance_pending`. The client shows a local time for a valid deadline within the next day. With an older server, a malformed date or a stale deadline, it directs the user to NextBubble. No extra account lookup or purchase UI is involved.
