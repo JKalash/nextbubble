@@ -111,6 +111,20 @@ import XCTest
         XCTAssertTrue(app.buttons["See Pro plans"].waitForExistence(timeout: 6))
     }
 
+    func testReaderLanguageSurvivesSignInAndProfileSwitch() {
+        app.launchEnvironment["TRIAL_READER_CHECK"] = "seed"
+        launchPractice(active: true, reader: "Español")
+        tap("quién más viene?")
+        tap("Write it in English")
+        tap("See Pro plans")
+        tap("first.signIn.apple")
+        XCTAssertTrue(app.switches["plans.learn"].firstMatch.waitForExistence(timeout: 8))
+        app.terminate()
+        app.launchEnvironment["TRIAL_READER_CHECK"] = "verify"
+        app.launch()
+        XCTAssertTrue(label("Try the keyboard.").waitForExistence(timeout: 6))
+    }
+
     func testEnglishReaderInSpanishTrial() {
         launchPractice(language: "es", start: "Probar una respuesta", reader: "English")
         XCTAssertTrue(label("Elige un ejemplo de respuesta.").waitForExistence(timeout: 5))

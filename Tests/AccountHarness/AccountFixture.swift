@@ -20,6 +20,33 @@ final class AccountFixture: URLProtocol {
     }
 
     #if NEXTBUBBLE_REVENUECAT && ONBOARDING_TESTS
+    // Exercise the real scoped Keychain after the simulated Apple login.
+    private static func checkReaderTransfer() throws {
+        precondition(host.hasPrefix("sandboxui-") && host.hasSuffix(".invalid"))
+        let original = try Vault.activeSession()!
+        func verify(_ language: ChatLanguage) throws {
+            let prefs = try Vault.load()
+            precondition(prefs.primary == language && prefs.followsDeviceLanguage == false)
+            precondition(prefs.myTexts.isEmpty && prefs.automaticReplies == nil)
+        }
+        try verify(.es)
+        try original.remove()
+        var guest = try Vault.load()
+        precondition(guest.primary == .es && guest.myTexts == "fictional guest sample")
+        guest.setExplanationLanguage(.de)
+        try Vault.save(guest)
+        let limits = Allowance(reply:3, guidance:1, translation:2)
+        let account = LiveAccount(accountID:UUID(), paid:false, productID:nil,
+                                  remaining:limits, cap:limits, plus:limits,
+                                  expires:Date().addingTimeInterval(3600), reset:Date().addingTimeInterval(900))
+        let other = LiveSession(token:UUID().uuidString, account:account, host:host)
+        try other.save()
+        try verify(.de)
+        try other.remove()
+        try original.save()
+        try verify(.es)
+    }
+
     // Run after a real process restart. Only the simulator’s isolated fake
     // account is used. Neither drafts nor persisted records go to test logs.
     private static func checkPracticeStorage(_ expected: String) throws {
@@ -61,6 +88,21 @@ final class AccountFixture: URLProtocol {
 
     static func prepareFirstShare() {
         #if NEXTBUBBLE_REVENUECAT && ONBOARDING_TESTS
+        if let phase = ProcessInfo.processInfo.environment["TRIAL_READER_CHECK"],
+           let trial = ProcessInfo.processInfo.environment["SETUP_TRIAL"], UUID(uuidString: trial) != nil {
+            precondition(host.hasPrefix("sandboxui-") && host.hasSuffix(".invalid"))
+            if phase == "seed" {
+                precondition(LiveSession.current() == nil)
+                var prefs = Preferences()
+                prefs.myTexts = "fictional guest sample"
+                prefs.setAutomaticReplies(true, pasteboardVersion: 0)
+                try! Vault.save(prefs)
+            } else {
+                precondition(phase == "verify")
+                try! checkReaderTransfer()
+                UserDefaults.standard.set("verify", forKey: "firstRun.v2." + trial + ".qa.plans.stage")
+            }
+        }
         if let expected = ProcessInfo.processInfo.environment["VERIFY_TRIAL_LEARNING"],
            let trial = ProcessInfo.processInfo.environment["SETUP_TRIAL"], UUID(uuidString: trial) != nil {
             try! checkPracticeStorage(expected)
