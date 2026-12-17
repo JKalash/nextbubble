@@ -23,7 +23,7 @@ Home shows a single repair when needed. **How you text** holds learning, **Peopl
 
 ## Development candidate
 
-Personal build **289** from `7c26c68c92e8` was signed, installed and verified running on the paired iPhone. The local tag is `iphone-build-289`. Use it for the first-run experience. It does not contain RevenueCat.
+Personal build **291** from `a735aa449d58` was signed, installed and verified running on the paired iPhone. The local tag is `iphone-build-291`. It supersedes 289 and includes both Settings return and first paste fixes. Use it for the first-run experience. It does not contain RevenueCat.
 
 ## Payment priority
 
