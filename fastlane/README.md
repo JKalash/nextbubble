@@ -22,6 +22,10 @@ bundle exec fastlane ios archive build_number:278
 
 The `archive` lane prepares a local internal-only hosted pilot export. It requires the [reviewed deployment settings](../docs/testflight.md). It never uploads. Use the separate [RevenueCat QA export](../docs/revenuecat-sandbox.md) for purchase testing. Personal development builds stay on the owner’s devices.
 
+## External free TestFlight preview
+
+Use `bundle exec fastlane ios external_beta build_number:299` for a local external-eligible export after checking the number, team and revision in the [external beta instructions](../docs/testflight.md#external-free-beta). This follows the free preview configuration of build 297 and writes a verification receipt. Upload requires separate approval.
+
 ## Internal purchase QA
 
 After signing approval, use a clean checkout of the reviewed commit. Set these environment variables for the [isolated RevenueCat sandbox](../docs/revenuecat-sandbox.md#local-internal-export-after-signing-approval).

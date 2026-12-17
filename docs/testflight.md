@@ -19,6 +19,18 @@ Launch uses the existing record above. A hosted TestFlight update would replace 
 3. In Account, cancel **Erase earlier data** and check that it remains available. Erase explicitly on the test device. Relaunch and verify the hosted profile still works, earlier data is gone and the extensions observe the same settings. Returning to a personal build cannot recover erased records.
 4. Exercise Apple sandbox purchase, restore, renewal, expiry, refund and account switching before a wider test. Record the signed build, revision and results. Simulator tests and Test Store entries cannot replace this rehearsal.
 
+## External free beta
+
+Use the `external_beta` Fastlane lane for a local successor to 297. Confirm the number is unused in App Store Connect and set `DEVELOPMENT_TEAM` and `NEXTBUBBLE_SOURCE_REVISION` to the approved team and reviewed full HEAD revision. The example uses 299.
+
+```sh
+bundle exec fastlane ios external_beta build_number:299
+```
+
+This lane pins the service and privacy URL from the verified 297 receipt (`nextbubble-api.onrender.com` and `https://nextbubble.app/privacy`). It ignores purchase QA environment settings. Change these pins and their tests together if the public pilot moves. The preview permits free use in TestFlight. The export excludes the purchase SDK and sponsored practice.
+
+Review `build/TestFlight/299/verified.json` against the intended revision, channel `external-beta`, host and SHA-256 of the referenced IPA before requesting upload approval. The export does not upload, assign testers or replace a build in review. The separate `purchase_qa` lane produces an internal-only artifact under `build/PurchaseQA`.
+
 ## Internal hosted export
 
 Use the approved Apple team and the private service’s hostname and public privacy notice. Set `DEVELOPMENT_TEAM`, `NEXTBUBBLE_SERVICE_HOST`, `NEXTBUBBLE_PRIVACY_URL` and `NEXTBUBBLE_SOURCE_REVISION` (the reviewed full HEAD revision). Run `bash scripts/testflight.sh archive <unused-build-number>` for a local signed internal-only export. This does not enable purchases or pre-login sponsored practice. That practice requires its own approved budget, App Attest configuration and an explicit `--sponsored-practice` on the free pilot exporter.

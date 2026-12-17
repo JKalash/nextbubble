@@ -267,5 +267,38 @@ class ArchiveChecks(unittest.TestCase):
             self.invoke()
 
 
+class TestFlightWrapper(unittest.TestCase):
+    def invoke(self, *args):
+        with tempfile.TemporaryDirectory() as tmp:
+            scripts = Path(tmp) / "scripts"
+            scripts.mkdir()
+            wrapper = scripts / "testflight.sh"
+            wrapper.write_bytes(Path(__file__).with_name(wrapper.name).read_bytes())
+            (scripts / "archive-purchase-qa.py").write_text("import json, sys; print(json.dumps(sys.argv[1:]))")
+            return subprocess.run(["bash", str(wrapper), *args], capture_output=True, text=True, env={
+                "PATH": os.environ["PATH"], "DEVELOPMENT_TEAM": "A123456789",
+                "NEXTBUBBLE_SOURCE_REVISION": sha, "NEXTBUBBLE_SERVICE_HOST": "qa.example.org",
+                "NEXTBUBBLE_PRIVACY_URL": "https://qa.example.org/privacy",
+                "NEXTBUBBLE_SPONSORED_PRACTICE": "YES", "NEXTBUBBLE_RC_PUBLIC_KEY": key,
+            })
+
+    def test_external_beta_ignores_purchase_environment(self):
+        result = self.invoke("external-beta", "325")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [
+            "--free-pilot", "--external-beta", "--service-host", "nextbubble-api.onrender.com",
+            "--privacy-url", "https://nextbubble.app/privacy", "--team", "A123456789",
+            "--revision", sha, "--build", "325", "--output", "build/TestFlight/325"])
+
+    def test_internal_stays_internal_and_unknown_commands_fail(self):
+        result = self.invoke("archive", "326")
+        flags = json.loads(result.stdout)
+        self.assertIn("--free-pilot", flags)
+        self.assertIn("qa.example.org", flags)
+        self.assertNotIn("--external-beta", flags)
+        for args in [("upload", "325"), ("external-beta", "0"), ("archive", "325", "--external-beta")]:
+            self.assertEqual(self.invoke(*args).returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
