@@ -1,10 +1,46 @@
 default_platform(:ios)
 opt_out_usage
 skip_docs
+require "json"
+require "digest"
 
 project_root = File.expand_path("..", __dir__)
 
 platform :ios do
+  desc "Archive the hosted app from a committed revision; no personal OpenAI key UI"
+  lane :hosted_archive do |options|
+    values = %i[build_number revision service_host privacy_url].to_h do |name|
+      value = options[name].to_s
+      UI.user_error!("Supply #{name}:") if value.empty?
+      [name, value]
+    end
+    team = options[:team_id] || "43S54AHEMG"
+    UI.user_error!("Use build_number:1 through 9999") unless values[:build_number].match?(/\A[1-9][0-9]{0,3}\z/)
+    Dir.chdir(project_root) do
+      sh("python3", "scripts/archive-hosted.py", "--team", team,
+         "--build", values[:build_number], "--revision", values[:revision],
+         "--service-host", values[:service_host], "--privacy-url", values[:privacy_url],
+         "--output", "build/HostedTestFlight/#{values[:build_number]}")
+    end
+  end
+
+  desc "Upload a verified hosted IPA; Apple review and external distribution remain separate"
+  lane :hosted_upload do |options|
+    number = options[:build_number].to_s
+    UI.user_error!("Use build_number:1 through 9999") unless number.match?(/\A[1-9][0-9]{0,3}\z/)
+    root = File.join(project_root, "build", "HostedTestFlight", number)
+    receipt_path = File.join(root, "verified.json")
+    UI.user_error!("Run hosted_archive successfully first") unless File.file?(receipt_path)
+    receipt = JSON.parse(File.read(receipt_path))
+    ipa = File.expand_path(receipt.fetch("ipa"), root)
+    UI.user_error!("Invalid verified artifact") unless ipa.start_with?(root + "/Export/") &&
+      receipt["build"] == number && receipt["bundle_id"] == "com.jkalash.nextbubble" &&
+      File.file?(ipa) && Digest::SHA256.file(ipa).hexdigest == receipt["sha256"]
+    upload_to_testflight(ipa: ipa, app_identifier: "com.jkalash.nextbubble",
+      api_key_path: ENV["ASC_API_KEY_PATH"], skip_waiting_for_build_processing: true,
+      distribute_external: false)
+  end
+
   desc "Run the standalone Swift checks"
   lane :checks do
     Dir.chdir(project_root) do

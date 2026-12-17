@@ -14,7 +14,7 @@ Render reported both Frankfurt free services live with automatic deployment off.
 
 | Service | Live revision | Deployment contract |
 | --- | --- | --- |
-| nextbubble-api | `ab87994` | Website beta branch `codex/website-beta-invites`, Docker with `node render.mjs`, health path `/health`. Leave on that branch. Main lacks this entry point. |
+| nextbubble-api | `ab87994` | Shared branch `main`, Docker with `node render.mjs`, health path `/health`. Leave on that branch. Main lacks this entry point. |
 | nextbubble-purchase-qa | `55ab219` | Main, Service root, readiness path `/ready`. Includes the renewal fixes. |
 
 The purchase environment key list included NB_QA_PRO_REQUIRED, NB_BILLING, Apple, OpenAI and RevenueCat keys. The live revision rejects any defined NB_QA_PRO_REQUIRED other than 1 and requires global sandbox billing. This supports the expected configuration but cannot prove the values loaded by the current process or provider access. On a fresh unpaid account verify that Pro is required and all three free counters are zero. The public service had no direct NB_BILLING or RevenueCat keys listed. Linked groups are outside the key listing.

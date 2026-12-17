@@ -4,7 +4,7 @@ Run from the main checkout on a Mac. Start with `python3 scripts/ship.py plan`. 
 
 | Channel | App | Render branch | Apple distribution |
 | --- | --- | --- | --- |
-| `beta` | Hosted free preview | `codex/website-beta-invites` | Eligible for external TestFlight review |
+| `beta` | Hosted free preview | `main` | Eligible for external TestFlight review |
 | `qa` | Trial-first RevenueCat sandbox | `main` | Internal only |
 
 Both use the same Apple record. Live sales remain disabled. The personal development project is outside this flow.
@@ -57,7 +57,7 @@ python3 scripts/deploy.py status qa
 python3 scripts/deploy.py plan qa HEAD
 ```
 
-For the beta API run `python3 scripts/deploy.py plan beta codex/website-beta-invites` from the main checkout with the website branch available locally. Its root Docker image requires Service/render.mjs. The QA service builds from the Service directory on main.
+For the beta API run `python3 scripts/deploy.py plan beta main` from the main checkout. Its root Docker image requires Service/render.mjs. The QA service builds from the Service directory on main.
 
 After approval, copy the full candidate and live SHAs from the plan into the command below.
 
@@ -71,10 +71,10 @@ If the command fails or loses connectivity, inspect the printed Render deploymen
 
 ## Website
 
-Open [Prepare or deploy website](https://github.com/JKalash/nextbubble/actions/workflows/website.yml) on main. Enter the full website branch SHA. Leave Publish unchecked for the ZIP alone. An empty link uses Website Beta. Select the hide option to remove the invitation from the website. Publish only after checking the exact enrollment state and setting the `nextbubble-website` environment secret `CLOUDFLARE_API_TOKEN` with Pages edit access and variable `CLOUDFLARE_ACCOUNT_ID`. Restrict this environment to main. The deployment compares the live homepage and privacy notice to the uploaded files. Inspect Cloudflare before retrying a verification failure.
+Open [Prepare or deploy website](https://github.com/JKalash/nextbubble/actions/workflows/website.yml) on main. Enter the full main commit SHA. Leave Publish unchecked for the ZIP alone. An empty link uses Website Beta. Select the hide option to remove the invitation from the website. Publish only after checking the exact enrollment state and setting the `nextbubble-website` environment secret `CLOUDFLARE_API_TOKEN` with Pages edit access and variable `CLOUDFLARE_ACCOUNT_ID`. Restrict this environment to main. The deployment compares the live homepage and privacy notice to the uploaded files. Inspect Cloudflare before retrying a verification failure.
 
 
-Run `python3 scripts/deploy.py site codex/website-beta-invites` to package the default [TestFlight invitation](https://testflight.apple.com/join/SfjNaedV). Use `--pending` to hide the website buttons or `--approved-link "$TESTFLIGHT_LINK"` to override the invitation. Hiding buttons leaves Apple's link active.
+Run `python3 scripts/deploy.py site main` to package the default [TestFlight invitation](https://testflight.apple.com/join/SfjNaedV). Use `--pending` to hide the website buttons or `--approved-link "$TESTFLIGHT_LINK"` to override the invitation. Hiding buttons leaves Apple's link active.
 
 [All testers](https://appstoreconnect.apple.com/apps/6846670555/testflight/testers) shows sessions, crashes, devices and feedback. Manage the public link, tester limit and approved builds in [Website Beta](https://appstoreconnect.apple.com/apps/6846670555/testflight/groups/7cca4c06-6651-45c8-aae4-1b82b767cd8c).
 

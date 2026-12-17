@@ -1,0 +1,10 @@
+# Website beta on Render and Neon
+
+Use dedicated NextBubble projects in the personal or Pinklink workspaces. The website stays on Cloudflare Pages. No AWS profile is used.
+
+1. Create a Neon Free PostgreSQL project in Frankfurt. Run Service/schema.sql and Deployment/runtime.sql as owner. Give nb_runtime a random password through a private connection with psql's backslash-password command. Use the direct hostname and a URL-encoded runtime password in DATABASE_URL. Omit query parameters because the service explicitly enforces verified TLS. Keep owner credentials off Render.
+2. Use render.yaml from the reviewed revision. Supply the runtime database URL, a stable base64-encoded random 32-byte MASTER_KEY, the project OpenAI key and the Sign in with Apple key ID and single-line base64 .p8 file. Keep these in service secrets. Preserve MASTER_KEY across redeployments. Use global provider processing, free accounts, no sales and no anonymous sponsored practice. Initial global cap is 100 requests per UTC day across all testers. This limits requests, not dollars.
+3. Check /health and /ready at the assigned onrender.com address. Use that exact hostname for the app. Register /v1/apple-events on the same HTTPS origin. Verify Apple login, consent, a fictional AI request and deletion on a device. Publish the reviewed privacy notice on nextbubble.app and use its actual URL in the build. Follow docs/website-beta.md for distribution.
+4. After Apple approves the hosted build, use the group's public link with scripts/website-beta.py to package the site. Publish the archive to the existing nextbubble Pages project after comparing the source with the current deployment.
+
+Render Free sleeps after inactivity. First sign-in can take about a minute. A later keyboard request can time out during wake-up. Retry after the service wakes. Health checks use /health so they do not issue database queries. Background database cleanup and Apple revocation retries pause during sleep and resume on startup. Monitor free usage in both dashboards, particularly database compute during sustained traffic. The free plans suit a small test and provide no uptime guarantee.

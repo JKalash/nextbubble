@@ -1,6 +1,6 @@
 # Fastlane
 
-Start with [Shipping NextBubble](../docs/shipping.md) for the combined workflow. The lower-level commands below remain available.
+Start with [Shipping NextBubble](../docs/shipping.md) for the combined workflow. The lower-level commands below remain available. See [website beta enrollment](../docs/website-beta.md) for the hosted archive and upload lanes. Keep personal builds out of TestFlight.
 
 Use Ruby 3.3 or newer and Bundler, following the [Fastlane setup guide](https://docs.fastlane.tools/getting-started/ios/setup/). On macOS:
 

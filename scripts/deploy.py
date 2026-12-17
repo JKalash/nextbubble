@@ -12,11 +12,11 @@ import zipfile
 from ship import REPO, ROOT, green, read, require, revision, run
 
 TARGETS = {
-    "beta": ("srv-dci2hfivcj2c73dkmv4g", "nextbubble-api", "codex/website-beta-invites", "", "/health"),
+    "beta": ("srv-dci2hfivcj2c73dkmv4g", "nextbubble-api", "main", "", "/health"),
     "qa": ("srv-dci3h0ks728c73bg8bmg", "nextbubble-purchase-qa", "main", "Service", "/ready"),
 }
 TERMINAL = {"build_failed", "pre_deploy_failed", "update_failed", "canceled", "deactivated", "failed"}
-LIVE_SITE = "codex/website-beta-invites"
+LIVE_SITE = "main"
 
 
 def target(name):
@@ -153,7 +153,7 @@ DEFAULT_INVITE = "https://testflight.apple.com/join/SfjNaedV"
 def site(ref, link=DEFAULT_INVITE):
     # Package a committed snapshot only. The site uses Cloudflare direct upload.
     sha = revision(ref)
-    require(sha == revision(LIVE_SITE), "Use the reviewed local website branch tip")
+    require(sha == revision(LIVE_SITE), "Use the reviewed local main branch tip")
     if link:
         require(re.fullmatch(r"https://testflight\.apple\.com/join/[A-Za-z0-9]+", link), "Invalid Apple link")
     mode = "beta" if link else "pending"
@@ -187,7 +187,7 @@ def main():
         if action == "apply":
             p.add_argument("--from", dest="expected", required=True)
     web = sub.add_parser("site", help="Package the Website Beta invitation unless --pending is specified.")
-    web.add_argument("ref")
+    web.add_argument("ref", nargs="?", default=LIVE_SITE)
     mode = web.add_mutually_exclusive_group()
     mode.add_argument("--approved-link", default=DEFAULT_INVITE)
     mode.add_argument("--pending", action="store_true")

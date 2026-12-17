@@ -118,7 +118,7 @@ Run `python3 scripts/ship.py plan` to see the version, commit and next local bui
 | --- | --- |
 | Free beta API on Render | `python3 scripts/deploy.py status beta` |
 | Purchase sandbox on Render | `python3 scripts/deploy.py status qa` |
-| [Website](https://nextbubble.app/) on Cloudflare | `python3 scripts/deploy.py site codex/website-beta-invites` prepares a ZIP with the Website Beta link. Add `--pending` to hide it. |
+| [Website](https://nextbubble.app/) on Cloudflare | `python3 scripts/deploy.py site main` prepares a ZIP with the Website Beta link. Add `--pending` to hide it. |
 
 Run `python3 scripts/deploy.py promote qa` or `promote beta` to review the diff and confirm the target. Each API deploy pins a reviewed commit. Publishing the website and uploading an iOS build are separate operations.
 

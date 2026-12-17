@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       website_sha:
-        description: Full reviewed commit on codex/website-beta-invites
+        description: Full reviewed commit on main
         required: true
         type: string
       approved_link:
@@ -39,9 +39,8 @@ jobs:
           LINK: ${{ inputs.approved_link }}
         run: |
           set -eu
-          branch=codex/website-beta-invites
-          test "$(git rev-parse "refs/remotes/origin/$branch")" = "$SITE_SHA"
-          git branch "$branch" "$SITE_SHA"
+          test "$GITHUB_SHA" = "$SITE_SHA"
+          test "$(git rev-parse main)" = "$SITE_SHA"
           args=()
           if [[ "${{ inputs.pending }}" = true ]]; then args=(--pending); fi
           if [[ -n "$LINK" ]]; then args+=(--approved-link "$LINK"); fi
