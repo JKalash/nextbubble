@@ -971,6 +971,26 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(f.requests.count,requests)
     }
 
+    func testForgetCannotDeleteAConcurrentEditOrRecreatedChat() throws {
+        let chat = SavedChat(name: "Mira")
+        let store = SavedChatStore.keychain
+        defer { try? store.remove(id: chat.id) }
+        XCTAssertTrue(try store.save(chat))
+        let account = chat.id.uuidString
+        let service = "Smart Translate Saved Chats"
+        let snapshot = try XCTUnwrap(Vault.loadRevisioned(SavedChat.self, account: account, service: service))
+        let updated = try store.append(id: chat.id, speaker: .them, text: "Friday instead?", language: .en)
+        XCTAssertThrowsError(try store.remove(unchanged: chat))
+        XCTAssertFalse(try Vault.removeRevisioned(account: account, service: service, revision: snapshot.revision))
+        XCTAssertEqual(try store.load(id: chat.id), updated)
+        try store.remove(unchanged: updated)
+        XCTAssertNil(try store.load(id: chat.id))
+        XCTAssertThrowsError(try store.remove(unchanged: updated))
+        XCTAssertTrue(try store.save(chat))
+        XCTAssertFalse(try Vault.removeRevisioned(account: account, service: service, revision: snapshot.revision))
+        XCTAssertEqual(try store.load(id: chat.id), chat)
+    }
+
     @MainActor func testRememberCannotFollowAChangedSavedChat() async throws {
         let chat = SavedChat(name:"Mira")
         let store = SavedChatStore.keychain

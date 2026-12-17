@@ -173,6 +173,17 @@ enum Vault {
         return attributes.compactMap { $0[kSecAttrAccount as String] as? String }
     }
 
+    /// Match the exact version in the delete itself. A keyboard update
+    /// between the companion’s read and delete must win.
+    static func removeRevisioned(account: String, service: String, revision: Data) throws -> Bool {
+        var request = try query(service: service, account: account)
+        request[kSecAttrGeneric as String] = revision
+        let status = SecItemDelete(request as CFDictionary)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess else { throw issue(status) }
+        return true
+    }
+
     static func remove(account: String, service: String) throws {
         let request = try query(service: service, account: account)
         let status = SecItemDelete(request as CFDictionary)

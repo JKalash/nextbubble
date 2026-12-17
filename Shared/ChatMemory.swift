@@ -312,6 +312,15 @@ struct SavedChatStore {
         }
     }
 
+    func remove(unchanged expected: SavedChat) throws {
+        let account = expected.id.uuidString
+        guard let record = try Vault.loadRevisioned(SavedChat.self, account: account, service: service),
+              record.value == expected,
+              try Vault.removeRevisioned(account: account, service: service, revision: record.revision) else {
+            throw TranslateIssue("This chat changed. Reopen it before removing it.")
+        }
+    }
+
     func remove(id: UUID) throws {
         try Vault.remove(account: id.uuidString, service: service)
     }

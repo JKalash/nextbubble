@@ -559,7 +559,7 @@ private struct SavedChatDetail: View {
 
     private func remove() {
         do {
-            try owner.withCurrent { try store.remove(id: chat.id) }
+            try owner.withCurrent { try store.remove(unchanged: chat) }
             onChange()
             dismiss()
         } catch { self.error = error.localizedDescription }

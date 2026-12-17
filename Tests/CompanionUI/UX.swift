@@ -705,6 +705,33 @@ import XCTest
         XCTAssertTrue(app.staticTexts["should I invite jake?"].waitForExistence(timeout: 4))
         tap("Done")
     }
+    func testPeopleForgetOnlySelectedNamesakeAndUndo() {
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "people-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchEnvironment["SEED_NAMESAKES"] = "1"
+        launch(true)
+        app.launchEnvironment["SEED_NAMESAKES"] = nil
+        tap("People")
+        let previews = app.buttons["Show last messages"]
+        let contract = app.buttons.matching(NSPredicate(format: "label CONTAINS 'contract arrive'")).firstMatch
+        func forgetContract() {
+            XCTAssertTrue(previews.waitForExistence(timeout: 5))
+            XCTAssertFalse(contract.exists)
+            previews.tap()
+            XCTAssertTrue(contract.waitForExistence(timeout: 4))
+            contract.tap()
+            tap("Forget Alex")
+        }
+        forgetContract()
+        tap("Undo")
+        forgetContract()
+        XCTAssertTrue(app.staticTexts["Alex forgotten."].waitForExistence(timeout: 4))
+        XCTAssertFalse(previews.exists)
+        launch(true, entry: "voice")
+        tap("Show last messages")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'rehearsing'")).firstMatch.waitForExistence(timeout: 4))
+        XCTAssertFalse(contract.exists)
+    }
+
     func testWordingStaysWithOneOfTwoChatsNamedAlex() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "namesakes-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["SEED_NAMESAKES"] = "1"

@@ -8,16 +8,36 @@ struct CompanionPeople: View {
     @State private var error: String?
     @Environment(\.scenePhase) private var phase
 
+    @State private var showPreviews = false
+
+    private var namesakes: Set<UUID> {
+        let groups = Dictionary(grouping: people) {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        }
+        return Set(groups.values.filter { $0.count > 1 }.flatMap { $0.map(\.id) })
+    }
+
     var body: some View {
+        let duplicates = namesakes
         CompanionInner(gap: 10) {
             Text("People").companionTitle().padding(.bottom, 6)
+            if !duplicates.isEmpty {
+                Button(showPreviews ? "Hide last messages" : "Show last messages") { showPreviews.toggle() }
+                    .font(Quiet.action).frame(minHeight: 44)
+            }
             ForEach(people) { person in
                 Button { selected = person.id } label: {
                     HStack(spacing: 12) {
                         avatar(person, size: 38)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(verbatim: person.name).font(Quiet.headline)
-                            Text(detail(person)).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                            if showPreviews, duplicates.contains(person.id), let last = person.thread.turns.last {
+                                Text(verbatim: last.text).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                                    .lineLimit(2).privacySensitive()
+                            } else {
+                                Text(detail(person)).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                            }
                         }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
@@ -44,6 +64,7 @@ struct CompanionPeople: View {
             forgotten = nil
         }
         .onAppear { load() }
+        .onDisappear { showPreviews = false }
         .onChange(of: phase) { _, value in
             if value == .active { load() } else { forgotten = nil }
         }
@@ -88,6 +109,7 @@ struct CompanionPeople: View {
     }
 
     private func load() {
+        showPreviews = false
         do {
             let context = try Vault.captureContext()
             guard owner == nil || context == owner else { throw TranslateIssue("Your account changed.") }
@@ -106,10 +128,7 @@ struct CompanionPeople: View {
         guard let owner else { return }
         do {
             try owner.withCurrent {
-                guard try SavedChatStore.keychain.load(id: person.id) == person else {
-                    throw TranslateIssue("This chat changed. Check it again before removing it.")
-                }
-                try SavedChatStore.keychain.remove(id: person.id)
+                try SavedChatStore.keychain.remove(unchanged: person)
             }
             selected = nil
             forgotten = person
