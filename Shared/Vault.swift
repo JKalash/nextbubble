@@ -302,6 +302,12 @@ extension Vault {
         fileprivate let consentID: UUID?
         var hasLogin: Bool { fingerprint != nil }
 
+        // Only used to validate the result of an explicit consent change.
+        // Every subsequent operation still requires the exact grant.
+        func sameSession(as other: Self) -> Bool {
+            owner == other.owner && epoch == other.epoch && fingerprint == other.fingerprint
+        }
+
         // A keyboard or share extension can invalidate a login while the app
         // stays active. Keep periodic Keychain reads off the main actor.
         nonisolated func waitForChange() async throws {
@@ -431,6 +437,7 @@ extension Vault {
 #else
 extension Vault {
     struct CaptureContext: Equatable, Sendable {
+        func sameSession(as other: Self) -> Bool { self == other }
         func withCurrent<Result>(_ action: () throws -> Result) throws -> Result { try action() }
     }
 

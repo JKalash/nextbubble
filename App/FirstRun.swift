@@ -128,6 +128,10 @@ struct FirstRun: View {
 
     private func refresh() {
         let next = SetupDetection.current(fieldOpened: fieldOpened)
+        if next.owner != checks.owner {
+            introOwner = next.owner
+            if agreement != next.owner { agreement = nil }
+        }
         if checks != next { checks = next }
         if carry.owner != nil && next.owner != carry.owner { carry.clear() }
     }
@@ -186,17 +190,22 @@ struct FirstRun: View {
         } message: { Text(problem ?? "") }
     }
 
-    private func approve() -> Bool {
+    private func approve() -> Vault.CaptureContext? {
         do {
             guard let owner = checks.owner, owner == introOwner else {
                 introOwner = checks.owner
                 throw TranslateIssue("Your account changed. Check the choice again.")
             }
             try LiveHelpChoice.save(true, for: owner)
-            agreement = try Vault.captureContext()
+            let confirmed = try Vault.captureContext()
+            guard owner.sameSession(as: confirmed) else {
+                throw TranslateIssue("Your account changed. Check the choice again.")
+            }
+            agreement = confirmed
             if carry.owner == owner { carry.owner = agreement }
-            return true
-        } catch { problem = error.localizedDescription; return false }
+            refresh()
+            return confirmed
+        } catch { problem = error.localizedDescription; return nil }
     }
 
     private var keyboard: some View {

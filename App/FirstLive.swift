@@ -35,7 +35,7 @@ struct FirstBubble: View {
 struct FirstLive: View {
     let checks: SetupDetection
     let opened: () -> Void
-    let accept: () -> Bool
+    let accept: () -> Vault.CaptureContext?
     let back: () -> Void
     let next: () -> Void
     @Environment(PracticeCarry.self) private var carry
@@ -97,7 +97,7 @@ struct FirstLive: View {
                 if needsPermission {
                     ScrollView {
                         LiveHelpPrompt(accept: {
-                            if accept() { approvedOwner = try? Vault.captureContext() }
+                            approvedOwner = accept()
                         }, decline: next).frame(minHeight: 245)
                     }.frame(maxHeight: 252).background(Quiet.keys.ignoresSafeArea(edges: .bottom))
                 } else if allowed {
@@ -115,9 +115,21 @@ struct FirstLive: View {
                 #endif
             }
         }
+        .onChange(of: checks.owner) { _, current in
+            // A switch before the first approval leaves allowed false on both
+            // sides. Never carry the previous person's draft into a new grant.
+            guard current == nil || current != approvedOwner else { return }
+            approvedOwner = nil
+            draft = ""
+            sent = ""
+            offer = ""
+            inserted = false
+            activated = false
+            focused = false
+            trouble = false
+        }
         .onChange(of: allowed) { _, isAllowed in
             if isAllowed { focused = true }
-            else { approvedOwner = nil; draft = ""; sent = ""; offer = ""; inserted = false }
         }
         .onChange(of: needsPermission) { _, ask in if ask { focused = false } }
         .task(id: activated) {
