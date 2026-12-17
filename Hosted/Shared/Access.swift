@@ -149,8 +149,14 @@ enum LiveService {
                let date = serviceDate(raw), (0...86400).contains(date.timeIntervalSinceNow) {
                 let time = date.formatted(date: .omitted, time: .shortened)
                 let compact = kind == .translation ? "Translation limit" : "Daily limit"
-                throw TranslateIssue("Daily limit\(scope). Resets at \(time).", retryable: false,
-                                     compactMessage: "\(compact) · Resets at \(time)")
+                // The keys are bounded by AllowanceKind. Never pass the time or a server
+                // message as a format string or include the time in the lookup key.
+                func withReset(_ key: String) -> String {
+                    NSLocalizedString(key, tableName: "Shared", comment: "")
+                        .replacingOccurrences(of: "{time}", with: time)
+                }
+                throw TranslateIssue(withReset("Daily limit\(scope). Resets at {time}."), retryable: false,
+                                     compactMessage: withReset("\(compact) · Resets at {time}"))
             }
             throw TranslateIssue("Daily limit reached\(scope). Open NextBubble to see when it resets.", retryable: false)
         case (_, "verify_purchase"):
