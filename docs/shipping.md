@@ -71,4 +71,7 @@ If the command fails or loses connectivity, inspect the printed Render deploymen
 
 ## Website
 
+Open [Prepare or deploy website](https://github.com/JKalash/nextbubble/actions/workflows/website.yml) on main. Enter the full website branch SHA. Leave Publish unchecked for the ZIP alone. An empty link closes enrollment. Publish only after checking the exact enrollment state and setting the `nextbubble-website` environment secret `CLOUDFLARE_API_TOKEN` with Pages edit access and variable `CLOUDFLARE_ACCOUNT_ID`. Restrict this environment to main. The deployment compares the live homepage and privacy notice to the uploaded files. Inspect Cloudflare before retrying a verification failure.
+
+
 Run `python3 scripts/deploy.py site codex/website-beta-invites` from the main checkout to package closed enrollment. Once the [external group](https://appstoreconnect.apple.com/apps/6846670555/testflight/groups/7cca4c06-6651-45c8-aae4-1b82b767cd8c) has a joinable approved build, append `--approved-link "$TESTFLIGHT_LINK"` with its verified public Apple URL. This generates a separate ZIP with all three beta buttons pointing to Apple. Upload the reviewed ZIP to the NextBubble Cloudflare Pages project after publication approval. Verify the homepage, privacy page and enrollment on iPhone. Legacy GitHub Pages links redirect to nextbubble.app. The gallery workflow keeps refreshed simulator captures in its Actions artifact.
