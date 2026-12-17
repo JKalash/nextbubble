@@ -92,6 +92,8 @@ def main(argv=None):
         project = "NextBubbleHosted.xcodeproj" if a.free_pilot else PROJECT
         run(src, "xcodegen", "generate", "--spec", "hosted.yml" if a.free_pilot else "revenuecat-sandbox.yml")
         build_options = []
+        if a.external_beta:
+            build_options.append("SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) NEXTBUBBLE_BETA_PREVIEW")
         if not a.free_pilot or a.external_beta:
             lock_path = Path("project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
             pin = src / "NextBubble.xcodeproj" / lock_path if a.free_pilot else src / "Config/PurchaseQA.resolved"

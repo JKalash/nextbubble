@@ -190,6 +190,9 @@ private struct AccountCard<Content: View>: View {
 }
 
 struct AccountView: View {
+    #if NEXTBUBBLE_BETA_PREVIEW
+    @State private var previewPlans = false
+    #endif
     @Environment(PracticeCarry.self) private var carry
     var setupChoice: SetupChoice? = nil
     #if NEXTBUBBLE_REVENUECAT
@@ -283,6 +286,12 @@ struct AccountView: View {
                         .background(Quiet.stone, in: RoundedRectangle(cornerRadius: 16))
                 }
                 if session?.pendingDeletion != true {
+                    #if NEXTBUBBLE_BETA_PREVIEW
+                    Button("NextBubble Pro") { previewPlans = true }
+                        .buttonStyle(FirstButton(secondary: true, height: 48, size: 16))
+                        .accessibilityIdentifier("account.betaPlans")
+                        .sheet(isPresented: $previewPlans) { BetaPlansPreview() }
+                    #endif
                     ExplanationLanguagePicker().id(session?.consentID ?? session?.account.accountID).disabled(busy)
                 }
                 if let current = session { accountActions(current) }

@@ -218,6 +218,11 @@ struct HomeView: View {
         .id(captureIdentity)
     }
 
+    #if NEXTBUBBLE_BETA_PREVIEW
+    @AppStorage(FirstRun.key("beta.plans.v1")) private var sawBetaPlans = false
+    @State private var presentingBetaPlans = false
+    #endif
+
     private var home: some View {
         QuietHome(checks: checks, summary: summary, sessionEnded: sessionEnded) {
             pendingShortcut
@@ -234,6 +239,16 @@ struct HomeView: View {
             }
             #endif
         }
+        #if NEXTBUBBLE_BETA_PREVIEW
+        .task(id: path.isEmpty) {
+            guard path.isEmpty, !sawBetaPlans, !setupActive, !checks.pendingDeletion,
+                  pendingUntil == nil else { return }
+            presentingBetaPlans = true
+        }
+        .sheet(isPresented: $presentingBetaPlans, onDismiss: { sawBetaPlans = true }) {
+            BetaPlansPreview()
+        }
+        #endif
     }
 
     private func leaveExample() {

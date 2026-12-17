@@ -387,6 +387,54 @@ struct SandboxPlans: View {
     }
 }
 
+#endif
+
+#if NEXTBUBBLE_REVENUECAT || NEXTBUBBLE_BETA_PREVIEW
+import SwiftUI
+
+private struct PlanChoice: View {
+    let name, detail: String
+    let annual, selected: Bool
+    let savings: Int?
+    let pick: () -> Void
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let copy = PlansCopy(locale: locale)
+        return Button {
+            pick()
+        } label: {
+            HStack(spacing: 12) {
+                Circle().strokeBorder(selected ? Quiet.teal : Quiet.line, lineWidth: 2)
+                    .frame(width: 22, height: 22)
+                    .overlay { if selected { Circle().fill(Quiet.teal).frame(width: 10, height: 10) } }
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(name).font(Quiet.headline)
+                        if let n = savings {
+                            Text(copy.text("Save \(n)%", "Ahorra un \(n) %", "\(n) % sparen"))
+                                .font(Quiet.sans(12, .bold)).padding(.vertical, 3).padding(.horizontal, 8)
+                                .foregroundStyle(Quiet.onTeal).background(Quiet.teal, in: Capsule())
+                                .accessibilityHint(copy.text("Compared with 12 monthly payments",
+                                                             "Frente a 12 pagos mensuales", "Im Vergleich zu 12 Monatszahlungen"))
+                        }
+                    }
+                    Text(detail).font(Quiet.sans(14.5)).lineSpacing(2).foregroundStyle(Quiet.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 12).padding(.horizontal, 16).frame(minHeight: 64)
+            .background(selected ? Quiet.mint : Quiet.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(selected ? Quiet.teal : Quiet.divider,
+                                                                    lineWidth: selected ? 2 : 1))
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier(annual ? "plan.year" : "plan.month")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+}
+
 private struct PlansCopy {
     let locale: Locale
 
@@ -421,6 +469,7 @@ private struct PlansCopy {
                     "Übersetzen und Polieren teilen sich die Sprachvorschauen. Ein kopierter zweisprachiger Text kann eine Vorschau und eine Runde Ideen nutzen. Durch Ideen wischen ist kostenlos. Zurückgesetzt um \(time).")
     }
 
+    #if NEXTBUBBLE_REVENUECAT
     struct Terms {
         let name, row, due, after, action: String
     }
@@ -474,8 +523,11 @@ private struct PlansCopy {
         return Terms(name: name, row: row, due: due(price), after: after,
                      action: text("Subscribe for \(rate)", "Suscribirme por \(rate)", "Für \(rate) abonnieren"))
     }
+    #endif
 }
+#endif
 
+#if NEXTBUBBLE_REVENUECAT
 private struct TrialOfferSheet: View {
     let offers: [RevenueCatSandbox.Offer]
     @Binding var selectedSKU: String?
@@ -553,42 +605,16 @@ private struct TrialOfferSheet: View {
     }
 
     private func option(_ offer: RevenueCatSandbox.Offer, _ terms: PlansCopy.Terms) -> some View {
-        let selected = offer.sku == selectedSKU
-        return Button {
+        let monthly = offers.first { $0.plan == .monthly }
+        return PlanChoice(name: terms.name, detail: terms.row, annual: offer.plan == .annual,
+                          selected: offer.sku == selectedSKU,
+                          savings: monthly.flatMap { offer.annualSavingsPercent(comparedWith: $0) }) {
             selectedSKU = offer.sku
             pick()
             if UIAccessibility.isVoiceOverRunning {
                 UIAccessibility.post(notification: .announcement, argument: terms.due + ". " + terms.after)
             }
-        } label: {
-            HStack(spacing: 12) {
-                Circle().strokeBorder(selected ? Quiet.teal : Quiet.line, lineWidth: 2)
-                    .frame(width: 22, height: 22)
-                    .overlay { if selected { Circle().fill(Quiet.teal).frame(width: 10, height: 10) } }
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(terms.name).font(Quiet.headline)
-                        if let monthly = offers.first(where: { $0.plan == .monthly }),
-                           let n = offer.annualSavingsPercent(comparedWith: monthly) {
-                            Text(copy.text("Save \(n)%", "Ahorra un \(n) %", "\(n) % sparen"))
-                                .font(Quiet.sans(12, .bold)).padding(.vertical, 3).padding(.horizontal, 8)
-                                .foregroundStyle(Quiet.onTeal).background(Quiet.teal, in: Capsule())
-                                .accessibilityHint(copy.text("Compared with 12 monthly payments",
-                                                             "Frente a 12 pagos mensuales", "Im Vergleich zu 12 Monatszahlungen"))
-                        }
-                    }
-                    Text(terms.row).font(Quiet.sans(14.5)).lineSpacing(2).foregroundStyle(Quiet.muted)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.vertical, 12).padding(.horizontal, 16).frame(minHeight: 64)
-            .background(selected ? Quiet.mint : Quiet.card, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(selected ? Quiet.teal : Quiet.divider,
-                                                                    lineWidth: selected ? 2 : 1))
-            .contentShape(Rectangle())
         }
-        .accessibilityIdentifier(offer.plan == .annual ? "plan.year" : "plan.month")
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder private func billing(_ offer: RevenueCatSandbox.Offer, _ terms: PlansCopy.Terms) -> some View {
@@ -668,4 +694,69 @@ private struct TrialOfferSheet: View {
     }
 }
 
+#endif
+
+#if NEXTBUBBLE_BETA_PREVIEW
+#if NEXTBUBBLE_REVENUECAT || NEXTBUBBLE_SALES || !NEXTBUBBLE_HOSTED
+#error("The TestFlight preview is exclusive to the hosted free beta.")
+#endif
+
+/// Illustrative Spain catalogue only. Selection never starts a transaction or changes access.
+struct BetaPlansPreview: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @State private var annual = true
+    private var copy: PlansCopy { PlansCopy(locale: locale) }
+
+    var body: some View {
+        let yearly = 3999, monthly = 499
+        let saving = (monthly * 12 - yearly) * 100 / (monthly * 12)
+        let eur = Decimal.FormatStyle.Currency(code: "EUR", locale: locale)
+        let year = (Decimal(yearly) / 100).formatted(eur)
+        let month = (Decimal(monthly) / 100).formatted(eur)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(verbatim: "NextBubble Pro").font(Quiet.sans(13, .bold)).foregroundStyle(Quiet.teal)
+                    Text(copy.text("Preview · Spain", "Vista previa · España", "Vorschau · Spanien"))
+                        .font(Quiet.sans(12, .semibold)).padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Quiet.amber, in: Capsule())
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }.accessibilityLabel(copy.text("Close", "Cerrar", "Schließen"))
+                }
+                Text(copy.title).font(Quiet.sans(29, .semibold, relativeTo: .title)).tracking(-0.725)
+                    .accessibilityAddTraits(.isHeader).padding(.top, 8)
+                Text(copy.body).font(Quiet.sans(15.5)).foregroundStyle(Quiet.muted).lineSpacing(3)
+                    .padding(.top, 10).padding(.bottom, 22)
+                PlanChoice(name: copy.text("Yearly", "Anual", "Jährlich"),
+                           detail: copy.text("7 days free, then \(year) a year", "7 días gratis, luego \(year) al año", "7 Tage kostenlos, dann \(year) jährlich"),
+                           annual: true, selected: annual, savings: saving) { annual = true }
+                PlanChoice(name: copy.text("Monthly", "Mensual", "Monatlich"),
+                           detail: copy.text("7 days free, then \(month) a month", "7 días gratis, luego \(month) al mes", "7 Tage kostenlos, dann \(month) monatlich"),
+                           annual: false, selected: !annual, savings: nil) { annual = false }
+                    .padding(.top, 10)
+                Text(annual ? copy.text("About \((Decimal(yearly) / 1200).formatted(eur)) a month, billed yearly.",
+                                        "Unos \((Decimal(yearly) / 1200).formatted(eur)) al mes, con pago anual.",
+                                        "Etwa \((Decimal(yearly) / 1200).formatted(eur)) pro Monat bei jährlicher Zahlung.")
+                            : copy.text("Billed monthly.", "Pago mensual.", "Monatliche Zahlung."))
+                    .font(Quiet.label).foregroundStyle(Quiet.deep).padding(.top, 14)
+            }.padding(.horizontal, 22).padding(.vertical, 16)
+                .frame(maxWidth: 570).frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 12) {
+                Text(copy.text("Your beta access is free. No trial starts and you won’t be charged.",
+                               "La beta es gratis. No se inicia ninguna prueba ni se te cobrará.",
+                               "Die Beta ist kostenlos. Kein Probeabo und keine Kosten."))
+                    .font(Quiet.sans(15)).multilineTextAlignment(.center).foregroundStyle(Quiet.muted)
+                Button(copy.text("Continue free in TestFlight", "Seguir gratis en TestFlight", "Kostenlos in TestFlight weiter")) { dismiss() }
+                    .buttonStyle(FirstButton()).accessibilityIdentifier("beta.continueFree")
+            }.padding(20).frame(maxWidth: 570).background(Quiet.paper)
+        }
+        .background(Quiet.paper.ignoresSafeArea()).foregroundStyle(Quiet.ink).buttonStyle(.plain)
+        .presentationCornerRadius(26)
+    }
+}
 #endif
