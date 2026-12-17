@@ -2,24 +2,30 @@
 
 **The free beta and the internal purchase rehearsal are separate.** Build 297 was submitted to TestFlight for beta review. The Frankfurt purchase service is deployed. Live sales remain off and the paid release is blocked pending provider, device, privacy and capacity checks.
 
+## Internal purchase QA 300 · c90998f
+
+Signed and exported locally on 17 December. Xcode warned about account authentication and then completed export. The signed inspector passed and the independent SHA-256 matched `build/PurchaseQA/300/purchase-qa.json` at `239181333085eac7757b6a1d080db4454e5ee05537011651974fb0a7995542b2`. Trial-first is on, sponsored practice is off. Internal only. No upload, install or transaction. Use this instead of 298 for the next authorized purchase test. Capture both actual plan selections before starting the first eligible trial.
+
+Cloudflare Pages served the purchase disclosure from website revision `aa0be49` at https://nextbubble.app/privacy. The subsequent upload from `a347f01` changed only index.html. Website Beta showed 297 waiting for review. The live homepage links to the gallery while enrollment is closed. Publish the separate direct-link package only after the external group has an approved, joinable build.
+
 ## Deployment boundary checked 17 December 2026
 
-Render reported both Frankfurt free services live with automatic deployment off. GitHub main was at `7fb039a`. The pending sandbox deployment request covers only `55ab219`. These are distinct from the installed or submitted builds.
+Render reported both Frankfurt free services live with automatic deployment off. GitHub main advanced from `7fb039a` to `55ab219`. Render deployment `dep-dci6bcuq1p3s73d3bjag` reached live at that exact revision. GET /ready returned HTTP 200. These are distinct from the installed or submitted builds.
 
 | Service | Live revision | Deployment contract |
 | --- | --- | --- |
 | nextbubble-api | `ab87994` | Website beta branch `codex/website-beta-invites`, Docker with `node render.mjs`, health path `/health`. Leave on that branch. Main lacks this entry point. |
-| nextbubble-purchase-qa | `4c6841b` | Main, Service root, readiness path `/ready`. Only this service is a candidate for the renewal fixes. |
+| nextbubble-purchase-qa | `55ab219` | Main, Service root, readiness path `/ready`. Includes the renewal fixes. |
 
 The purchase environment key list included NB_QA_PRO_REQUIRED, NB_BILLING, Apple, OpenAI and RevenueCat keys. The live revision rejects any defined NB_QA_PRO_REQUIRED other than 1 and requires global sandbox billing. This supports the expected configuration but cannot prove the values loaded by the current process or provider access. On a fresh unpaid account verify that Pro is required and all three free counters are zero. The public service had no direct NB_BILLING or RevenueCat keys listed. Linked groups are outside the key listing.
 
-The Service tree in `55ab219` matches `63bd9e0` (tree `a38a9f1528c908666675398b5b65d855458b49f7`). Relative to the live sandbox, five commits affect Service. Runtime differences cover rate-limit waiting, nonblocking Account checks, interrupted request counts and delayed renewals. Other changes are tests. No SQL, model prompt or package changes are needed for this update.
+The Service tree in `55ab219` matches `63bd9e0` (tree `a38a9f1528c908666675398b5b65d855458b49f7`). Relative to the earlier sandbox at `4c6841b`, five commits affect Service. Runtime differences cover rate-limit waiting, nonblocking Account checks, interrupted request counts and delayed renewals. Other changes are tests. No SQL, model prompt or package changes are needed for this update.
 
-The local source at `cc2c5e6` has a different Service tree (`4635d2fcb92357433ef313035f9d0acacec433ef`). It also changes background verification pacing and counts provider limits and throttles. Do not expect those metrics on `55ab219`. The sandbox schema file is identical on all three revisions, and `4c6841b` already probes the renewal retry column at startup. No schema migration is expected for this specific upgrade.
+The local source at `cc2c5e6` has a different Service tree (`4635d2fcb92357433ef313035f9d0acacec433ef`). It also changes background verification pacing and counts provider limits and throttles. Do not expect those metrics on `55ab219`. The sandbox schema file is identical on the earlier sandbox and both subsequent revisions, and `4c6841b` already probes the renewal retry column at startup. No schema migration is expected for this specific upgrade.
 
 The client at `cc2c5e6` adds a reader language override on the trial-first welcome screen and corrects the VoiceOver target language. In the separate Maya flow, replies longer than 400 Unicode scalars remain editable. A draft excluded from online practice offers editing or offline continuation before AI consent. Simulator checks passed for the length boundary, editing a blocked draft, offline continuation and normal consent with simulated AI. These changes are absent from both signed builds.
 
-After push and deployment approval, select the exact reviewed SHA for the purchase service only. Verify the live SHA and readiness before the device session. If the deployment fails, check whether the prior deployment is still live before considering rollback. Keep the prior signed 298 as historical evidence. Its IPA digest still matches, but it predates the [trial layout and repricing fixes](subscriptions.md#subscription-review-handoff). Use a new internal export for acceptance.
+The server deployed at `55ab219` does not include subsequent local capacity instrumentation or the low-limit correction at `3d5d3dc`. A successful readiness response cannot verify RevenueCat credentials, transaction delivery or the actual project quota. Earlier build notes below describe their state at export time.
 
 ## Local changes after 298
 
