@@ -32,7 +32,8 @@ import XCTest
 
     private func verifyPlan(_ id: String, price: String, trial: Bool) {
         XCTAssertTrue(app.buttons[id].isSelected)
-        let terms = app.descendants(matching: .any)["plan.terms"].firstMatch
+        XCTAssertTrue(app.descendants(matching: .any)["subscription.offer.dailyLimits"].firstMatch.exists)
+        let terms = app.descendants(matching: .any)["subscription.offer.terms"].firstMatch
         XCTAssertTrue(terms.waitForExistence(timeout: 4))
         XCTAssertTrue(terms.label.contains(price), terms.label)
         XCTAssertEqual(terms.label.contains("Free for 2 weeks"), trial)

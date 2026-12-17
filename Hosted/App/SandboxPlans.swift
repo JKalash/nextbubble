@@ -163,6 +163,8 @@ struct SandboxPlans: View {
                 }
                 .font(Quiet.sans(14)).monospacedDigit().padding(16)
                 .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("subscription.offer.dailyLimits")
             }
             ForEach(offers, id: \.sku) { offer in
                 let selected = offer.sku == selectedSKU
@@ -190,7 +192,7 @@ struct SandboxPlans: View {
                     Text(accountText("%@ every %@", offer.localizedPrice, offer.localizedPeriod)).font(Quiet.headline)
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("plan.terms")
+                .accessibilityIdentifier("subscription.offer.terms")
                 Text(accountText("Renews automatically unless cancelled in the App Store. Sandbox transactions use simulated charges.")).font(Quiet.caption)
                 Button(offer.trialDuration == nil ? accountText("Test subscription") : accountText("Test free trial")) {
                     purchase(offer)

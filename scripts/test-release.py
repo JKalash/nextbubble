@@ -99,7 +99,7 @@ class ArchiveTests(unittest.TestCase):
         sdk.write_bytes(plistlib.dumps({}))
         (self.app / "PrivacyInfo.xcprivacy").write_bytes(
             (Path(__file__).resolve().parents[1] / "Hosted/PrivacyInfo.xcprivacy").read_bytes())
-        (self.app / "Executable").write_bytes(b"RevenueCatSandbox api.revenuecat.com Check sandbox offers translations or Polish requests per day")
+        (self.app / "Executable").write_bytes(b"RevenueCatSandbox api.revenuecat.com subscription.offer.terms subscription.offer.dailyLimits")
         for bundle, ent in self.signatures.items():
             path = bundle / "Info.plist"
             info = plistlib.loads(path.read_bytes())
@@ -116,9 +116,10 @@ class ArchiveTests(unittest.TestCase):
             inspect(self.app, signed)
             executable = self.app / "Executable"
             original = executable.read_bytes()
-            executable.write_bytes(original.replace(b"translations or Polish requests per day", b""))
-            with self.assertRaisesRegex(SystemExit, "Missing sandbox adapter or SDK"):
-                inspect(self.app, signed)
+            for control in (b"subscription.offer.terms", b"subscription.offer.dailyLimits"):
+                executable.write_bytes(original.replace(control, b""))
+                with self.subTest(control=control), self.assertRaisesRegex(SystemExit, "Missing sandbox adapter or SDK"):
+                    inspect(self.app, signed)
             executable.write_bytes(original)
             for field, value in [("team","OTHER12345"), ("service_host","wrong.internal"),
                                  ("privacy_url","https://wrong.internal"), ("revision","b"*40), ("build","4"),
