@@ -42,6 +42,8 @@ ALTER TABLE rc_access ALTER COLUMN connected SET DEFAULT false;
 -- Distinguish an in-progress check on another worker from a completed
 -- failure during the same cooldown. A crashed claim expires with that cooldown.
 ALTER TABLE rc_access ADD COLUMN IF NOT EXISTS checking boolean NOT NULL DEFAULT false;
+-- A short retry deadline on a lapsed auto-renewal is never proof of access.
+ALTER TABLE rc_access ADD COLUMN IF NOT EXISTS renewal_retry_until timestamptz;
 
 -- No account, Apple subject, subscription or chat data survives here.
 -- Only a project-bound sealed customer ID, a random job ID and retry state.

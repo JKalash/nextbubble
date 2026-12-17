@@ -54,13 +54,14 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
     const {rows:[owner]} = await pool.query(`UPDATE rc_access
       SET attempt=attempt+1, attempted_at=clock_timestamp(), connected=true, checking=true
       WHERE (profile=$1 OR customer=$2) AND
-        (NOT $3::boolean OR (subscription IS NOT NULL AND attempted_at < statement_timestamp()-interval '15 seconds'
-        AND least(expires_at,checked_at+interval '5 minutes')-clock_timestamp()
-          NOT BETWEEN interval '0 seconds' AND interval '15 seconds'
-        AND (checked_at < statement_timestamp()-interval '2 minutes'
-          OR (expires_at<=statement_timestamp() AND checked_at<expires_at))))
+        (NOT $3::boolean OR (attempted_at < statement_timestamp()-interval '15 seconds' AND
+          (renewal_retry_until > statement_timestamp() OR
+            (subscription IS NOT NULL AND least(expires_at,checked_at+interval '5 minutes')-clock_timestamp()
+              NOT BETWEEN interval '0 seconds' AND interval '15 seconds'
+              AND (checked_at < statement_timestamp()-interval '2 minutes'
+                OR (expires_at<=statement_timestamp() AND checked_at<expires_at))))))
       RETURNING customer,attempt,attempted_at,
-        least(expires_at,checked_at+interval '5 minutes') > attempted_at AS current_grant`,[profile,customer,periodic])
+        subscription IS NOT NULL AND least(expires_at,checked_at+interval '5 minutes') > attempted_at AS current_grant`,[profile,customer,periodic])
     if (!owner) {
       if (profile && !periodic) throw unavailable()
       return false
@@ -83,11 +84,34 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
     const verified = await lookup(customer,signal,priority)
     signal.throwIfAborted()
     if (verified === undefined) throw unavailable()
+    // RevenueCat may still list the old period just after renewal. Clear
+    // access immediately. Only periodic misses can retain a retry deadline,
+    // anchored to the original expiry so repeated misses never extend it.
+    // Webhooks and explicit checks always replace this state.
     await pool.query(`UPDATE rc_access SET subscription=$2, plan=$3, period=$4, renews=$5,
+        renewal_retry_until=CASE WHEN $9 AND $2::text IS NULL THEN
+          CASE WHEN renewal_retry_until > statement_timestamp() THEN renewal_retry_until
+               WHEN renews AND expires_at <= statement_timestamp()
+                 AND expires_at > statement_timestamp()-interval '60 seconds'
+               THEN expires_at+interval '60 seconds' END END,
         expires_at=$6, checked_at=$7, applied=$8, checking=checking AND attempt>$8
       WHERE customer=$1 AND applied<$8 AND attempt>=$8`,
       [customer,verified?.subscriptionID,verified?.plan,verified?.period,verified?.renews,
-       verified?.expiresAt,owner.attempted_at,owner.attempt])
+       verified?.expiresAt,owner.attempted_at,owner.attempt,priority!=='interactive'])
+  }
+
+  // Concurrent GETs and use requests can join a stale check on another
+  // worker. Don't wait on a background refresh of a still-valid grant.
+  async function joinExpiredCheck(profile,signal) {
+    for (let ms=25; ; ms=Math.min(ms*2,400)) {
+      signal.throwIfAborted()
+      const {rowCount}=await pool.query(`SELECT 1 FROM rc_access WHERE profile=$1 AND checking
+        AND attempted_at > statement_timestamp()-interval '8 seconds'
+        AND (renewal_retry_until > statement_timestamp() OR
+          (subscription IS NOT NULL AND least(expires_at,checked_at+interval '5 minutes')<=statement_timestamp()))`,[profile])
+      if (!rowCount) return
+      await delay(ms,undefined,{signal})
+    }
   }
 
   return {
@@ -101,7 +125,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       const limits=await pool.query(`SELECT domain,scheduled_until,paused_until FROM rc_limits
         WHERE has_table_privilege('rc_limits','UPDATE')`)
       if (limits.rowCount!==2) throw Error('Missing RevenueCat rate limits')
-      await pool.query('SELECT profile,customer,connected,subscription,plan,period,renews,expires_at,checked_at,attempted_at,attempt,applied,checking FROM rc_access LIMIT 0')
+      await pool.query('SELECT profile,customer,connected,subscription,plan,period,renews,expires_at,checked_at,attempted_at,attempt,applied,checking,renewal_retry_until FROM rc_access LIMIT 0')
       await pool.query('SELECT digest,lease,complete,expires_at FROM rc_events LIMIT 0')
       await pool.query('SELECT job,sealed,created_at,retry_at,attempt,state FROM rc_erasures LIMIT 0')
     },
@@ -154,7 +178,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       // A purchase from a different device may have arrived after the
       // account screen loaded. Even a stale grant requires reconciliation.
       const {rows:[row]} = await pool.query(`UPDATE rc_access SET connected=true WHERE profile=$1
-        RETURNING customer,subscription IS NOT NULL AS known`,[profile])
+        RETURNING customer,subscription IS NOT NULL OR coalesce(renewal_retry_until > statement_timestamp(),false) AS known`,[profile])
       if (!row) throw unavailable()
       const sku=plan=>Object.values(products).find(item=>item.plan===plan).sku
       return {billingCustomerID:row.customer,knownPurchase:row.known,
@@ -165,18 +189,20 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       // again must never give the client another five minutes of apparent access.
       const {rows:[row]} = await db.query(`SELECT *, known AND verified_until > statement_timestamp() AS active
         FROM (SELECT customer,plan,period,renews,expires_at,subscription IS NOT NULL AS known,
+          renewal_retry_until > statement_timestamp() AS retrying,
           least(expires_at,checked_at+interval '5 minutes') AS verified_until
           FROM rc_access WHERE profile=$1) snapshot`,[profile])
       if (!row) throw unavailable()
       const {customer,plan,period,renews,expires_at:expiresAt,verified_until:verifiedUntil} = row
       const {active} = row
-      return {billingCustomerID:customer, billingVerificationPending:row.known && !active ? true : undefined,
+      return {billingCustomerID:customer, billingVerificationPending:row.retrying || row.known && !active ? true : undefined,
         revenueCat:active ? {plan,period,renews,expiresAt,verifiedUntil} : undefined}
     },
     async refresh(profile,explicit=false) {
       // No request to RevenueCat for ordinary free users. Recheck previously
       // verified subscriptions periodically and on crossing a renewal.
-      await check({profile,periodic:!explicit},AbortSignal.timeout(8000))
+      const timeout=AbortSignal.timeout(8000)
+      if (!await check({profile,periodic:!explicit},timeout)) await joinExpiredCheck(profile,timeout)
     },
     async verifyAllowance(profile, signal) {
       // The owner must finish a shared check even if its own client leaves.
@@ -184,16 +210,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
       const timeout=AbortSignal.timeout(8000)
       if (await check({profile,periodic:true},timeout)) return
       const deadline=AbortSignal.any([signal,timeout])
-      // A bilingual copy can reach two replicas at once. Join the other
-      // check briefly, without holding a connection or spending quota.
-      // Only a new reservation can authorize use, never the flag itself.
-      for (let ms=25; ; ms=Math.min(ms*2,400)) {
-        deadline.throwIfAborted()
-        const {rowCount}=await pool.query(`SELECT 1 FROM rc_access WHERE profile=$1 AND checking
-          AND attempted_at > statement_timestamp()-interval '8 seconds'`,[profile])
-        if (!rowCount) return
-        await delay(ms,undefined,{signal:deadline})
-      }
+      await joinExpiredCheck(profile,deadline)
     },
     authenticate(header) {
       if (typeof header!=='string' || !timingSafeEqual(authorization,digest(header))) {

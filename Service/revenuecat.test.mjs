@@ -648,4 +648,63 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     await blocked()
     assert.equal((await pool.query('SELECT 1 FROM usage WHERE account=$1',[owner.id])).rowCount,3)
   })
+
+  await t.test('a delayed trial renewal recovers across sessions without extending access or polling free accounts',async()=>{
+    const a=await start(revenueCat,{proRequired:true})
+    const b=await start(sandboxBilling(pool,config,verify),{proRequired:true})
+    const one=await login('delayed-renewal'),two=await login('delayed-renewal')
+    const before=lookups.length
+    const id=(await a('account',one)).billingCustomerID
+    assert.equal((await b('account',two)).billingCustomerID,id)
+    assert.equal(lookups.length,before)
+    const proof={...grant,subscriptionID:randomUUID()}
+    const expire=async(renews=true)=>{
+      answers.set(id,()=>({...proof,renews}))
+      assert.equal((await a('billing/refresh',one,{})).paid,true)
+      await pool.query(`UPDATE rc_access SET expires_at=now()-interval '2 seconds',
+        checked_at=now()-interval '1 minute',attempted_at=now()-interval '1 minute' WHERE customer=$1`,[id])
+      answers.delete(id)
+      const pending=await b('account',two)
+      assert.equal(pending.paid,false)
+      assert.equal(pending.cap.reply,0)
+      assert.equal(pending.billingVerificationPending,renews || undefined)
+    }
+    const age=async()=>pool.query("UPDATE rc_access SET attempted_at=now()-interval '16 seconds' WHERE customer=$1",[id])
+    const deadline=async()=>(await pool.query('SELECT renewal_retry_until FROM rc_access WHERE customer=$1',[id])).rows[0].renewal_retry_until
+    await expire()
+    const until=await deadline(), n=lookups.length
+    assert.ok(until instanceof Date)
+    assert.equal((await a('account',one)).paid,false)
+    assert.equal(lookups.length,n)
+    await age()
+    assert.equal((await b('account',two)).paid,false)
+    assert.deepEqual(await deadline(),until)
+    await age()
+    const started=Promise.withResolvers(), delayed=Promise.withResolvers()
+    answers.set(id,()=>{started.resolve();return delayed.promise})
+    const first=a('account',one)
+    await Promise.race([started.promise,delay(1500,null,{ref:false}).then(()=>assert.fail('expected a retry'))])
+    const other=b('account',two)
+    await delay(120)
+    delayed.resolve({...proof,period:'paid'})
+    for(const result of await Promise.all([first,other])) {
+      assert.equal(result.revenueCat.period,'paid')
+      assert.equal(result.billingVerificationPending,undefined)
+    }
+    assert.equal(lookups.length,n+2)
+    assert.equal(await deadline(),null)
+
+    for (const reason of ['timeout','explicit','webhook','cancelled']) {
+      await expire(reason!=='cancelled')
+      if (reason==='timeout') await pool.query("UPDATE rc_access SET renewal_retry_until=now()-interval '1 second' WHERE customer=$1",[id])
+      if (reason==='explicit') await a('billing/refresh',one,{})
+      if (reason==='webhook') await hook(event({app_user_id:id,type:'EXPIRATION'}))
+      await age()
+      const calls=lookups.length
+      const ended=await b('account',two)
+      assert.equal(ended.billingVerificationPending,undefined)
+      assert.equal(ended.paid,false)
+      assert.equal(lookups.length,calls,reason)
+    }
+  })
 })
