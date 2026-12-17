@@ -2,6 +2,18 @@
 
 **Updated 17 December 2026.** Spain prices and both introductory offers are saved as described below. Keep sales closed. Build 284 is the personal app. The hosted pilot, paid sandbox and paid release are distinct.
 
+## Subscription review handoff
+
+On 17 December 2026 both [Monthly](https://appstoreconnect.apple.com/apps/6846670555/distribution/subscriptions/6846723865) and [Yearly](https://appstoreconnect.apple.com/apps/6846670555/distribution/subscriptions/6846724022) showed Prepare for Submission. Both had English (US) and Spanish (Spain) product names and descriptions. Both still showed Set Up Availability. Leave territories unselected pending launch approval.
+
+1. With a trial-eligible account, open the paid offer using actual store data. Capture Monthly and Yearly separately before confirming a purchase. Check the selected period, trial, renewal price and any annual savings against the storefront.
+2. On each product, use Review Information → Screenshot. Both slots were empty. The optional product image and the App Store marketing galleries are separate. Never upload QAOnly attachments or the free TestFlight preview.
+3. Recheck status, subscription levels and group localization before requesting approval to open availability and submit. Review notes are optional. Confirm the instructions below on the actual release candidate before using them.
+
+Draft reviewer note for each product, substituting Monthly or Yearly for PLAN
+
+> Complete the introductory practice, sign in with Apple and select PLAN on the Pro offer. Monthly and Yearly unlock the same AI features, including translation and reply suggestions. Eligible subscribers can try either plan free for seven days, once across the subscription group. The selected plan renews at the displayed price unless cancelled.
+
 ## Purchase UI decision · 17 December
 
 Use RevenueCat for offerings, purchasing, restoring and subscription events. Keep the existing server as authority for verified access, quotas and time-limited tester grants. Keep the companion’s SwiftUI offer for the first comparison so real account limits, checkout recovery and service verification remain visible. Apple controls the payment sheet and subscription management. The [Plans design brief](claude-design-paywall.md) describes the next design pass. If a hosted RevenueCat paywall is evaluated later, require the same verified offer, cancellation, restore and delayed-access behavior before replacing this screen.

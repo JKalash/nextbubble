@@ -296,6 +296,11 @@ import XCTest
             XCTAssertTrue(terms.label.contains(price), terms.label)
             XCTAssertTrue(terms.label.contains("0,00 €"), terms.label)
             XCTAssertTrue(app.buttons["subscription.offer.buy"].label.contains("7-day"))
+            XCTAssertTrue(app.buttons[plan].isSelected)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "QAOnly-" + plan
+            shot.lifetime = .keepAlways
+            add(shot)
         }
     }
 
