@@ -53,8 +53,10 @@ final class RevenueCatSandbox {
                   price > 0, monthly.price > 0 else { return nil }
             let fullYear = monthly.price * 12
             guard price < fullYear else { return nil }
-            let percentage = (fullYear - price) * 100 / fullYear
-            let whole = NSDecimalNumber(decimal: percentage).intValue
+            var percentage = (fullYear - price) * 100 / fullYear
+            var rounded = Decimal()
+            NSDecimalRound(&rounded, &percentage, 0, .down)
+            let whole = NSDecimalNumber(decimal: rounded).intValue
             return (1...99).contains(whole) ? whole : nil
         }
     }
