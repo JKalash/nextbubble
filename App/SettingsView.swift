@@ -769,11 +769,11 @@ struct CompanionPrivacyView: View {
     @ViewBuilder private var sharingSummary: some View {
         switch sharing {
         case .off:
-            detail("Live replies are off", "Practice works offline. You can turn on live replies in Account & plan after signing in.")
+            detail(String(localized: "Live replies are off", table: "Data"), String(localized: "Practice works offline. You can turn on live replies in Account & plan after signing in.", table: "Data"))
         case .allowed(let sources):
-            detail("Live replies allowed", sources.description)
+            detail(String(localized: "Live replies allowed", table: "Data"), sources.description)
         case .unavailable:
-            detail("Can’t check sharing", "Check Account & plan before using live replies.")
+            detail(String(localized: "Can’t check sharing", table: "Data"), String(localized: "Check Account & plan before using live replies.", table: "Data"))
         case nil:
             ProgressView()
         }
@@ -801,49 +801,49 @@ struct CompanionPrivacyView: View {
             #endif
             #if NEXTBUBBLE_HOSTED
             Section {
-                DisclosureGroup("What NextBubble keeps") {
-                    detail("Sign-in attempts", "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.")
-                    detail("Free practice", "Apple verifies the app. Our service keeps a public key, app build and counter for 30 days after the last accepted request. Coded usage counts last 30 days per installation and two days per network. These records are separate from your account and never go to OpenAI.")
-                    detail("Daily allowance", "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.")
-                    detail("Your account", "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.")
+                DisclosureGroup(String(localized: "What NextBubble keeps", table: "Data")) {
+                    detail(String(localized: "Sign-in attempts", table: "Data"), String(localized: "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.", table: "Data"))
+                    detail(String(localized: "Free practice", table: "Data"), String(localized: "Apple verifies the app. Our service keeps a public key, app build and counter for 30 days after the last accepted request. Coded usage counts last 30 days per installation and two days per network. These records are separate from your account and never go to OpenAI.", table: "Data"))
+                    detail(String(localized: "Daily allowance", table: "Data"), String(localized: "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.", table: "Data"))
+                    detail(String(localized: "Your account", table: "Data"), String(localized: "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.", table: "Data"))
                 }
             }
             #endif
-            Section("What goes to OpenAI") {
+            Section(String(localized: "What goes to OpenAI", table: "Data")) {
                 #if NEXTBUBBLE_HOSTED
-                detail("Replies", "Our service passes the selected messages and relevant writing examples to OpenAI. Asking for guidance sends that context again.")
+                detail(String(localized: "Replies", table: "Data"), String(localized: "Our service passes the selected messages and relevant writing examples to OpenAI. Asking for guidance sends that context again.", table: "Data"))
                 #else
-                detail("Replies", "OpenAI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.")
-                detail("Automatic help", "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account.")
+                detail(String(localized: "Replies", table: "Data"), String(localized: "OpenAI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.", table: "Data"))
+                detail(String(localized: "Automatic help", table: "Data"), String(localized: "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account.", table: "Data"))
                 #endif
-                detail("Writing style", "With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.")
-                detail("Practice", "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone.")
-                detail("Drafts", "Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.")
-                Link("OpenAI API data controls", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
+                detail(String(localized: "Writing style", table: "Data"), String(localized: "With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.", table: "Data"))
+                detail(String(localized: "Practice", table: "Data"), String(localized: "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone.", table: "Data"))
+                detail(String(localized: "Drafts", table: "Data"), String(localized: "Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.", table: "Data"))
+                Link(String(localized: "OpenAI API data controls", table: "Data"), destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
             Section {
-                Toggle("Share crash reports", isOn: $shareCrashes)
+                Toggle(String(localized: "Share crash reports", table: "Data"), isOn: $shareCrashes)
                     .disabled(!CrashDiagnostics.configured)
                     .onChange(of: shareCrashes) { _, _ in CrashDiagnostics.update() }
-                Toggle("Share app usage", isOn: $shareUsage)
+                Toggle(String(localized: "Share app usage", table: "Data"), isOn: $shareUsage)
                     .disabled(!UsageAnalytics.shared.configured)
                     .onChange(of: shareUsage) { _, value in UsageAnalytics.shared.setEnabled(value) }
                 if !CrashDiagnostics.configured && !UsageAnalytics.shared.configured {
-                    Text("Remote diagnostics are not configured in this build.").font(Quiet.caption)
+                    Text(String(localized: "Remote diagnostics are not configured in this build.", table: "Data")).font(Quiet.caption)
                 }
             } header: {
-                Text("Help improve NextBubble")
+                Text(String(localized: "Help improve NextBubble", table: "Data"))
             } footer: {
-                Text("Optional. Sentry receives crash stacks and app/device diagnostics and may derive approximate location from the connection. TelemetryDeck receives app opens, setup steps and a random analytics identifier, separate from your account. Neither receives messages, drafts, screenshots or clipboard contents. Turning sharing off stops new reports. The provider keeps reports already sent.")
+                Text(String(localized: "Optional. Sentry receives crash stacks and app/device diagnostics and may derive approximate location from the connection. TelemetryDeck receives app opens, setup steps and a random analytics identifier, separate from your account. Neither receives messages, drafts, screenshots or clipboard contents. Turning sharing off stops new reports. The provider keeps reports already sent.", table: "Data"))
             }
-            Section("On this iPhone") {
-                detail("Screenshots", "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.")
-                detail("Learn from my activity", "When enabled, typing contributes pattern counts. NextBubble also keeps up to 40 suggestions with your edits for up to 90 days, even if unsent. Pause or delete in How you text.")
-                detail("Saved conversations", "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.")
-                NavigationLink("Manage saved conversations", value: CompanionRoute.conversations)
+            Section(String(localized: "On this iPhone", table: "Data")) {
+                detail(String(localized: "Screenshots", table: "Data"), String(localized: "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.", table: "Data"))
+                detail(String(localized: "Learn from my activity", table: "Data"), String(localized: "When enabled, typing contributes pattern counts. NextBubble also keeps up to 40 suggestions with your edits for up to 90 days, even if unsent. Pause or delete in How you text.", table: "Data"))
+                detail(String(localized: "Saved conversations", table: "Data"), String(localized: "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.", table: "Data"))
+                NavigationLink(String(localized: "Manage saved conversations", table: "Data"), value: CompanionRoute.conversations)
                 Button(action: showVoice) {
                     HStack {
-                        Text("How you text")
+                        Text(String(localized: "How you text", table: "Data"))
                         Spacer()
                         Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary).accessibilityHidden(true)
@@ -852,64 +852,64 @@ struct CompanionPrivacyView: View {
                 }.buttonStyle(.plain)
             }
             Section {
-                Toggle("Measure replies on this iPhone", isOn: Binding(get: { counts != nil }, set: { enabled in
+                Toggle(String(localized: "Measure replies on this iPhone", table: "Data"), isOn: Binding(get: { counts != nil }, set: { enabled in
                     updateMetrics { try LocalMetrics.setEnabled(enabled) }
                 }))
                 if let counts {
                     if let seconds = counts.averageReplySeconds {
-                        LabeledContent("Average request time", value: String(format: "%.2f s", seconds))
+                        LabeledContent(String(localized: "Average request time", table: "Data"), value: String(format: "%.2f s", locale: Locale.current, seconds))
                     }
                     if let timing = counts.automaticTiming, timing.count > 0 {
-                        LabeledContent("Automatic suggestions", value: String(timing.count))
-                        LabeledContent("Ready within 2 seconds", value: "\(timing.withinTwoSeconds) of \(timing.count)")
+                        LabeledContent(String(localized: "Automatic suggestions", table: "Data"), value: String(timing.count))
+                        LabeledContent(String(localized: "Ready within 2 seconds", table: "Data"), value: String(localized: "\(timing.withinTwoSeconds) of \(timing.count)", table: "Data"))
                         if let median = timing.percentile(50), let slow = timing.percentile(95) {
-                            LabeledContent("Median wait", value: median)
-                            LabeledContent("95th percentile", value: slow)
+                            LabeledContent(String(localized: "Median wait", table: "Data"), value: median)
+                            LabeledContent(String(localized: "95th percentile", table: "Data"), value: slow)
                         }
                     }
-                    LabeledContent("Reply requests", value: String(counts.replyRequests))
-                    LabeledContent("Guidance requests", value: String(counts.guidanceRequests))
-                    LabeledContent("Language previews", value: String(counts.translationRequests))
-                    LabeledContent("Inserted", value: String(counts.inserted))
-                    LabeledContent("Edited after insertion", value: String(counts.edited))
-                    LabeledContent("Replies with no observed edit", value: String(counts.uneditedInsertions))
-                    LabeledContent("Small edits", value: String(counts.smallEdits))
-                    LabeledContent("Larger rewrites", value: String(counts.substantialEdits))
-                    LabeledContent("Translation edits", value: String(counts.translationCorrections))
-                    LabeledContent("Polish edits", value: String(counts.polishCorrections))
-                    LabeledContent("Days with requests", value: String(counts.activeDays))
-                    LabeledContent("Dismissed", value: String(counts.dismissed))
+                    LabeledContent(String(localized: "Reply requests", table: "Data"), value: String(counts.replyRequests))
+                    LabeledContent(String(localized: "Guidance requests", table: "Data"), value: String(counts.guidanceRequests))
+                    LabeledContent(String(localized: "Language previews", table: "Data"), value: String(counts.translationRequests))
+                    LabeledContent(String(localized: "Inserted", table: "Data"), value: String(counts.inserted))
+                    LabeledContent(String(localized: "Edited after insertion", table: "Data"), value: String(counts.edited))
+                    LabeledContent(String(localized: "Replies with no observed edit", table: "Data"), value: String(counts.uneditedInsertions))
+                    LabeledContent(String(localized: "Small edits", table: "Data"), value: String(counts.smallEdits))
+                    LabeledContent(String(localized: "Larger rewrites", table: "Data"), value: String(counts.substantialEdits))
+                    LabeledContent(String(localized: "Translation edits", table: "Data"), value: String(counts.translationCorrections))
+                    LabeledContent(String(localized: "Polish edits", table: "Data"), value: String(counts.polishCorrections))
+                    LabeledContent(String(localized: "Days with requests", table: "Data"), value: String(counts.activeDays))
+                    LabeledContent(String(localized: "Dismissed", table: "Data"), value: String(counts.dismissed))
                     if shareUsage && UsageAnalytics.shared.configured {
-                        Button(countsShared ? "Counts submitted" : "Share these three counts") {
+                        Button(countsShared ? String(localized: "Counts submitted", table: "Data") : String(localized: "Share these three counts", table: "Data")) {
                             UsageAnalytics.shared.shareCounts(inserted: counts.inserted, edited: counts.edited,
                                 requests: counts.replyRequests + counts.guidanceRequests + counts.translationRequests)
                             countsShared = true
                         }.disabled(countsShared)
-                        Text("Sends only totals for requests, insertions and observed edits to TelemetryDeck. Delivery requires a connection. No timing or text is included.").font(Quiet.caption)
+                        Text(String(localized: "Sends only totals for requests, insertions and observed edits to TelemetryDeck. Delivery requires a connection. No timing or text is included.", table: "Data")).font(Quiet.caption)
                     }
-                    Button("Reset counts") { updateMetrics { try LocalMetrics.reset() } }
+                    Button(String(localized: "Reset counts", table: "Data")) { updateMetrics { try LocalMetrics.reset() } }
                 }
             } footer: {
-                Text("Timings cover successful suggestions only. Automatic waits start when the keyboard notices a copy, including paste permission. They exclude switching keyboards. Counts and timings stay here unless you tap to share the three totals. No messages, names or send activity are recorded. Turning this off erases the counts.")
+                Text(String(localized: "Timings cover successful suggestions only. Automatic waits start when the keyboard notices a copy, including paste permission. They exclude switching keyboards. Counts and timings stay here unless you tap to share the three totals. No messages, names or send activity are recorded. Turning this off erases the counts.", table: "Data"))
             }
             if hasLegacyData {
                 Section {
-                    Button("Delete older voice data", role: .destructive) { confirmDelete = true }
+                    Button(String(localized: "Delete older voice data", table: "Data"), role: .destructive) { confirmDelete = true }
                 } footer: {
-                    Text("An earlier version kept text when the draft cleared. Those records stay unused and can be removed separately.")
+                    Text(String(localized: "An earlier version kept text when the draft cleared. Those records stay unused and can be removed separately.", table: "Data"))
                 }
             }
             if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
         }
         .scrollContentBackground(.hidden).background(Quiet.paper)
-        .navigationTitle("Privacy and data").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(String(localized: "Privacy and data", table: "Data")).navigationBarTitleDisplayMode(.inline)
         .onAppear {
             updateMetrics {}
             do { hasLegacyData = try VoiceLearning.hasLegacyData() }
             catch { self.error = error.localizedDescription }
         }
-        .confirmationDialog("Delete older voice data from this iPhone?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete older voice data", role: .destructive) {
+        .confirmationDialog(String(localized: "Delete older voice data from this iPhone?", table: "Data"), isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(String(localized: "Delete older voice data", table: "Data"), role: .destructive) {
                 do {
                     try VoiceLearning.forgetLegacyData()
                     hasLegacyData = false
