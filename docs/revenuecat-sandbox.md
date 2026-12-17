@@ -81,7 +81,7 @@ The purchase helper builds only the existing NextBubble identity from a clean co
 With the Apple app’s public SDK key in `NEXTBUBBLE_RC_PUBLIC_KEY` and the following reviewed values in the environment, run from that checkout. Never put a server key in the build. Choose a new output directory outside the checkout.
 
 ```sh
-python3 -I scripts/archive-purchase-qa.py \
+python3 -I scripts/archive-purchase-qa.py --trial-first \
   --revision "$REVIEWED_SHA" --build "$BUILD_NUMBER" --team "$APPLE_TEAM_ID" \
   --service-host "$QA_HOST" --privacy-url "$NOTICE_URL" \
   --monthly-sku "$MONTHLY_SKU" --annual-sku "$ANNUAL_SKU" --output "$NEW_OUTPUT"

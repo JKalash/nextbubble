@@ -4,6 +4,8 @@
 
 ## External beta 297 · e3d59f1
 
+On 17 December 2026 [TestFlight](https://appstoreconnect.apple.com/apps/6846670555/testflight/ios) showed 297 waiting for review for Website Beta. No install or session counts appeared for this build. The separate public beta API was live at `ab87994` in Frankfurt. One GET /ready returned 200 in 276 ms. This checks database readiness only. Verify a first sign-in and first AI request after idle before widening invitations.
+
 The external beta export enables NEXTBUBBLE_BETA_PREVIEW. Testers see the Spain price preview once on reaching Home, or on returning to Home from a previous build. Reopen it from Account → NextBubble Pro. Choose either plan, dismiss with Continue free in TestFlight, and check that relaunch leaves the preview closed. The selected plan is ephemeral. Both plans illustrate one week free, €4.99 monthly or €39.99 yearly, with 33% off twelve monthly payments. Neither the preview nor dismissal changes the beta allowance, starts a subscription or communicates with RevenueCat. The public beta still uses the original hosted sign-in and free limits. Keep this flag out of App Store releases.
 
 Signed IPA SHA-256 `d999e68bffbc1382ec0c503cab14071d371e2f9160224f74887d4f2faf426d49` matched the local receipt. Device install and launch reported 1.0 (297). Both simulator billing isolation checks passed after setting synthetic product IDs and the HTTPS privacy URL on the paired fixtures. The free app and the purchase app each rejected the opposite configuration. Twelve archive checks passed. These checks do not prove Apple sign-in, a storefront transaction, or distribution.
