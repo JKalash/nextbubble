@@ -36,7 +36,7 @@ import XCTest
         let terms = app.descendants(matching: .any)["subscription.offer.terms"].firstMatch
         XCTAssertTrue(terms.waitForExistence(timeout: 4))
         XCTAssertTrue(terms.label.contains(price), terms.label)
-        XCTAssertEqual(terms.label.contains("Free for 2 weeks"), trial)
+        XCTAssertEqual(terms.label.contains("Free for 1 week"), trial)
         XCTAssertTrue(app.buttons[trial ? "Test free trial" : "Test subscription"].exists)
         XCTAssertFalse(app.buttons[trial ? "Test subscription" : "Test free trial"].exists)
         XCTAssertTrue(label("Renews automatically").exists)
@@ -116,7 +116,7 @@ import XCTest
             tap(plan)
             XCTAssertTrue(terms.label.contains(price), terms.label)
             XCTAssertTrue(terms.label.contains("0,00 €"), terms.label)
-            XCTAssertTrue(app.buttons["subscription.offer.buy"].label.contains("14-day"))
+            XCTAssertTrue(app.buttons["subscription.offer.buy"].label.contains("7-day"))
         }
     }
 

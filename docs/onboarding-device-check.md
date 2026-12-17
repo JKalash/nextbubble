@@ -2,6 +2,10 @@
 
 Start with the short pass below. Run the longer checks during the same session if you are signing off a release. Record the build number, commit, iPhone model, iOS version and any step that needed outside instructions. Use an install without previous app preferences. Removing an existing copy can delete local data, and iOS can retain Keychain entries. Use a separate test device or identifier if the current data matters.
 
+## Internal trial-first variant only
+
+Keep the free beta separate. For a signed purchase rehearsal, confirm the build and revision first. Choose a distinctive practice reply. Open plans and sign in. Verify the reply survives dismissal. With an eligible Spanish storefront, both choices offer seven days, show zero due today, and show €4.99 monthly or €39.99 yearly afterward. Annual savings should be 33%. A returning account must see only verified terms. Cancel once, then use an approved sandbox account to purchase and restore. Leave Settings unfinished once and verify subscription management is reachable. Return, enable both switches and open NextBubble in the verification field. Check that declining live AI leaves typing available. Test an expired account without a second purchase. Do not use a production payment account.
+
 ## Short acceptance pass
 
 Use one private hosted TestFlight candidate containing the V2 Maya flow. Builds 284 and 288 predate this flow. Check the build and revision against the operator’s record. If you have an existing installation, use the avatar → **Replay setup** and mark clean-install behavior unverified. Keep an existing personal installation intact. A personal build can exercise the local UI but uses **Connect OpenAI** instead of hosted sign-in and cannot certify the pilot.

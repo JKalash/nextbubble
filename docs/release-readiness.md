@@ -2,6 +2,14 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Purchase candidate 296 · local only
+
+Apple TestFlight showed 1.0 (295) waiting for review for Website Beta. No upload of 296. On 17 December the owner approved €4.99 monthly and €39.99 yearly using Spain as the reference storefront. Both prices and one-week free introductory offers were saved across 175 storefronts from that date with no offer end date. Apple showed one month and one year respectively. English (U.S.) and Spanish (Spain) group and product localizations are saved. Availability and review submission remain off. Check the two subscription levels before submission, since Apple displayed separate levels for the same Pro service. Add actual review screenshots.
+
+RevenueCat confirmed the current default offering update linking the Apple monthly and annual products. The read-only check had confirmed both products on nextbubble_pro and both Apple key configuration flags. Duration fields were null before Apple prices were entered. Recheck after propagation. Rotate the exposed project read key. No credentials in Git.
+
+At 478578e the unsigned simulator app and extensions had stamp 296, with purchase code confined to the app. A separate isolation run passed with dummy identifiers. The later practice flow at 1d42bd9 passed the dedicated sign-in, decline and setup journey after correcting a test launch argument that pinned the welcome screen. No signed export, device purchase or sponsored result verified. The private purchase service, reviewed purchase privacy notice and sandbox webhook remain gates. See [economics](subscriptions.md#spain-unit-economics--17-december-2026).
+
 ## Purchase and free beta separation · 17 December
 
 - Renewal follow-up at `230d1f2` and `602fe97` passed 30 focused PostgreSQL and service checks, 35 hosted account checks and the combined simulator build. Verified concurrent lookup sharing, inactive-account cooldown, wrong customer rejection and consent withdrawal with synthetic data. Apply the [sandbox schema update](revenuecat-sandbox.md#upgrading-an-existing-sandbox) before starting an existing QA deployment. Live accelerated Apple renewal and physical keyboard behavior remain open.

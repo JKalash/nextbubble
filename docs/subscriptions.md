@@ -1,6 +1,6 @@
 # NextBubble Pro · commercial proposal
 
-**Decision for testing, 13 December 2026.** Keep sales closed. No store prices, entitlements, live login credentials or distribution settings changed. Build 284 is the personal app. The hosted pilot, paid sandbox and paid release are distinct.
+**Updated 17 December 2026.** Spain prices and both introductory offers are saved as described below. Keep sales closed. Build 284 is the personal app. The hosted pilot, paid sandbox and paid release are distinct.
 
 ## Purchase UI decision · 17 December
 
@@ -8,7 +8,7 @@ Use RevenueCat for offerings, purchasing, restoring and subscription events. Kee
 
 ## Trial-only hypothesis · 17 December
 
-Compare requiring Pro for ongoing AI against a daily free allowance. Give both groups the same practice opportunity and the same verified offer terms. Offer a 14-day introductory trial on both plans, redeemable once across the group. Verify eligibility on each package. Highlight annual savings against 12 monthly payments only when both current prices are comparable. Round down to the nearest whole percentage. Preserve ordinary typing, setup help, sign-out, deletion and restore even without an entitlement. The [design brief](claude-design-paywall.md) proposes testing the offer after one useful result, before asking for keyboard permissions. The current [QA switch](revenuecat-sandbox.md#optional-subscription-only-rehearsal) tests access and the Account offer only. It does not change the order of onboarding or activate a trial.
+Compare requiring Pro for ongoing AI against a daily free allowance. Give both groups the same practice opportunity and the same verified offer terms. Offer a 7-day introductory trial on both plans, redeemable once across the group. Verify eligibility on each package. Highlight annual savings against 12 monthly payments only when both current prices are comparable. Round down to the nearest whole percentage. Preserve ordinary typing, setup help, sign-out, deletion and restore even without an entitlement. The [design brief](claude-design-paywall.md) proposes testing the offer after one useful result, before asking for keyboard permissions. The current [QA switch](revenuecat-sandbox.md#optional-subscription-only-rehearsal) tests access and the Account offer only. It does not change the order of onboarding or activate a trial.
 
 Decide using day-60 net proceeds less variable service costs per install. Keep a day-35 paid conversion read and compare setup completion, week-one repeat use, refunds, and support complaints about unintended charges. Include people who leave before checkout in the denominator. A high trial conversion rate among a small self-selected group can disguise lower overall revenue. Use comparable cohorts and storefronts. No text collection, new analytics opt-ins, or pricing changes are part of this rehearsal. Keep the free pilot intact while deciding.
 
@@ -25,8 +25,8 @@ Decide using day-60 net proceeds less variable service costs per install. Keep a
 | Plan | Proposed Spain price | Access |
 | --- | --- | --- |
 | Free | €0 | Daily 20 language previews, 5 sets of ideas and 1 second opinion. Keep voice learning optional and available. |
-| Pro monthly | €4.99 per month | Eligible accounts get two weeks free. Otherwise display the current full offer. Higher daily limits. |
-| Pro annual | €39.99 per year | Eligible accounts get two weeks free. Otherwise display the current full offer. Higher daily limits. |
+| Pro monthly | €4.99 per month | Eligible accounts get one week free. Otherwise display the current full offer. Higher daily limits. |
+| Pro annual | €39.99 per year | Eligible accounts get one week free. Otherwise display the current full offer. Higher daily limits. |
 
 Keep both products at the same entitlement level in one group. No Family Sharing for the initial experiment. Use the current Pro defaults of 300 previews, 100 reply sets and 10 deeper reads as an initial ceiling. Measure usage before finalizing. One bilingual copy may use both a preview and a set of replies. Swiping the returned options costs nothing extra. Track the first constraint people hit and accidental consumption from auto-preview. The free **pilot** keeps its existing 40, 10 and 2. Never display “unlimited.”
 
@@ -34,9 +34,9 @@ The annual price saves 33.2% against 12 monthly payments. At €34.99 it saves 4
 
 ## Why this test
 
-The [2026 RevenueCat report](https://www.revenuecat.com/state-of-subscription-apps) gives a median day-35 download-to-paid rate of 10.7% under hard paywalls and 2.1% for freemium. For trials lasting 5–9 days the median trial-to-paid rate is 37.4%, compared with 42.5% for 17–32 days. These are different denominators and observational cohorts. Neither estimates a 14-day NextBubble trial. [RevenueCat’s trial analysis](https://www.revenuecat.com/blog/growth/7-day-trial-subscription-app) includes a 14-day test that attracted more starts but produced fewer buyers.
+The [2026 RevenueCat report](https://www.revenuecat.com/state-of-subscription-apps) gives a median day-35 download-to-paid rate of 10.7% under hard paywalls and 2.1% for freemium. For trials lasting 5–9 days the median trial-to-paid rate is 37.4%, compared with 42.5% for 17–32 days. These are different denominators and observational cohorts. Neither estimates a 7-day NextBubble trial. [RevenueCat’s trial analysis](https://www.revenuecat.com/blog/growth/7-day-trial-subscription-app) includes a 7-day test that attracted more starts but produced fewer buyers.
 
-We want the calendar to include two weekends after setup while keeping the first charge close enough to assess early demand. The first experiment should compare the optional trial with requiring that same trial or payment to continue live AI after the successful sample. Hold timing, prices, trial length and acquisition channels constant. Keep the keyboard and offline tools available. Test duration separately after choosing access. Set cohort size and the smallest worthwhile change from a baseline before testing. Do not select a winner from a handful of friends.
+One week gives a daily user a weekday and weekend opportunity to try the keyboard. This is a hypothesis pending real conversion and retention data. The first experiment should compare the optional trial with requiring that same trial or payment to continue live AI after the successful sample. Hold timing, prices, trial length and acquisition channels constant. Keep the keyboard and offline tools available. Test duration separately after choosing access. Set cohort size and the smallest worthwhile change from a baseline before testing. Do not select a winner from a handful of friends.
 
 Use [the trial calculator](../Evaluation/trials.html) for sensitivity only. Measure total 60-day proceeds after refunds and service costs per assigned new user, including people who never start. Report installation-to-first-use, repeated voluntary use, cancellation, refund, and support problems beside the result. Compare both price plans together. Exclude sandbox, staff and gifted accounts. Use voluntary feedback or approved aggregate instrumentation. Never use keyboard text or inferred sends. Use [the cost calculator](../Evaluation/pilot.html) with real net proceeds, including free traffic and acquisition cost. Keep taxes, fees, provider costs and support in consistent currencies.
 
@@ -60,3 +60,17 @@ The hosted pilot grants higher daily allowances without billing. The server requ
 3. Refresh the allowance on either device. Confirm the date and counts. The server rechecks each reservation. Prior usage, in-flight work, burst limits and global budget still count. Expiry returns the account to free limits without a charge. An administrator can remove expired rows with `DELETE FROM pilot_access WHERE expires_at <= now()`. Deleting the account removes the grant. Recovery requires fresh approval.
 
 No public grant endpoint, purchase token, trial eligibility change or learning consent accompanies this access.
+
+## Spain unit economics · 17 December 2026
+
+At [21% VAT](https://sede.agenciatributaria.gob.es/Sede/iva/calculo-iva-repercutido-clientes/tipos-impositivos-iva.html) and [Apple’s standard first-year 70% proceeds](https://developer.apple.com/app-store/subscriptions/), estimate monthly proceeds as price / 1.21 × 0.70, divided by 12 for yearly. That gives €2.89 monthly or €1.93 per month on yearly. At 85% the estimates are €3.51 and €2.34. Use actual Apple financial reports and exchange rates before budgeting.
+
+| Daily previews / reply sets / guidance | Short messages, USD per 30 days | Longer context, USD per 30 days |
+|---|---:|---:|
+| 30 / 5 / 1 | 0.12 | 0.24 |
+| 100 / 20 / 3 | 0.39 | 0.80 |
+| 300 / 100 / 10 | 1.42 | 2.82 |
+
+Short estimates use the [fictional profile test](../Evaluation/profile-study.md) at $0.055 per thousand previews and the [earlier route comparison](release-readiness.md#why-the-pilot-uses-one-reasoning-request) at $0.179 per thousand reply sets and $1.301 per thousand Terra generations. The latter is a proxy for guidance. Longer-context assumptions are 850 input and 50 output tokens per preview, 1600 and 200 per reply set, 2000 and 300 per guidance request. [Standard rates](https://developers.openai.com/api/docs/pricing/) in USD per million input/output tokens are 0.10/0.50 for Luna and 1/5 for Terra. Include reasoning in output. The scenarios exclude cached discounts and regional premiums. They are neither observed user averages nor worst cases.
+
+At 100/20/3 short requests per day, seven days costs $0.091 per trial or $909 for 10,000 trials. At 25% conversion this adds about $0.36 per first payment across the cohort. Hosting, payment tooling, support, refunds, sponsored practice and failed or repeated requests are additional. Track total provider spend including failed work per paid user and per trial cohort without message content. Do not promise unlimited use.
