@@ -14,13 +14,37 @@ struct PlansIntroduction: View {
 
     let finish: () -> Void
     private enum Stage: String { case welcome, practice, signIn, plans, keyboard, verify, consent }
-    @AppStorage(FirstRun.key("qa.plans.stage")) private var stage = Stage.welcome
+    @AppStorage(FirstRun.key("qa.plans.stage")) private var checkpoint = Stage.welcome
+    // An interrupted checkout loses its requesting account and action. Never
+    // infer a request to load offers from a stored screen (including old builds).
+    @State private var checkout: Stage?
+    @State private var checkoutID = UUID()
+
+    // Old purchase tasks can finish after their view has been dismissed.
+    private func duringCheckout<Value>(_ binding: Binding<Value>, _ id: UUID) -> Binding<Value> {
+        Binding(get: { binding.wrappedValue }, set: { value in
+            if stage == .plans, checkoutID == id { binding.wrappedValue = value }
+        })
+    }
+    private var stage: Stage {
+        get {
+            if let checkout { return checkout }
+            return checkpoint == .plans || checkpoint == .signIn ? .welcome : checkpoint
+        }
+        nonmutating set {
+            if newValue == .plans || newValue == .signIn {
+                checkout = newValue
+            } else {
+                checkout = nil
+                checkpoint = newValue
+            }
+        }
+    }
     @State private var session = LiveSession.current()
     @State private var previous: PlansPractice.Result?
     @State private var learn = false
     @State private var learningOwner: Vault.CaptureContext?
     @State private var learningIssue = false
-    @State private var signedInFromPractice = false
     @State private var restore = false
     @State private var fromWelcome = false
     @State private var explainRestore = false
@@ -45,12 +69,45 @@ struct PlansIntroduction: View {
         finish()
     }
 
+    private func resetForAccountChange(_ fresh: SetupDetection) {
+        checkoutID = UUID()
+        previous = nil
+        learningOwner = nil
+        learn = false
+        learningIssue = false
+        successOffer = nil
+        example = ""
+        issue = nil
+        busy = false
+        checked = false
+        restore = false
+        manage = false
+        explainRestore = false
+        session = LiveSession.current()
+        checks = fresh
+        stage = .welcome
+    }
+
+    private func verifiedLogin(_ guest: Vault.CaptureContext, _ owner: Vault.CaptureContext) {
+        guard stage == .signIn, guest == checks.owner, !guest.hasLogin, owner.hasLogin,
+              owner == (try? Vault.captureContext()) else { return }
+        if previous?.author == guest { previous?.author = owner }
+        checks = SetupDetection.current()
+    }
+
     private func enter(_ restoring: Bool) {
+        let fresh = SetupDetection.current()
+        guard fresh.owner != nil, fresh.owner == checks.owner else {
+            resetForAccountChange(fresh)
+            return
+        }
+        issue = nil
+        checkoutID = UUID()
+        busy = false
         fromWelcome = stage == .welcome
         restore = restoring
         checked = false
         session = LiveSession.current()
-        signedInFromPractice = session == nil && previous?.author == (try? Vault.captureContext())
         stage = session == nil ? .signIn : .plans
     }
 
@@ -61,7 +118,12 @@ struct PlansIntroduction: View {
             case .practice:
                 PlansPractice(previous: $previous, plans: { enter(false) }, setup: { stage = .keyboard }, restore: { enter(true) })
             case .signIn:
-                FirstSignIn(checks: checks, agreement: nil) {
+                FirstSignIn(checks: checks, agreement: nil, onVerifiedLogin: verifiedLogin) {
+                    let fresh = SetupDetection.current()
+                    guard stage == .signIn, fresh.owner != nil, fresh.owner == checks.owner else {
+                        resetForAccountChange(fresh)
+                        return
+                    }
                     session = LiveSession.current()
                     stage = session == nil ? (fromWelcome ? .welcome : .practice) : .plans
                 }
@@ -82,7 +144,9 @@ struct PlansIntroduction: View {
             guard phase == .active else { return }
             while !Task.isCancelled {
                 let fresh = SetupDetection.current(fieldOpened: opened)
-                if checks != fresh { checks = fresh }
+                if fresh.owner != checks.owner {
+                    resetForAccountChange(fresh)
+                } else if checks != fresh { checks = fresh }
                 if stage == .verify && fresh.access && fresh.switched { proceed() }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
@@ -130,11 +194,16 @@ struct PlansIntroduction: View {
             } else if current.account.paid && !current.account.needsPlanRefresh() {
                 success(current.account)
             } else if current.account.proRequired == true && issue == nil {
+                let id = checkoutID
                 ScrollView {
-                    SandboxPlans(current: current, session: $session, busy: $busy, manage: $manage,
+                    SandboxPlans(current: current, session: duringCheckout($session, id),
+                                 busy: duringCheckout($busy, id), manage: duringCheckout($manage, id),
                                  stale: current.account.needsPlanRefresh(), introduction: true,
-                                 restoreOnEntry: restore, onDecline: { stage = fromWelcome ? .welcome : .practice },
-                                 onPurchased: { successOffer = $0 })
+                                 restoreOnEntry: restore, onDecline: {
+                                     if checkoutID == id { stage = fromWelcome ? .welcome : .practice }
+                                 }, onPurchased: {
+                                     if stage == .plans, checkoutID == id { successOffer = $0 }
+                                 })
                 }.padding(22)
             } else {
                 VStack(spacing: 18) {
@@ -150,9 +219,16 @@ struct PlansIntroduction: View {
 
     private func refresh(_ current: LiveSession) async {
         issue = nil
-        do { session = try await StoreAccess.refresh(current) }
-        catch { issue = error.localizedDescription }
-        if !Task.isCancelled { checked = true }
+        let response: Result<LiveSession, Error>
+        do { response = .success(try await StoreAccess.refresh(current)) }
+        catch { response = .failure(error) }
+        guard !Task.isCancelled, stage == .plans, session?.token == current.token,
+              let owner = checks.owner, owner == (try? Vault.captureContext()) else { return }
+        switch response {
+        case .success(let updated): session = updated
+        case .failure(let error): issue = error.localizedDescription
+        }
+        checked = true
     }
 
     private func terms(_ plan: LivePlan) -> String {
@@ -216,8 +292,7 @@ struct PlansIntroduction: View {
     private var practiceSample: DraftStyle? {
         guard let previous, !previous.example, let author = previous.author,
               let learningOwner else { return nil }
-        if author.hasLogin { return author == learningOwner ? previous.style : nil }
-        return signedInFromPractice ? previous.style : nil
+        return author.hasLogin && author == learningOwner ? previous.style : nil
     }
 
     private func advanceToKeyboard() {

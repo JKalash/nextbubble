@@ -6,6 +6,7 @@ import AuthenticationServices
 struct FirstSignIn: View {
     let checks: SetupDetection
     let agreement: Vault.CaptureContext?
+    var onVerifiedLogin: ((Vault.CaptureContext, Vault.CaptureContext) -> Void)? = nil
     let next: () -> Void
     @Environment(PracticeCarry.self) private var carry
     #if NEXTBUBBLE_HOSTED
@@ -136,6 +137,7 @@ struct FirstSignIn: View {
             let current = SetupDetection.current()
             guard let owner = current.owner, current.signedIn, !current.pendingDeletion,
                   LiveSession.current()?.token == session.token else { throw TranslateIssue(LiveService.signIn) }
+            onVerifiedLogin?(guest, owner)
             if approved && current.canOfferAll {
                 try LiveHelpChoice.save(true, for: owner)
                 carry.advance(from: owner, to: LiveSession.current())

@@ -83,7 +83,7 @@ import XCTest
         XCTAssertFalse(label("Free limits apply").exists)
     }
 
-    private func startPractice(active: Bool = false) {
+    private func launchPractice(active: Bool = false) {
         continueAfterFailure = false
         app.launchArguments = ["-firstRun.v2.done", "NO", "-onboardingSetupActive", "NO",
                                "-AppleLanguages", "(en)"]
@@ -95,11 +95,59 @@ import XCTest
         if active { app.launchEnvironment["FIXTURE_ACTIVE_TRIAL"] = "1" }
         app.launch()
         tap("Try a reply")
+    }
+
+    private func startPractice(active: Bool = false) {
+        launchPractice(active: active)
         tap("who else is coming?")
         tap("Write it in Spanish")
         XCTAssertTrue(label("¿Quién más viene?").waitForExistence(timeout: 4))
         tap("See Pro plans")
         tap("first.signIn.apple")
+    }
+
+    func testCheckoutRelaunchRequiresNewRequest() {
+        startPractice()
+        XCTAssertTrue(app.buttons["plan.year"].waitForExistence(timeout: 8))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["See Pro plans"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["plan.year"].exists)
+        tap("See Pro plans")
+        XCTAssertTrue(app.buttons["plan.year"].waitForExistence(timeout: 8))
+    }
+
+    private func writePracticeReply() {
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        launchPractice(active: true)
+        let field = app.descendants(matching: .any)["plans.practice.reply"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("maybe later")
+        tap("Write it in Spanish")
+    }
+
+    func testPracticeLimitPreservesDraftUntilChoosingExample() {
+        app.launchEnvironment["PRACTICE_LIMIT"] = "1"
+        writePracticeReply()
+        XCTAssertTrue(app.staticTexts["practice.unavailable"].waitForExistence(timeout: 8))
+        XCTAssertTrue(label("maybe later").exists)
+        XCTAssertFalse(label("OFFLINE EXAMPLE").exists)
+        tap("Show an offline example")
+        XCTAssertTrue(label("OFFLINE EXAMPLE").waitForExistence(timeout: 4))
+        XCTAssertFalse(label("maybe later").exists)
+    }
+
+    func testPracticeLearningAfterVerifiedLogin() {
+        writePracticeReply()
+        XCTAssertTrue(label("igual luego").waitForExistence(timeout: 8))
+        tap("See Pro plans")
+        tap("first.signIn.apple")
+        let learning = app.switches["plans.learn"].firstMatch
+        XCTAssertTrue(learning.waitForExistence(timeout: 8))
+        XCTAssertFalse(label("Includes the style").exists)
+        learning.tap()
+        XCTAssertTrue(label("Includes the style").waitForExistence(timeout: 4))
     }
 
     func testLearningIsOptionalAndPresetIsExcluded() {

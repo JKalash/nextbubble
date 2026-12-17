@@ -14,6 +14,9 @@ struct PlansPractice: View {
         var author: Vault.CaptureContext? = nil
     }
     @Binding var previous: Result?
+    // Freeze the identity before typing. Polling alone leaves a gap between
+    // an extension invalidating the session and the next setup refresh.
+    @State private var composerOwner = try? Vault.captureContext()
     let plans: () -> Void
     let setup: () -> Void
     let restore: () -> Void
@@ -26,6 +29,7 @@ struct PlansPractice: View {
     @State private var usedPreset = false
     @State private var waiting = false
     @State private var started = false
+    @State private var failed = false
     @State private var result: Rehearsal.Option?
     @State private var sample = false
     @State private var showingOffer = false
@@ -52,7 +56,9 @@ struct PlansPractice: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Spacer(minLength: 0)
                             conversation.padding(14)
-                            if result == nil && !waiting {
+                            if failed {
+                                recovery
+                            } else if result == nil && !waiting {
                                 composer
                             } else if showingOffer {
                                 offer.transition(reduced ? .identity : .move(edge: .bottom))
@@ -70,8 +76,8 @@ struct PlansPractice: View {
         .background(Quiet.chat.ignoresSafeArea())
         .font(Quiet.sans(16)).foregroundStyle(Quiet.ink).buttonStyle(.plain)
         .onAppear {
-            guard result == nil, !waiting else { return }
-            if let previous {
+            guard result == nil, !waiting, !failed else { return }
+            if let previous, previous.example || (previous.author != nil && previous.author == (try? Vault.captureContext())) {
                 spanish = previous.spanish
                 draft = previous.draft
                 sample = previous.example
@@ -114,7 +120,7 @@ struct PlansPractice: View {
             }.foregroundStyle(Quiet.clay).padding(.horizontal, 12).padding(.vertical, 8)
                 .background(Quiet.peach, in: RoundedRectangle(cornerRadius: 14))
                 .padding(.trailing, 48)
-            if waiting || result != nil {
+            if waiting || failed || result != nil {
                 Text(verbatim: draft).padding(.horizontal, 13).padding(.vertical, 9)
                     .background(Quiet.stone, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 4, topTrailingRadius: 18))
                     .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
@@ -160,6 +166,7 @@ struct PlansPractice: View {
                 Group {
                     if sponsored {
                         TextField(t("Your reply", "Tu respuesta"), text: $draft, axis: .vertical)
+                            .accessibilityIdentifier("plans.practice.reply")
                             .focused($focused).lineLimit(1...4).onChange(of: draft) { draft = String(draft.prefix(400)) }
                     } else {
                         Text(draft.isEmpty ? t("Your reply", "Tu respuesta") : draft)
@@ -167,7 +174,8 @@ struct PlansPractice: View {
                 }.padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
                 Button {
-                    guard !used else { showExample(); return }
+                    guard !used, let composerOwner,
+                          composerOwner == (try? Vault.captureContext()) else { return }
                     focused = false
                     used = true
                     if sponsored { waiting = true } else { showExample() }
@@ -180,7 +188,20 @@ struct PlansPractice: View {
         }.padding(12).background(Quiet.paper)
     }
 
+    private var recovery: some View {
+        VStack(spacing: 12) {
+            Text(t("We couldn’t translate your reply. It won’t be sent again.",
+                   "No pudimos traducir tu respuesta. No se volverá a enviar."))
+                .font(Quiet.text).accessibilityIdentifier("practice.unavailable")
+            Button(t("Show an offline example", "Ver un ejemplo sin conexión")) { showExample() }
+                .buttonStyle(FirstButton())
+            Button(t("Set up without Pro", "Configurar sin Pro"), action: setup)
+                .font(Quiet.action).frame(minHeight: 44)
+        }.padding(16).background(Quiet.paper)
+    }
+
     private func showExample() {
+        failed = false
         let pair = examples.first { $0.0 == draft } ?? examples[0]
         withAnimation(animation) {
             waiting = false
@@ -195,14 +216,15 @@ struct PlansPractice: View {
     private func translate() async {
         guard !started else { return }
         started = true
-        guard sponsored, Rehearsal.Route.current() == .sponsored else { showExample(); return }
-        guard let author = try? Vault.captureContext() else { showExample(); return }
+        defer { if result == nil { failed = true; waiting = false } }
+        guard sponsored, Rehearsal.Route.current() == .sponsored,
+              let author = composerOwner, author == (try? Vault.captureContext()) else { return }
         let options = try? await Rehearsal.generate(.translate, scene: "Dinner invitation from a friend",
             language: spanish ? .en : .es, base: spanish ? .es : .en,
             lines: [.init(mine: false, text: question)], draft: draft, cues: [],
             route: .sponsored, owner: author)
-        guard !Task.isCancelled else { waiting = false; return }
-        guard let first = options?.first, (try? Vault.captureContext()) == author else { showExample(); return }
+        guard !Task.isCancelled, let first = options?.first,
+              (try? Vault.captureContext()) == author else { return }
         let canLearn = !usedPreset && !examples.contains { $0.0 == draft } &&
             ClipboardFilter.privateExampleIndices([draft]).isEmpty
         previous = Result(draft: draft, option: first, example: false, spanish: spanish,
