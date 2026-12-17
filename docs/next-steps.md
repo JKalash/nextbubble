@@ -23,7 +23,15 @@ Home shows a single repair when needed. **How you text** holds learning, **Peopl
 
 ## Development candidate
 
-The last tagged personal build predates V2. [Build 288](release-readiness.md#local-build-288), source `282a7729f16b`, is signed and tagged locally as `iphone-build-288`. It adds single-idea practice previews, independent rewrites and draft protection. The app and both extensions carry that revision. The last confirmed install was **284** at `4d84e6540425`. Builds 285 through 287 were superseded before installation. Use one configured hosted candidate for the comprehensive [phone session](onboarding-device-check.md) when available. The personal build can exercise the redesigned experience separately. Public deployment, pricing, trial offers and production translation changes are on hold.
+Personal build **289** from `7c26c68c92e8` was signed, installed and verified running on the paired iPhone. The local tag is `iphone-build-289`. Use it for the first-run experience. It does not contain RevenueCat.
+
+## Payment priority
+
+1. Rehearse the [offer](subscriptions.md) with synthetic eligibility and prices. Verify both plan choices, return from dismissal, restore, pending approval, trial expiry and grace. Block checkout while entitlement status is uncertain.
+2. Check both Apple subscription records in [App Store Connect](https://appstoreconnect.apple.com/apps/6846670555). Resolve the reported missing metadata. Confirm the Apple monthly and annual products are attached to `nextbubble_pro` and the matching packages of `default`. The Test Store entries do not prove this.
+3. Rehearse [sandbox verification](revenuecat-sandbox.md) against private staging, including Apple sign-in, webhook replay, access limits, revocation and account deletion. Validate capacity without simultaneous simulator builds.
+4. Sign a separate internal purchase candidate for `com.jkalash.nextbubble` and run the [phone checklist](onboarding-device-check.md) with eligible and returning accounts. Require explicit approval for external distribution, price changes, trial activation and live billing. Sales stay off.
+
 
 | Phase | Implemented across the relevant targets | Remaining decision or verification |
 | --- | --- | --- |
