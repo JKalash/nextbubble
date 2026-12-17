@@ -73,13 +73,13 @@ test('no redirects, sensitive diagnostics, invalid targets, unbounded payloads o
     new Response(config.apiKey),new Error(customer),new Response(null,{status:403})]) {
     await assert.rejects(mock(response).erase(customer,false),unavailable)
   }
-  const {erase,calls,slots}=mock(new Response(null,{status:429,headers:{'retry-after':'90'}}))
+  const {erase,calls,slots}=mock(new Response(null,{status:429,headers:{'retry-after':'90','revenuecat-rate-limit-current-limit':'60'}}))
   await assert.rejects(erase('../other',false),unavailable)
   await assert.rejects(erase(customer,undefined),unavailable)
   await assert.rejects(erase(customer,false,AbortSignal.abort()),unavailable)
   assert.equal(calls.length,0)
   await assert.rejects(erase(customer,false),unavailable)
-  assert.deepEqual(slots,[['customer','required'],['customer','90']])
+  assert.deepEqual(slots,[['customer','required'],['customer','90','60']])
   const budget={reserve:()=>{},pause:()=>{}}
   assert.throws(()=>erasureProvider(config,()=>{}))
   assert.throws(()=>erasureProvider({...config,apiKey:'appl_invalid'},()=>{},budget))

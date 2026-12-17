@@ -94,10 +94,14 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
     counters={}
     return snapshot
   }
-  let confirmed=0, until=0, probing
+  let confirmed=480, until=0, probing
+  // Only successful observations can authorize an increase. Expiry, an
+  // absent header or a throttle must never raise a known lower limit.
+  const fallbackRate=()=>Math.min(480,confirmed)
+  const parseLimit=header=>typeof header==='string' && /^[1-9][0-9]{0,7}$/.test(header) ? Number(header) : null
   function observe(domain,header) {
     if (domain!=='customer') return
-    const rate=typeof header==='string' && /^[1-9][0-9]{0,7}$/.test(header) ? Number(header) : null
+    const rate=parseLimit(header)
     if (rate===null) {
       counters.rc_limit_unknown=(counters.rc_limit_unknown??0)+1
     } else {
@@ -106,7 +110,7 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
       counters.rc_limit_max_rpm=Math.max(counters.rc_limit_max_rpm??rate,rate)
       counters.rc_ceiling_rpm=customerCeiling
     }
-    confirm(rate??480)
+    confirm(rate??fallbackRate())
   }
   function confirm(rate) {
     confirmed=rate
@@ -137,7 +141,7 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
           })
         }
       }
-      const rate=Math.min(customerCeiling,now()<until ? confirmed : 480)
+      const rate=Math.min(customerCeiling,now()<until ? confirmed : fallbackRate())
       const customer=customerWindow(rate,priority)
       spacing=customer.spacing
       burst=customer.burst
@@ -166,10 +170,10 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
     check(rowCount===1)
   }
 
-  async function pause(domain, value) {
+  async function pause(domain, value, limit) {
     if (domain==='customer') {
       counters.rc_customer_429=(counters.rc_customer_429??0)+1
-      confirm(480)
+      confirm(Math.min(fallbackRate(),parseLimit(limit)??480))
     }
     // RevenueCat specifies seconds. Never discard an existing longer pause.
     const seconds=/^[0-9]{1,6}$/.test(value) && Number(value)>0 ? Number(value) : 60
@@ -209,7 +213,8 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
     const response = await request(url, {redirect:'error', signal,
       headers:{authorization:'Bearer '+apiKey, accept:'application/json'}})
     if (response.status===429) {
-      try { await budget?.pause(domain,response.headers.get('retry-after')) }
+      try { await budget?.pause(domain,response.headers.get('retry-after'),
+        response.headers.get('revenuecat-rate-limit-current-limit')) }
       finally { await response.body?.cancel() }
       throw new Error('RevenueCat rate limited')
     }

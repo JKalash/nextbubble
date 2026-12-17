@@ -153,7 +153,7 @@ test('increased capacity requires operator and recent customer endpoint confirma
   assert.equal(await reserve(),600)
   for(const value of [null,'','12.3','12000, 12000','0','-1']) {
     budget.observe('customer',value)
-    assert.equal(await reserve(),150)
+    assert.equal(await reserve(),600)
   }
   const read=revenueCatProvider(config,async()=>Response.json(list([]),{headers:{
     'RevenueCat-Rate-Limit-Current-Limit':'18000'}}),budget)
@@ -161,6 +161,38 @@ test('increased capacity requires operator and recent customer endpoint confirma
   assert.equal(await reserve(),4)
   await budget.reserve('catalogue','required')
   assert.deepEqual(calls.pop(),['catalogue',1250,3750])
+})
+
+test('a missing limit or throttle never speeds up a worker after a lower customer limit',async()=>{
+  let now=0
+  const slots=[]
+  const budget=providerBudget({query:async(sql,values)=>{
+    slots.push(values)
+    return {rowCount:1}
+  }},480,()=>now)
+  const spacing=async()=>{
+    await budget.reserve('customer','required')
+    return slots.pop()[1]
+  }
+  budget.observe('customer','120')
+  assert.equal(await spacing(),600)
+  now+=60001
+  assert.equal(await spacing(),600)
+  budget.observe('customer',null)
+  assert.equal(await spacing(),600)
+  for(const [limit,expected] of [['60',1200],['480',1200],[null,1200]]) {
+    const headers={'Retry-After':'90'}
+    if(limit) headers['RevenueCat-Rate-Limit-Current-Limit']=limit
+    const read=revenueCatProvider(config,async()=>new Response(null,{status:429,headers}),budget)
+    await assert.rejects(read(customer),unavailable)
+    assert.deepEqual(slots.pop(),['customer',90])
+    now+=90001
+    assert.equal(await spacing(),expected)
+  }
+  budget.observe('customer','240')
+  assert.equal(await spacing(),300)
+  budget.observe('customer','12000')
+  assert.equal(await spacing(),150)
 })
 
 test('Cold customers share only product metadata and retain independent cancellation and access',async()=>{

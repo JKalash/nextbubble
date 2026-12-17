@@ -35,7 +35,8 @@ export function erasureProvider({projectID,apiKey,customerCeiling},request,budge
     if ((response.status!==200 && !(allowMissing && response.status===404)) ||
         Number(response.headers.get('content-length'))>limit) {
       try {
-        if (response.status===429) await budget.pause('customer',response.headers.get('retry-after'))
+        if (response.status===429) await budget.pause('customer',response.headers.get('retry-after'),
+          response.headers.get('revenuecat-rate-limit-current-limit'))
       } finally { await response.body?.cancel() }
       throw Error('RevenueCat unavailable')
     }
