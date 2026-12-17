@@ -290,7 +290,7 @@ final class KeyboardState: ObservableObject {
             }
             // Preview the same deterministic correction that Space will apply.
             var probe = self.correction
-            if let change = probe.key(" ",at:field), word.hasSuffix(change.remove) {
+            if let change = probe.key(" ", at: field, language: self.preferences.primary), word.hasSuffix(change.remove) {
                 offer(String(word.dropLast(change.remove.count)) + change.insert.trimmingCharacters(in:.whitespaces))
             }
             let preferred = self.chatLanguage ?? self.preferences.primary
@@ -422,7 +422,7 @@ final class KeyboardState: ObservableObject {
     func type(_ text: String) {
         guard !enqueueDuringCorrection(.type(text)), let proxy = owner?.textDocumentProxy else { return }
         let current = keyContext(proxy)
-        if let change = correction.key(text, at: current), let current {
+        if let change = correction.key(text, at: current, language: preferences.primary), let current {
             applyKeyChange(change, to: current, proxy: proxy, fallback: .type(text))
             return
         }
@@ -2447,7 +2447,20 @@ final class KeyboardState: ObservableObject {
         guard isVisible, profileIsCurrent() else { return }
         refreshStyleGrant()
         let current = (try? Vault.load()) ?? Preferences()
-        if current != preferences { preferences = current }
+        if current.primary != preferences.primary || current.partner != preferences.partner {
+            // Invalidate the old language's work, including any result still
+            // streaming or waiting behind a paste prompt. Leave the host text
+            // and any unconsumed shared screenshot untouched.
+            profileRevision &+= 1
+            close()
+            clearAssist()
+            correction = .init()
+            clipboardNotice = nil
+            preferences = current
+            sync()
+        } else if current != preferences {
+            preferences = current
+        }
         if !current.suggestsRepliesAutomatically {
             clipboardNotice = nil
             automaticPastePaused = false
