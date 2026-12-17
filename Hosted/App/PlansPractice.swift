@@ -62,11 +62,11 @@ struct PlansPractice: View {
     }
     private var examples: [(String, String)] {
         let english = ["can’t sat, maybe sunday?", "yes!! what time?", "who else is coming?"]
+        let spanish = ["el sábado no puedo, quizá el domingo?", "sí!! a qué hora?", "quién más viene?"]
         let replies: [String]
         switch primary {
-        case .en:
-            return Array(zip(english, ["No puedo el sábado, ¿quizá el domingo?", "¡Sí! ¿A qué hora?", "¿Quién más viene?"]))
-        case .es: replies = ["el sábado no puedo, el domingo?", "sí!! a qué hora?", "quién más viene?"]
+        case .en: return Array(zip(english, spanish))
+        case .es: replies = spanish
         case .de: replies = ["samstag kann ich nicht, vllt sonntag?", "ja!! um wie viel uhr?", "wer kommt noch?"]
         case .fr: replies = ["samedi je peux pas, dimanche peut-être ?", "oui !! à quelle heure ?", "qui d’autre vient ?"]
         case .it: replies = ["sabato non posso, magari domenica?", "sì!! a che ora?", "chi altro viene?"]

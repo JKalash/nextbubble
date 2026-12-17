@@ -4,6 +4,12 @@
 
 ## Local changes after 298
 
+Local code for the next free beta includes the practice changes at `6752698`. All three simulator journeys passed for editing an affirmative answer, declining Saturday and changing “maybe” to “maybe not” while a suggestion was visible. The old suggestion disappeared before the edited message was sent. The six-language checks cover short answers and qualified replies. These are scripted examples, so this evidence says nothing about model fidelity.
+
+The internal purchase flow at `773dec2` checks the draft before starting sponsored translation. Tests used fixtures for the code warning and the 400-character limit. The real App Attest and provider journey still needs a configured device. The keyboard retry fix at `e2dcba3` also postdates the signed build.
+
+The offline purchase demo now uses the same conversational English and Spanish pairs in both directions. Two simulator tests passed on this revision. One verified the tentative Sunday alternative from Spanish to English. The other verified that the casual Spanish question survived simulated sign-in and dismissal of the offer. This only changes local examples. The production translator is unchanged.
+
 The signed 298 export predates the subscription-management fix at `9b3a680`. Two simulator tests passed with synthetic accounts. They covered switching from trial wording to nonrenewal on setup and retaining practice through sign-in and offer dismissal. Neither touched an Apple purchase. Use a new internal build to check the actual sheet and provider propagation.
 
 The local service changes at `120ca6a`, `db70fe8` and `950567d` bound the wait for a single refill, allow Account to display unexpired proof during a background check and count interrupted assist requests. The [repeated session measurements](revenuecat-sandbox.md#repeated-paid-sessions) show why daily subscriber totals alone cannot establish capacity. Use the deployed request counts and the approved vendor limit before setting a paid cohort size. These checks do not authorize deployment or sales.

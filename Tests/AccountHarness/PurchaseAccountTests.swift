@@ -97,6 +97,13 @@ import XCTest
         tap(start)
     }
 
+    func testSpanishOfflinePracticeKeepsSundayTentative() {
+        launchPractice(language: "es", start: "Probar una respuesta")
+        tap("el sábado no puedo, quizá el domingo?")
+        tap("Escribir en inglés")
+        XCTAssertTrue(label("can’t sat, maybe sunday?").waitForExistence(timeout: 5))
+    }
+
     func testFrenchPracticeAndTrialTerms() {
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
         app.launchEnvironment["FIXTURE_FRENCH_PRACTICE"] = "1"
@@ -120,7 +127,7 @@ import XCTest
         launchPractice(active: active)
         tap("who else is coming?")
         tap("Write it in Spanish")
-        XCTAssertTrue(label("¿Quién más viene?").waitForExistence(timeout: 4))
+        XCTAssertTrue(label("quién más viene?").waitForExistence(timeout: 4))
         tap("See Pro plans")
         tap("first.signIn.apple")
     }
@@ -247,7 +254,7 @@ import XCTest
         startPractice()
         XCTAssertTrue(app.buttons["plan.year"].waitForExistence(timeout: 8))
         tap("subscription.offer.decline")
-        XCTAssertTrue(label("¿Quién más viene?").waitForExistence(timeout: 5))
+        XCTAssertTrue(label("quién más viene?").waitForExistence(timeout: 5))
         tap("Set up without Pro")
         XCTAssertTrue(label("Add the keyboard.").waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["subscription.offer.buy"].exists)
