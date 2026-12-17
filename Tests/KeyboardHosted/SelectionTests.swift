@@ -1,4 +1,3 @@
-#if !NEXTBUBBLE_HOSTED
 import XCTest
 import UIKit
 @testable import KeyboardHost
@@ -59,6 +58,63 @@ import UIKit
     override var needsInputModeSwitchKey: Bool { false }
 }
 
+#if NEXTBUBBLE_HOSTED
+final class HostedAutomaticAccessTests: XCTestCase {
+    @MainActor func testInactivePlanSkipsPrivateCopyAndSelectionButKeepsTypingAndPractice() async throws {
+        let board = UIPasteboard.withUniqueName()
+        let marker = "lastAutomaticPasteboardVersion"
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: marker)
+        defaults.removeObject(forKey: marker)
+        defer { defaults.set(previous, forKey: marker); UIPasteboard.remove(withName: board.name) }
+        let zero = Allowance(reply: 0, guidance: 0, translation: 0)
+        let account = LiveAccount(accountID: UUID(), paid: false, productID: nil, remaining: zero,
+                                  cap: zero, plus: zero, expires: Date().addingTimeInterval(60), reset: Date(),
+                                  billingCustomerID: UUID(), proRequired: true)
+        var login = LiveSession(token: UUID().uuidString, account: account, host: Vault.host, consent: true)
+        try login.save()
+        defer { try? login.remove() }
+        var prefs = Preferences(preferredLanguages: ["en", "es"])
+        prefs.setAutomaticReplies(true, pasteboardVersion: board.changeCount)
+        prefs.automaticSelections = true
+        try Vault.save(prefs)
+        XCTAssertTrue(prefs.liveRepliesAvailable)
+        XCTAssertFalse(prefs.automaticHelpAvailable)
+        let host = SelectionHost()
+        let state = KeyboardState(pasteboard: board) { settings in
+            XCTFail("No AI request should start")
+            return AIClient(settings: settings)
+        }
+        state.owner = host
+        state.appear()
+        defer { state.disappear() }
+        board.string = "New private copy"
+        state.openClipboardIfEnabled { _ in XCTFail("Inactive account read the clipboard"); return nil }
+        XCTAssertEqual(defaults.integer(forKey: marker), board.changeCount)
+        XCTAssertNil(state.latestIncoming)
+
+        let sample = KeyboardPracticeSample.cinema
+        board.setItems([["public.utf8-plain-text": sample.message, KeyboardPracticeSample.marker: Data(sample.rawValue.utf8)]])
+        state.openClipboardIfEnabled()
+        XCTAssertEqual(state.chat.practice, sample)
+        state.dismissSuggestions()
+        state.type("hello")
+        XCTAssertEqual(host.proxy.field.text, "hello")
+
+        login.account.billingVerificationPending = true
+        try login.update()
+        XCTAssertTrue(prefs.automaticHelpAvailable, "A pending renewal can still be checked")
+        host.proxy.select("¿Vamos al cine mañana?")
+        state.sync()
+        XCTAssertNotNil(state.highlight)
+        login.account.billingVerificationPending = nil
+        try login.update()
+        try await Task.sleep(for: .milliseconds(800))
+        XCTAssertFalse(state.showsInlineReplies)
+        XCTAssertNil(state.latestIncoming)
+    }
+}
+#else
 private final class SelectionAI: URLProtocol {
     static let lock = NSLock()
     static var requests: [String] = []

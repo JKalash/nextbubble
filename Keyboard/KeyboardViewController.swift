@@ -930,6 +930,12 @@ final class KeyboardState: ObservableObject {
             chat.rehearse(sample)
             return
         }
+        // A tagged sample is always local. A real copy may have lost access
+        // while the host was changing focus or confirming the paste.
+        guard !automatically || preferences.automaticHelpAvailable else {
+            clearAssist()
+            return
+        }
         practiceField = nil
         contextStarted = Date()
         confirmedChat = nil
@@ -1045,7 +1051,7 @@ final class KeyboardState: ObservableObject {
         let item = Highlight(field:field, mixed:mixed, detected:language, target:target, allowed:allowed)
         highlight = item
         guard allowed, let language, language != preferences.primary,
-              preferences.automaticSelections == true, preferences.liveRepliesAvailable else { return }
+              preferences.automaticSelections == true, preferences.automaticHelpAvailable else { return }
         // Selection handles fire many intermediate updates. Wait for a stable selection.
         draftJob = Task { [weak self] in
             try? await Task.sleep(for:.milliseconds(650))
@@ -1089,7 +1095,7 @@ final class KeyboardState: ObservableObject {
         refreshCapture(force:true)
         guard !hasWaitingCapture, highlight?.id == item.id,
               let settings = try? Vault.load(), settings.primary == preferences.primary,
-              !automatic || settings.automaticSelections == true else { return false }
+              !automatic || (settings.automaticSelections == true && settings.automaticHelpAvailable) else { return false }
         preferences = settings
         guard settings.liveRepliesAvailable else {
             if !automatic { outgoing.error = AIClient.connectionHint }
@@ -1253,7 +1259,7 @@ final class KeyboardState: ObservableObject {
             try? await Task.sleep(for: .milliseconds(550))
             guard let self, !Task.isCancelled, self.profileIsCurrent(), !self.editing,
                   !self.reviewing, !self.showsInlineReplies, !self.hasWaitingCapture,
-                  self.canPrepareDraft(context), self.capture() == context,
+                  expected.automaticHelpAvailable, self.canPrepareDraft(context), self.capture() == context,
                   self.draftAnchor == context, self.chatLanguage == target,
                   !self.expireContext(verifySaved: true) else { return }
             let draft = context.source
@@ -1266,7 +1272,7 @@ final class KeyboardState: ObservableObject {
                     return
                 }
                 let settings = try Vault.load()
-                guard settings == expected, settings.suggestsRepliesAutomatically, settings.liveRepliesAvailable,
+                guard settings == expected, settings.suggestsRepliesAutomatically, settings.automaticHelpAvailable,
                       !self.readingClipboard, !self.hasUnprocessedCopy,
                       let direction = settings.automaticDraftDirection(for: draft, chatLanguage: target) else { return }
                 self.outgoing.translateOnly(draft, origin: .writing, with: settings,
@@ -1381,7 +1387,7 @@ final class KeyboardState: ObservableObject {
         replyInput = message
         replyAnchorText = message
         guard begin(pasted: true) != nil else { return }
-        guard !automatically || preferences.suggestsRepliesAutomatically else {
+        guard !automatically || (preferences.suggestsRepliesAutomatically && preferences.automaticHelpAvailable) else {
             showsInlineReplies = false
             return
         }
@@ -1505,7 +1511,7 @@ final class KeyboardState: ObservableObject {
     private func automaticCaptureAllowed(_ screen: ChatCapture) -> Bool {
         guard screen.canSuggestAutomatically, screen.isFresh(), selectionFieldAllowed(),
               owner?.hasFullAccess == true, let prefs = try? Vault.load(),
-              prefs.suggestsRepliesAutomatically, prefs.liveRepliesAvailable,
+              prefs.suggestsRepliesAutomatically, prefs.automaticHelpAvailable,
               let optIn = prefs.automaticScreenshotsSince else { return false }
         return screen.capturedAt >= optIn
     }
@@ -2506,10 +2512,7 @@ final class KeyboardState: ObservableObject {
             return
         }
         let practice = board.contains(pasteboardTypes: [KeyboardPracticeSample.marker])
-        guard practice || preferences.liveRepliesAvailable else {
-            skipCopy(version, notice: AIClient.connectionHint)
-            return
-        }
+        guard practice || canReadAutomaticCopy(version) else { return }
         // The system paste prompt can run the event loop and re-enter the timer.
         guard copyStillCurrent(version) else { return }
         readingClipboard = true
@@ -2520,7 +2523,8 @@ final class KeyboardState: ObservableObject {
               board.changeCount == version, !hasWaitingCapture, captureReview == nil else { return }
         refreshPreferences()
         guard revision == profileRevision, preferences.suggestsRepliesAutomatically, preferences.clipboardOptInChangeCount == baseline,
-              practice || preferences.liveRepliesAvailable, copyStillCurrent(version) else { return }
+              copyStillCurrent(version) else { return }
+        guard practice || canReadAutomaticCopy(version) else { return }
         guard let value else {
             if practice { KeyboardSetupCheck.invalidateAutomaticSample() }
             skipCopy(version, notice: String(localized: "Can’t read this copy. Tap Paste or allow paste in Settings."))
@@ -2541,6 +2545,19 @@ final class KeyboardState: ObservableObject {
     }
 
     private static let clipboardVersionKey = "lastAutomaticPasteboardVersion"
+
+    // Check on both sides of the system paste prompt. Mark blocked copies
+    // handled so restoring access cannot upload text copied while inactive.
+    private func canReadAutomaticCopy(_ version: Int) -> Bool {
+        guard preferences.automaticHelpAvailable else {
+            let notice = preferences.liveRepliesAvailable
+                ? NSLocalizedString("Check AI access in NextBubble.", tableName: "Shared", comment: "")
+                : AIClient.connectionHint
+            skipCopy(version, notice: notice)
+            return false
+        }
+        return true
+    }
 
     private func skipCopy(_ version: Int, notice: String) {
         markClipboardHandled(version: version)
