@@ -100,6 +100,8 @@ def verify_apple(project, secret, connect=http.client.HTTPSConnection):
                    and r.get("is_current") is True, "Check that default is the current offering.")
     packages = items("offerings/" + offering["id"] + "/packages")
     issues = []
+    # Only emit non-secret deployment settings after validating the whole mapping.
+    mapping = {"PROJECT_ID": project, "APP_ID": app["id"], "ENTITLEMENT_ID": entitlement["id"]}
     ids = set()
     for package, suffix, periods in [("$rc_monthly", "monthly", ("P1M",)),
                                      ("$rc_annual", "yearly", ("P1Y", "P12M"))]:
@@ -115,6 +117,9 @@ def verify_apple(project, secret, connect=http.client.HTTPSConnection):
         if product["id"] in ids:
             raise CheckError("Duplicate Apple product identity for " + sku)
         ids.add(product["id"])
+        plan = "MONTHLY" if suffix == "monthly" else "ANNUAL"
+        mapping[plan + "_PRODUCT_ID"] = product["id"]
+        mapping[plan + "_SKU"] = sku
         slot = one(packages, "package", lambda r: r.get("lookup_key") == package,
                    "Missing or ambiguous package in default offering " + package)
         links = items("packages/" + slot["id"] + "/products")
@@ -130,8 +135,15 @@ def verify_apple(project, secret, connect=http.client.HTTPSConnection):
         linked = apple[0]["product"]
         if linked.get("id") != product["id"] or linked.get("store_identifier") != sku or linked.get("state", "active") != "active":
             issues.append("Package and entitlement products differ for " + package)
+    for field, identifier in mapping.items():
+        if field.endswith("_SKU"):
+            continue
+        prefix = {"PROJECT_ID": "proj", "APP_ID": "app", "ENTITLEMENT_ID": "entl"}.get(field, "prod")
+        if not re.fullmatch(prefix + r"[A-Za-z0-9]{4,80}", identifier):
+            issues.append("Unexpected identifier for " + field)
     if issues:
         raise CheckError("\n".join(issues))
+    return {"REVENUECAT_" + field: value for field, value in mapping.items()}
 
 
 def main():
@@ -145,8 +157,9 @@ def main():
         warnings.simplefilter("error", getpass.GetPassWarning)
         key = getpass.getpass("QA V2 project secret (hidden): ").strip()
     if sys.argv[1:] == ["--apple"]:
-        verify_apple(project, key)
+        settings = verify_apple(project, key)
         print("Both Apple products match nextbubble_pro and default. Key flags are set.")
+        print("\n".join(f"{name}={value}" for name, value in settings.items()))
         print("Apple metadata, key validity, targeting, trial eligibility and purchases remain unverified.")
         return
     rows = catalogue(project, key)

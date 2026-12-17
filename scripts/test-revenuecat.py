@@ -67,7 +67,7 @@ class CatalogueChecks(unittest.TestCase):
 
     def test_apple_mappings(self):
         bundle = "com.jkalash.nextbubble"
-        app = dict(object="app", id="appios", project_id=project, type="app_store",
+        app = dict(object="app", id="appios1", project_id=project, type="app_store",
                    app_store=dict(bundle_id=bundle, app_store_connect_api_key_configured=True,
                                   subscription_key_configured=True))
         def item(period, suffix):
@@ -77,8 +77,8 @@ class CatalogueChecks(unittest.TestCase):
         def link(product):
             return dict(product=product, eligibility_criteria="all")
         test_store = link(dict(month, app_id="apptest"))
-        data = {"apps": [app], "entitlements": [dict(object="entitlement", id="entl1", lookup_key="nextbubble_pro")],
-                "entitlements/entl1/products": [month, year],
+        data = {"apps": [app], "entitlements": [dict(object="entitlement", id="entl1234", lookup_key="nextbubble_pro")],
+                "entitlements/entl1234/products": [month, year],
                 "offerings": [dict(object="offering", id="ofrng1", lookup_key="default", is_current=True)],
                 "offerings/ofrng1/packages": [dict(object="package", id="pkg"+k, lookup_key="$rc_"+k)
                                              for k in ("monthly", "annual")],
@@ -90,21 +90,26 @@ class CatalogueChecks(unittest.TestCase):
                 self.assertEqual((p, key), (project, secret))
                 return dict(object="list", items=overrides.get(path, data[path]))
             with patch.dict(module["verify_apple"].__globals__, get_items=get):
-                module["verify_apple"](project, secret)
+                return module["verify_apple"](project, secret)
 
-        verify()
+        self.assertEqual(verify(), {
+            "REVENUECAT_PROJECT_ID": project, "REVENUECAT_APP_ID": "appios1",
+            "REVENUECAT_ENTITLEMENT_ID": "entl1234",
+            "REVENUECAT_MONTHLY_PRODUCT_ID": "prodmonthly", "REVENUECAT_ANNUAL_PRODUCT_ID": "prodyearly",
+            "REVENUECAT_MONTHLY_SKU": bundle + ".pro.monthly", "REVENUECAT_ANNUAL_SKU": bundle + ".pro.yearly"
+        })
         # Missing Apple duration metadata must not mask missing package links.
         with self.assertRaises(CheckError) as error:
-            verify(**{"entitlements/entl1/products": [dict(m, subscription={"duration": None}) for m in (month, year)],
+            verify(**{"entitlements/entl1234/products": [dict(m, subscription={"duration": None}) for m in (month, year)],
                       "packages/pkgmonthly/products": [test_store], "packages/pkgannual/products": []})
         self.assertEqual(str(error.exception).count("no duration"), 2)
         for package in ("$rc_monthly", "$rc_annual"):
             self.assertIn(package + ": attach", str(error.exception))
         with self.assertRaisesRegex(CheckError, "unexpected subscription period"):
-            verify(**{"entitlements/entl1/products": [dict(month, subscription={"duration": "P1Y"}), year]})
+            verify(**{"entitlements/entl1234/products": [dict(month, subscription={"duration": "P1Y"}), year]})
         for change in [{"apps": [dict(app, type="test_store")]},
                        {"apps": [dict(app, app_store=dict(app["app_store"], subscription_key_configured=False))]},
-                       {"entitlements/entl1/products": [month]},
+                       {"entitlements/entl1234/products": [month]},
                        {"offerings": [dict(data["offerings"][0], is_current=False)]},
                        {"offerings/ofrng1/packages": [dict(object="package", id="../customers", lookup_key="$rc_monthly")]},
                        {"packages/pkgmonthly/products": [test_store]},
