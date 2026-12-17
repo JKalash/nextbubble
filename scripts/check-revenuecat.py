@@ -99,6 +99,7 @@ def verify_apple(project, secret, connect=http.client.HTTPSConnection):
     offering = one(items("offerings"), "offering", lambda r: r.get("lookup_key") == "default"
                    and r.get("is_current") is True, "Check that default is the current offering.")
     packages = items("offerings/" + offering["id"] + "/packages")
+    issues = []
     ids = set()
     for package, suffix, periods in [("$rc_monthly", "monthly", ("P1M",)),
                                      ("$rc_annual", "yearly", ("P1Y", "P12M"))]:
@@ -106,18 +107,31 @@ def verify_apple(project, secret, connect=http.client.HTTPSConnection):
         product = one(grants, "product", lambda r: r.get("app_id") == app["id"]
                       and r.get("type") == "subscription" and r.get("store_identifier") == sku,
                       "Check the Apple product attached to nextbubble_pro for " + sku)
-        if (product.get("subscription") or {}).get("duration") not in periods or product["id"] in ids:
-            raise CheckError("Check subscription duration and product identity for " + sku)
+        duration = (product.get("subscription") or {}).get("duration")
+        if duration is None:
+            issues.append(sku + ": RevenueCat has no duration. Verify the period in Apple and StoreKit.")
+        elif duration not in periods:
+            issues.append(sku + ": unexpected subscription period.")
+        if product["id"] in ids:
+            raise CheckError("Duplicate Apple product identity for " + sku)
         ids.add(product["id"])
         slot = one(packages, "package", lambda r: r.get("lookup_key") == package,
                    "Missing or ambiguous package in default offering " + package)
         links = items("packages/" + slot["id"] + "/products")
+        if any(not isinstance(link.get("product"), dict) for link in links):
+            raise CheckError("Malformed package product in " + package)
         apple = [link for link in links if link["product"].get("app_id") == app["id"]]
+        if not apple:
+            issues.append(package + ": attach " + sku + " in the default offering.")
+            continue
         if len(apple) != 1 or apple[0].get("eligibility_criteria") != "all":
-            raise CheckError("Check the Apple product in " + package)
+            issues.append("Check the Apple product in " + package)
+            continue
         linked = apple[0]["product"]
         if linked.get("id") != product["id"] or linked.get("store_identifier") != sku or linked.get("state", "active") != "active":
-            raise CheckError("Package and entitlement products differ for " + package)
+            issues.append("Package and entitlement products differ for " + package)
+    if issues:
+        raise CheckError("\n".join(issues))
 
 
 def main():

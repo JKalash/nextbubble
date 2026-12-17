@@ -93,6 +93,15 @@ class CatalogueChecks(unittest.TestCase):
                 module["verify_apple"](project, secret)
 
         verify()
+        # Missing Apple duration metadata must not mask missing package links.
+        with self.assertRaises(CheckError) as error:
+            verify(**{"entitlements/entl1/products": [dict(m, subscription={"duration": None}) for m in (month, year)],
+                      "packages/pkgmonthly/products": [test_store], "packages/pkgannual/products": []})
+        self.assertEqual(str(error.exception).count("no duration"), 2)
+        for package in ("$rc_monthly", "$rc_annual"):
+            self.assertIn(package + ": attach", str(error.exception))
+        with self.assertRaisesRegex(CheckError, "unexpected subscription period"):
+            verify(**{"entitlements/entl1/products": [dict(month, subscription={"duration": "P1Y"}), year]})
         for change in [{"apps": [dict(app, type="test_store")]},
                        {"apps": [dict(app, app_store=dict(app["app_store"], subscription_key_configured=False))]},
                        {"entitlements/entl1/products": [month]},
