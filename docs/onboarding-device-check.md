@@ -95,3 +95,16 @@ GUIDED_SETUP=1 bash scripts/check-installed-keyboard.sh
 ```
 
 The first two runs use fixtures. The third creates and removes an iPhone 18 Pro Max simulator on iOS 27.2. It enables the installed keyboard and Full Access, checks the private Maya field, switches keyboards during live help and types with the extension. It rejects the tagged copy as external proof, reads `popcorn` from a test app, resumes without claiming permanent permission and checks a real share extension handoff with a fictional image. Verify omitted details stay out of keyboard review. None of these runs proves a physical screenshot, pinned Favorites, permanent paste permission, production App Attest or Apple sign-in.
+
+## Bilingual first run
+
+Use an isolated profile for each row. Interface labels follow the iOS app language. “Explain messages in” controls practice and explanations. The conversation controls the reply language. Never use country or the active keyboard to infer which language someone understands.
+
+| Phone and preference | Verify |
+| --- | --- |
+| Español (España), Automatic | Start with “Veamos cómo escribes tú”. Maya opens with “vale no te enfades”. In Lucía’s exercise, the question appears in English, with its Spanish meaning. Only “Yes, perfect. See you!” goes into the draft. |
+| English, Spanish second, region Spain | Keep English controls. Choose Español below Start. Maya opens in Spanish. Check Account after sign-in and relaunch. Return to Automatic and check that the next practice follows iOS. |
+| French, German, Italian or Portuguese | Check labels on Welcome, a Maya exchange, setup, Account, the keyboard and screenshot review. Check wrapping at the largest text size you normally use. |
+| Spanish reader, fictional English and French chats | Use “Are you coming tomorrow?” then “Tu viens demain ?” in different conversations. Expect Spanish meanings and separate English and French replies. A Spanish draft can preview in the current chat language. A draft already in that language needs no translation. |
+
+The LanguageTests simulator suite covers the first row and the second through Maya’s opener. Service/ai.test.mjs checks the instructions for all 36 reader and destination combinations offline. Those checks do not evaluate generated wording or Apple permissions.

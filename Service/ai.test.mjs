@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { EventEmitter } from 'node:events'
 import assert from 'node:assert/strict'
-import { completion, provider, forward } from './ai.mjs'
+import { completion, provider, forward, practiceCompletion } from './ai.mjs'
 
 const input = {kind:'reply',primary:'en',language:'es',history:[{speaker:'them',text:'¿a las 3?'}]}
 test('operation fixes the route, output cost and handling of untrusted examples',()=>{
@@ -420,6 +420,22 @@ test('style hints are a bounded vocabulary on replies, guidance, draft translati
     if (request.polish) assert.match(prompt,/missing accents/)
     for (const invalid of ['short phrasing', ['my private draft'], [null], ['short phrasing','short phrasing']]) {
       assert.throws(()=>completion({...request,styleHints:invalid}),/invalid_input/)
+    }
+  }
+})
+
+test('practice follows the reader while each chat sets its own reply language', () => {
+  const names = { en:'English', es:'Spanish', fr:'French', it:'Italian', pt:'Portuguese', de:'German' }
+  for (const [primary, reader] of Object.entries(names)) {
+    const practice = practiceCompletion({kind:'reply', primary, language:primary, practice:'partner',
+      scene:'Maya is planning a party.', draft:'', history:[]})
+    assert.ok(practice.messages[0].content.includes('Write in ' + reader + '.'))
+    for (const [language, destination] of Object.entries(names)) {
+      const reply = completion({...input, primary, language}).messages[0].content
+      assert.ok(reply.includes('all nonempty meanings in ' + reader + ' only'))
+      assert.ok(reply.includes('Write each reply in ' + destination + '.'))
+      const draft = completion({kind:'translation', primary, language, text:'Sam?'}).messages[0].content
+      assert.ok(draft.includes('Translate only the text field into ' + destination + '.'))
     }
   }
 })
