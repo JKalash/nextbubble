@@ -42,6 +42,21 @@ final class RevenueCatSandbox {
         fileprivate let groupID: String
         fileprivate let price: Decimal
         fileprivate let currency: String
+        fileprivate(set) var trialPeriod: DateComponents? = nil
+        fileprivate(set) var trialPrice: String? = nil
+
+        /// Compare standard recurring prices only, never trial days or mixed storefronts.
+        func annualSavingsPercent(comparedWith monthly: Offer) -> Int? {
+            guard plan == .annual, monthly.plan == .monthly,
+                  generation == monthly.generation, offeringID == monthly.offeringID,
+                  groupID == monthly.groupID, !currency.isEmpty, currency == monthly.currency,
+                  price > 0, monthly.price > 0 else { return nil }
+            let fullYear = monthly.price * 12
+            guard price < fullYear else { return nil }
+            let percentage = (fullYear - price) * 100 / fullYear
+            let whole = NSDecimalNumber(decimal: percentage).intValue
+            return (1...99).contains(whole) ? whole : nil
+        }
     }
 
     enum Issue: LocalizedError {
@@ -182,7 +197,7 @@ final class RevenueCatSandbox {
         _ = try checked(session, stamp)
     }
 
-    private static func duration(_ period: RevenueCat.SubscriptionPeriod, times: Int = 1) throws -> String {
+    private static func interval(_ period: RevenueCat.SubscriptionPeriod, times: Int) throws -> DateComponents {
         let (count, overflow) = period.value.multipliedReportingOverflow(by: times)
         guard count > 0, !overflow else { throw Issue.unavailable }
         var components = DateComponents()
@@ -193,6 +208,11 @@ final class RevenueCatSandbox {
         case .year: components.year = count
         @unknown default: throw Issue.unavailable
         }
+        return components
+    }
+
+    private static func duration(_ period: RevenueCat.SubscriptionPeriod, times: Int = 1) throws -> String {
+        let components = try interval(period, times: times)
         let formatter = DateComponentsFormatter()
         formatter.unitsStyle = .full
         guard let value = formatter.string(from: components), !value.isEmpty else { throw Issue.unavailable }
@@ -221,11 +241,13 @@ final class RevenueCatSandbox {
                   period.unit == (yearly ? .year : .month) else { throw Issue.unavailable }
             if #available(iOS 26.4, *), product.installmentsInfo != nil { throw Issue.unavailable }
             var trial: String?
+            var trialPeriod: DateComponents?
             if let intro = product.introductoryDiscount {
-                guard yearly, intro.paymentMode == .freeTrial, intro.price == 0 else { throw Issue.unavailable }
+                guard intro.paymentMode == .freeTrial, intro.price == 0 else { throw Issue.unavailable }
                 let status = await Purchases.shared.checkTrialOrIntroDiscountEligibility(product: product)
                 _ = try checked(session, stamp)
                 if status == .eligible {
+                    trialPeriod = try Self.interval(intro.subscriptionPeriod, times: intro.numberOfPeriods)
                     trial = try Self.duration(intro.subscriptionPeriod, times: intro.numberOfPeriods)
                 } else if status != .ineligible {
                     // Unknown eligibility cannot support a claim about the first charge.
@@ -236,12 +258,12 @@ final class RevenueCatSandbox {
                                localizedPrice: product.localizedPriceString, localizedPeriod: try Self.duration(period),
                                trialDuration: trial, generation: stamp, offeringID: offering.identifier,
                                packageID: package.identifier, groupID: group,
-                               price: product.price, currency: currency), package))
+                               price: product.price, currency: currency, trialPeriod: trialPeriod), package))
         }
         return list
     }
 
-    func load(for session: LiveSession, catalog: Catalog) async throws -> [Offer] {
+    func load(for session: LiveSession, catalog: Catalog, verifyDisplay: Bool = false) async throws -> [Offer] {
         guard !busy else { throw Issue.busy }
         busy = true
         defer { busy = false }
@@ -250,9 +272,22 @@ final class RevenueCatSandbox {
         try await connect(session, catalog, stamp)
         guard try Checkout.status(session) == .ready else { throw Issue.verification }
         let list = try await offers(session, catalog, stamp)
-        _ = try checked(session, stamp)
+        var verified: [Offer] = []
+        for (offer, package) in list {
+            if verifyDisplay {
+                // A missing or inconsistent annual offer must not hide a verified monthly price.
+                guard let terms = try? await Self.validateStoreTerms(offer, package: package) else { continue }
+                verified.append(terms)
+            } else {
+                verified.append(offer)
+            }
+        }
+        let latest = try checked(session, stamp)
+        guard !latest.account.paid, latest.account.billingVerificationPending != true,
+              try Checkout.status(latest) == .ready else { throw Issue.verification }
+        guard !verified.isEmpty else { throw Issue.unavailable }
         offeredTo = session.token
-        return list.map { $0.0 }
+        return verified
     }
 
     private func reconcile(_ session: LiveSession, _ stamp: UUID, _ refresh: Refresh) async throws -> LiveSession {
@@ -287,7 +322,7 @@ final class RevenueCatSandbox {
 
     // offerings() can return its stale snapshot while updating in the background.
     // Ask StoreKit directly before payment. RevenueCat still owns the purchase.
-    private static func validateStoreTerms(_ offer: Offer, package: RevenueCat.Package) async throws {
+    private static func validateStoreTerms(_ offer: Offer, package: RevenueCat.Package) async throws -> Offer {
         let products: [StoreKit.Product]
         do { products = try await StoreKit.Product.products(for: [offer.sku]) }
         catch { throw Issue.unavailable }
@@ -301,6 +336,7 @@ final class RevenueCatSandbox {
         if #available(iOS 26.4, *), info.pricingTerms.contains(where: { $0.billingPlanType != .upFront }) {
             throw Issue.changedOffer
         }
+        var verified = offer
         switch (info.introductoryOffer, package.storeProduct.introductoryDiscount) {
         case (nil, nil): break
         case let (intro?, shown?):
@@ -308,8 +344,14 @@ final class RevenueCatSandbox {
                   intro.periodCount > 0, intro.periodCount == shown.numberOfPeriods,
                   matches(intro.period, shown.subscriptionPeriod),
                   await info.isEligibleForIntroOffer == (offer.trialDuration != nil) else { throw Issue.changedOffer }
+            #if os(iOS)
+            if offer.trialPeriod != nil {
+                verified.trialPrice = Decimal.zero.formatted(product.priceFormatStyle)
+            }
+            #endif
         default: throw Issue.changedOffer
         }
+        return verified
     }
 
     /// Call only for a user-initiated purchase. Recheck the rendered offer and
@@ -324,8 +366,11 @@ final class RevenueCatSandbox {
         }
         try await connect(session, catalog, stamp)
         let available = try await offers(session, catalog, stamp)
-        guard let package = available.first(where: { $0.0 == offer })?.1 else { throw Issue.changedOffer }
-        try await Self.validateStoreTerms(offer, package: package)
+        var expected = offer
+        expected.trialPrice = nil // Derived from StoreKit, rechecked below.
+        guard let package = available.first(where: { $0.0 == expected })?.1 else { throw Issue.changedOffer }
+        let verified = try await Self.validateStoreTerms(expected, package: package)
+        guard offer.trialPrice == nil || verified == offer else { throw Issue.changedOffer }
         guard AppStore.canMakePayments else { throw Issue.unavailable }
         let active = try checked(session, stamp)
         guard !active.account.needsPlanRefresh() else { throw Issue.verification }

@@ -1,5 +1,6 @@
 #if NEXTBUBBLE_REVENUECAT
 import SwiftUI
+import UIKit
 import StoreKit
 
 // Sandbox controls only. Never compiled into the free or direct StoreKit app.
@@ -9,6 +10,15 @@ struct SandboxPlans: View {
     @Binding var busy: Bool
     @Binding var manage: Bool
     let stale: Bool
+    var introduction = false
+    var restoreOnEntry = false
+    var onDecline: (() -> Void)? = nil
+    var onPurchased: ((RevenueCatSandbox.Offer) -> Void)? = nil
+    @State private var entered = false
+    @State private var unavailable = false
+    @State private var cancelled = false
+    @State private var confirming = false
+    @Environment(\.locale) private var locale
     @State private var offers: [RevenueCatSandbox.Offer] = []
     @State private var selectedSKU: String?
     @State private var notice: String?
@@ -30,7 +40,97 @@ struct SandboxPlans: View {
         return .init(publicKey:key, monthlySKU:month, annualSKU:year)
     }
 
+    private var copy: PlansCopy { PlansCopy(locale: locale) }
+    private var canShowOffer: Bool {
+        checkout == .ready && !stale && !current.account.paid && current.account.billingVerificationPending != true
+    }
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if introduction {
+                if busy { ProgressView(copy.checking) }
+                recovery
+                if let notice { Text(notice).font(Quiet.text) }
+                if !busy {
+                    if canShowOffer, let catalog {
+                        Button(copy.seePlans) { load(catalog) }.buttonStyle(FirstButton())
+                    }
+                    if let catalog {
+                        Button(accountText("Restore purchases")) { restore(catalog) }.frame(minHeight: 44)
+                    } else { Text(accountText("This build is missing sandbox configuration.")) }
+                    if !canShowOffer || notice != nil {
+                        Button(accountText("Check purchase status")) { check() }.frame(minHeight: 44)
+                    }
+                    Button(copy.notNow) { onDecline?() }
+                        .buttonStyle(FirstButton(secondary: true, height: 48, size: 16))
+                }
+            } else {
+                accountControls
+            }
+        }
+        .sheet(isPresented: Binding(get: {
+            canShowOffer && (!offers.isEmpty || unavailable)
+        }, set: { showing in
+            if !showing && canShowOffer && !busy && (!offers.isEmpty || unavailable) { close() }
+        })) {
+            Group {
+                if current.account.requiresPro {
+                    TrialOfferSheet(offers: offers, selectedSKU: $selectedSKU, cancelled: cancelled,
+                                    confirming: confirming, reset: current.account.reset,
+                                    pick: { cancelled = false }, close: close, purchase: purchase,
+                                    retry: { if let catalog { load(catalog) } },
+                                    restore: { if let catalog { restore(catalog) } })
+                        .presentationDetents([.large])
+                        .presentationCornerRadius(26)
+                        .presentationDragIndicator(.hidden)
+                } else {
+                    ScrollView { planPicker.padding(22).padding(.top, 12) }
+                        .background(Quiet.paper.ignoresSafeArea())
+                        .foregroundStyle(Quiet.ink)
+                        .presentationDragIndicator(.visible)
+                }
+            }
+            .disabled(busy)
+            .interactiveDismissDisabled(busy)
+        }
+        .disabled(busy)
+        .onChange(of: busy, initial:true) { _, working in
+            if !working { resumeCheckout() }
+        }
+        .onChange(of: phase) { _, value in
+            guard value == .active, !busy else { return }
+            if introduction && !entered { resumeCheckout() }
+            else if checkout != .ready { check() }
+            else { perform { session = try await StoreAccess.refresh(current) } }
+        }
+        .onChange(of: manage) { wasPresented, presented in
+            if wasPresented && !presented && !busy { check() }
+        }
+    }
+
+    private func close() {
+        offers = []
+        selectedSKU = nil
+        unavailable = false
+        if introduction { onDecline?() }
+    }
+
+    private func load(_ catalog: RevenueCatSandbox.Catalog) {
+        cancelled = false
+        perform {
+            do {
+                let loaded = try await RevenueCatSandbox.shared.load(for: current, catalog: catalog,
+                                                                     verifyDisplay: current.account.requiresPro)
+                offers = loaded.sorted { $0.plan == .annual && $1.plan != .annual }
+                selectedSKU = offers.first?.sku
+                unavailable = false
+            } catch RevenueCatSandbox.Issue.unavailable where current.account.requiresPro {
+                unavailable = true
+            }
+        }
+    }
+
+    private var accountControls: some View {
         Section(accountText("Subscription testing · Sandbox")) {
             if stale {
                 Text(accountText("Check purchase status to confirm your current subscription."))
@@ -44,22 +144,7 @@ struct SandboxPlans: View {
                 }
                 if plan.renews == false { Text(accountText("Automatic renewal is off.")) }
             }
-            if !current.account.paid, checkout == .approval || checkout == .verifying {
-                Text(checkout == .approval ? accountText("Waiting for Apple approval") : accountText("Checking a previous purchase")).bold()
-                Text(current.account.requiresPro ? accountText("You can keep typing while you wait.") :
-                     accountText("If Apple approved the purchase, check its status or restore it. You can keep using free replies while you wait."))
-                Button(accountText("Apple declined or cancelled the request")) { confirmDecline = true }
-                    .confirmationDialog(accountText("Did Apple confirm the request was declined or cancelled?"),
-                                        isPresented:$confirmDecline, titleVisibility:.visible) {
-                        Button(accountText("Yes, check again and clear the reminder")) { check(declined:true) }
-                        Button(accountText("Keep waiting"),role:.cancel) {}
-                    } message: {
-                        Text(accountText("This only clears the reminder after a fresh check. It won’t cancel an Apple purchase."))
-                    }
-            } else if current.account.billingVerificationPending == true {
-                Text(current.account.requiresPro ? accountText("Check your subscription before trying again.") :
-                     accountText("We couldn’t verify your subscription. Free limits apply for now. Check purchase status before buying again."))
-            }
+            recovery
             if current.account.requiresPro && !stale && checkout == .ready && current.account.billingVerificationPending != true {
                 Text(accountText("Keep using AI after practice with Pro. You can always type without a subscription."))
                     .font(Quiet.text)
@@ -71,13 +156,7 @@ struct SandboxPlans: View {
             if let catalog {
                 if !stale && !current.account.paid && checkout == .ready && current.account.billingVerificationPending != true {
                     if offers.isEmpty {
-                        Button(accountText("Try Pro")) {
-                            perform {
-                                let loaded = try await RevenueCatSandbox.shared.load(for:current, catalog:catalog)
-                                offers = loaded.sorted { $0.plan == .annual && $1.plan != .annual }
-                                selectedSKU = offers.first?.sku
-                            }
-                        }
+                        Button(accountText("Try Pro")) { load(catalog) }
                         .buttonStyle(FirstButton(height: 52, size: 16))
                         .accessibilityHint(accountText("Check sandbox offers. This won’t start a purchase."))
                     }
@@ -90,37 +169,31 @@ struct SandboxPlans: View {
             Button(accountText("Manage subscription")) { manage = true }
             if let notice, !noticeIsSuccess || (!stale && current.account.paid) { Text(notice).font(.footnote) }
         }
-        .sheet(isPresented: Binding(get: {
-            !offers.isEmpty && checkout == .ready && !stale && !current.account.paid
-                && current.account.billingVerificationPending != true
-        }, set: { showing in
-            if !showing { offers = []; selectedSKU = nil }
-        })) {
-            ScrollView {
-                planPicker.padding(22).padding(.top, 12)
-            }
-            .background(Quiet.paper.ignoresSafeArea())
-            .foregroundStyle(Quiet.ink)
-            .presentationDragIndicator(.visible)
-            .disabled(busy)
-        }
-        .disabled(busy)
-        .onChange(of: busy, initial:true) { _, working in
-            if !working { resumeCheckout() }
-        }
-        .onChange(of: phase) { _, value in
-            guard value == .active, !busy else { return }
-            if checkout != .ready { check() }
-            else { perform { session = try await StoreAccess.refresh(current) } }
-        }
-        .onChange(of: manage) { wasPresented, presented in
-            if wasPresented && !presented && !busy { check() }
+    }
+
+    @ViewBuilder private var recovery: some View {
+        if !current.account.paid, checkout == .approval || checkout == .verifying {
+            Text(checkout == .approval ? accountText("Waiting for Apple approval") : accountText("Checking a previous purchase")).bold()
+            Text(current.account.requiresPro ? accountText("You can keep typing while you wait.") :
+                 accountText("If Apple approved the purchase, check its status or restore it. You can keep using free replies while you wait."))
+            Button(accountText("Apple declined or cancelled the request")) { confirmDecline = true }
+                .confirmationDialog(accountText("Did Apple confirm the request was declined or cancelled?"),
+                                    isPresented:$confirmDecline, titleVisibility:.visible) {
+                    Button(accountText("Yes, check again and clear the reminder")) { check(declined:true) }
+                    Button(accountText("Keep waiting"),role:.cancel) {}
+                } message: {
+                    Text(accountText("This only clears the reminder after a fresh check. It won’t cancel an Apple purchase."))
+                }
+        } else if current.account.billingVerificationPending == true {
+            Text(current.account.requiresPro ? accountText("Check your subscription before trying again.") :
+                 accountText("We couldn’t verify your subscription. Free limits apply for now. Check purchase status before buying again."))
         }
     }
 
     private func restore(_ catalog: RevenueCatSandbox.Catalog) {
         perform {
             offers = []
+            unavailable = false
             session = try await RevenueCatSandbox.shared.restore(for:current, catalog:catalog, refresh:refresh)
             noticeIsSuccess = true
             notice = accountText("Access restored.")
@@ -235,9 +308,15 @@ struct SandboxPlans: View {
         guard !busy, let active = try? StoreAccess.current(current) else { return }
         do {
             checkout = try RevenueCatSandbox.Checkout.afterRefresh(active)
-            guard resumePending, phase == .active else { return }
+            guard phase == .active else { return }
+            let shouldCheck = resumePending && checkout != .ready
             resumePending = false
-            if checkout != .ready { check() }
+            if introduction && !entered {
+                entered = true
+                if restoreOnEntry, let catalog { restore(catalog); return }
+                if canShowOffer, let catalog { load(catalog); return }
+            }
+            if shouldCheck { check() }
         } catch {
             checkout = nil
             notice = accountText("Couldn’t read the purchase status. Unlock this iPhone and check again.")
@@ -248,6 +327,7 @@ struct SandboxPlans: View {
         resumePending = false
         perform {
             offers = []
+            unavailable = false
             let updated = try await refresh(current)
             session = updated
             checkout = try RevenueCatSandbox.Checkout.afterRefresh(updated, declined:declined)
@@ -268,13 +348,22 @@ struct SandboxPlans: View {
 
     private func purchase(_ offer: RevenueCatSandbox.Offer) {
         perform {
-            offers = []
+            confirming = true
+            cancelled = false
+            defer { confirming = false }
             if let result = try await RevenueCatSandbox.shared.purchase(offer, for:current, refresh:refresh) {
+                offers = []
+                onPurchased?(offer)
                 session = result
                 noticeIsSuccess = true
                 notice = accountText("Access verified.")
             } else {
-                notice = accountText("Purchase cancelled.")
+                if current.account.requiresPro {
+                    cancelled = true
+                } else {
+                    offers = []
+                    notice = accountText("Purchase cancelled.")
+                }
             }
         }
     }
@@ -290,10 +379,293 @@ struct SandboxPlans: View {
             catch {
                 guard session?.token == current.token else { return }
                 session = LiveSession.current()
+                unavailable = false
                 offers = []
                 notice = error.localizedDescription
             }
         }
     }
 }
+
+private struct PlansCopy {
+    let locale: Locale
+
+    func text(_ en: String, _ es: String, _ de: String) -> String {
+        switch locale.language.languageCode?.identifier {
+        case "es": return es
+        case "de": return de
+        default: return en
+        }
+    }
+
+    var seePlans: String { text("See Pro plans", "Ver planes Pro", "Pro-Tarife ansehen") }
+    var checking: String { text("Checking plans…", "Consultando planes…", "Tarife werden geprüft…") }
+    var notNow: String { text("Not now", "Ahora no", "Jetzt nicht") }
+    var title: String {
+        text("Keep this going in every chat.", "Sigue así en todos tus chats.", "Mach in jedem Chat so weiter.")
+    }
+    var body: String {
+        text("Pro brings AI help into your keyboard: say it your way in their language, get reply ideas and a second opinion. Typing never needs Pro.",
+             "Pro lleva la ayuda de IA a tu teclado: dilo a tu manera en su idioma, recibe ideas de respuesta y una segunda opinión. Para escribir no necesitas Pro.",
+             "Pro bringt KI-Hilfe in deine Tastatur: sag es auf deine Art in ihrer Sprache, mit Antwortideen und einer Zweitmeinung. Zum Tippen brauchst du kein Pro.")
+    }
+    var cancel: String {
+        text("Cancel anytime in Settings › Apple Account › Subscriptions.",
+             "Cancela cuando quieras en Ajustes › Cuenta de Apple › Suscripciones.",
+             "Jederzeit kündbar unter Einstellungen › Apple-Account › Abonnements.")
+    }
+    func limits(_ reset: Date) -> String {
+        let time = reset.formatted(.dateTime.hour().minute().locale(locale))
+        return text("Translate and Polish share language previews. A bilingual copy can use a preview and a set of ideas. Swiping through ideas is free. Resets at \(time).",
+                    "Traducir y Pulir comparten las vistas previas. Un texto bilingüe copiado puede usar una vista previa y una tanda de ideas. Deslizar entre ideas es gratis. Se reinicia a las \(time).",
+                    "Übersetzen und Polieren teilen sich die Sprachvorschauen. Ein kopierter zweisprachiger Text kann eine Vorschau und eine Runde Ideen nutzen. Durch Ideen wischen ist kostenlos. Zurückgesetzt um \(time).")
+    }
+
+    struct Terms {
+        let name, row, due, after, action: String
+    }
+
+    // Only the period and zero price are derived; the recurring amount is the storefront string.
+    func terms(_ offer: RevenueCatSandbox.Offer, now: Date) -> Terms? {
+        let annual = offer.plan == .annual
+        let price = offer.localizedPrice
+        let name = annual ? text("Yearly", "Anual", "Jährlich") : text("Monthly", "Mensual", "Monatlich")
+        let rate = annual ? text("\(price) a year", "\(price) al año", "\(price) pro Jahr")
+                          : text("\(price) a month", "\(price) al mes", "\(price) pro Monat")
+        let calendar = Calendar(identifier: .gregorian)
+        func date(_ value: Date) -> String { value.formatted(.dateTime.day().month(.abbreviated).locale(locale)) }
+        func due(_ amount: String) -> String { text("Due today: \(amount)", "Hoy pagas: \(amount)", "Heute fällig: \(amount)") }
+        if offer.trialDuration != nil {
+            guard let interval = offer.trialPeriod, let zero = offer.trialPrice,
+                  let end = calendar.date(byAdding: interval, to: now),
+                  let days = calendar.dateComponents([.day], from: now, to: end).day, days > 0 else { return nil }
+            let day = date(end)
+            let duration = days == 1 ? text("1 day", "1 día", "1 Tag") : text("\(days) days", "\(days) días", "\(days) Tage")
+            let row = text("\(duration) free, then \(rate)", "\(duration) gratis, luego \(rate)", "\(duration) kostenlos, dann \(rate)")
+            let frequency = annual ? text("year", "año", "Jahr") : text("month", "mes", "Monat")
+            let after = text("On \(day) Apple charges \(price), then every \(frequency) until you cancel.",
+                             "El \(day) Apple te cobra \(price) y después cada \(frequency), hasta que canceles.",
+                             "Am \(day) bucht Apple \(price) ab, danach " + (annual ? "jedes Jahr" : "jeden Monat") + " bis zur Kündigung.")
+            return Terms(name: name, row: row, due: due(zero), after: after,
+                         action: text("Start \(days)-day free trial", "Empezar prueba gratis de \(duration)", "\(duration) kostenlos testen"))
+        }
+        let row = annual ? rate : text("\(rate), starts today", "\(rate), desde hoy", "\(rate), ab heute")
+        guard let next = calendar.date(byAdding: annual ? .year : .month, value: 1, to: now) else { return nil }
+        let day = date(next)
+        let after: String
+        if annual {
+            after = text("Renews every year on \(day) until you cancel.",
+                         "Se renueva cada año el \(day), hasta que canceles.",
+                         "Verlängert sich jedes Jahr am \(day) bis zur Kündigung.")
+        } else if calendar.component(.day, from: now) > 28 {
+            after = text("Renews on \(day), then monthly until you cancel.",
+                         "Se renueva el \(day) y después cada mes, hasta que canceles.",
+                         "Verlängert sich am \(day), danach monatlich bis zur Kündigung.")
+        } else {
+            let number = calendar.component(.day, from: next)
+            let ordinal = NumberFormatter()
+            ordinal.locale = Locale(identifier: "en")
+            ordinal.numberStyle = .ordinal
+            let nth = ordinal.string(from: NSNumber(value: number)) ?? String(number)
+            after = text("Renews every month on the \(nth) until you cancel.",
+                         "Se renueva cada mes el día \(number), hasta que canceles.",
+                         "Verlängert sich jeden Monat am \(number). bis zur Kündigung.")
+        }
+        return Terms(name: name, row: row, due: due(price), after: after,
+                     action: text("Subscribe for \(rate)", "Suscribirme por \(rate)", "Für \(rate) abonnieren"))
+    }
+}
+
+private struct TrialOfferSheet: View {
+    let offers: [RevenueCatSandbox.Offer]
+    @Binding var selectedSKU: String?
+    let cancelled, confirming: Bool
+    let reset: Date
+    let pick, close: () -> Void
+    let purchase: (RevenueCatSandbox.Offer) -> Void
+    let retry, restore: () -> Void
+    @State private var expanded = false
+    @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var copy: PlansCopy { PlansCopy(locale: locale) }
+
+    var body: some View {
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    heading
+                    TimelineView(.everyMinute) { context in
+                        if let offer = offers.first(where: { $0.sku == selectedSKU }),
+                           let terms = copy.terms(offer, now: context.date) {
+                            VStack(spacing: 10) {
+                                ForEach(offers, id: \.sku) { choice in
+                                    if let label = copy.terms(choice, now: context.date) {
+                                        option(choice, label)
+                                    }
+                                }
+                            }
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel(copy.text("Plans", "Planes", "Tarife"))
+                            billing(offer, terms)
+                            dailyLimits(offer.daily)
+                        } else {
+                            missingPrices
+                        }
+                    }
+                    Spacer(minLength: 14)
+                    Button(copy.notNow, action: close)
+                        .buttonStyle(FirstButton(secondary: true, height: 48, size: 16))
+                        .accessibilityIdentifier("subscription.offer.decline")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) { links }.fixedSize(horizontal: true, vertical: false)
+                        VStack(spacing: 0) { links }
+                    }
+                    .font(Quiet.sans(14, .semibold)).foregroundStyle(Quiet.deep)
+                    .frame(maxWidth: .infinity).padding(.top, 6)
+                }
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 18)
+                .frame(minHeight: geo.size.height, alignment: .top)
+            }
+        }
+        .background(Quiet.paper.ignoresSafeArea()).foregroundStyle(Quiet.ink).buttonStyle(.plain)
+    }
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Text(verbatim: "NextBubble Pro").font(Quiet.sans(13, .bold)).foregroundStyle(Quiet.teal)
+                Text(copy.text("Sandbox · test charges", "Sandbox · cobros de prueba", "Sandbox · Testbuchungen"))
+                    .font(Quiet.sans(11, .semibold, relativeTo: .caption))
+                    .foregroundStyle(Quiet.pair(0x5E4000, 0xF3D58A)).padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Quiet.amber, in: RoundedRectangle(cornerRadius: 8))
+                Spacer(minLength: 0)
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Quiet.muted)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(copy.text("Close", "Cerrar", "Schließen")).padding(.trailing, -10)
+            }
+            Text(copy.title).font(Quiet.sans(29, .semibold, relativeTo: .title)).tracking(-0.725)
+                .accessibilityAddTraits(.isHeader).accessibilitySortPriority(2).padding(.top, 2)
+            Text(copy.body).font(Quiet.sans(15.5)).foregroundStyle(Quiet.muted).lineSpacing(3)
+                .accessibilitySortPriority(1).padding(.top, 10)
+        }.padding(.bottom, 20)
+    }
+
+    private func option(_ offer: RevenueCatSandbox.Offer, _ terms: PlansCopy.Terms) -> some View {
+        let selected = offer.sku == selectedSKU
+        return Button {
+            selectedSKU = offer.sku
+            pick()
+            if UIAccessibility.isVoiceOverRunning {
+                UIAccessibility.post(notification: .announcement, argument: terms.due + ". " + terms.after)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Circle().strokeBorder(selected ? Quiet.teal : Quiet.line, lineWidth: 2)
+                    .frame(width: 22, height: 22)
+                    .overlay { if selected { Circle().fill(Quiet.teal).frame(width: 10, height: 10) } }
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(terms.name).font(Quiet.headline)
+                        if let monthly = offers.first(where: { $0.plan == .monthly }),
+                           let n = offer.annualSavingsPercent(comparedWith: monthly) {
+                            Text(copy.text("Save \(n)%", "Ahorra un \(n) %", "\(n) % sparen"))
+                                .font(Quiet.sans(12, .bold)).padding(.vertical, 3).padding(.horizontal, 8)
+                                .foregroundStyle(Quiet.onTeal).background(Quiet.teal, in: Capsule())
+                                .accessibilityHint(copy.text("Compared with 12 monthly payments",
+                                                             "Frente a 12 pagos mensuales", "Im Vergleich zu 12 Monatszahlungen"))
+                        }
+                    }
+                    Text(terms.row).font(Quiet.sans(14.5)).lineSpacing(2).foregroundStyle(Quiet.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 12).padding(.horizontal, 16).frame(minHeight: 64)
+            .background(selected ? Quiet.mint : Quiet.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(selected ? Quiet.teal : Quiet.divider,
+                                                                    lineWidth: selected ? 2 : 1))
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier(offer.plan == .annual ? "plan.year" : "plan.month")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private func billing(_ offer: RevenueCatSandbox.Offer, _ terms: PlansCopy.Terms) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(terms.due).font(Quiet.action)
+            Text(terms.after).font(Quiet.sans(14)).foregroundStyle(Quiet.muted).lineSpacing(2)
+        }
+        .accessibilityElement(children: .combine).accessibilityIdentifier("subscription.offer.terms")
+        .padding(.top, 16)
+        if cancelled {
+            Text(copy.text("Cancelled. Nothing was charged.", "Cancelado. No se ha cobrado nada.",
+                           "Abgebrochen. Es wurde nichts abgebucht."))
+                .font(Quiet.sans(14)).foregroundStyle(Quiet.deep)
+                .padding(.vertical, 6).padding(.horizontal, 10)
+                .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 10)).padding(.top, 12)
+        }
+        Button { purchase(offer) } label: {
+            if confirming {
+                HStack {
+                    Text(copy.text("Confirming with Apple", "Confirmando con Apple", "Bestätigung durch Apple"))
+                    Image(systemName: "ellipsis").symbolEffect(.pulse, isActive: !reduceMotion)
+                }
+            } else { Text(terms.action) }
+        }
+        .buttonStyle(FirstButton()).accessibilityIdentifier("subscription.offer.buy").padding(.top, 16)
+        Text(copy.cancel).font(Quiet.sans(13, relativeTo: .footnote)).foregroundStyle(Quiet.muted)
+            .multilineTextAlignment(.center).lineSpacing(2).frame(maxWidth: .infinity).padding(.top, 10)
+    }
+
+    private func dailyLimits(_ limits: Allowance) -> some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 10) {
+                limit(copy.text("Language previews", "Vistas previas de idioma", "Sprachvorschauen"), limits.translation)
+                limit(copy.text("Sets of reply ideas", "Tandas de ideas", "Runden mit Antwortideen"), limits.reply)
+                limit(copy.text("Second opinions", "Segundas opiniones", "Zweitmeinungen"), limits.guidance)
+                Text(copy.limits(reset)).font(Quiet.sans(13, relativeTo: .footnote)).foregroundStyle(Quiet.muted)
+            }.padding(.vertical, 14).padding(.horizontal, 16)
+                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
+        } label: {
+            Text(copy.text("What Pro includes each day", "Qué incluye Pro cada día", "Was Pro pro Tag enthält"))
+                .font(Quiet.action).frame(minHeight: 44)
+        }
+        .tint(Quiet.ink).padding(.top, 14).accessibilityIdentifier("subscription.offer.dailyLimits")
+    }
+
+    private func limit(_ title: String, _ amount: Int) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+            Spacer(minLength: 0)
+            Text(amount.formatted()).bold().monospacedDigit().foregroundStyle(Quiet.deep)
+        }.font(Quiet.text).accessibilityElement(children: .combine)
+    }
+
+    private var missingPrices: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(copy.text("Prices aren’t available right now.", "Ahora mismo no podemos mostrar precios.",
+                           "Preise sind gerade nicht verfügbar.")).font(Quiet.sans(17, .semibold))
+            Text(copy.text("Check your connection and try again. Typing keeps working.",
+                           "Revisa tu conexión y vuelve a intentarlo. Puedes seguir escribiendo.",
+                           "Prüfe deine Verbindung und versuch es noch einmal. Tippen funktioniert weiter."))
+                .font(Quiet.sans(14.5)).foregroundStyle(Quiet.muted)
+            Button(copy.text("Try again", "Reintentar", "Erneut versuchen"), action: retry)
+                .buttonStyle(FirstButton(height: 52, size: 16)).padding(.top, 6)
+        }.padding(18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    @ViewBuilder private var links: some View {
+        Button(action: restore) { Text(copy.text("Restore", "Restaurar", "Wiederherstellen")).padding(.horizontal, 10).frame(minHeight: 44) }
+        Link(destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!) {
+            Text(copy.text("Terms", "Condiciones", "Bedingungen")).padding(.horizontal, 10).frame(minHeight: 44)
+        }
+        if let privacy = LiveService.privacy {
+            Link(destination: privacy) {
+                Text(copy.text("Privacy", "Privacidad", "Datenschutz")).padding(.horizontal, 10).frame(minHeight: 44)
+            }
+        }
+    }
+}
+
 #endif
