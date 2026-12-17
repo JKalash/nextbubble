@@ -14,12 +14,12 @@ args = parser.parse_args()
 if not args.pending and not re.fullmatch(r'https://testflight[.]apple[.]com/join/[A-Za-z0-9]+', args.link):
     parser.error('Expected an HTTPS invitation from TestFlight')
 html = (site/'index.html').read_text()
-old = 'https://apps.apple.com/app/testflight/id899247664'
-copy = 'Enrollment hasn’t opened yet. Install TestFlight on your iPhone now, then come back here for the free beta link. You’ll sign in with Apple. No OpenAI account or API key needed.'
+old = 'mailto:hello@pinklinkservices.uk?subject=NextBubble%20beta%20invite&body=Please%20email%20me%20the%20NextBubble%20TestFlight%20link%20when%20testing%20opens.'
+copy = 'The free iPhone beta opens soon. Send us an email to request the NextBubble invitation, or come back here when testing opens. You’ll need the invitation to install NextBubble through TestFlight.'
 if html.count(old) != 1 or html.count(copy) != 1:
     parser.error('Review the changed signup section before packaging')
 if not args.pending:
-    html = html.replace(old, args.link).replace('Get TestFlight', 'Join the iPhone beta')
+    html = html.replace(old, args.link).replace('Request an invite', 'Join the iPhone beta')
     html = html.replace(copy, 'Open this link on an iPhone with iOS 17 or later. Install TestFlight and join while spaces are available. Sign in with Apple for free daily AI requests. No OpenAI account or API key needed.')
 out = root/'build'/('website-pending.zip' if args.pending else 'website-beta.zip')
 out.parent.mkdir(exist_ok=True)
