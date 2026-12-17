@@ -68,7 +68,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
     }
     try {
       const priority=!periodic ? 'interactive' : owner.current_grant ? 'background' : 'required'
-      await verify(owner,signal,priority)
+      await verify(owner,signal,priority,{allowRenewalRetry:profile !== undefined})
       return true
     } catch (error) {
       // Do not clear the flag for a newer restore or webhook. A failed
@@ -79,15 +79,15 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
     }
   }
 
-  async function verify(owner,signal,priority) {
+  async function verify(owner,signal,priority,{allowRenewalRetry}) {
     const {customer}=owner
     const verified = await lookup(customer,signal,priority)
     signal.throwIfAborted()
     if (verified === undefined) throw unavailable()
     // RevenueCat may still list the old period just after renewal. Clear
-    // access immediately. Only periodic misses can retain a retry deadline,
-    // anchored to the original expiry so repeated misses never extend it.
-    // Webhooks and explicit checks always replace this state.
+    // access immediately. Both automatic and explicit account checks can
+    // see the same missing renewal. Keep retries tied to the original expiry
+    // regardless of request priority. Webhook reconciliation supersedes it.
     await pool.query(`UPDATE rc_access SET subscription=$2, plan=$3, period=$4, renews=$5,
         renewal_retry_until=CASE WHEN $9 AND $2::text IS NULL THEN
           CASE WHEN renewal_retry_until > statement_timestamp() THEN renewal_retry_until
@@ -97,7 +97,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
         expires_at=$6, checked_at=$7, applied=$8, checking=checking AND attempt>$8
       WHERE customer=$1 AND applied<$8 AND attempt>=$8`,
       [customer,verified?.subscriptionID,verified?.plan,verified?.period,verified?.renews,
-       verified?.expiresAt,owner.attempted_at,owner.attempt,priority!=='interactive'])
+       verified?.expiresAt,owner.attempted_at,owner.attempt,allowRenewalRetry])
   }
 
   // Concurrent GETs and use requests can join a stale check on another

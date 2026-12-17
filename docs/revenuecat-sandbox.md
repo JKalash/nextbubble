@@ -4,7 +4,9 @@ Internal testing only. An isolated Frankfurt sandbox is deployed. Sales remain d
 
 ## Upgrading an existing sandbox
 
-Reapply the idempotent [sandbox schema](../Service/revenuecat.sql) before starting service revisions from `230d1f2`. Startup checks for the new nullable `rc_access.renewal_retry_until` column. An auto-renewing period missing from the provider immediately after expiry loses access. For the first minute after that expiry, new status requests can recheck at 15-second intervals and simultaneous requests share verification. This window never extends the original grant. A webhook or explicit status check supersedes it.
+Reapply the idempotent [sandbox schema](../Service/revenuecat.sql) before starting service revisions from `230d1f2`. Startup checks for the new nullable `rc_access.renewal_retry_until` column. An auto-renewing period missing from the provider immediately after expiry loses access. For the first minute after that expiry, new status requests can recheck at 15-second intervals and simultaneous requests share verification. This window never extends the original grant. A manual status check can confirm the renewal immediately. If the provider still has no new period, the original one-minute deadline stays in place. During that gap the server reports verification pending, withholds Pro access and prevents another checkout. A webhook reconciliation supersedes the pending state. A subscription already known to have renewal turned off gets no retry window.
+
+Local verification on 17 December used synthetic purchases, two HTTP workers and a temporary PostgreSQL database. Before the fix a manual check dropped the pending flag during the provider delay. The revised test verifies the original deadline, zero Pro-only allowance, suppression of another checkout and recovery on the second session. It also checks manual and automatic expiry, cancelled renewal and a superseding webhook. All 195 service tests passed with no skips. Verify propagation in the deployed sandbox separately.
 
 ## Optional subscription-only rehearsal
 
