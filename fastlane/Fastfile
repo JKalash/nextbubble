@@ -30,4 +30,13 @@ platform :ios do
       sh("bash", "scripts/testflight.sh", "archive", number)
     end
   end
+
+  desc "Export a local internal-only trial-first purchase QA build"
+  lane :purchase_qa do |options|
+    number = options[:build_number].to_s
+    UI.user_error!("Supply build_number: with an integer from 1 to 9999") unless number.match?(/\A[1-9][0-9]{0,3}\z/)
+    Dir.chdir(project_root) do
+      sh("bash", "scripts/purchase-qa.sh", number)
+    end
+  end
 end
