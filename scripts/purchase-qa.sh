@@ -7,6 +7,16 @@ if [[ $# != 1 || ! "${1:-}" =~ ^[1-9][0-9]{0,3}$ ]]; then
     exit 2
 fi
 build="$1"
+# Parse only allowlisted public build values. Never execute local configuration.
+config=Config/PurchaseQA.local.xcconfig
+if [[ -f "$config" ]]; then
+    while IFS='=' read -r name value || [[ -n "$name" ]]; do
+        case "$name" in
+            DEVELOPMENT_TEAM|NEXTBUBBLE_RC_PUBLIC_KEY|NEXTBUBBLE_PRIVACY_URL|NEXTBUBBLE_SERVICE_HOST)
+                if [[ -z "${!name:-}" ]]; then export "$name=$value"; fi ;;
+        esac
+    done < "$config"
+fi
 : "${NEXTBUBBLE_RC_PUBLIC_KEY:?Set the RevenueCat Apple public SDK key}"
 set -- --trial-first \
     --team "${DEVELOPMENT_TEAM:?Set the reviewed Apple team}" \

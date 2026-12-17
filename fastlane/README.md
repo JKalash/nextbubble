@@ -32,10 +32,10 @@ After signing approval, use a clean checkout of the reviewed commit. Set these e
 
 Sponsored practice defaults to off. Leave `NEXTBUBBLE_PRACTICE_HOST` unset. After separate approval, set `NEXTBUBBLE_SPONSORED_PRACTICE=YES` together with `NEXTBUBBLE_PRACTICE_HOST` for the distinct EU practice service.
 
-Use an unused build number, such as 279.
+The wrapper also accepts these public settings in ignored `Config/PurchaseQA.local.xcconfig`, one NAME=value per line without spaces or quotes. Environment values take precedence. Always provide the revision through the environment and check the number is unused in App Store Connect.
 
 ```sh
-bundle exec fastlane ios purchase_qa build_number:279
+NEXTBUBBLE_SOURCE_REVISION="$(git rev-parse HEAD)" bundle exec fastlane ios purchase_qa build_number:296
 ```
 
-This lane passes `--trial-first` and fixes the Apple products to `com.jkalash.nextbubble.pro.monthly` and `com.jkalash.nextbubble.pro.yearly`. It exports and verifies a local internal-only IPA under `build/PurchaseQA/279/`. It never uploads, changes store offers or enables live sales.
+This lane passes `--trial-first` and fixes the Apple products to `com.jkalash.nextbubble.pro.monthly` and `com.jkalash.nextbubble.pro.yearly`. It exports and verifies a local internal-only IPA under `build/PurchaseQA/296/`. It never uploads, changes store offers or enables live sales.
