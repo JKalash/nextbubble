@@ -182,6 +182,12 @@ Run `BILLING_COMPETING_BENCH=1 bash Service/check.sh` separately. The [manual CI
 
 The original scheduling let background refreshes take nearly every slot. Reserving headroom for blocked requests brought the pair p95 to 183 ms for those needing proof and 4 ms for already covered accounts. Both figures include a local model stub. The new service passed all 185 checks in this run. There were 178 background reads, so many current grants could still need verification on a later visit. This 100-second run measures one visit per account. It cannot establish sustained capacity over multiple five-minute verification periods.
 
+## Measure the effect on keyboard requests
+
+On purchase QA, sum the service's aggregate reports across workers over the same time range. `assist_verification_needed` counts assist requests which could not use a current grant or remaining free allowance and entered verification. `assist_verification_deferred` counts assist requests rejected with `allowance_unverified`. A translation and a suggested reply waiting for one lookup can count as two interrupted requests. An ordinary free use contributes to neither count. No user identifiers, subscription identifiers, chat content or new client events are included.
+
+Check these alongside `subscription_refresh_failed`, which also covers background failures. A failed background check can cause zero interruptions. A cooldown can defer several requests after just one failed check. Reports reset each interval, so review a window long enough to include in-flight checks. These are counts of requests, never unique people or completed messages. Investigate deferrals before growing the pilot.
+
 ## Synchronized subscription stress test
 
 Run `BILLING_BENCH=1 bash Service/check.sh` against disposable PostgreSQL. The opt-in test uses two independent HTTP servers, 32 clients in flight, 10,000 synthetic accounts, a simulated 100 ms RevenueCat read and a local inference stub. Each account gets one free reply and a maximum of three with Pro. It checks every response and settlement. Neither model time nor a real vendor quota is measured.

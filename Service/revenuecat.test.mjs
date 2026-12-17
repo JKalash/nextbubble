@@ -336,7 +336,12 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
         return {...row,calls,checks}
       }
       const wait=()=>Promise.race([started.promise,delay(1800,null,{ref:false}).then(()=>assert.fail('expected a check'))])
-      return {wait,answer,proof,spend,send,totals,session}
+      const counters=()=>workers.map(worker=>worker.drainCounters()).reduce((sum,c)=>{
+        sum.needed+=c.assist_verification_needed??0
+        sum.deferred+=c.assist_verification_deferred??0
+        return sum
+      },{needed:0,deferred:0})
+      return {wait,answer,proof,spend,send,totals,session,counters}
     }
     await t.test('a free translation does not wait for billing or block the next paid reply',async t=>{
       const f=await exercise(t)
@@ -348,6 +353,7 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
       await f.wait()
       f.answer.resolve(f.proof)
       assert.equal(await paid,200)
+      assert.deepEqual(f.counters(),{needed:1,deferred:0})
       assert.deepEqual(await f.totals(),{checks:1,calls:2,uses:3,held:0})
     })
     await t.test('two uncovered tools on separate replicas join one paid check',async t=>{
@@ -402,6 +408,8 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
       f.answer.reject(Error('offline'))
       assert.deepEqual(await Promise.all([first,second]),[[503,'allowance_unverified'],[503,'allowance_unverified']])
       assert.equal(await f.send(0,translation),200)
+      assert.deepEqual(f.counters(),{needed:2,deferred:2})
+      assert.deepEqual(f.counters(),{needed:0,deferred:0})
       assert.deepEqual(await f.totals(),{checks:1,calls:1,uses:2,held:0})
     })
     await t.test('a held free use can coexist with a newly verified paid use',async t=>{

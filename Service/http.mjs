@@ -296,8 +296,13 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     const recordFirst = measure(res,input.practice ? 'practice' : operation,start)
     // Keep an available free use independent of billing, even if the
     // subscription check for a different tool is stalled on another worker.
-    const verify = revenueCat ? ()=>revenueCat.verifyAllowance(user.incarnation,signal)
-      .catch(()=>count('subscription_refresh_failed')) : undefined
+    const verify = revenueCat ? async()=>{
+      // Count assist requests, including waiters sharing another worker's
+      // lookup. A failed background refresh need not disrupt a single use.
+      count('assist_verification_needed')
+      await revenueCat.verifyAllowance(user.incarnation,signal)
+        .catch(()=>count('subscription_refresh_failed'))
+    } : undefined
     const info = await db.reserve(token,request,input.kind,signal,verify)
     let charge = false
     try {
@@ -361,6 +366,8 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     routes++
     try { await route(req,res,start) }
     catch (error) {
+      if (revenueCat && path === 'POST /v1/assist' && error instanceof Failure &&
+          error.message === 'allowance_unverified') count('assist_verification_deferred')
       if (error instanceof Failure && path === 'POST /v1/practice') {
         if (error.message==='practice_limit') count('sponsored_limited')
         if (error.message==='practice_proof' || error.message==='practice_challenge') count('sponsored_unverified')
