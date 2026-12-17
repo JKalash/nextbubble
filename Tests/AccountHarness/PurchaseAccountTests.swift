@@ -83,7 +83,7 @@ import XCTest
         XCTAssertFalse(label("Free limits apply").exists)
     }
 
-    func testPracticeSurvivesSignInAndDecliningTheOffer() {
+    private func startPractice(active: Bool = false) {
         continueAfterFailure = false
         app.launchArguments = ["-firstRun.v2.done", "NO", "-onboardingSetupActive", "NO",
                                "-AppleLanguages", "(en)"]
@@ -92,6 +92,7 @@ import XCTest
         app.launchEnvironment["SETUP_TRIAL"] = UUID().uuidString
         app.launchEnvironment["FIXTURE_PRO_REQUIRED"] = "1"
         app.launchEnvironment["FIXTURE_ELIGIBILITY"] = "both"
+        if active { app.launchEnvironment["FIXTURE_ACTIVE_TRIAL"] = "1" }
         app.launch()
         tap("Try a reply")
         tap("who else is coming?")
@@ -99,6 +100,22 @@ import XCTest
         XCTAssertTrue(label("¿Quién más viene?").waitForExistence(timeout: 4))
         tap("See Pro plans")
         tap("first.signIn.apple")
+    }
+
+    func testLearningIsOptionalAndPresetIsExcluded() {
+        startPractice(active: true)
+        let learning = app.switches["plans.learn"].firstMatch
+        XCTAssertTrue(learning.waitForExistence(timeout: 8))
+        XCTAssertEqual(learning.value as? String, "0")
+        learning.tap()
+        XCTAssertEqual(learning.value as? String, "1")
+        XCTAssertFalse(label("Includes the style").exists)
+        tap("Next: add the keyboard")
+        XCTAssertTrue(label("Add the keyboard.").waitForExistence(timeout: 5))
+    }
+
+    func testPracticeSurvivesSignInAndDecliningTheOffer() {
+        startPractice()
         XCTAssertTrue(app.buttons["plan.year"].waitForExistence(timeout: 8))
         tap("subscription.offer.decline")
         XCTAssertTrue(label("¿Quién más viene?").waitForExistence(timeout: 5))

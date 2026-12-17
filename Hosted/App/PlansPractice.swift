@@ -9,6 +9,9 @@ struct PlansPractice: View {
         let option: Rehearsal.Option
         let example: Bool
         let spanish: Bool
+        // Short-lived only. Never transfer text, AI output or a preset into learning.
+        var style: DraftStyle? = nil
+        var author: Vault.CaptureContext? = nil
     }
     @Binding var previous: Result?
     let plans: () -> Void
@@ -20,6 +23,7 @@ struct PlansPractice: View {
     @State private var spanish = ((try? Vault.load().primary) ?? Preferences().primary) == .es
     @State private var sponsored = Rehearsal.Route.current() == .sponsored
     @State private var draft = ""
+    @State private var usedPreset = false
     @State private var waiting = false
     @State private var started = false
     @State private var result: Rehearsal.Option?
@@ -139,6 +143,7 @@ struct PlansPractice: View {
             ForEach(examples.indices, id: \.self) { i in
                 let line = examples[i].0
                 Button {
+                    usedPreset = true
                     draft = line
                 } label: {
                     Text(line).font(Quiet.text).padding(.horizontal, 12).padding(.vertical, 7)
@@ -191,13 +196,17 @@ struct PlansPractice: View {
         guard !started else { return }
         started = true
         guard sponsored, Rehearsal.Route.current() == .sponsored else { showExample(); return }
+        guard let author = try? Vault.captureContext() else { showExample(); return }
         let options = try? await Rehearsal.generate(.translate, scene: "Dinner invitation from a friend",
             language: spanish ? .en : .es, base: spanish ? .es : .en,
             lines: [.init(mine: false, text: question)], draft: draft, cues: [],
-            route: .sponsored, owner: try Vault.captureContext())
+            route: .sponsored, owner: author)
         guard !Task.isCancelled else { waiting = false; return }
-        guard let first = options?.first else { showExample(); return }
-        previous = Result(draft: draft, option: first, example: false, spanish: spanish)
+        guard let first = options?.first, (try? Vault.captureContext()) == author else { showExample(); return }
+        let canLearn = !usedPreset && !examples.contains { $0.0 == draft } &&
+            ClipboardFilter.privateExampleIndices([draft]).isEmpty
+        previous = Result(draft: draft, option: first, example: false, spanish: spanish,
+                          style: canLearn ? DraftStyle.practice(draft) : nil, author: author)
         withAnimation(animation) { result = first; waiting = false }
     }
 

@@ -17,6 +17,10 @@ struct PlansIntroduction: View {
     @AppStorage(FirstRun.key("qa.plans.stage")) private var stage = Stage.welcome
     @State private var session = LiveSession.current()
     @State private var previous: PlansPractice.Result?
+    @State private var learn = false
+    @State private var learningOwner: Vault.CaptureContext?
+    @State private var learningIssue = false
+    @State private var signedInFromPractice = false
     @State private var restore = false
     @State private var fromWelcome = false
     @State private var explainRestore = false
@@ -46,6 +50,7 @@ struct PlansIntroduction: View {
         restore = restoring
         checked = false
         session = LiveSession.current()
+        signedInFromPractice = session == nil && previous?.author == (try? Vault.captureContext())
         stage = session == nil ? .signIn : .plans
     }
 
@@ -177,10 +182,61 @@ struct PlansIntroduction: View {
                 limit(t("Sets of reply ideas", "Grupos de respuestas"), account.plus.reply)
                 limit(accountText("Second opinions"), account.plus.guidance)
             }.padding(16).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20)).padding(.top, 20)
+            if learningOwner != nil {
+                Toggle(t("Learn how I text", "Aprender cómo escribo"), isOn: $learn)
+                    .font(Quiet.action).tint(Quiet.teal).padding(.top, 16)
+                    .accessibilityIdentifier("plans.learn")
+                Text(t("Keep writing patterns and edits on this iPhone, even before sending. Style cues can guide AI. Change or erase them in How you text.",
+                       "Guarda patrones de escritura y cambios en este iPhone, incluso antes de enviar. Las pistas de estilo pueden orientar a la IA. Puedes borrarlos en Cómo escribes."))
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted).padding(.top, 6)
+                if learn, practiceSample != nil {
+                    Text(t("Includes the style of your practice reply.", "Incluye el estilo de tu respuesta de práctica."))
+                        .font(Quiet.caption).foregroundStyle(Quiet.deep).padding(.top, 4)
+                }
+                if learningIssue {
+                    Text(t("Couldn’t save. Try again or turn learning off to continue.",
+                           "No se pudo guardar. Vuelve a intentarlo o desactiva el aprendizaje para continuar."))
+                        .font(Quiet.caption).padding(.top, 4)
+                }
+            }
             Spacer(minLength: 26)
-            Button(t("Next: add the keyboard", "Siguiente: añadir el teclado")) { stage = .keyboard }.buttonStyle(FirstButton())
+            Button(t("Next: add the keyboard", "Siguiente: añadir el teclado"), action: advanceToKeyboard)
+                .buttonStyle(FirstButton())
             management
         }
+        .onAppear {
+            guard let session, (try? StoreAccess.current(session)) != nil,
+                  let owner = try? Vault.captureContext(), owner.hasLogin,
+                  (try? owner.withCurrent({ try !TypingStyle.load().enabled && !EditMemory.load().enabled })) == true
+            else { return }
+            learningOwner = owner
+        }
+    }
+
+    private var practiceSample: DraftStyle? {
+        guard let previous, !previous.example, let author = previous.author,
+              let learningOwner else { return nil }
+        if author.hasLogin { return author == learningOwner ? previous.style : nil }
+        return signedInFromPractice ? previous.style : nil
+    }
+
+    private func advanceToKeyboard() {
+        if learn {
+            guard let owner = learningOwner, let session,
+                  let active = try? StoreAccess.current(session), active.account.paid,
+                  !active.account.needsPlanRefresh(), active.pendingDeletion != true else {
+                learningIssue = true
+                return
+            }
+            do {
+                try ActivityLearning.set(true, for: owner, samples: practiceSample.map { [$0] } ?? [])
+            } catch {
+                learningIssue = true
+                return
+            }
+        }
+        previous = nil
+        stage = .keyboard
     }
 
     private func limit(_ title: String, _ value: Int) -> some View {
