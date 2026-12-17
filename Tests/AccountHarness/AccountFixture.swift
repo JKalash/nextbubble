@@ -289,7 +289,12 @@ final class AccountFixture: URLProtocol {
                 send(["error":"practice_limit"], status: 429)
                 return
             }
-            if action == "translate" {
+            if action == "translate", ProcessInfo.processInfo.environment["FIXTURE_FRENCH_PRACTICE"] == "1" {
+                precondition(input["primary"] as? String == "fr" && input["language"] as? String == "en")
+                precondition(history == [["speaker": "them", "text": "Are you coming to dinner on Saturday?"]])
+                precondition(input["draft"] as? String == "qui d’autre vient ?")
+                value = ["text1":"who else is coming?", "meaning1":"qui d’autre vient ?"]
+            } else if action == "translate" {
                 precondition(input["draft"] as? String == "maybe later")
                 value = ["text1":"igual luego", "meaning1":"maybe later"]
             } else if action == "ideas" {

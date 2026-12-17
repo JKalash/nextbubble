@@ -83,10 +83,10 @@ import XCTest
         XCTAssertFalse(label("Free limits apply").exists)
     }
 
-    private func launchPractice(active: Bool = false) {
+    private func launchPractice(active: Bool = false, language: String = "en", start: String = "Try a reply") {
         continueAfterFailure = false
         app.launchArguments = ["-firstRun.v2.done", "NO", "-onboardingSetupActive", "NO",
-                               "-AppleLanguages", "(en)"]
+                               "-AppleLanguages", "(\(language))"]
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "sandboxui-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["FIXTURE_TRIAL_FIRST"] = "1"
         app.launchEnvironment["SETUP_TRIAL"] = UUID().uuidString
@@ -94,7 +94,26 @@ import XCTest
         app.launchEnvironment["FIXTURE_ELIGIBILITY"] = "both"
         if active { app.launchEnvironment["FIXTURE_ACTIVE_TRIAL"] = "1" }
         app.launch()
-        tap("Try a reply")
+        tap(start)
+    }
+
+    func testFrenchPracticeAndTrialTerms() {
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        app.launchEnvironment["FIXTURE_FRENCH_PRACTICE"] = "1"
+        launchPractice(language: "fr", start: "Essayer une réponse")
+        tap("qui d’autre vient ?")
+        tap("Écrire en anglais")
+        XCTAssertTrue(label("who else is coming?").waitForExistence(timeout: 8))
+        tap("Voir les offres Pro")
+        let login = app.buttons["first.signIn.apple"]
+        XCTAssertTrue(login.waitForExistence(timeout: 8))
+        login.tap()
+        let buy = app.buttons["subscription.offer.buy"]
+        XCTAssertTrue(buy.waitForExistence(timeout: 8))
+        for plan in ["plan.month", "plan.year"] {
+            tap(plan)
+            XCTAssertTrue(buy.label.contains("7 jours"), buy.label)
+        }
     }
 
     private func startPractice(active: Bool = false) {
