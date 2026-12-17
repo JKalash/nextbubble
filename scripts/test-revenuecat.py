@@ -65,6 +65,45 @@ class CatalogueChecks(unittest.TestCase):
                 self.read(secret.encode(), status)
             self.assertNotIn(secret, str(err.exception))
 
+    def test_apple_mappings(self):
+        bundle = "com.jkalash.nextbubble"
+        app = dict(object="app", id="appios", project_id=project, type="app_store",
+                   app_store=dict(bundle_id=bundle, app_store_connect_api_key_configured=True,
+                                  subscription_key_configured=True))
+        def item(period, suffix):
+            return dict(object="product", id="prod"+suffix, app_id=app["id"], type="subscription",
+                        store_identifier=bundle+".pro."+suffix, subscription={"duration": period})
+        month, year = item("P1M", "monthly"), item("P1Y", "yearly")
+        def link(product):
+            return dict(product=product, eligibility_criteria="all")
+        test_store = link(dict(month, app_id="apptest"))
+        data = {"apps": [app], "entitlements": [dict(object="entitlement", id="entl1", lookup_key="nextbubble_pro")],
+                "entitlements/entl1/products": [month, year],
+                "offerings": [dict(object="offering", id="ofrng1", lookup_key="default", is_current=True)],
+                "offerings/ofrng1/packages": [dict(object="package", id="pkg"+k, lookup_key="$rc_"+k)
+                                             for k in ("monthly", "annual")],
+                "packages/pkgmonthly/products": [test_store, link(month)],
+                "packages/pkgannual/products": [link(year)]}
+
+        def verify(**overrides):
+            def get(p, key, path, connection):
+                self.assertEqual((p, key), (project, secret))
+                return dict(object="list", items=overrides.get(path, data[path]))
+            with patch.dict(module["verify_apple"].__globals__, get_items=get):
+                module["verify_apple"](project, secret)
+
+        verify()
+        for change in [{"apps": [dict(app, type="test_store")]},
+                       {"apps": [dict(app, app_store=dict(app["app_store"], subscription_key_configured=False))]},
+                       {"entitlements/entl1/products": [month]},
+                       {"offerings": [dict(data["offerings"][0], is_current=False)]},
+                       {"offerings/ofrng1/packages": [dict(object="package", id="../customers", lookup_key="$rc_monthly")]},
+                       {"packages/pkgmonthly/products": [test_store]},
+                       {"packages/pkgannual/products": [link(month)]},
+                       {"packages/pkgannual/products": [link(year), link(month)]}]:
+            with self.assertRaises(CheckError):
+                verify(**change)
+
     def test_bad_input_never_connects(self):
         for identifier, key in [(project+"?",secret), (project,"appl_public"), (project,"dk_other")]:
             with self.assertRaises(CheckError):

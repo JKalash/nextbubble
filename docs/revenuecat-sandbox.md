@@ -8,6 +8,8 @@ Create a separate **NextBubble QA** project. In [API keys](https://www.revenueca
 
 From a private Mac Terminal in the checkout run `python3 -I scripts/check-revenuecat.py`. Supply the project ID, then the secret in the hidden prompt. This makes one read-only HTTPS call to list up to 100 products. It saves no credentials and queries no customers. Output includes only product metadata and check results. No products is a valid starting state. This check cannot prove the key’s subscription permissions or that Apple accepts a purchase.
 
+For a deeper read-only check, run `python3 -I scripts/check-revenuecat.py --apple` with a QA key scoped to **read** Apps, Entitlements, Offerings and Packages. No customer or write permissions are needed. This checks the [RevenueCat v2 catalogue](https://www.revenuecat.com/docs/api-v2) for the Apple bundle, both Apple credential flags, exact subscription IDs, durations, Pro entitlement and current default monthly and annual package mappings. A Test Store mapping alone fails. The script refuses incomplete pages. Confirm Apple metadata and actual sandbox transactions independently. No secrets in command arguments or chat.
+
 ## App identity
 
 Use the [existing NextBubble record](https://appstoreconnect.apple.com/apps/6846670555) for launch. Verify that the Apple app in RevenueCat uses `com.jkalash.nextbubble`. The identifiers in revenuecat-sandbox.yml and the inspection script below are local simulator fixtures. Keep them synthetic. Use a separate signed configuration for any approved Apple rehearsal. See [the upgrade checklist](testflight.md#hosted-upgrade-rehearsal) before distributing a build.

@@ -12,7 +12,7 @@ class CheckError(Exception):
     pass
 
 
-def catalogue(project, secret, connect=http.client.HTTPSConnection):
+def get_items(project, secret, resource, connect):
     if not re.fullmatch(r"proj[A-Za-z0-9]{4,80}", project):
         raise CheckError("Enter the project ID beginning with proj.")
     if not re.fullmatch(r"sk_[A-Za-z0-9_-]{20,250}", secret):
@@ -22,12 +22,12 @@ def catalogue(project, secret, connect=http.client.HTTPSConnection):
     conn = connect("api.revenuecat.com", timeout=12, context=context)
     try:
         # Explicit TLS roots and no redirects, proxy configuration or response logging.
-        conn.request("GET", "/v2/projects/" + project + "/products?limit=100",
+        conn.request("GET", "/v2/projects/" + project + "/" + resource + "?limit=100",
                      headers={"Authorization": "Bearer " + secret, "Accept": "application/json"})
         response = conn.getresponse()
         if response.status != 200:
             reason = {401: "Check that the secret is an active V2 key.",
-                      403: "Check the project and Products read permission.",
+                      403: "Check the project and read permission for " + resource.split("/")[-1] + ".",
                       404: "Check the project ID and key.",
                       429: "Wait a minute and try again."}.get(response.status, "Try again later.")
             raise CheckError("RevenueCat returned HTTP " + str(response.status) + ". " + reason)
@@ -39,6 +39,11 @@ def catalogue(project, secret, connect=http.client.HTTPSConnection):
     page = json.loads(raw)
     if not isinstance(page, dict) or page.get("object") != "list" or not isinstance(page.get("items"), list):
         raise CheckError("Unexpected product catalogue.")
+    return page
+
+
+def catalogue(project, secret, connect=http.client.HTTPSConnection):
+    page = get_items(project, secret, "products", connect)
     rows = []
     for item in page["items"]:
         if not isinstance(item, dict) or item.get("object") != "product":
@@ -59,8 +64,64 @@ def catalogue(project, secret, connect=http.client.HTTPSConnection):
     return rows
 
 
+def verify_apple(project, secret, connect=http.client.HTTPSConnection):
+    """Match the dashboard configuration without ever reading a customer."""
+    def items(path):
+        page = get_items(project, secret, path, connect)
+        if page.get("next_page"):
+            raise CheckError("Catalogue has additional pages. Verify the complete mapping separately.")
+        if not all(isinstance(item, dict) for item in page["items"]):
+            raise CheckError("Malformed catalogue entry.")
+        return page["items"]
+
+    def one(records, kind, condition, message):
+        matches = [r for r in records if r.get("object") == kind and
+                   r.get("state", "active") == "active" and condition(r)]
+        if len(matches) != 1:
+            raise CheckError(message)
+        key = matches[0].get("id")
+        if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,255}", key) or secret in key:
+            raise CheckError("Unexpected configuration identifier.")
+        return matches[0]
+
+    bundle = "com.jkalash.nextbubble"
+    app = one(items("apps"), "app", lambda a: a.get("project_id") == project and
+              a.get("type") == "app_store" and a.get("app_store", {}).get("bundle_id") == bundle,
+              "Expected a single NextBubble App Store app with bundle ID " + bundle)
+    config = app["app_store"]
+    if config.get("app_store_connect_api_key_configured") is not True:
+        raise CheckError("App Store Connect API key configuration is unconfirmed.")
+    if config.get("subscription_key_configured") is not True:
+        raise CheckError("Apple In-App Purchase key configuration is unconfirmed.")
+    entitlement = one(items("entitlements"), "entitlement", lambda r: r.get("lookup_key") == "nextbubble_pro",
+                      "Check the active nextbubble_pro entitlement.")
+    grants = items("entitlements/" + entitlement["id"] + "/products")
+    offering = one(items("offerings"), "offering", lambda r: r.get("lookup_key") == "default"
+                   and r.get("is_current") is True, "Check that default is the current offering.")
+    packages = items("offerings/" + offering["id"] + "/packages")
+    ids = set()
+    for package, suffix, periods in [("$rc_monthly", "monthly", ("P1M",)),
+                                     ("$rc_annual", "yearly", ("P1Y", "P12M"))]:
+        sku = bundle + ".pro." + suffix
+        product = one(grants, "product", lambda r: r.get("app_id") == app["id"]
+                      and r.get("type") == "subscription" and r.get("store_identifier") == sku,
+                      "Check the Apple product attached to nextbubble_pro for " + sku)
+        if (product.get("subscription") or {}).get("duration") not in periods or product["id"] in ids:
+            raise CheckError("Check subscription duration and product identity for " + sku)
+        ids.add(product["id"])
+        slot = one(packages, "package", lambda r: r.get("lookup_key") == package,
+                   "Missing or ambiguous package in default offering " + package)
+        links = items("packages/" + slot["id"] + "/products")
+        apple = [link for link in links if link["product"].get("app_id") == app["id"]]
+        if len(apple) != 1 or apple[0].get("eligibility_criteria") != "all":
+            raise CheckError("Check the Apple product in " + package)
+        linked = apple[0]["product"]
+        if linked.get("id") != product["id"] or linked.get("store_identifier") != sku or linked.get("state", "active") != "active":
+            raise CheckError("Package and entitlement products differ for " + package)
+
+
 def main():
-    if len(sys.argv) != 1 or not sys.stdin.isatty() or not sys.stdout.isatty():
+    if sys.argv[1:] not in ([], ["--apple"]) or not sys.stdin.isatty() or not sys.stdout.isatty():
         raise CheckError("Run in a private Terminal with no arguments.")
     print("Read-only check of RevenueCat products. No key is saved. No customers are queried.")
     project = input("QA project ID (proj…): ").strip()
@@ -69,6 +130,11 @@ def main():
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
         key = getpass.getpass("QA V2 project secret (hidden): ").strip()
+    if sys.argv[1:] == ["--apple"]:
+        verify_apple(project, key)
+        print("Both Apple products match nextbubble_pro and default. Key flags are set.")
+        print("Apple metadata, key validity, targeting, trial eligibility and purchases remain unverified.")
+        return
     rows = catalogue(project, key)
     print("Products read succeeded. Subscription permissions and purchases are still unverified.")
     print("\n".join(rows) if rows else "No active subscriptions configured yet.")

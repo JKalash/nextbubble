@@ -8,7 +8,17 @@ Use the latest V2 phone as visual authority. Read docs/quiet-companion/README.md
 
 Choose the strongest design yourself. Compare two ideas privately, then give us **one** coherent working journey. Explain the decision in three sentences outside the phone. The user should never have to choose which flow to explore.
 
-## What the customer is buying
+## Latest direction · prototype trial-only AI first
+
+This section takes precedence over the free-tier assumptions below. We are testing a commercial idea, with no change to the actual beta. Design **one** customer journey with a trial required for ongoing AI. The current freemium build stays our comparison. Do not mix the two propositions on the customer’s screen.
+
+- Before setup show a short, plain statement that ongoing AI requires Pro. Let people experience one useful, capped practice result in the companion before asking them to commit to a trial or change several iPhone settings. No scenario picker. A scripted example must be visibly a demo. If real AI is available, make data use clear before the first request.
+- Pick up the same thought from practice. Show the annual offer with 14 days at no cost for eligible customers and the full annual charge and date afterwards. Monthly starts paid today in this prototype. People returning without trial eligibility must never see a free CTA. Use the actual storefront values in implementation.
+- Make the way out clear. Dismissal returns to practice, setup help, restore and account controls. Ordinary typing stays available without an AI subscription. No perpetual cloud quota or “Stay on Free” promise in this version. Remove the Free/Pro comparison table, daily Free meters and later Home upsell. Keep Pro limits accessible. Do not insert any purchase prompt into a conversation.
+- On acceptance, continue directly to the next unfinished setup action. Include a realistic recovery if setup fails after trial activation, with help and an easy way to manage the subscription. For cancellation, preserve access until verified expiry. After expiry keep typing usable and explain how to resume AI from the companion.
+- Judge the design by whether someone wants to continue after one result, understands billing before tapping, and can actually use the keyboard before paying. Benchmark against the existing journey described below. Keep all design decisions outside the live beta.
+
+## Existing freemium reference and shared requirements
 
 Someone is writing to a person they care about, often across languages. They know what they want to say. NextBubble helps them say it naturally without leaving the chat. Other times they need ideas or a second opinion. They stay in control of Send. The value becomes obvious when the keyboard helps them keep a conversation going.
 
