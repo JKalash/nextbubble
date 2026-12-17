@@ -175,3 +175,5 @@
 "EXAMPLE REPLY" = "RISPOSTA DI ESEMPIO";
 "SUGGESTION" = "SUGGERIMENTO";
 "You wrote your own reply." = "Hai scritto la tua risposta.";
+"This reply can only be used offline." = "Questa risposta può essere usata solo offline.";
+"Edit reply" = "Modifica risposta";

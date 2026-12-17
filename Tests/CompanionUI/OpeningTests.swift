@@ -120,6 +120,24 @@ extension OpeningTests {
         XCTAssertEqual(field.value as? String, prefix + suffix)
     }
 
+    func testPrivatePracticeOffersEditingBeforeAIConsent() {
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        start()
+        tap("maya.start")
+        let privateDraft = "code: 1234"
+        type(privateDraft, into: "maya.message")
+        tap("maya.send")
+        button("Edit reply")
+        XCTAssertFalse(app.alerts.buttons["Use AI"].exists)
+        tap("Edit reply")
+        XCTAssertEqual(app.textFields["maya.message"].value as? String, privateDraft)
+        tap("maya.send")
+        tap("Stay offline")
+        see("You, " + privateDraft)
+        see("Maya, i kind of told sam about your birthday thing 🙈")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+
     func testSponsoredMayaReceivesOnlyThisThreadInSpeakerOrder() {
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
         start()

@@ -105,6 +105,7 @@ struct MayaChat: View {
     @State private var route = Rehearsal.Route.offline
     @State private var owner: Vault.CaptureContext?
     @State private var ask = false
+    @State private var offerOffline = false
     @State private var failed = false
     @State private var requestedLearning = false
     @State private var session = UUID()
@@ -167,6 +168,12 @@ struct MayaChat: View {
             if !Task.isCancelled { reset() }
         }
         #endif
+        .alert("This reply can only be used offline.", isPresented: $offerOffline) {
+            Button("Edit reply", role: .cancel) { focus = true }
+            Button("Stay offline") { route = .offline; send() }
+        } message: {
+            Text("Offline. Maya’s lines are pre-written.")
+        }
         .alert("Let Maya reply with AI?", isPresented: $ask) {
             Button("Use AI") { send() }
             Button("Stay offline") { route = .offline; send() }
@@ -185,6 +192,7 @@ struct MayaChat: View {
         history = []
         draft = ""
         ask = false
+        offerOffline = false
         typing = false
         review = false
         carry.clear()
@@ -248,14 +256,19 @@ struct MayaChat: View {
             .overlay(alignment: .top) { divider.frame(height: 1) }
     }
 
+    private var needsOffline: Bool {
+        online && (DraftStyle.practice(text) == nil || !ClipboardFilter.privateExampleIndices(answers + [text]).isEmpty)
+    }
+
     private func prepareSend() {
         guard canSend else { return }
+        if needsOffline { offerOffline = true; return }
         if online && answers.isEmpty { ask = true } else { send() }
     }
 
     private func send() {
         guard canSend else { return }
-        if DraftStyle.practice(text) == nil || !ClipboardFilter.privateExampleIndices(answers + [text]).isEmpty { route = .offline }
+        guard !needsOffline else { offerOffline = true; return }
         history.append(.init(mine: true, text: text))
         draft = ""
         if answers.count >= 3 { focus = false }
