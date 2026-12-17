@@ -1,8 +1,8 @@
-"Check your allowance" = "Consulta tu saldo";
+"Check your allowance" = "Consulta tus límites";
 "Free limits apply until access is verified." = "Se aplican los límites gratuitos hasta verificar el acceso.";
 "Resets at %@" = "Se renueva a las %@";
 "Daily limit reached for %@" = "Límite diario alcanzado para %@";
-"Checking your allowance…" = "Comprobando tu saldo…";
+"Checking your allowance…" = "Comprobando tus límites…";
 "1 reply request left today" = "Hoy te queda 1 solicitud de respuesta";
 "%@ reply requests left today" = "Hoy te quedan %@ solicitudes de respuesta";
 "Your session ended. Sign in again to use live replies." = "Tu sesión ha caducado. Vuelve a iniciar sesión para recibir respuestas en directo.";
@@ -45,7 +45,7 @@
 "Removes chats, examples, captures, counts and preferences saved while signed out. This cannot be undone." = "Borra los chats, ejemplos, capturas, contadores y preferencias guardados sin iniciar sesión. No se puede deshacer.";
 "Removes this account’s chats, examples, captures, counts and preferences. Live replies turn off. This cannot be undone." = "Borra los chats, ejemplos, capturas, contadores y preferencias de esta cuenta. Se desactivan las respuestas en directo. No se puede deshacer.";
 "Anyone using this app while signed out can see chats saved while signed out. Account chats stay separate." = "Cualquiera que use la app sin iniciar sesión puede ver los chats guardados sin sesión. Los de tu cuenta se mantienen aparte.";
-"You stay signed in. Your allowance, photos and messages in other apps are unchanged." = "Tu sesión sigue abierta. No se modifican tu saldo ni tus fotos y mensajes de otras apps.";
+"You stay signed in. Your allowance, photos and messages in other apps are unchanged." = "Tu sesión sigue abierta. No se modifican tus límites ni tus fotos y mensajes de otras apps.";
 "Erase earlier data" = "Borrar datos anteriores";
 "Erase data from earlier builds?" = "¿Borrar datos de versiones anteriores?";
 "Earlier data erased." = "Datos anteriores borrados.";
@@ -65,7 +65,7 @@
 "Free" = "Gratis";
 "Tester allowance" = "Acceso de prueba";
 "Daily allowance" = "Límite diario";
-"Refresh to check your current allowance." = "Actualiza para consultar tu saldo.";
+"Refresh to check your current allowance." = "Actualiza para consultar tus límites.";
 "Check payment by %@" = "Revisa el pago antes del %@";
 "Renews %@" = "Se renueva el %@";
 "Ends %@" = "Termina el %@";
@@ -75,7 +75,7 @@
 "Reply requests" = "Solicitudes de respuesta";
 "Second opinions" = "Segundas opiniones";
 "A pending use is returned if the service receives your cancellation before sending any text back." = "Se te devuelve el uso pendiente si el servicio recibe la cancelación antes de enviarte texto.";
-"Refresh allowance" = "Actualizar saldo";
+"Refresh allowance" = "Actualizar límites";
 "Tester ID" = "ID de prueba";
 "This ID identifies your account. Share it privately only with the NextBubble team to request extra test access." = "Este ID identifica tu cuenta. Compártelo en privado solo con el equipo de NextBubble para solicitar más acceso de prueba.";
 "%@ reply requests, %@ deeper reads and %@ language previews each day." = "%@ solicitudes de respuesta, %@ análisis y %@ traducciones o revisiones al día.";
@@ -116,7 +116,7 @@
 "Another subscription check is still running." = "Ya hay una comprobación de suscripción en curso.";
 "Your purchase is awaiting approval. Access starts after verification." = "Tu compra espera aprobación. El acceso empieza tras la verificación.";
 "We couldn’t verify access. Try restoring purchases before buying again." = "No pudimos verificar el acceso. Prueba a restaurar las compras antes de volver a comprar.";
-"The offer changed. Refresh your allowance and check the offers again." = "La oferta ha cambiado. Actualiza el saldo y consulta de nuevo las ofertas.";
+"The offer changed. Refresh your allowance and check the offers again." = "La oferta ha cambiado. Actualiza los límites y consulta de nuevo las ofertas.";
 "This account has a previous purchase. Check purchase status before continuing." = "Esta cuenta ya tiene una compra. Comprueba su estado antes de continuar.";
 "Subscription testing · Sandbox" = "Pruebas de suscripción · Sandbox";
 "Check purchase status to confirm your current subscription." = "Comprueba el estado de la compra para confirmar tu suscripción.";

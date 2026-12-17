@@ -65,7 +65,7 @@
 "Free" = "Grátis";
 "Tester allowance" = "Limite de teste";
 "Daily allowance" = "Limite diário";
-"Refresh to check your current allowance." = "Atualize para conferir seu saldo.";
+"Refresh to check your current allowance." = "Atualize para conferir seus limites.";
 "Check payment by %@" = "Confira o pagamento até %@";
 "Renews %@" = "Renova em %@";
 "Ends %@" = "Termina em %@";
@@ -75,7 +75,7 @@
 "Reply requests" = "Pedidos de resposta";
 "Second opinions" = "Segundas opiniões";
 "A pending use is returned if the service receives your cancellation before sending any text back." = "O uso pendente é devolvido se o serviço receber o cancelamento antes de enviar qualquer texto.";
-"Refresh allowance" = "Atualizar saldo";
+"Refresh allowance" = "Atualizar limites";
 "Tester ID" = "ID de teste";
 "This ID identifies your account. Share it privately only with the NextBubble team to request extra test access." = "Este ID identifica sua conta. Compartilhe em particular apenas com a equipe NextBubble para pedir mais acesso de teste.";
 "%@ reply requests, %@ deeper reads and %@ language previews each day." = "%@ pedidos de resposta, %@ análises e %@ traduções ou revisões por dia.";
@@ -116,7 +116,7 @@
 "Another subscription check is still running." = "Já há uma verificação de assinatura em andamento.";
 "Your purchase is awaiting approval. Access starts after verification." = "Compra aguardando aprovação. O acesso começa após a verificação.";
 "We couldn’t verify access. Try restoring purchases before buying again." = "Acesso não verificado. Tente restaurar as compras antes de comprar de novo.";
-"The offer changed. Refresh your allowance and check the offers again." = "A oferta mudou. Atualize o saldo e confira as ofertas de novo.";
+"The offer changed. Refresh your allowance and check the offers again." = "A oferta mudou. Atualize os limites e confira as ofertas de novo.";
 "This account has a previous purchase. Check purchase status before continuing." = "Há uma compra anterior nesta conta. Confira o status antes de continuar.";
 "Subscription testing · Sandbox" = "Teste de assinatura · Sandbox";
 "Check purchase status to confirm your current subscription." = "Confira o status da compra para confirmar sua assinatura.";

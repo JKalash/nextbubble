@@ -35,6 +35,7 @@ jobs:
             NEXTBUBBLE_SOURCE_REVISION="$GITHUB_SHA" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             NEXTBUBBLE_DAILY_ALLOWANCE="$allowance" CODE_SIGNING_ALLOWED=NO build
           app="$RUNNER_TEMP/Hosted/Build/Products/Release-iphonesimulator/NextBubble.app"
+          python3 scripts/check-localizations.py "$app"
           python3 scripts/check-release.py --fixture "$app"
           test "$(plutil -extract NBDailyAllowance raw "$app/Info.plist")" = "$allowance"
           for bundle in "$app" "$app"/PlugIns/*.appex; do
@@ -58,6 +59,7 @@ jobs:
             NEXTBUBBLE_RC_ANNUAL_SKU=test.year build
           cmp Config/PurchaseQA.resolved "$lock"
           app="$RUNNER_TEMP/PurchaseQA/Build/Products/Release-iphonesimulator/NextBubble.app"
+          python3 scripts/check-localizations.py "$app"
           test "$(plutil -extract NBDailyAllowance raw "$app/Info.plist")" = "$allowance"
           for bundle in "$app" "$app"/PlugIns/*.appex; do
             test "$(plutil -extract NBSourceRevision raw "$bundle/Info.plist")" = "$GITHUB_SHA"

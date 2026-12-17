@@ -1,8 +1,8 @@
-"Check your allowance" = "Controlla il saldo";
+"Check your allowance" = "Controlla i limiti";
 "Free limits apply until access is verified." = "Valgono i limiti gratuiti fino alla verifica.";
 "Resets at %@" = "Si rinnova alle %@";
 "Daily limit reached for %@" = "Limite giornaliero raggiunto per %@";
-"Checking your allowance…" = "Verifica del saldo…";
+"Checking your allowance…" = "Verifica dei limiti…";
 "1 reply request left today" = "Oggi resta 1 richiesta di risposta";
 "%@ reply requests left today" = "Oggi restano %@ richieste di risposta";
 "Your session ended. Sign in again to use live replies." = "Sessione scaduta. Accedi di nuovo per le risposte in tempo reale.";
@@ -65,7 +65,7 @@
 "Free" = "Gratis";
 "Tester allowance" = "Quota di test";
 "Daily allowance" = "Limite giornaliero";
-"Refresh to check your current allowance." = "Aggiorna per vedere il saldo.";
+"Refresh to check your current allowance." = "Aggiorna per vedere i limiti.";
 "Check payment by %@" = "Verifica il pagamento entro il %@";
 "Renews %@" = "Rinnovo il %@";
 "Ends %@" = "Scade il %@";
@@ -75,7 +75,7 @@
 "Reply requests" = "Richieste di risposta";
 "Second opinions" = "Secondi pareri";
 "A pending use is returned if the service receives your cancellation before sending any text back." = "L’uso in corso viene riaccreditato se il servizio riceve l’annullamento prima di inviarti del testo.";
-"Refresh allowance" = "Aggiorna saldo";
+"Refresh allowance" = "Aggiorna limiti";
 "Tester ID" = "ID di test";
 "This ID identifies your account. Share it privately only with the NextBubble team to request extra test access." = "Questo ID identifica l’account. Condividilo in privato solo con il team di NextBubble per chiedere più accesso di prova.";
 "%@ reply requests, %@ deeper reads and %@ language previews each day." = "%@ richieste di risposta, %@ analisi e %@ traduzioni o revisioni al giorno.";
@@ -116,7 +116,7 @@
 "Another subscription check is still running." = "Verifica dell’abbonamento già in corso.";
 "Your purchase is awaiting approval. Access starts after verification." = "Acquisto in attesa di approvazione. L’accesso inizia dopo la verifica.";
 "We couldn’t verify access. Try restoring purchases before buying again." = "Accesso non verificato. Prova a ripristinare gli acquisti prima di comprare di nuovo.";
-"The offer changed. Refresh your allowance and check the offers again." = "L’offerta è cambiata. Aggiorna il saldo e ricontrolla le offerte.";
+"The offer changed. Refresh your allowance and check the offers again." = "L’offerta è cambiata. Aggiorna i limiti e ricontrolla le offerte.";
 "This account has a previous purchase. Check purchase status before continuing." = "C’è un acquisto precedente. Verificane lo stato prima di continuare.";
 "Subscription testing · Sandbox" = "Test abbonamento · Sandbox";
 "Check purchase status to confirm your current subscription." = "Verifica lo stato dell’acquisto per confermare l’abbonamento.";
