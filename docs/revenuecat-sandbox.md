@@ -188,6 +188,21 @@ On purchase QA, sum the service's aggregate reports across workers over the same
 
 Check these alongside `subscription_refresh_failed`, which also covers background failures. A failed background check can cause zero interruptions. A cooldown can defer several requests after just one failed check. Reports reset each interval, so review a window long enough to include in-flight checks. These are counts of requests, never unique people or completed messages. Investigate deferrals before growing the pilot.
 
+## Repeated paid sessions
+
+Run `BILLING_SESSIONS=1 bash Service/check.sh` for the default scenarios. Add `BILLING_CONFIRMED_BENCH=1` for the separate 15-minute scenario with a synthetic 2,400 RPM header. This test never contacts RevenueCat. The setting does not raise a project quota.
+
+Each local scenario starts 10,000 fictional paid accounts with expired verification but a paid period lasting another day. A fixed seed spreads first visits uniformly across the stated window. Each person returns seven more times, every 90 seconds. A miss means the database could not confirm access at that visit. The person still returns on schedule. “Affected” counts distinct accounts with any miss.
+
+| Simulated RPM | Start window | Required reads | Background reads | First visits missed | Visits missed of 80,000 | Affected of 10,000 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 480 | 180 min | 10,000 | 30,000 | 0 | 0 | 0 |
+| 480 | 60 min | 18,166 | 7,913 | 12 | 24 | 24 |
+| 480 | 15 min | 9,839 | 372 | 6,813 | 46,650 | 8,123 |
+| 2,400 | 15 min | 12,184 | 24,667 | 0 | 0 | 0 |
+
+Measured locally on 17 December. The fixture runs the service's PostgreSQL queries for claim, budget, verification and access with a virtual clock. It serializes visits and omits the short queue, HTTP, contention, other provider traffic, outages and model latency. Each accepted read returns a valid subscription immediately. These are sensitivity tests, not predictions of user behavior. Confirm real peak demand and provider capacity before paid rollout. Keep the synchronized recovery gate separate.
+
 ## Synchronized subscription stress test
 
 Run `BILLING_BENCH=1 bash Service/check.sh` against disposable PostgreSQL. The opt-in test uses two independent HTTP servers, 32 clients in flight, 10,000 synthetic accounts, a simulated 100 ms RevenueCat read and a local inference stub. Each account gets one free reply and a maximum of three with Pro. It checks every response and settlement. Neither model time nor a real vendor quota is measured.

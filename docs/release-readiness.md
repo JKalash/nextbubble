@@ -2,6 +2,12 @@
 
 **The free beta and the internal purchase rehearsal are separate.** Build 297 was submitted to TestFlight for beta review. The Frankfurt purchase service is deployed. Live sales remain off and the paid release is blocked pending provider, device, privacy and capacity checks.
 
+## Local changes after 298
+
+The signed 298 export predates the subscription-management fix at `9b3a680`. Two simulator tests passed with synthetic accounts. They covered switching from trial wording to nonrenewal on setup and retaining practice through sign-in and offer dismissal. Neither touched an Apple purchase. Use a new internal build to check the actual sheet and provider propagation.
+
+The local service changes at `120ca6a`, `db70fe8` and `950567d` bound the wait for a single refill, allow Account to display unexpired proof during a background check and count interrupted assist requests. The [repeated session measurements](revenuecat-sandbox.md#repeated-paid-sessions) show why daily subscriber totals alone cannot establish capacity. Use the deployed request counts and the approved vendor limit before setting a paid cohort size. These checks do not authorize deployment or sales.
+
 ## Internal purchase QA 298 · 2075223
 
 Signed and exported locally on 17 December 2026. Xcode warned about account authentication during export, then completed successfully. The signed inspector passed and the exported IPA matched `build/PurchaseQA/298/purchase-qa.json`, SHA-256 `656136a587b0788aa055d4c03f3b7061dec7805403e6e2b007761b2649936246`. Export options confirmed internal TestFlight only. Independently checked the app and both extensions for build 298, revision `20752233ea861ed54aaf994725aba0bcaee0bb1b` and the separate Frankfurt purchase host. Only the companion carries the SDK key. Trial-first is on. Sponsored practice is off, so use the offline sample in this candidate. Live pre-sign-in practice requires a separately approved practice service and new build.
