@@ -6,6 +6,9 @@ import Foundation
 struct AccountSignIn: Equatable {
     private struct Challenge: Decodable { let nonce: String }
     private struct Grant: Decodable { let token: String; let account: LiveAccount }
+    // The server expires challenges after five minutes. Count from the
+    // request start, including sleep, and reserve time for the Apple sheet.
+    let idleDeadline: ContinuousClock.Instant
     let nonce: String
     private let guest: Vault.CaptureContext
 
@@ -22,12 +25,18 @@ struct AccountSignIn: Equatable {
         return try Vault.captureContext()
     }
 
-    static func prepare() async throws -> Self {
+    static func prepare(started: ContinuousClock.Instant = .now) async throws -> Self {
         let guest = try signedOutContext()
         let challenge: Challenge = try await LiveService.call("challenge")
-        let attempt = Self(nonce:challenge.nonce, guest:guest)
+        let attempt = Self(idleDeadline: started.advanced(by: .seconds(240)), nonce:challenge.nonce, guest:guest)
         try attempt.validate()
         return attempt
+    }
+
+    func waitForIdleExpiry() async -> Bool {
+        do { try await ContinuousClock().sleep(until: idleDeadline) }
+        catch { return false }
+        return !Task.isCancelled
     }
 
     private func validate() throws {

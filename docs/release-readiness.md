@@ -4,6 +4,12 @@
 
 ## Local changes after 298
 
+On 17 December the external beta readiness endpoint returned HTTP 200 in 13.49 seconds and then 0.24 seconds on a later check. These are isolated health requests. They do not measure sign-in or AI latency. The signed 297 privacy link returned HTTP 200 but still described build 295 and outdated settings. The pending enrollment package from website commit `aa0be49` contained 197 files. Only `privacy.html` differed from the previous local pending package. Verify the corrected notice is live before inviting testers.
+
+The next build retires idle Apple sign-in challenges four minutes after starting the request. The service expires them after five minutes. Starting authorization keeps that attempt intact while Apple responds. Long approvals can still time out at the server. Check a delayed sign-in on the same device pass by leaving the button idle for five minutes and tapping Try again before signing in.
+
+The purchase recovery change at `b5999bd` passed four simulator scenarios, including a purchase reported by another device before checkout and recovery after a failed check. Use the [two-device rehearsal](revenuecat-sandbox.md) for real sandbox propagation. Neither existing archive includes the fix. The [external free beta lane](testflight.md#external-free-beta) at `f6582fd` passed a simulated export. The 297 and 298 IPA digests still matched both receipts.
+
 Local code for the next free beta includes the practice changes at `6752698`. All three simulator journeys passed for editing an affirmative answer, declining Saturday and changing “maybe” to “maybe not” while a suggestion was visible. The old suggestion disappeared before the edited message was sent. The six-language checks cover short answers and qualified replies. These are scripted examples, so this evidence says nothing about model fidelity.
 
 The internal purchase flow at `773dec2` checks the draft before starting sponsored translation. Tests used fixtures for the code warning and the 400-character limit. The real App Attest and provider journey still needs a configured device. The keyboard retry fix at `e2dcba3` also postdates the signed build.

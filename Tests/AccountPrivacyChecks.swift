@@ -54,6 +54,16 @@ struct LiveSession {
 @main
 struct AccountPrivacyChecks {
     @MainActor static func main() async throws {
+        let start = ContinuousClock.now
+        let idle = try await AccountSignIn.prepare(started: start.advanced(by: .seconds(-241)))
+        let expired = await idle.waitForIdleExpiry()
+        precondition(expired && idle.idleDeadline == start.advanced(by: .seconds(-1)))
+        let fresh = try await AccountSignIn.prepare(started: start)
+        let timer = Task { await fresh.waitForIdleExpiry() }
+        timer.cancel()
+        let retired = await timer.value
+        precondition(!retired && fresh != idle)
+        print("PASS idle challenge expiry and cancellation")
         for event in ["switched","signedOutAgain","dismissed","success"] {
             Vault.current = nil
             LiveService.discard = []

@@ -10,6 +10,7 @@ struct FirstSignIn: View {
     let next: () -> Void
     @Environment(PracticeCarry.self) private var carry
     #if NEXTBUBBLE_HOSTED
+    @State private var authorizing: AccountSignIn?
     @State private var challenge: AccountSignIn?
     @State private var request = UUID()
     @State private var working = false
@@ -51,7 +52,7 @@ struct FirstSignIn: View {
         }
         #if NEXTBUBBLE_HOSTED
         .task(id: request) { await prepare() }
-        .onDisappear { challenge = nil }
+        .onDisappear { challenge = nil; authorizing = nil }
         .alert("Keep this practice?", isPresented: Binding(
             get: { transfer != nil }, set: { if !$0 { transfer = nil } }
         ), presenting: transfer) { owner in
@@ -85,13 +86,22 @@ struct FirstSignIn: View {
         } else if LiveService.ready {
             if let challenge {
                 SignInWithAppleButton(.signIn) { request in
+                    authorizing = challenge
                     request.nonce = challenge.nonce
                 } onCompletion: { result in
-                    Task { await complete(result, challenge) }
+                    Task {
+                        defer { if authorizing == challenge { authorizing = nil } }
+                        await complete(result, challenge)
+                    }
                 }
                 .signInWithAppleButtonStyle(.black)
                 .frame(maxWidth: .infinity).frame(height: 56).clipShape(Capsule())
                 .accessibilityIdentifier("first.signIn.apple")
+                .task(id: challenge) {
+                    guard await challenge.waitForIdleExpiry(),
+                          self.challenge == challenge, authorizing != challenge else { return }
+                    self.challenge = nil
+                }
             } else {
                 Button("Try again") { request = UUID() }.buttonStyle(FirstButton())
             }

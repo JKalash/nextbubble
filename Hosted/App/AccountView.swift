@@ -206,6 +206,7 @@ struct AccountView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
     @State private var checkedPilot = false
+    @State private var authorizing: AccountSignIn?
     @State private var attempt: AccountSignIn?
     @State private var sources: AutomaticSources?
     @State private var message: String?
@@ -340,7 +341,7 @@ struct AccountView: View {
             }
             sources = try? automaticSources()
         }
-        .onDisappear { attempt = nil }
+        .onDisappear { attempt = nil; authorizing = nil }
         .onChange(of: phase) { _, phase in
             guard phase == .active else { return }
             // The sandbox section owns foreground checks, including pending payments.
@@ -474,13 +475,22 @@ struct AccountView: View {
                 Text(accountText("Not signed in")).font(Quiet.sans(20, .semibold))
                 if let challenge = attempt {
                     SignInWithAppleButton(.signIn) { request in
+                        authorizing = challenge
                         request.nonce = challenge.nonce
                     } onCompletion: { result in
-                        run { try await signIn(result, challenge) }
+                        run {
+                            defer { if authorizing == challenge { authorizing = nil } }
+                            try await signIn(result, challenge)
+                        }
                     }
                     .signInWithAppleButtonStyle(appearance == .dark ? .white : .black)
                     .frame(height: 52)
                     .clipShape(Capsule())
+                    .task(id: challenge) {
+                        guard await challenge.waitForIdleExpiry(),
+                              self.attempt == challenge, authorizing != challenge else { return }
+                        self.attempt = nil
+                    }
                 } else if !busy {
                     Button(accountText("Try connecting again")) { run { try await load() } }
                 }
