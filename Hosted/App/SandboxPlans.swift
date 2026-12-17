@@ -18,7 +18,8 @@ struct SandboxPlans: View {
     // account snapshot. Only an authoritative billing refresh can clear it.
     @State private var purchaseDetected = false
     @State private var entered = false
-    @State private var unavailable = false
+    private enum OfferProblem { case unavailable, changed }
+    @State private var offerProblem: OfferProblem?
     @State private var cancelled = false
     @State private var confirming = false
     @Environment(\.locale) private var locale
@@ -73,14 +74,14 @@ struct SandboxPlans: View {
             }
         }
         .sheet(isPresented: Binding(get: {
-            canShowOffer && (!offers.isEmpty || unavailable)
+            canShowOffer && (!offers.isEmpty || offerProblem != nil)
         }, set: { showing in
-            if !showing && canShowOffer && !busy && (!offers.isEmpty || unavailable) { close() }
+            if !showing && canShowOffer && !busy && (!offers.isEmpty || offerProblem != nil) { close() }
         })) {
             Group {
                 if current.account.requiresPro {
                     TrialOfferSheet(offers: offers, selectedSKU: $selectedSKU, cancelled: cancelled,
-                                    confirming: confirming, reset: current.account.reset,
+                                    confirming: confirming, changed: offerProblem == .changed, reset: current.account.reset,
                                     pick: { cancelled = false }, close: close, purchase: purchase,
                                     retry: { if let catalog { load(catalog) } },
                                     restore: { if let catalog { restore(catalog) } })
@@ -117,7 +118,7 @@ struct SandboxPlans: View {
     private func close() {
         offers = []
         selectedSKU = nil
-        unavailable = false
+        offerProblem = nil
         if introduction { onDecline?() }
     }
 
@@ -125,13 +126,25 @@ struct SandboxPlans: View {
         cancelled = false
         perform {
             do {
-                let loaded = try await RevenueCatSandbox.shared.load(for: current, catalog: catalog,
-                                                                     verifyDisplay: current.account.requiresPro)
+                var active = current
+                if offerProblem == .changed {
+                    active = try await StoreAccess.refresh(current)
+                    session = active
+                    guard !active.account.paid, active.account.billingVerificationPending != true,
+                          active.account.requiresPro else {
+                        offerProblem = nil
+                        return
+                    }
+                }
+                let loaded = try await RevenueCatSandbox.shared.load(for: active, catalog: catalog,
+                                                                     verifyDisplay: active.account.requiresPro)
                 offers = loaded.sorted { $0.plan == .annual && $1.plan != .annual }
-                selectedSKU = offers.first?.sku
-                unavailable = false
+                if offerProblem != .changed || !offers.contains(where: { $0.sku == selectedSKU }) {
+                    selectedSKU = offers.first?.sku
+                }
+                offerProblem = nil
             } catch RevenueCatSandbox.Issue.unavailable where current.account.requiresPro {
-                unavailable = true
+                offerProblem = .unavailable
             }
         }
     }
@@ -199,7 +212,7 @@ struct SandboxPlans: View {
     private func restore(_ catalog: RevenueCatSandbox.Catalog) {
         perform {
             offers = []
-            unavailable = false
+            offerProblem = nil
             session = try await RevenueCatSandbox.shared.restore(for:current, catalog:catalog, refresh:Self.refresh)
             noticeIsSuccess = true
             notice = accountText("Access restored.")
@@ -341,7 +354,7 @@ struct SandboxPlans: View {
 
     private func reconcilePurchase(declined: Bool = false) async throws {
         offers = []
-        unavailable = false
+        offerProblem = nil
         let updated = try await Self.refresh(current)
         session = updated
         purchaseDetected = updated.account.billingVerificationPending == true
@@ -397,10 +410,17 @@ struct SandboxPlans: View {
                     try await reconcilePurchase()
                 }
             }
+            catch RevenueCatSandbox.Issue.changedOffer where current.account.requiresPro {
+                // Both loading and preflight can reject a stale quote. Never
+                // replay the purchase or leave the previous buy button active.
+                guard session?.token == current.token else { return }
+                offerProblem = .changed
+                offers = []
+            }
             catch {
                 guard session?.token == current.token else { return }
                 session = LiveSession.current()
-                unavailable = false
+                offerProblem = nil
                 offers = []
                 notice = error.localizedDescription
             }
@@ -582,7 +602,7 @@ private struct PlansCopy {
 private struct TrialOfferSheet: View {
     let offers: [RevenueCatSandbox.Offer]
     @Binding var selectedSKU: String?
-    let cancelled, confirming: Bool
+    let cancelled, confirming, changed: Bool
     let reset: Date
     let pick, close: () -> Void
     let purchase: (RevenueCatSandbox.Offer) -> Void
@@ -732,21 +752,35 @@ private struct TrialOfferSheet: View {
 
     private var missingPrices: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(copy.text("Prices aren’t available right now.", "Ahora mismo no podemos mostrar precios.",
-                           "Preise sind gerade nicht verfügbar.",
-                           "Les prix sont indisponibles pour le moment.",
-                           "I prezzi non sono disponibili al momento.",
-                           "Os preços estão indisponíveis no momento.")).font(Quiet.sans(17, .semibold))
-            Text(copy.text("Check your connection and try again. Typing keeps working.",
-                           "Revisa tu conexión y vuelve a intentarlo. Puedes seguir escribiendo.",
-                           "Prüfe deine Verbindung und versuch es noch einmal. Tippen funktioniert weiter.",
-                           "Vérifie ta connexion et réessaie. Tu peux toujours taper.",
-                           "Controlla la connessione e riprova. Puoi continuare a scrivere.",
-                           "Confira sua conexão e tente de novo. Você pode continuar digitando."))
-                .font(Quiet.sans(14.5)).foregroundStyle(Quiet.muted)
+            if changed {
+                Text(copy.text("The offer changed.", "La oferta ha cambiado.", "Das Angebot hat sich geändert.",
+                               "L’offre a changé.", "L’offerta è cambiata.", "A oferta mudou."))
+                    .font(Quiet.sans(17, .semibold)).accessibilityIdentifier("subscription.offer.changed")
+                Text(copy.text("Review the updated plans before continuing.",
+                               "Revisa los planes actualizados antes de continuar.",
+                               "Prüfe die aktualisierten Tarife, bevor du fortfährst.",
+                               "Vérifie les nouvelles offres avant de continuer.",
+                               "Controlla i piani aggiornati prima di continuare.",
+                               "Confira os planos atualizados antes de continuar."))
+                    .font(Quiet.sans(14.5)).foregroundStyle(Quiet.muted)
+            } else {
+                Text(copy.text("Prices aren’t available right now.", "Ahora mismo no podemos mostrar precios.",
+                               "Preise sind gerade nicht verfügbar.",
+                               "Les prix sont indisponibles pour le moment.",
+                               "I prezzi non sono disponibili al momento.",
+                               "Os preços estão indisponíveis no momento.")).font(Quiet.sans(17, .semibold))
+                Text(copy.text("Check your connection and try again. Typing keeps working.",
+                               "Revisa tu conexión y vuelve a intentarlo. Puedes seguir escribiendo.",
+                               "Prüfe deine Verbindung und versuch es noch einmal. Tippen funktioniert weiter.",
+                               "Vérifie ta connexion et réessaie. Tu peux toujours taper.",
+                               "Controlla la connessione e riprova. Puoi continuare a scrivere.",
+                               "Confira sua conexão e tente de novo. Você pode continuar digitando."))
+                    .font(Quiet.sans(14.5)).foregroundStyle(Quiet.muted)
+            }
             Button(copy.text("Try again", "Reintentar", "Erneut versuchen",
                              "Réessayer", "Riprova", "Tentar novamente"), action: retry)
                 .buttonStyle(FirstButton(height: 52, size: 16)).padding(.top, 6)
+                .accessibilityIdentifier("subscription.offer.reload")
         }.padding(18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
     }
 

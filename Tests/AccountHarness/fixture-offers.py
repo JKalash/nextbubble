@@ -15,6 +15,10 @@ for method, response in (
     ("purchase", """if ProcessInfo.processInfo.environment["FIXTURE_OTHER_DEVICE"] == "late" {
             throw Issue.existingPurchase
         }
+        if ProcessInfo.processInfo.environment["FIXTURE_TRIAL_EXPIRES"] == "1", !Self.fixtureTrialExpired {
+            Self.fixtureTrialExpired = true
+            throw Issue.changedOffer
+        }
         return nil"""),
     ("restore", "throw Issue.unavailable"),
 ):

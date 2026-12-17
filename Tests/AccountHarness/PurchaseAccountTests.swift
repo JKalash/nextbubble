@@ -309,6 +309,45 @@ import XCTest
         }
     }
 
+    private func reloadChangedOffer() {
+        app.launchEnvironment["FIXTURE_PRO_REQUIRED"] = "1"
+        app.launchEnvironment["FIXTURE_TRIAL_EXPIRES"] = "1"
+        showOffers("both")
+        let buy = app.buttons["subscription.offer.buy"]
+        tap("plan.month")
+        XCTAssertTrue(buy.label.contains("7-day"))
+        tap("subscription.offer.buy")
+        XCTAssertTrue(app.staticTexts["subscription.offer.changed"].waitForExistence(timeout: 5))
+        XCTAssertFalse(buy.exists)
+        XCTAssertFalse(app.buttons["plan.month"].exists)
+        tap("subscription.offer.reload")
+    }
+
+    func testOfferReloadStopsWhenAccountNowHasPro() {
+        // The default fixture switches to a paid account on the second read.
+        reloadChangedOffer()
+        XCTAssertTrue(label("Trial ends ").waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["subscription.offer.buy"].exists)
+        XCTAssertFalse(app.buttons["Try Pro"].exists)
+    }
+
+    func testTrialChangeRequiresReviewAndExplicitPayment() {
+        app.launchEnvironment["FIXTURE_TRIAL_FIRST"] = "1"
+        reloadChangedOffer()
+        let buy = app.buttons["subscription.offer.buy"]
+        XCTAssertTrue(buy.waitForExistence(timeout: 6))
+        XCTAssertFalse(buy.label.contains("trial"))
+        XCTAssertFalse(label("Cancelled.").exists)
+        XCTAssertTrue(app.buttons["plan.month"].isSelected)
+        let terms = app.descendants(matching: .any)["subscription.offer.terms"].firstMatch
+        XCTAssertTrue(terms.label.contains("4,99 €"), terms.label)
+        XCTAssertFalse(terms.label.contains("0,00 €"))
+        tap("subscription.offer.buy")
+        XCTAssertTrue(label("Cancelled.").waitForExistence(timeout: 5))
+        tap("plan.year")
+        XCTAssertFalse(label("Cancelled.").exists)
+    }
+
     func testReturningCustomerSeesFullAnnualPrice() {
         showOffers("ineligible")
         verifyPlan("plan.year", price: "39,99 € every 1 year", trial: false)

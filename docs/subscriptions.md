@@ -12,6 +12,8 @@ On 17 December 2026 both [Monthly](https://appstoreconnect.apple.com/apps/684667
 
 Build 298 predates the fix for clipped renewal terms. On a 402pt simulator the full accessibility label masked a 38.7pt text block ending in an ellipsis. The new height check failed before the fix and passed for both plans afterwards. The French practice-to-offer check passed too. Use a newer paid build for visual sign-off and verify the full renewal sentence above the action button with real store prices.
 
+A changed offer removes the old purchase button. Retrying refreshes the account and requests current terms without replaying checkout. Simulator checks passed for a lost trial with Monthly still selected, cancellation followed by switching plans, a paid account discovered on reload, and a purchase discovered on another device during checkout. These use simulated transport. Confirm cancellation, restore and actual Apple eligibility separately in the signed sandbox.
+
 Draft reviewer note for each product, substituting Monthly or Yearly for PLAN
 
 > Complete the introductory practice, sign in with Apple and select PLAN on the Pro offer. Monthly and Yearly unlock the same AI features, including translation and reply suggestions. Eligible subscribers can try either plan free for seven days, once across the subscription group. The selected plan renews at the displayed price unless cancelled.
