@@ -83,7 +83,8 @@ import XCTest
         XCTAssertFalse(label("Free limits apply").exists)
     }
 
-    private func launchPractice(active: Bool = false, language: String = "en", start: String = "Try a reply") {
+    private func launchPractice(active: Bool = false, language: String = "en", start: String = "Try a reply",
+                                reader: String? = nil) {
         continueAfterFailure = false
         app.launchArguments = ["-firstRun.v2.done", "NO", "-onboardingSetupActive", "NO",
                                "-AppleLanguages", "(\(language))"]
@@ -94,7 +95,28 @@ import XCTest
         app.launchEnvironment["FIXTURE_ELIGIBILITY"] = "both"
         if active { app.launchEnvironment["FIXTURE_ACTIVE_TRIAL"] = "1" }
         app.launch()
+        if let reader {
+            tap("account.explanationLanguage")
+            tap(reader)
+        }
         tap(start)
+    }
+
+    func testSpanishReaderInEnglishTrial() {
+        launchPractice(reader: "Español")
+        XCTAssertTrue(label("Choose a sample reply.").waitForExistence(timeout: 5))
+        tap("el sábado no puedo, quizá el domingo?")
+        tap("Write it in English")
+        XCTAssertTrue(label("can’t sat, maybe sunday?").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["See Pro plans"].waitForExistence(timeout: 6))
+    }
+
+    func testEnglishReaderInSpanishTrial() {
+        launchPractice(language: "es", start: "Probar una respuesta", reader: "English")
+        XCTAssertTrue(label("Elige un ejemplo de respuesta.").waitForExistence(timeout: 5))
+        tap("who else is coming?")
+        tap("Escribir en español")
+        XCTAssertTrue(label("quién más viene?").waitForExistence(timeout: 5))
     }
 
     func testSpanishOfflinePracticeKeepsSundayTentative() {

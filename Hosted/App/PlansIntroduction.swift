@@ -194,6 +194,10 @@ struct PlansIntroduction: View {
             Spacer(minLength: 30)
             Button(t("Try a reply", "Probar una respuesta",
                      "Antwort ausprobieren", "Essayer une réponse", "Prova una risposta", "Testar uma resposta")) { stage = .practice }.buttonStyle(FirstButton()).firstArrival(1.1)
+            ExplanationLanguagePicker(compact: true)
+                .foregroundStyle(Quiet.muted)
+                .frame(maxWidth: .infinity)
+                .firstArrival(1.2)
             HStack {
                 Button(accountText("Restore purchases")) { explainRestore = true }.frame(minHeight: 44)
                     .alert(accountText("Restore purchases"), isPresented: $explainRestore) {

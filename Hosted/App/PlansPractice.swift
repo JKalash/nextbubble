@@ -292,11 +292,11 @@ struct PlansPractice: View {
                     Image(systemName: "arrow.up").font(.headline).frame(width: 44, height: 44)
                         .foregroundStyle(Quiet.onTeal).background(Quiet.teal, in: Circle())
                 }.disabled(!draft.hasVisibleText || draftWarning != nil)
-                    .accessibilityLabel(t("Write it in Spanish", "Escribir en inglés",
-                    "Auf Englisch schreiben",
-                    "Écrire en anglais",
-                    "Scrivi in inglese",
-                    "Escrever em inglês", in: primary))
+                    .accessibilityLabel(target == .es
+                        ? t("Write it in Spanish", "Escribir en español", "Auf Spanisch schreiben",
+                            "Écrire en espagnol", "Scrivi in spagnolo", "Escrever em espanhol")
+                        : t("Write it in English", "Escribir en inglés", "Auf Englisch schreiben",
+                            "Écrire en anglais", "Scrivi in inglese", "Escrever em inglês"))
             }
         }.padding(12).background(Quiet.paper)
     }
