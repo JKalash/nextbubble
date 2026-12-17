@@ -150,7 +150,9 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
         exe = item / fields.get("CFBundleExecutable","")
         if exe.is_file() and exe.parent == item and not exe.is_symlink():
             binary = exe.read_bytes()
-            markers = (b"LAB_SCENARIO", b"org.nextbubble.keyboard-lab", b"synthetic.invalid", b"OpenAI API key", b"ACCOUNT_FIXTURE_HOST", b"Simulate sign-in",
+            markers = (b"LAB_SCENARIO", b"org.nextbubble.keyboard-lab", b"synthetic.invalid", b"OpenAI API key",
+                       b"Connect OpenAI", b"platform.openai.com/api-keys", b"API credit", b"Add API key",
+                       b"ACCOUNT_FIXTURE_HOST", b"Simulate sign-in",
                        b"api.openai.com/v1/", b"billing.invalid", b"invalid.billing.test.plus", b"http://127.0.0.1:")
             if not purchase or item != app:
                 markers += (b"StoreKit.framework/StoreKit", b"Restore purchases", b"api.revenuecat.com", b"RevenueCatSandbox")

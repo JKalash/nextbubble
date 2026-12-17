@@ -28,32 +28,22 @@ The tour uses fictional conversations and simulated replies. [GitHub Actions](ht
 
 ## Try it first
 
-On Welcome, choose a conversation. Try a Spanish draft with Lucía, give Sam’s “yeah 😅” context, or work out how to say no to Dani. These three previews use fictional text on this iPhone. The arrow simulates sending. Try a second turn or switch to practice for a conversation you steer.
+Tap **Start** and reply to Maya three times. Use fictional details. Choose whether NextBubble should keep learning. Enable the keyboard and Full Access together in Settings. Return to Maya, tap the message box and switch with the globe. Choose whether to allow automatic AI help.
 
-Choose **Start my own chat** to create a fictional conversation. Choose a scene or write your own, then pick the language. **Start with OpenAI** lets the other person open. Write up to three replies. Ask for ideas, translate a draft or polish it as needed. After three turns, compare two versions of a new message in your own language. You can pick either and still rewrite it, or choose **Neither**. Identical versions and failed comparisons leave your own writing visible. **Practice my wording offline** lets you write both sides without a generative model. The same exercise is in **What it knows**.
+On the hosted build, sign in with Apple for ongoing help. Try Lucía’s copy exercise. To set up paste, copy `popcorn` in Notes, return and tap **Check paste**. If prompted, allow the read. Then choose **Paste from Other Apps → Allow** in Settings if available. You can finish later.
 
-Choose **Show me how it works** for five hands-on lessons. They use fictional conversations and a simulated keyboard. The tour works offline without an account, access to the clipboard or an API key.
+**What it can do** shows five examples. **Share a screenshot** is optional. Open **Account and plan** to see available help, change sharing, review learning or replay setup.
 
-1. Copy Noor’s question, browse three scripted replies and send one. Your choice stays in the demo. After setup, **What it knows** lets you write your own example and explicitly save it.
-2. Guess what Marta needs. Read the English meaning and insert just the Spanish.
-3. Write your own message in English, preview the Spanish and try Undo.
-4. Give Sam’s “yeah 😅” some context by sharing a screenshot and fixing a speaker label.
-5. Check your read of Alex’s reply against a second opinion.
+## Who pays for AI
 
-Choose **Set up now** or **Just look around first**. Home offers **Finish setup** until the checks pass.
-
-- **What it knows** shows your edits, saved conversations, examples and temporary screenshot. The most recent messages on the wording list stay hidden until you ask. **Delete my examples** removes the writing samples you added for every chat. It leaves per-person wording and automatic learning alone.
-- **What it does** controls automatic help and learning. Open **Privacy and data** here for local counts and optional sharing.
-- **What it needs** checks the keyboard, Full Access and paste. The personal build also has **AI connection** here.
-- **How do I…?** opens individual examples or **Replay the tour**. **Find something** searches for controls without searching your conversations.
-- **Account & plan** in the hosted app shows the service allowance, live sharing permission and account actions. Payment controls depend on the build. Sales remain disabled.
+NextBubble covers provider costs for beta, free and paid users. Everyone uses the hosted service and its limits. The operator’s model key belongs only in the service secret store. Never share it, put it in a build, or ask testers for their own key. Use the [hosted beta export](docs/testflight.md) or [separate purchase rehearsal](docs/revenuecat-sandbox.md). Sales are disabled.
 
 ## Set up the development build
 
 1. Open **NextBubble.xcodeproj** in Xcode. To set your development team for the app and both extensions, put `NB_TEAM_NextBubble = YOUR_TEAM_ID` in the ignored file `Config/LocalSigning.xcconfig`. All three targets share a Keychain access group. Set `TRANSLATE_BUNDLE_BASE` to a unique identifier if needed. Run the **NextBubble** scheme on an iPhone with iOS 17 or later.
-2. Tap **Open Settings → Keyboards**. Enable **NextBubble** and **Allow Full Access** together. Return to the app, tap **Try the keyboard** and focus the practice field. Hold the globe and choose NextBubble. Opening the keyboard verifies Full Access.
+2. Tap **Open Settings → Keyboards**. Enable **NextBubble** and **Allow Full Access** together. Return to Maya and focus the practice field. Hold the globe and choose NextBubble. Opening the keyboard verifies Full Access.
 3. To check a copy from another app, type `popcorn` in Notes, copy the word, return and tap **Check paste**. This tap checks the clipboard locally. Choose **Allow Paste** if prompted. For ongoing access, open Settings and choose **Paste from Other Apps → Allow**, then return and confirm **I chose Allow**. You can skip this and keep asking each time.
-4. Pick **When I copy** or **Only when I tap**. Change this in **What it does**. Add your OpenAI API key for live replies in the development build, or keep practising offline. The separate [hosted build](Deployment/README.md) uses Sign in with Apple and explicit consent. Configure the sign-in screen’s daily allowance copy with the `NEXTBUBBLE_DAILY_ALLOWANCE` build setting. Its private EU staging template keeps purchases off. See the [release review](docs/release-readiness.md) for what has been tested and what remains blocked.
+4. This separate owner-only project can connect directly for local development. Keep the provider key out of signing settings and archives. Never distribute this build.
 
 Optional practice is available for screenshot sharing. Screenshot the practice chat. Tap the preview, choose **Share**, add NextBubble to Favorites, then choose **NextBubble → Finish practice**. The app checks that the practice chat arrived. Pinning is optional and cannot be verified. No Photos permission is needed. The separate **Copy message** sample replaces the clipboard locally for five minutes. It cannot verify permission to read copies from other apps.
 

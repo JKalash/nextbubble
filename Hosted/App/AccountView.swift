@@ -507,7 +507,7 @@ struct AccountView: View {
                         Text("This permanently deletes earlier data on this device, including any personal API key saved there. Older builds will lose access to it. Your current profiles stay intact.")
                     }
 
-                Text("Earlier builds may have saved a personal API key, settings and chats here. They stay separate from your account and aren’t used for replies.")
+                Text("Earlier settings and chats stay separate from your account. They aren’t used for replies.")
                     .font(Quiet.caption).foregroundStyle(Quiet.muted)
             }
         }
