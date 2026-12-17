@@ -45,7 +45,8 @@ def inspect(app, signed=None):
     if signed:
         problems = validate(app, team=signed.team, service_host=signed.service_host, bundle_id=base,
                             privacy_url=signed.privacy_url, revision=signed.revision, build=signed.build,
-                            purchase=True)
+                            purchase=True, sponsored_practice=signed.sponsored_practice,
+                            practice_host=signed.practice_host)
         require(not problems, "Export checks failed\n" + "\n".join(problems))
         skus = (signed.monthly_sku, signed.annual_sku)
         require(len(set(skus)) == 2 and all(re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", sku)
@@ -62,6 +63,10 @@ def inspect(app, signed=None):
     controls = (b"subscription.offer.terms", b"subscription.offer.dailyLimits")
     for bundle in [app, *extensions]:
         info = plistlib.loads((bundle / "Info.plist").read_bytes())
+        if not signed:
+            require((bundle == app or ("NBPracticeHost" not in info and "NBSponsoredPractice" not in info))
+                    and info.get("NBPracticeHost", "") == "" and info.get("NBSponsoredPractice", "") in ("", "NO"),
+                    "No practice configuration in purchase fixtures")
         identifier = info["CFBundleIdentifier"]
         require(identifier in expected and (bundle == app) == (identifier == base),
                 "Unexpected bundle identifier")
@@ -101,10 +106,14 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--fixture", action="store_true", help="Unsigned simulator with synthetic settings")
     modes.add_argument("--signed", action="store_true", help="Inspect the exported, signed iPhone app")
+    parser.add_argument("--sponsored-practice", action="store_true")
+    parser.add_argument("--practice-host", help="Reviewed EU practice host, separate from the billing service")
     options = ("team", "service-host", "privacy-url", "build", "revision", "monthly-sku", "annual-sku", "sdk-key-sha256")
     for option in options:
         parser.add_argument("--" + option)
     args = parser.parse_args()
+    if args.sponsored_practice != (args.practice_host is not None) or (args.sponsored_practice and not args.signed):
+        parser.error("Use --practice-host and --sponsored-practice together in signed purchase QA only")
     for option in options:
         supplied = getattr(args, option.replace("-", "_")) is not None
         if args.signed and not supplied:

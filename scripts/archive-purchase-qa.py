@@ -39,6 +39,7 @@ def main(argv=None):
     parser.add_argument("--external-beta", action="store_true",
                         help="Export an external-eligible free pilot and verification receipt. No upload.")
     parser.add_argument("--sponsored-practice", action="store_true", help="Only after approving the pilot budget")
+    parser.add_argument("--practice-host", help="Separately reviewed EU host for internal sponsored purchase QA only")
     parser.add_argument("--monthly-sku")
     parser.add_argument("--annual-sku")
     for name in ("team", "service-host", "privacy-url", "build", "revision"):
@@ -48,7 +49,8 @@ def main(argv=None):
     key = os.environ.get("NEXTBUBBLE_RC_PUBLIC_KEY", "")
     require(not a.external_beta or (a.free_pilot and not a.sponsored_practice),
             "External beta requires --free-pilot without sponsored practice")
-    require(not a.sponsored_practice or a.free_pilot, "Sponsorship requires the free hosted pilot")
+    require((a.sponsored_practice and not a.free_pilot) == (a.practice_host is not None),
+            "Only sponsored purchase QA requires --practice-host together with --sponsored-practice")
     if a.free_pilot:
         require(a.monthly_sku is None and a.annual_sku is None, "A free pilot cannot include products")
     else:
@@ -62,15 +64,17 @@ def main(argv=None):
     require(re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,63}", a.service_host)
             and re.fullmatch(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~/-]*)?", a.privacy_url)
             and urlsplit(a.privacy_url).hostname, "Expected a service hostname and HTTPS privacy URL")
-    if a.external_beta:
+    if a.external_beta or a.practice_host is not None:
         # Isolated Python (-I) does not add the script directory to sys.path.
         sys.path.insert(0, str(ROOT / "scripts"))
         try:
-            from archive_review import valid_host
+            from archive_review import valid_host, valid_practice_host
         finally:
             sys.path.pop(0)
+        if a.practice_host is not None:
+            require(valid_practice_host(a.practice_host, a.service_host), "Expected a distinct reviewed EU practice host")
         require(valid_host(a.service_host, False) and valid_host(urlsplit(a.privacy_url).hostname, False),
-                "External beta requires a valid service host and public privacy URL")
+                "Expected a valid service host and public privacy URL")
     require(re.fullmatch("[a-f0-9]{40}", a.revision)
             and run(ROOT, "git", "rev-parse", "HEAD", read=True) == a.revision,
             "Pass the reviewed full HEAD revision")
@@ -105,6 +109,7 @@ def main(argv=None):
             "-archivePath", str(archive), "DEVELOPMENT_TEAM=" + a.team, "TRANSLATE_BUNDLE_BASE=" + BUNDLE,
             "CURRENT_PROJECT_VERSION=" + a.build, "NEXTBUBBLE_SOURCE_REVISION=" + a.revision,
             "NEXTBUBBLE_SERVICE_HOST=" + a.service_host, "NEXTBUBBLE_PRIVACY_URL=" + a.privacy_url,
+            "NEXTBUBBLE_PRACTICE_HOST=" + (a.practice_host or ""),
             "NEXTBUBBLE_SPONSORED_PRACTICE=" + ("YES" if a.sponsored_practice else "NO"),
             "NEXTBUBBLE_DAILY_ALLOWANCE=" + allowance, *build_options, "archive")
         if not a.free_pilot or a.external_beta:
@@ -133,7 +138,8 @@ def main(argv=None):
                 *expected, *(["--sponsored-practice"] if a.sponsored_practice else []))
         else:
             run(src, sys.executable, "scripts/check-purchase-qa.py", str(apps[0]), "--signed",
-                *expected, "--monthly-sku", a.monthly_sku, "--annual-sku", a.annual_sku,
+                *expected, *(["--sponsored-practice", "--practice-host", a.practice_host] if a.practice_host else []),
+                "--monthly-sku", a.monthly_sku, "--annual-sku", a.annual_sku,
                 "--sdk-key-sha256", hashlib.sha256(key.encode()).hexdigest())
         if a.external_beta:
             require(hashlib.sha256(ipa.read_bytes()).hexdigest() == digest, "IPA changed during verification")

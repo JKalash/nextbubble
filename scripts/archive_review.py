@@ -33,6 +33,12 @@ def valid_host(host, fixture):
             and (fixture or not any(host.lower() == d or host.lower().endswith("." + d) for d in blocked)))
 
 
+def valid_practice_host(host, service_host):
+    # The reviewed deployment must establish EU residency independently of DNS.
+    return (valid_host(host, False) and valid_host(service_host, False)
+            and host.lower() != service_host.lower())
+
+
 def signed_entitlements(bundle):
     # Inspect the final exported signature, not just the Xcode configuration.
     # https://developer.apple.com/library/archive/qa/qa1798/_index.html
@@ -44,7 +50,7 @@ def signed_entitlements(bundle):
 
 
 def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, privacy_url=None,
-             revision=None, build=None, sponsored_practice=False, *, purchase=False):
+             revision=None, build=None, sponsored_practice=False, *, purchase=False, practice_host=None):
     issues = []
     def require(ok, what):
         if not ok:
@@ -58,13 +64,20 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
             return {}
 
     if purchase:
-        require(not fixture and not sponsored_practice, "Purchase export requires separate signing checks")
+        require(not fixture, "Purchase export requires separate signing checks")
+        require(sponsored_practice == (practice_host is not None),
+                "Sponsored purchase QA requires both practice flags")
         require(bundle_id == "com.jkalash.nextbubble", "Unexpected purchase app identity")
+    if practice_host is not None:
+        require(purchase and not fixture and sponsored_practice and valid_practice_host(practice_host, service_host),
+                "Expected a distinct reviewed practice host for signed purchase QA only")
     main = plist(app)
+    require(main.get("NBPracticeHost", "") == (practice_host or ""), "Unexpected practice hostname")
     identity = main.get("CFBundleIdentifier", "")
     require(identity, "Missing app identifier")
     sponsored = main.get("NBSponsoredPractice") == "YES"
     require(main.get("NBSponsoredPractice", "") in ("", "NO", "YES"), "Unexpected sponsorship flag")
+    require(not fixture or not (sponsored or sponsored_practice), "Fixtures cannot enable sponsored practice")
     if not fixture:
         require(main.get("NBDailyAllowance") == pilot_allowance(),
                 "Set NEXTBUBBLE_DAILY_ALLOWANCE for onboarding")
@@ -129,6 +142,8 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
         require("NSMicrophoneUsageDescription" not in fields and "NSSpeechRecognitionUsageDescription" not in fields,
                 "Unexpected audio permissions in the keyboard pilot")
         if item != app:
+            require("NBPracticeHost" not in fields and "NBSponsoredPractice" not in fields,
+                    "Unexpected extension practice configuration")
             ext = fields.get("NSExtension", {})
             kind = "com.apple.share-services" if identifier == identity+".capture" else "com.apple.keyboard-service"
             require(ext.get("NSExtensionPointIdentifier") == kind, "Extension point mismatch")

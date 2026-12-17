@@ -91,6 +91,7 @@ class ArchiveTests(unittest.TestCase):
         check = inspect.__globals__["validate"]
         key = "appl_" + "Z" * 24
         signed = SimpleNamespace(team=team, revision=revision, build="3", service_host=host,
+            practice_host=None, sponsored_practice=False,
             privacy_url="https://privacy.nextbubble.internal/policy", monthly_sku="app.month",
             annual_sku="app.year", sdk_key_sha256=hashlib.sha256(key.encode()).hexdigest())
         identity = "com.jkalash.nextbubble"
@@ -114,6 +115,25 @@ class ArchiveTests(unittest.TestCase):
             path.write_bytes(plistlib.dumps(info))
         with patch.dict(check.__globals__, signed_entitlements=self.signatures.__getitem__):
             inspect(self.app, signed)
+            info = self.app / "Info.plist"
+            original_info = info.read_bytes()
+            practice = "practice.nextbubble.internal"
+            info.write_bytes(plistlib.dumps({**plistlib.loads(original_info), "NBPracticeHost": practice,
+                                              "NBSponsoredPractice": "YES"}))
+            for expected, sponsored in [(None, False), (None, True), (practice, False), ("other.internal", True)]:
+                with patch.object(signed, "practice_host", expected), patch.object(signed, "sponsored_practice", sponsored), self.assertRaises(SystemExit):
+                    inspect(self.app, signed)
+            with patch.object(signed, "practice_host", practice), patch.object(signed, "sponsored_practice", True):
+                inspect(self.app, signed)
+                key_name = "com.apple.developer.devicecheck.appattest-environment"
+                with patch.dict(self.signatures[self.app], {key_name:"development"}), self.assertRaises(SystemExit):
+                    inspect(self.app, signed)
+                for unsafe in (host.upper(), "practice.example.com", ""):
+                    info.write_bytes(plistlib.dumps({**plistlib.loads(original_info), "NBPracticeHost": unsafe,
+                                                      "NBSponsoredPractice": "YES"}))
+                    with patch.object(signed, "practice_host", unsafe), self.assertRaises(SystemExit):
+                        inspect(self.app, signed)
+            info.write_bytes(original_info)
             executable = self.app / "Executable"
             original = executable.read_bytes()
             for control in (b"subscription.offer.terms", b"subscription.offer.dailyLimits"):
@@ -127,6 +147,7 @@ class ArchiveTests(unittest.TestCase):
                 with self.subTest(field=field), patch.object(signed,field,value), self.assertRaises(SystemExit):
                     inspect(self.app, signed)
             for bundle, field, value in [(self.share,"DTPlatformName","iphonesimulator"),
+                    (self.keyboard,"NBPracticeHost",practice), (self.share,"NBSponsoredPractice","YES"),
                     (self.keyboard,"NBRevenueCatPublicKey",key), (self.app,"NBTelemetryDeckAppID","inherited"),
                     (self.app,"NBSponsoredPractice","YES"), (self.app,"NBRevenueCatPublicKey","test_wrong"),
                     (self.app,"CFBundleIdentifier","org.example.nextbubble.purchaseqa")]:
@@ -144,7 +165,8 @@ class ArchiveTests(unittest.TestCase):
                 inspect(self.app,signed)
 
     def test_purchase_mode_must_be_explicit_and_complete(self):
-        for args in [[], ["--fixture","--signed"], ["--signed"], ["--fixture","--team",team]]:
+        for args in [[], ["--fixture","--signed"], ["--signed"], ["--fixture","--team",team],
+                     ["--fixture","--practice-host",host,"--sponsored-practice"]]:
             result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("check-purchase-qa.py")),
                                      self.app, *args], capture_output=True)
             self.assertEqual(result.returncode, 2)
@@ -187,6 +209,19 @@ class ArchiveTests(unittest.TestCase):
         fields["NBSponsoredPractice"] = "unexpected"
         path.write_bytes(plistlib.dumps(fields))
         self.assertIn("Unexpected sponsorship flag", self.check())
+
+    def test_free_and_unsigned_exports_reject_a_separate_practice_host(self):
+        path = self.app / "Info.plist"
+        practice = "practice.nextbubble.internal"
+        fields = plistlib.loads(path.read_bytes())
+        path.write_bytes(plistlib.dumps({**fields, "NBPracticeHost": practice}))
+        self.assertIn("Unexpected practice hostname", self.check())
+        self.assertIn("Unexpected practice hostname", validate(self.app, fixture=True))
+        self.assertIn("Expected a distinct reviewed practice host for signed purchase QA only",
+                      self.check(practice_host=practice, sponsored_practice=True))
+        inspect = runpy.run_path(str(Path(__file__).with_name("check-purchase-qa.py")))["inspect"]
+        with self.assertRaisesRegex(SystemExit, "No practice configuration"):
+            inspect(self.app)
 
     def test_reviewed_revision_and_build(self):
         for build in ("4", "", None, "03"):

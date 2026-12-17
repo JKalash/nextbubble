@@ -34,6 +34,8 @@ class ArchiveChecks(unittest.TestCase):
         self.failure = None
         self.free = False
         self.external = False
+        self.sponsored = False
+        self.practice_host = ""
 
     def fake(self, args, *, cwd, env, **kwargs):
         self.assertFalse(set(self.overrides) & set(env))
@@ -66,7 +68,8 @@ class ArchiveChecks(unittest.TestCase):
                 if self.failure == "pin":
                     lock.write_bytes(b"changed")
             self.assertIn("TRANSLATE_BUNDLE_BASE=com.jkalash.nextbubble", args)
-            self.assertIn("NEXTBUBBLE_SPONSORED_PRACTICE=NO", args)
+            self.assertIn("NEXTBUBBLE_SPONSORED_PRACTICE=" + ("YES" if self.sponsored else "NO"), args)
+            self.assertIn("NEXTBUBBLE_PRACTICE_HOST=" + self.practice_host, args)
             self.assertFalse(any("NEXTBUBBLE_RC_" in arg or key in arg for arg in args))
         elif "scripts/check-release.py" in args and self.free:
             self.assertIn("--bundle-id", args)
@@ -82,7 +85,8 @@ class ArchiveChecks(unittest.TestCase):
             self.assertIn("NextBubblePurchaseQA.xcodeproj", args)
             self.assertIn("TRANSLATE_BUNDLE_BASE=com.jkalash.nextbubble", args)
             self.assertIn("NEXTBUBBLE_DAILY_ALLOWANCE=daily limits", args)
-            self.assertIn("NEXTBUBBLE_SPONSORED_PRACTICE=NO", args)
+            self.assertIn("NEXTBUBBLE_SPONSORED_PRACTICE=" + ("YES" if self.sponsored else "NO"), args)
+            self.assertIn("NEXTBUBBLE_PRACTICE_HOST=" + self.practice_host, args)
             self.assertIn("NEXTBUBBLE_RC_PUBLIC_KEY=" + key, args)
             lock, = cwd.rglob("Package.resolved")
             self.assertEqual(lock.read_bytes(), b"pins")
@@ -170,6 +174,35 @@ class ArchiveChecks(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "cannot include products"):
             main(["--free-pilot"] + [part for k,v in self.flags.items() for part in ("--"+k.replace("_","-"), v)])
         self.assertEqual(self.calls, [])
+
+    def test_sponsored_practice_is_explicit_and_separate_in_internal_purchase_qa(self):
+        args = [v for k, value in self.flags.items() for v in ("--"+k.replace("_", "-"), value)]
+        option = ["--practice-host", "practice.nextbubble.internal"]
+        sponsor = ["--sponsored-practice"]
+        for invalid in [option, sponsor, sponsor + option + ["--free-pilot"], sponsor + option + ["--external-beta"],
+                        sponsor + ["--practice-host", self.flags["service_host"].upper()],
+                        sponsor + ["--practice-host", "practice.example.com"], sponsor + ["--practice-host", ""]]:
+            with self.subTest(invalid=invalid), self.assertRaises(SystemExit):
+                main(args + invalid)
+        self.assertFalse(self.calls)
+        self.sponsored = True
+        self.practice_host = option[1]
+        with patch("builtins.print"):
+            main(args + sponsor + option)
+        verify = self.calls[-1]
+        self.assertIn("--sponsored-practice", verify)
+        self.assertEqual(verify[verify.index("--practice-host")+1], self.practice_host)
+        self.assertFalse((self.out / "verified.json").exists())
+
+    def test_free_private_sponsorship_keeps_the_service_host(self):
+        self.free = self.sponsored = True
+        args = ["--free-pilot", "--sponsored-practice"] + [
+            v for k, value in self.flags.items() if not k.endswith("_sku")
+            for v in ("--"+k.replace("_", "-"), value)]
+        with patch("builtins.print"):
+            main(args)
+        self.assertIn("--sponsored-practice", self.calls[-1])
+        self.assertNotIn("--practice-host", self.calls[-1])
 
     def test_isolated_export(self):
         with patch("builtins.print"):
