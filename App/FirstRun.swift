@@ -110,17 +110,23 @@ struct FirstRun: View {
     @State private var checks = SetupDetection()
     @State private var fieldOpened: Date?
     @State private var agreement: Vault.CaptureContext?
+    @AppStorage(FirstRun.key("keyboardSettingsTrip")) private var settingsTrip = 0.0
+    @AppStorage(FirstRun.key("pasteTrip")) private var pasteTrip = 0.0
     @State private var visited = false
     @State private var problem: String?
     @State private var introOwner: Vault.CaptureContext?
 
     private func go(_ value: Step) {
+        settingsTrip = 0
+        pasteTrip = 0
         step = value
         resuming = false
         if entry == .hello { saved = value.rawValue }
     }
 
     private func done() {
+        settingsTrip = 0
+        pasteTrip = 0
         if entry == .hello { saved = 0 }
         carry.clear()
         finish()
@@ -160,7 +166,7 @@ struct FirstRun: View {
                               accept: approve, back: { go(.keyboard) }, next: { go(.save) })
                 case .save:
                     FirstSignIn(checks: checks, agreement: agreement, next: { go(.paste) })
-                case .paste: FirstCopy(finish: { go(.ready) })
+                case .paste: FirstCopy(trip: $pasteTrip, finish: { go(.ready) })
                 case .ready: ready
                 }
             }.id(step)
@@ -176,7 +182,16 @@ struct FirstRun: View {
                 step = entry
                 resuming = entry == .hello && saved > 0 && Step(rawValue: saved) != nil
                 introOwner = checks.owner
+                if resuming, saved == Step.paste.rawValue,
+                   (0...1800).contains(Date().timeIntervalSince1970 - pasteTrip) {
+                    step = .paste
+                    resuming = false
+                }
+                returnFromSettings()
             }
+        }
+        .onChange(of: phase) { _, value in
+            if value == .active { returnFromSettings() }
         }
         .task(id: phase) {
             guard phase == .active else { return }
@@ -242,12 +257,34 @@ struct FirstRun: View {
         }
     }
 
+    // iOS may terminate the containing app when an input mode is added.
+    // Resume the practice field even if the keyboard ID isn't visible yet.
+    // Only the extension's fresh receipt can confirm Full Access.
+    private func returnFromSettings() {
+        guard settingsTrip > 0 else { return }
+        let elapsed = Date().timeIntervalSince1970 - settingsTrip
+        settingsTrip = 0
+        guard (0...1800).contains(elapsed),
+              step == .keyboard || (step == .hello && saved == Step.keyboard.rawValue) else { return }
+        visited = true
+        fieldOpened = nil
+        refresh()
+        go(.live)
+    }
+
     private func openSettings() {
-        #if ONBOARDING_TESTS
-        if SetupDetection.advanceFixture(to: 1) { visited = true; refresh(); return }
-        #endif
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        UIApplication.shared.open(url) { success in if success { visited = true } }
+        // Persist before handing off. The completion handler may never run.
+        settingsTrip = Date().timeIntervalSince1970
+        #if ONBOARDING_TESTS
+        if SetupDetection.advanceFixture(to: 1) {
+            if ProcessInfo.processInfo.environment["INTERRUPT_SETTINGS"] != "1" { returnFromSettings() }
+            return
+        }
+        #endif
+        UIApplication.shared.open(url) { success in
+            if !success { settingsTrip = 0 }
+        }
     }
 
     private func check(_ label: String, _ ok: Bool) -> some View {

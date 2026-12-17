@@ -87,7 +87,7 @@ import XCTest
         tap("paste.copy")
         tap("paste.insert")
         tap("Next")
-        see("Let it see what you copy.")
+        see("Copy a word from Notes.")
     }
 }
 
@@ -101,9 +101,6 @@ final class FirstRunTests: FirstRunCase {
         see("Full Access lets it help with what you type.")
         shot("AddKeyboard")
         tap("Open Settings")
-        button("Next")
-        shot("CheckAccess")
-        tap("Next")
         let live = app.descendants(matching: .any)["live.field"].firstMatch
         XCTAssertTrue(live.waitForExistence(timeout: 6))
         shot("Live")
@@ -126,6 +123,16 @@ final class FirstRunTests: FirstRunCase {
         tap("paste.insert")
         tap("Next")
         button("Later")
+        button("Check paste")
+        XCTAssertFalse(app.buttons["Open Settings"].exists)
+        app.terminate()
+        app.launch()
+        tap("Check paste")
+        tap("Open Settings")
+        app.terminate()
+        app.launch()
+        button("I chose Allow")
+        XCTAssertFalse(app.staticTexts["Welcome back."].exists)
         shot("Paste")
         tap("Later")
         see("You’re ready.")
@@ -182,6 +189,24 @@ final class FirstRunTests: FirstRunCase {
         shot("Context")
         tap("Done")
         button("Account and plan")
+    }
+
+    func testSettingsRelaunchOpensPracticeWithoutClaimingAccess() {
+        app.launchEnvironment["INTERRUPT_SETTINGS"] = "1"
+        start("missing", from: .keyboard)
+        tap("Open Settings")
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "INTERRUPT_SETTINGS")
+        app.launch()
+        let field = app.descendants(matching: .any)["live.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 7))
+        XCTAssertFalse(app.staticTexts["Welcome back."].exists)
+        XCTAssertFalse(app.buttons["Open Settings"].exists)
+        field.tap()
+        button("Check Full Access")
+        XCTAssertFalse(app.buttons["Turn on"].exists)
+        tap("Check Full Access")
+        button("Open Settings again")
     }
 
     func testDeclineLearningAndResumeAtKeyboard() {

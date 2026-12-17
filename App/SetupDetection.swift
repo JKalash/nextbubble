@@ -138,10 +138,11 @@ struct SetupDetection: Equatable {
     // Check an external copy on a deliberate tap. The optional tagged
     // keyboard exercise can never substitute for this check.
     static func checkOtherAppPaste() -> Bool {
-        guard current().switched else { return false }
+        // The companion can request paste independently of the keyboard receipt.
+        _ = current() // Anchor the installation date before recording a first copy.
         #if ONBOARDING_TESTS
         if fixture != nil {
-            return ProcessInfo.processInfo.environment["SETUP_FIXTURE"] != "paste" && recordPracticeWord("popcorn")
+            return current().switched && ProcessInfo.processInfo.environment["SETUP_FIXTURE"] != "paste" && recordPracticeWord("popcorn")
         }
         #endif
         let board = UIPasteboard.general
@@ -151,8 +152,7 @@ struct SetupDetection: Equatable {
     }
 
     static func recordPracticeWord(_ word: String) -> Bool {
-        guard word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "popcorn",
-              current().switched else { return false }
+        guard word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "popcorn" else { return false }
         #if ONBOARDING_TESTS
         if fixture != nil {
             store.set(true, forKey: fixtureKey + ".crossApp")
@@ -167,7 +167,7 @@ struct SetupDetection: Equatable {
         // A successful paste and a Settings visit are separate evidence.
         // Only a user confirmation establishes the latter.
         let state = current()
-        guard state.switched && state.crossAppPaste else { return }
+        guard state.crossAppPaste else { return }
         #if ONBOARDING_TESTS
         if advanceFixture(to: 5) { return }
         #endif

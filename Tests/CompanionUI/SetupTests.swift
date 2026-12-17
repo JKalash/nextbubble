@@ -26,13 +26,10 @@ final class SetupTests: FirstRunCase {
     func testSettingsReturnAloneDoesNotVerifyInstallation() {
         start("missing", from: .keyboard)
         tap("Open Settings")
-        see("We’ll check Full Access when you open the keyboard.")
-        button("Open Settings again")
-        shot("Unverified")
-        tap("Next")
         focusLive()
         see("Hold the globe. Pick NextBubble.")
         button("Check Full Access")
+        shot("Unverified")
         XCTAssertFalse(app.buttons["Turn on"].exists)
         XCTAssertFalse(app.buttons["live.send"].exists)
     }
@@ -54,7 +51,6 @@ final class SetupTests: FirstRunCase {
         tap("Check Full Access")
         see("Add the keyboard.")
         tap("Open Settings")
-        tap("Next")
         see("Back to Maya. Tap the message box.")
         XCTAssertFalse(app.buttons["Turn on"].exists)
         XCTAssertFalse(app.buttons["live.send"].exists)
@@ -63,7 +59,7 @@ final class SetupTests: FirstRunCase {
     func testCrossAppPasteFailureAndMissingSettingDoNotCompletePermission() {
         start("paste", from: .paste)
         tryCopy()
-        tap("Open Settings")
+        XCTAssertFalse(app.buttons["Open Settings"].exists)
         tap("Check paste")
         see("Copy only the word popcorn and allow paste.")
         button("setup.pasteOnce")
@@ -74,7 +70,7 @@ final class SetupTests: FirstRunCase {
     func testSuccessfulPasteNeedsSettingsConfirmation() {
         start("switched", from: .paste)
         tryCopy()
-        tap("Open Settings")
+        XCTAssertFalse(app.buttons["Open Settings"].exists)
         XCTAssertFalse(app.buttons["I chose Allow"].exists)
         tap("Check paste")
         button("Later")
@@ -87,27 +83,26 @@ final class SetupTests: FirstRunCase {
     func testTaggedSampleCannotServeAsCrossAppConfirmation() {
         start("interactive", from: .paste)
         tryCopy()
-        tap("Open Settings")
+        XCTAssertFalse(app.buttons["Open Settings"].exists)
         tap("Check paste")
         see("Copy only the word popcorn and allow paste.")
         XCTAssertFalse(app.buttons["I chose Allow"].exists)
-        tap("Continue")
+        tap("Later")
         tap("Done")
         see("Add the keyboard.")
     }
 
-    func testLeavingPasteHelpResumesAtSampleWithLargerText() {
+    func testLeavingPasteHelpResumesAtCheckWithLargerText() {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXL"]
         start("paste", from: .paste)
         tryCopy()
-        tap("Open Settings")
+        XCTAssertFalse(app.buttons["Open Settings"].exists)
         button("Check paste")
         app.terminate()
         app.launch()
-        see("Welcome back.")
-        tap("maya.start")
-        see("Oh, and one more thing.")
-        button("paste.copy")
+        button("Check paste")
+        XCTAssertFalse(app.staticTexts["Welcome back."].exists)
+        XCTAssertFalse(app.buttons["paste.copy"].exists)
         XCTAssertFalse(app.buttons["I chose Allow"].exists)
         XCTAssertFalse(app.buttons["paste.insert"].exists)
     }
@@ -132,7 +127,6 @@ final class SetupTests: FirstRunCase {
     func testGuidedSetupAndResume() {
         start(from: .keyboard)
         tap("Open Settings")
-        tap("Next")
         focusLive()
         button("Turn on")
         app.terminate()
@@ -148,7 +142,7 @@ final class SetupTests: FirstRunCase {
         tap("Next")
         tap("first.signIn.later")
         tryCopy()
-        tap("Open Settings")
+        XCTAssertFalse(app.buttons["Open Settings"].exists)
         tap("Check paste")
         tap("Open Settings")
         tap("I chose Allow")
@@ -226,7 +220,6 @@ final class SetupTests: FirstRunCase {
         practice()
         tap("maya.learn")
         tap("Open Settings")
-        tap("Next")
         focusLive()
         tap("Not now")
         tap("first.signIn.apple")

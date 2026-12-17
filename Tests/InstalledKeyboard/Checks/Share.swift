@@ -139,8 +139,7 @@ import XCTest
             XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 6))
             companion.activate()
         }
-        if !companion.buttons["Next"].waitForExistence(timeout: 2) { visitSettings() }
-        tap("Next")
+        if companion.buttons["Next"].waitForExistence(timeout: 2) { tap("Next") } else { visitSettings() }
         let field = companion.descendants(matching: .any)["live.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()
@@ -172,7 +171,7 @@ import XCTest
         tap("paste.copy")
         tap("paste.insert")
         tap("Next")
-        visitSettings()
+        XCTAssertFalse(companion.buttons["Open Settings"].exists)
         XCTAssertFalse(companion.buttons["I chose Allow"].exists)
         tap("Check paste")
         let mismatch = companion.staticTexts["Copy only the word popcorn and allow paste."]
@@ -197,11 +196,8 @@ import XCTest
         // Do not falsely assert an iOS Allow setting. Resume this chapter after relaunch.
         companion.terminate()
         companion.launch()
-        XCTAssertTrue(companion.staticTexts["Welcome back."].waitForExistence(timeout: 8))
-        tap("maya.start")
-        tap("paste.copy")
-        tap("paste.insert")
-        tap("Next")
+        XCTAssertTrue(companion.buttons["I chose Allow"].waitForExistence(timeout: 8))
+        XCTAssertFalse(companion.staticTexts["Welcome back."].exists)
         tap("Later")
         tap("Done")
         XCTAssertTrue(companion.buttons["Account and plan"].waitForExistence(timeout: 6))
