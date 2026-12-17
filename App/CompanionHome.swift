@@ -310,7 +310,7 @@ struct ProInvitation: View {
             let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                                                  : AnyLayout(HStackLayout(spacing: 8))
             layout {
-                NavigationLink(value: CompanionRoute.account) {
+                NavigationLink { AccountView(plansFirst: true) } label: {
                     Text("See Pro").font(Quiet.action).foregroundStyle(Quiet.paper)
                         .padding(.horizontal, 18).frame(minHeight: 44).background(Quiet.ink, in: Capsule())
                 }.accessibilityIdentifier("pro.see")

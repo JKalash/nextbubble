@@ -44,6 +44,12 @@ import XCTest
     func testTrialOnlyAppearsOnEligibleAnnualAndDismisses() {
         showOffers("eligible")
         verifyPlan("plan.year", price: "39,99 € every 1 year", trial: true)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(
+            format: "label == %@", "Language previews, Free 40, Pro 300")).firstMatch.exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "NextBubblePlans"
+        shot.lifetime = .keepAlways
+        add(shot)
         tap("plan.month")
         verifyPlan("plan.month", price: "4,99 € every 1 month", trial: false)
         tap("plan.year")

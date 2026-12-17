@@ -175,6 +175,9 @@ private struct AccountCard<Content: View>: View {
 struct AccountView: View {
     @Environment(PracticeCarry.self) private var carry
     var setupChoice: SetupChoice? = nil
+    #if NEXTBUBBLE_REVENUECAT
+    var plansFirst = false
+    #endif
     @State private var proposedMode: Bool?
     @State private var offerAll = false
     @State private var session = LiveSession.current()
@@ -395,11 +398,20 @@ struct AccountView: View {
         // During setup, let people see the proposal before any plan or meter.
         let settingUp = setupChoice != nil || offerAll
         if settingUp { sharing(current) }
+        #if NEXTBUBBLE_REVENUECAT
+        if plansFirst { plans(current) }
+        #endif
         allowance(current.account).disabled(busy)
         if !settingUp { sharing(current) }
         #if NEXTBUBBLE_SALES
         if current.account.productID != nil || current.account.paid { subscription(current).disabled(busy) }
         #elseif NEXTBUBBLE_REVENUECAT
+        if !plansFirst { plans(current) }
+        #endif
+    }
+
+    #if NEXTBUBBLE_REVENUECAT
+    @ViewBuilder private func plans(_ current: LiveSession) -> some View {
         if current.account.billingCustomerID != nil {
             AccountCard {
                 SandboxPlans(current: current, session: $session, busy: $busy, manage: $manage,
@@ -407,8 +419,8 @@ struct AccountView: View {
                     .id(current.account.billingCustomerID)
             }
         }
-        #endif
     }
+    #endif
 
     private func sharing(_ current: LiveSession) -> some View {
         AccountCard {

@@ -74,25 +74,29 @@ struct SandboxPlans: View {
                         }
                         .buttonStyle(FirstButton(height: 52, size: 16))
                         .accessibilityHint(accountText("Check sandbox offers. This won’t start a purchase."))
-                    } else {
-                        planPicker
                     }
                 }
-                Button(accountText("Restore purchases")) {
-                    perform {
-                        offers = []
-                        let restored = try await RevenueCatSandbox.shared.restore(for:current, catalog:catalog, refresh:refresh)
-                        session = restored
-                        noticeIsSuccess = true
-                        notice = accountText("Access restored.")
-                    }
-                }
+                Button(accountText("Restore purchases")) { restore(catalog) }
             } else {
                 Text(accountText("This build is missing sandbox configuration."))
             }
             Button(accountText("Check purchase status")) { check() }
             Button(accountText("Manage subscription")) { manage = true }
             if let notice, !noticeIsSuccess || (!stale && current.account.paid) { Text(notice).font(.footnote) }
+        }
+        .sheet(isPresented: Binding(get: {
+            !offers.isEmpty && checkout == .ready && !stale && !current.account.paid
+                && current.account.billingVerificationPending != true
+        }, set: { showing in
+            if !showing { offers = []; selectedSKU = nil }
+        })) {
+            ScrollView {
+                planPicker.padding(22).padding(.top, 12)
+            }
+            .background(Quiet.paper.ignoresSafeArea())
+            .foregroundStyle(Quiet.ink)
+            .presentationDragIndicator(.visible)
+            .disabled(busy)
         }
         .disabled(busy)
         .onChange(of: busy, initial:true) { _, working in
@@ -108,18 +112,61 @@ struct SandboxPlans: View {
         }
     }
 
+    private func restore(_ catalog: RevenueCatSandbox.Catalog) {
+        perform {
+            offers = []
+            session = try await RevenueCatSandbox.shared.restore(for:current, catalog:catalog, refresh:refresh)
+            noticeIsSuccess = true
+            notice = accountText("Access restored.")
+        }
+    }
+
+    private func comparison(_ title: String, _ free: Int, _ pro: Int) -> some View {
+        GridRow {
+            Text(title)
+            Text(free.formatted())
+            Text(pro.formatted()).foregroundStyle(Quiet.deep).bold()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title), \(accountText("Free")) \(free), Pro \(pro)")
+    }
+
     private var planPicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(accountText("More AI help every day.")).font(Quiet.text)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: "NextBubble Pro").font(Quiet.headline).foregroundStyle(Quiet.teal)
+            Text(accountText("More room on busy days."))
+                .font(Quiet.sans(30, .semibold, relativeTo: .title)).accessibilityAddTraits(.isHeader)
+            Text(accountText("Every feature stays on Free. Pro raises your daily limits."))
+                .font(Quiet.text).foregroundStyle(Quiet.muted)
+            if let daily = offers.first(where: { $0.sku == selectedSKU })?.daily {
+                let free = current.account.cap
+                Grid(horizontalSpacing: 14, verticalSpacing: 10) {
+                    GridRow {
+                        Text(accountText("Each day")).gridColumnAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(accountText("Free"))
+                        Text(verbatim: "Pro").foregroundStyle(Quiet.deep)
+                    }.font(Quiet.sans(14, .bold))
+                    Divider().gridCellUnsizedAxes(.horizontal)
+                    comparison(accountText("Language previews"), free.translation, daily.translation)
+                    comparison(accountText("Reply requests"), free.reply, daily.reply)
+                    comparison(accountText("Second opinions"), free.guidance, daily.guidance)
+                }
+                .font(Quiet.sans(14)).monospacedDigit().padding(16)
+                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+            }
             ForEach(offers, id: \.sku) { offer in
                 let selected = offer.sku == selectedSKU
                 Button { selectedSKU = offer.sku } label: {
                     HStack {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selected ? Quiet.teal : Quiet.muted).accessibilityHidden(true)
                         Text(offer.plan == .annual ? accountText("Yearly") : accountText("Monthly")).font(Quiet.sans(15, .bold))
                         Spacer()
                         Text(offer.localizedPrice).font(Quiet.text).foregroundStyle(Quiet.muted)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 44)
+                    .background(selected ? Quiet.mint : Quiet.card, in: RoundedRectangle(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(
                         selected ? Quiet.teal : Quiet.divider, lineWidth: selected ? 1.5 : 1))
                     .contentShape(Rectangle())
@@ -129,9 +176,6 @@ struct SandboxPlans: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
             if let offer = offers.first(where: { $0.sku == selectedSKU }) {
-                let daily = offer.daily
-                Text(accountText("%@ reply requests, %@ second opinions and %@ translations or Polish requests per day. Today’s usage counts toward them.", daily.reply.formatted(), daily.guidance.formatted(), daily.translation.formatted()))
-                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
                 VStack(alignment: .leading, spacing: 2) {
                     if let trial = offer.trialDuration { Text(accountText("Free for %@, then", trial)).font(Quiet.text) }
                     Text(accountText("%@ every %@", offer.localizedPrice, offer.localizedPeriod)).font(Quiet.headline)
@@ -142,19 +186,28 @@ struct SandboxPlans: View {
                 Button(offer.trialDuration == nil ? accountText("Test subscription") : accountText("Test free trial")) {
                     purchase(offer)
                 }.buttonStyle(FirstButton(height: 52, size: 16))
-                if let privacy = LiveService.privacy {
-                    HStack(spacing: 16) {
-                        Link(accountText("Terms of use"), destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
-                        Link(accountText("Privacy policy"), destination: privacy)
-                    }.font(Quiet.caption).foregroundStyle(Quiet.teal).frame(maxWidth: .infinity, minHeight: 44)
-                }
             }
-            Button(accountText("Not now")) {
-                offers = []
-                selectedSKU = nil
-            }.font(Quiet.sans(14, .semibold)).foregroundStyle(Quiet.muted)
-                .frame(maxWidth: .infinity, minHeight: 44)
+            ViewThatFits(in: .horizontal) {
+                HStack { actions }
+                VStack { actions }
+            }.font(Quiet.sans(14, .semibold)).foregroundStyle(Quiet.deep).frame(maxWidth: .infinity)
+            if let privacy = LiveService.privacy {
+                HStack(spacing: 16) {
+                    Link(accountText("Terms of use"), destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
+                    Link(accountText("Privacy policy"), destination: privacy)
+                }.font(Quiet.caption).foregroundStyle(Quiet.teal).frame(maxWidth: .infinity, minHeight: 44)
+            }
         }.firstArrival()
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button(accountText("Not now")) { offers = []; selectedSKU = nil }
+            .frame(minHeight: 44)
+        if let catalog {
+            Button(accountText("Restore purchases")) { restore(catalog) }
+                .frame(minHeight: 44)
+        }
+
     }
 
     private func refresh(_ expected: LiveSession) async throws -> LiveSession {
