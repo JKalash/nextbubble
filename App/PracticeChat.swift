@@ -171,12 +171,16 @@ enum Rehearsal {
                 try decode(data, action: action, language: language, base: base, draft: draft)
             }
         }
+        let proof = try await owner.withCurrent {
+            guard route == .account, route == Route.current() else { throw TranslateIssue("Practice connection changed.") }
+            return AIClient(settings: try Vault.load(), voice: nil)
+        }.renewedAccess()
         #endif
         let (client,request): (AIClient, URLRequest) = try owner.withCurrent {
             guard route == Route.current(), route != .offline else { throw TranslateIssue("Practice connection changed.") }
             let client = AIClient(settings: try Vault.load(), voice: nil)
             #if NEXTBUBBLE_HOSTED
-            return (client,try client.approvedRequest(input))
+            return (client,try client.approvedRequest(input, proof:proof))
             #else
             return (client,try direct(action, input: input, language: language, base: base, client: client))
             #endif

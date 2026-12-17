@@ -97,7 +97,7 @@ struct AIClient {
         if polish { addStyle(to: &input, language: direction.to, mixed: LanguageDetector.usesArabiziSpelling(text)) }
         else if outgoing { addStyle(to: &input) }
         input["text"] = text
-        let request = try approvedRequest(input)
+        let request = try await approvedRequest(input, proof:renewedAccess())
         #else
         let prompt = polish ? Self.polishPrompt + "\n" + WritingCue.instruction(writingHints(direction.to, mixed: LanguageDetector.usesArabiziSpelling(text)))
                             : translationPrompt(direction, text: text)

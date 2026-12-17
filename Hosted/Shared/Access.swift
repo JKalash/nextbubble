@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 extension LiveSession {
     static func current() -> Self? {
@@ -78,6 +79,70 @@ enum AllowanceKind: String, CaseIterable {
     }
 }
 
+// Keep renewed proof in memory only. An extension must not overwrite newer
+// purchases, consent changes or sign-outs written by the companion.
+actor SubscriptionCheck {
+    static let shared = SubscriptionCheck { token in
+        try await LiveService.call("account", method:"GET", token:token)
+    }
+    private let fetch: @Sendable (String) async throws -> LiveAccount
+    init(fetch: @escaping @Sendable (String) async throws -> LiveAccount) { self.fetch = fetch }
+
+    struct Proof: Sendable {
+        fileprivate let owner: UUID
+        fileprivate let customer: UUID
+        fileprivate let deadline: Date
+    }
+
+    private struct Key: Equatable {
+        let owner: UUID
+        let customer: UUID
+        let consent: UUID?
+        let login: Data
+        let original: Date?
+        let expires: Date
+    }
+    private var last: (Key, Proof)?
+    private var denied: (Key, ContinuousClock.Instant)?
+    private var checking: (Key, UUID, Task<Proof, Error>)?
+
+    func refresh(_ session: LiveSession) async throws -> Proof {
+        let account = session.account
+        guard let customer = account.billingCustomerID else { throw LiveService.unavailableAI }
+        let key = Key(owner:account.accountID, customer:customer, consent:session.consentID,
+                      login:Data(SHA256.hash(data:Data(session.token.utf8))),
+                      original:account.planDeadline, expires:account.expires)
+        if let (prior, proof) = last, prior == key, proof.deadline > Date() { return proof }
+        // Match the server cooldown after a missing grant, even when every
+        // change to a paused draft would otherwise trigger another lookup.
+        if let (prior, until) = denied, prior == key, until > .now { throw LiveService.unavailableAI }
+        if let (prior, _, task) = checking, prior == key { return try await task.value }
+        let id = UUID()
+        let token = session.token
+        let task = Task { [fetch] in
+            let current = try await fetch(token)
+            guard current.accountID == key.owner, current.billingCustomerID == customer,
+                  current.proRequired == true, current.paid,
+                  let deadline = current.planDeadline, deadline > Date() else {
+                throw LiveService.unavailableAI
+            }
+            return Proof(owner:key.owner, customer:customer, deadline:min(deadline,key.expires))
+        }
+        checking = (key,id,task)
+        defer { if checking?.1 == id { checking = nil } }
+        do {
+            let proof = try await task.value
+            if checking?.1 == id { last = (key,proof); denied = nil }
+            return proof
+        } catch {
+            if checking?.1 == id, (error as? TranslateIssue)?.retryable == false {
+                denied = (key, .now.advanced(by:.seconds(15)))
+            }
+            throw error
+        }
+    }
+}
+
 enum LiveService {
     static let host = Vault.host
     static var privacy: URL? {
@@ -106,22 +171,26 @@ enum LiveService {
 
     private static let allowanceKey = "NextBubble.allowanceKind"
 
-    private static var unavailableAI: TranslateIssue {
+    fileprivate static var unavailableAI: TranslateIssue {
         TranslateIssue("Open NextBubble to check AI access. You can still type.", retryable: false,
                        compactMessage: "Check AI access in NextBubble.")
     }
 
-    fileprivate static func assist(_ data: [String: Any], using approved: LiveSession.Approval?) throws -> URLRequest {
+    fileprivate static func assist(_ data: [String: Any], using approved: LiveSession.Approval?, proof: SubscriptionCheck.Proof?) throws -> URLRequest {
         guard let approved, approved == LiveSession.approvedToken else { throw TranslateIssue(signIn) }
         // Avoid building an assist body for a known inactive account. A fresh
         // server reservation still checks revocations and verification age.
         guard let session = LiveSession.current(), session.token == approved.token,
               session.consentID == approved.consentID, session.consent, session.pendingDeletion != true
         else { throw TranslateIssue(signIn) }
-        if session.account.proRequired == true {
-            guard session.account.paid, session.account.billingVerificationPending != true,
-                  let period = session.account.revenueCat, period.expiresAt > Date() else {
-                throw unavailableAI
+        let account = session.account
+        if account.proRequired == true {
+            guard account.paid || account.billingVerificationPending == true else { throw unavailableAI }
+            if (account.planDeadline ?? .distantPast) <= Date() {
+                guard let proof, proof.owner == account.accountID,
+                      proof.customer == account.billingCustomerID, proof.deadline > Date() else {
+                    throw unavailableAI
+                }
             }
         }
         var result = try request("assist", data: data, token: approved.token)
@@ -224,7 +293,24 @@ extension AIClient {
         }
     }
 
-    func approvedRequest(_ data: Object) throws -> URLRequest {
+    // Resolve stale proof with an authenticated, bodyless account read.
+    // Re-check the approval and the local examples after any suspension.
+    func renewedAccess(using check: SubscriptionCheck = .shared) async throws -> SubscriptionCheck.Proof? {
+        try Task.checkCancellation()
+        guard let approvedSession, let active = LiveSession.current(),
+              active.token == approvedSession.token, active.consentID == approvedSession.consentID,
+              active.consent, active.pendingDeletion != true else { throw TranslateIssue(LiveService.signIn) }
+        let account = active.account
+        guard account.proRequired == true,
+              account.paid || account.billingVerificationPending == true,
+              (account.planDeadline ?? .distantPast) <= Date() else { return nil }
+        let proof = try await check.refresh(active)
+        try Task.checkCancellation()
+        try verifySession()
+        return proof
+    }
+
+    func approvedRequest(_ data: Object, proof: SubscriptionCheck.Proof? = nil) throws -> URLRequest {
         // The app may have changed or removed examples while the keyboard
         // was open. Never silently substitute new wording on a retry.
         if let examples = data["examples"] as? [String], !examples.isEmpty {
@@ -237,7 +323,7 @@ extension AIClient {
                 throw TranslateIssue("Saved chat changed. Choose it again.", retryable: false)
             }
         }
-        return try LiveService.assist(data, using: approvedSession)
+        return try LiveService.assist(data, using: approvedSession, proof:proof)
     }
 
     func addStyle(to input: inout Object, language: ChatLanguage? = nil, mixed: Bool = false) {
@@ -267,7 +353,7 @@ extension AIClient {
             return row
         }
         if let screenTurns = context.screenTurns { input["screenTurns"] = screenTurns }
-        let request = try approvedRequest(input)
+        let request = try await approvedRequest(input, proof:renewedAccess())
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         try LiveService.check(response,data,request:request)

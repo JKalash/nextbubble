@@ -42,6 +42,77 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertFalse(fixture().account.needsPlanRefresh(at:now))
     }
 
+    func testRenewalRechecksOnceWithoutOverwritingCompanionOrLeakingAcrossConsent() async throws {
+        var current = fixture(consent:true)
+        let limits = current.account.cap
+        let now = Date()
+        current.consentID = UUID()
+        var stale = LiveAccount(accountID:current.account.accountID, paid:true, productID:nil,
+                               remaining:limits, cap:limits, plus:limits, expires:current.account.expires, reset:now)
+        stale.proRequired = true
+        stale.billingCustomerID = UUID()
+        stale.revenueCat = LivePlan(plan:.annual,period:.trial,renews:true,expiresAt:now.addingTimeInterval(-1),
+                                    verifiedUntil:now.addingTimeInterval(-1))
+        current.account = stale
+        try current.save()
+        defer { try? current.remove() }
+        var paid = stale
+        paid.revenueCat = LivePlan(plan:.annual,period:.paid,renews:true,expiresAt:now.addingTimeInterval(3600),
+                                   verifiedUntil:now.addingTimeInterval(45))
+        let verified = paid
+        let once = expectation(description:"One account check for both tools")
+        once.assertForOverFulfill = true
+        let check = SubscriptionCheck { _ in
+            once.fulfill()
+            try await Task.sleep(nanoseconds: 20_000_000)
+            return verified
+        }
+        let client = AIClient(settings:Preferences())
+        async let preview = client.renewedAccess(using:check)
+        async let replies = client.renewedAccess(using:check)
+        let proofs = try await [preview,replies]
+        await fulfillment(of:[once],timeout:1)
+        for proof in proofs {
+            XCTAssertNoThrow(try client.approvedRequest(["kind":"translation"],proof:proof))
+        }
+        XCTAssertEqual(LiveSession.current()?.account.revenueCat?.period,.trial)
+        let cached = try await client.renewedAccess(using:check)
+        XCTAssertNoThrow(try client.approvedRequest(["kind":"reply"],proof:cached))
+        var changed = verified
+        changed.billingCustomerID = UUID()
+        let mismatch = changed
+        do {
+            _ = try await client.renewedAccess(using: SubscriptionCheck { _ in mismatch })
+            XCTFail("Another customer's grant must never be accepted")
+        } catch { XCTAssertEqual((error as? TranslateIssue)?.retryable,false) }
+        let deniedOnce = expectation(description:"A paused draft must not repeatedly check an inactive plan")
+        deniedOnce.assertForOverFulfill = true
+        let inactive = stale
+        let denied = SubscriptionCheck { _ in
+            deniedOnce.fulfill()
+            return inactive
+        }
+        for _ in 1...3 {
+            do {
+                _ = try await client.renewedAccess(using:denied)
+                XCTFail("Expired trial must not produce new access")
+            } catch { XCTAssertEqual((error as? TranslateIssue)?.retryable,false) }
+        }
+        await fulfillment(of:[deniedOnce], timeout:1)
+        let original = current
+        do {
+            _ = try await client.renewedAccess(using: SubscriptionCheck { _ in
+                var withdrawn = original
+                withdrawn.consentID = UUID()
+                withdrawn.consent = false
+                try Vault.putSession(withdrawn,replacing:original)
+                return verified
+            })
+            XCTFail("Consent withdrawal during a lookup must stop the reply")
+        } catch { XCTAssertFalse(try XCTUnwrap(LiveSession.current()).consent) }
+        XCTAssertThrowsError(try client.approvedRequest(["kind":"reply"],proof:cached))
+    }
+
     func testSubscriptionOnlyBlocksTextBeforeUploadAndPreservesLogin() throws {
         var current = fixture(consent: true)
         current.account.billingCustomerID = UUID()
