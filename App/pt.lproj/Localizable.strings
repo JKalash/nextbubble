@@ -170,3 +170,7 @@
 "See Pro" = "Ver Pro";
 "You used %lld of today’s %lld sets of replies" = "Grupos de respostas usados hoje: %lld de %lld";
 "Sign in to check your plan." = "Inicia sessão para consultar o teu plano.";
+"Try “%@”, “%@” or “%@”." = "Tente “%@”, “%@” ou “%@”.";
+"EXAMPLE REPLY" = "EXEMPLO DE RESPOSTA";
+"SUGGESTION" = "SUGESTÃO";
+"You wrote your own reply." = "Você escreveu sua própria resposta.";

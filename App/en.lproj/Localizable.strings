@@ -170,3 +170,7 @@
 "See Pro" = "See Pro";
 "You used %lld of today’s %lld sets of replies" = "You used %lld of today’s %lld sets of replies";
 "Sign in to check your plan." = "Sign in to check your plan.";
+"Try “%@”, “%@” or “%@”." = "Try “%@”, “%@” or “%@”.";
+"EXAMPLE REPLY" = "EXAMPLE REPLY";
+"SUGGESTION" = "SUGGESTION";
+"You wrote your own reply." = "You wrote your own reply.";

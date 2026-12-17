@@ -46,7 +46,13 @@ struct FirstLive: View {
     private var allowed: Bool { approvedOwner != nil && approvedOwner == checks.owner }
     @State private var sent = ""
     @State private var inserted = false
-    @State private var offer = ""
+    private struct Preview {
+        let source: String
+        let text: String
+        let sample: Bool
+    }
+    @State private var preview: Preview?
+    private var offer: Preview? { preview?.source == draft ? preview : nil }
     @State private var trouble = false
     @FocusState private var focused: Bool
     private var needsPermission: Bool { activated && checks.switched && !allowed }
@@ -55,7 +61,10 @@ struct FirstLive: View {
         if !activated { return String(localized: "Back to Maya. Tap the message box.") }
         if !checks.switched { return String(localized: "Hold the globe. Pick NextBubble.") }
         if inserted { return String(localized: "Change it or send it.") }
-        return offer.isEmpty ? String(localized: "Type anything.") : String(localized: "Tap the suggestion.")
+        if offer != nil { return String(localized: "Tap the suggestion.") }
+        if draft.hasVisibleText { return String(localized: "Change it or send it.") }
+        let words = lesson.starters
+        return String(localized: "Try “\(words.yes)”, “\(words.no)” or “\(words.maybe)”.")
     }
 
     var body: some View {
@@ -85,7 +94,7 @@ struct FirstLive: View {
             }.defaultScrollAnchor(.bottom)
             if !sent.isEmpty {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("That’s live help.").font(Quiet.sans(26, .semibold)).tracking(-0.52)
+                    Text(inserted ? String(localized: "That’s live help.") : String(localized: "You wrote your own reply.")).font(Quiet.sans(26, .semibold)).tracking(-0.52)
                     Button("Next", action: next).buttonStyle(FirstButton())
                 }.padding(.horizontal, 22).padding(.top, 24).padding(.bottom, 20)
                     .background {
@@ -124,7 +133,7 @@ struct FirstLive: View {
             approvedOwner = nil
             draft = ""
             sent = ""
-            offer = ""
+            preview = nil
             inserted = false
             activated = false
             focused = false
@@ -140,7 +149,7 @@ struct FirstLive: View {
                 trouble = true
             }
         }
-        .task(id: allowed ? draft : "") { await suggest() }
+        .task(id: allowed && sent.isEmpty ? draft : "") { await suggest() }
     }
 
     private var composer: some View {
@@ -170,15 +179,16 @@ struct FirstLive: View {
 
     private var strip: some View {
         Group {
-            if !offer.isEmpty && !inserted {
+            if let offer, !inserted {
                 Button {
+                    guard draft == offer.source, allowed, checks.owner == (try? Vault.captureContext()) else { return }
                     inserted = true
-                    draft = offer
+                    draft = offer.text
                     focused = true
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("IN YOUR STYLE").font(Quiet.sans(11, .bold)).tracking(0.66).foregroundStyle(Quiet.deep)
-                        Text(verbatim: offer).font(Quiet.sans(16))
+                        Text(offer.sample ? String(localized: "EXAMPLE REPLY") : String(localized: "SUGGESTION")).font(Quiet.sans(11, .bold)).tracking(0.66).foregroundStyle(Quiet.deep)
+                        Text(verbatim: offer.text).font(Quiet.sans(16))
                     }.padding(.horizontal, 12).padding(.vertical, 8)
                         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                         .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 14))
@@ -193,27 +203,31 @@ struct FirstLive: View {
     }
 
     private func suggest() async {
-        offer = ""
+        preview = nil
+        let source = draft
         if draft.isEmpty { inserted = false }
         let input = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard allowed, !inserted, !input.isEmpty, let owner = checks.owner else { return }
+        guard allowed, sent.isEmpty, !inserted, input.hasVisibleText, let owner = checks.owner else { return }
         do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-        guard let style = try? owner.withCurrent({ try TypingStyle.load() }) else { return }
+        guard source == draft, sent.isEmpty, allowed, let style = try? owner.withCurrent({ try TypingStyle.load() }) else { return }
         var vote = TypingStyle()
         if carry.owner == owner { carry.samples.forEach { vote.record($0) } }
         let cues = vote.cues.isEmpty ? style.activeCues : vote.cues
-        var suggestion = lesson.affirmative(input) ? lesson.suggested : input
+        let sample = lesson.sampleReply(input)
+        var suggestion = sample ?? input
         let route = Rehearsal.Route.current()
-        if route != .offline, !lesson.affirmative(input), EditMemory.safe(input),
+        if route != .offline, sample == nil, EditMemory.safe(input),
            let options = try? await Rehearsal.generate(.polish, scene: "Maya: " + lesson.question,
                 language: lesson.language, base: lesson.language, lines: [.init(mine: false, text: lesson.question)],
                 draft: input, cues: cues, route: route, owner: owner),
            let option = options.first { suggestion = option.text }
-        guard !Task.isCancelled, owner == (try? Vault.captureContext()) else { return }
+        guard !Task.isCancelled, source == draft, allowed, sent.isEmpty,
+              owner == (try? Vault.captureContext()) else { return }
         if cues.contains(.lowercase) {
-            suggestion = lesson.affirmative(input) ? suggestion.lowercased() : suggestion.prefix(1).lowercased() + suggestion.dropFirst()
+            suggestion = sample != nil ? suggestion.lowercased() : suggestion.prefix(1).lowercased() + suggestion.dropFirst()
         }
         if cues.contains(.noPeriod), suggestion.last == "." { suggestion.removeLast() }
-        offer = suggestion
+        guard suggestion != input, suggestion.hasVisibleText else { return }
+        preview = Preview(source: source, text: suggestion, sample: sample != nil)
     }
 }

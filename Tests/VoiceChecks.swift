@@ -892,6 +892,16 @@ struct VoiceChecks {
             let lesson = PracticeDialogue.lesson(language)
             check(lesson.language == language && lesson.lines.count == 4 && lesson.scene.unicodeScalars.count <= 160,
                   "Practice opens and wraps up in \(language.rawValue)")
+            let words = lesson.starters
+            check(lesson.sampleReply(words.yes) == lesson.suggested &&
+                  lesson.sampleReply(words.no.uppercased()) == lesson.decline &&
+                  lesson.sampleReply(" " + words.maybe + " ") == lesson.tentative &&
+                  Set([lesson.decline, lesson.suggested, lesson.tentative]).count == 3 &&
+                  !lesson.affirmative(lesson.decline) && !lesson.affirmative(lesson.tentative),
+                  "The three sample choices preserve different intentions in \(language.rawValue)")
+            for answer in [words.yes + "?", words.no + " " + words.yes, words.maybe + "…", lesson.decline, lesson.suggested] {
+                check(lesson.sampleReply(answer) == nil, "Never replace a qualified or complete draft with a sample")
+            }
             check(lesson.foreign.language == (language == .en ? .es : .en)
                   && lesson.foreign.copyQuestion != lesson.copyQuestion && lesson.foreign.copyReply != lesson.copyReply,
                   "Copy help inserts only the foreign reply for \(language.rawValue)")

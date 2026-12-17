@@ -119,6 +119,34 @@ final class SetupTests: FirstRunCase {
         XCTAssertFalse(app.buttons["paste.insert"].exists)
     }
 
+    func testOfflineMaybePreservesUncertaintyAndNeverOverwritesAnEdit() {
+        live()
+        tap("Turn on")
+        see("Try “yes”, “no” or “maybe”.")
+        type("maybe", into: "live.field")
+        let sample = button("live.suggestion")
+        XCTAssertTrue(sample.label.contains("EXAMPLE REPLY"))
+        XCTAssertTrue(sample.label.contains("Maybe, what time on Saturday?"))
+        let field = app.descendants(matching: .any)["live.field"].firstMatch
+        field.typeText(" not")
+        XCTAssertTrue(sample.waitForNonExistence(timeout: 2))
+        XCTAssertFalse(sample.waitForExistence(timeout: 1))
+        XCTAssertEqual((field.value as? String)?.lowercased(), "maybe not")
+        tap("live.send")
+        see("You wrote your own reply.")
+        see("ok got it!")
+    }
+
+    func testOfflineNoDoesNotBecomeAPlan() {
+        live()
+        tap("Turn on")
+        type("no", into: "live.field")
+        tap("live.suggestion")
+        tap("live.send")
+        see("No, I can’t make it Saturday.")
+        see("ok got it!")
+    }
+
     func testDraftCanBeEditedBeforeSend() {
         live()
         tap("Turn on")

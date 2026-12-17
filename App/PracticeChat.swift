@@ -209,6 +209,9 @@ struct PracticeDialogue {
     let scene: String
     let question: String
     let positive: [String]
+    let starters: (yes: String, no: String, maybe: String)
+    let decline: String
+    let tentative: String
     let suggested: String
     let excited: String
     let acknowledged: String
@@ -224,55 +227,77 @@ struct PracticeDialogue {
         case .en:
             return Self(language: language,
                 lines: ["ok don’t be mad", "i kind of told sam about your birthday thing 🙈",
-                        "he wants to come. is that weird??", "ok ok 😂 i’ll tell him"],
+                        "he wants to come. is that weird??", "ok, thanks for telling me"],
                 scene: "You’re Maya. You told Sam about my birthday. He wants to come. Follow my lead, then wrap up after my third reply.",
                 question: "wait are you still free saturday?", positive: ["ye", "y", "yes", "yeah", "yep", "sure", "yup"],
+                starters: ("yes", "no", "maybe"),
+                decline: "No, I can’t make it Saturday.", tentative: "Maybe, what time on Saturday?",
                 suggested: "Yeah, still on for Saturday. What time?", excited: "yesss 8 🎉", acknowledged: "ok got it!",
                 copyQuestion: "Does Saturday at 8 work for you?", copyReply: "Yes, perfect. See you!")
         case .es:
             return Self(language: language,
                 lines: ["vale no te enfades", "se me escapó lo de tu cumple con sam 🙈",
-                        "quiere venir. te parece raro??", "vale vale 😂 se lo digo"],
+                        "quiere venir. te parece raro??", "vale, gracias por decírmelo"],
                 scene: "Eres Maya. Le contaste a Sam lo de mi cumple y él quiere venir. Sigue mi hilo y cierra la conversación tras mi tercera respuesta.",
                 question: "oye sigues libre el sábado?", positive: ["sí", "si", "sii", "síí", "claro", "vale"],
+                starters: ("sí", "no", "quizá"),
+                decline: "No, el sábado no puedo.", tentative: "Puede ser, a qué hora el sábado?",
                 suggested: "Sí, el sábado me va bien. A qué hora?", excited: "siii a las 8 🎉", acknowledged: "vale, entendido!",
                 copyQuestion: "¿Te viene bien el sábado a las 8?", copyReply: "Sí, perfecto. ¡Nos vemos!")
         case .fr:
             return Self(language: language,
                 lines: ["ok m’en veux pas", "j’ai lâché le truc pour ton anniv à sam 🙈",
-                        "il veut venir. ça te ferait bizarre ??", "ok ok 😂 je lui dis"],
+                        "il veut venir. ça te ferait bizarre ??", "ok, merci de me l’avoir dit"],
                 scene: "Tu es Maya. Tu as parlé de mon anniv à Sam. Il veut venir. Suis mon fil et termine après ma troisième réponse.",
                 question: "au fait t’es toujours libre samedi ?", positive: ["oui", "ouais", "ouii", "carrément"],
+                starters: ("oui", "non", "peut-être"),
+                decline: "Non, je peux pas samedi.", tentative: "Peut-être, à quelle heure samedi ?",
                 suggested: "Oui, toujours dispo samedi. À quelle heure ?", excited: "ouiii à 8 h 🎉", acknowledged: "ok ça marche !",
                 copyQuestion: "Samedi à 8 h, ça te va ?", copyReply: "Oui, parfait. À bientôt !")
         case .it:
             return Self(language: language,
                 lines: ["ok non ti arrabbiare", "mi è scappata la cosa del tuo compleanno con sam 🙈",
-                        "vuole venire. ti sembra strano??", "ok ok 😂 glielo dico"],
+                        "vuole venire. ti sembra strano??", "ok, grazie per avermelo detto"],
                 scene: "Sei Maya. Hai parlato a Sam del mio compleanno e lui vuole venire. Seguimi e chiudi dopo la mia terza risposta.",
                 question: "ehi sabato ci sei ancora?", positive: ["sì", "si", "sii", "certo"],
+                starters: ("sì", "no", "forse"),
+                decline: "No, sabato non posso.", tentative: "Forse, a che ora sabato?",
                 suggested: "Sì, per sabato ci sono. A che ora?", excited: "siii alle 8 🎉", acknowledged: "ok capito!",
                 copyQuestion: "Sabato alle 8 ti va bene?", copyReply: "Sì, perfetto. Ci vediamo!")
         case .pt:
             return Self(language: language,
                 lines: ["não fica com raiva", "acabei contando pro sam do seu aniversário 🙈",
-                        "ele quer ir. acha estranho??", "tá bom 😂 vou avisar ele"],
+                        "ele quer ir. acha estranho??", "tá, valeu por me falar"],
                 scene: "Você é a Maya. Contou pro Sam do meu aniversário e ele quer ir. Siga a conversa e encerre depois da minha terceira resposta.",
                 question: "ei ainda tá livre sábado?", positive: ["sim", "simm", "claro", "tô", "to"],
+                starters: ("sim", "não", "talvez"),
+                decline: "Não, sábado não dá pra mim.", tentative: "Talvez, que horas no sábado?",
                 suggested: "Sim, sábado tá de pé. Que horas?", excited: "aeee às 8 🎉", acknowledged: "ok entendi!",
                 copyQuestion: "Sábado às 8 tá bom pra você?", copyReply: "Sim, perfeito. Até lá!")
         case .de:
             return Self(language: language,
                 lines: ["ok sei mir nicht böse", "ich hab sam von deinem geburtstag erzählt 🙈",
-                        "er will kommen. wär das komisch??", "ok ok 😂 ich sag’s ihm"],
+                        "er will kommen. wär das komisch??", "ok, danke, dass du’s mir sagst"],
                 scene: "Du bist Maya. Du hast Sam von meinem Geburtstag erzählt. Er will kommen. Geh auf mich ein und schließ nach meiner dritten Antwort ab.",
                 question: "sag mal hast du samstag noch zeit?", positive: ["ja", "jaa", "klar", "jap"],
+                starters: ("ja", "nein", "vielleicht"),
+                decline: "Nein, Samstag kann ich nicht.", tentative: "Vielleicht, um wie viel Uhr am Samstag?",
                 suggested: "Ja, Samstag passt noch. Um wie viel Uhr?", excited: "jaa um 8 🎉", acknowledged: "ok alles klar!",
                 copyQuestion: "Passt dir Samstag um 8?", copyReply: "Ja, perfekt. Bis dann!")
         }
     }
 
     var foreign: Self { Self.lesson(language == .en ? .es : .en) }
+
+    // Only expand a complete short answer. Never discard a qualifier,
+    // a question mark or a second clause to make a sample fit.
+    func sampleReply(_ draft: String) -> String? {
+        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if positive.contains(value) { return suggested }
+        if value == starters.no { return decline }
+        if value == starters.maybe { return tentative }
+        return nil
+    }
 
     func affirmative(_ draft: String) -> Bool {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
