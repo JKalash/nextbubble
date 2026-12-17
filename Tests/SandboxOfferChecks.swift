@@ -113,8 +113,10 @@ enum StoreKit {
         var priceFormatStyle = Format()
         var subscription: Info? = Info()
         @MainActor static var fixture = [Product()]
+        @MainActor static var storefront: [String: Product]?
         @MainActor static var duringLookup: (() throws -> Void)?
         @MainActor static func products(for ids: [String]) async throws -> [Product] {
+            if let storefront, ids.count == 1 { return ids.compactMap { storefront[$0] } }
             precondition(ids == [fixture.first?.id == "month" ? "month" : "year"])
             try duringLookup?()
             return fixture
@@ -177,7 +179,8 @@ enum RevenueCat {
     struct Offering {
         var identifier = "first"
         var monthly: Package? = .init(packageType: .monthly, identifier: "monthly",
-                                      storeProduct: Product(productIdentifier: "month", subscriptionPeriod: .init(unit: .month)))
+                                      storeProduct: Product(productIdentifier: "month", subscriptionPeriod: .init(unit: .month),
+                                                            introductoryDiscount: Discount(numberOfPeriods: 1)))
         var annual: Package? = .init(packageType: .annual, identifier: "annual",
                                      storeProduct: Product(productIdentifier: "year", price: 37, localizedPriceString: "$37",
                                                            subscriptionPeriod: .init(unit: .year), introductoryDiscount: Discount()))
@@ -200,6 +203,7 @@ enum RevenueCat {
     var appUserID = ""
     var offer = RevenueCat.Offering()
     var eligibility = Eligibility.eligible
+    var perSKU: [String: Eligibility] = [:]
     var transactions = 0
     var restores = 0
     var error: RevenueCat.ErrorCode?
@@ -210,7 +214,7 @@ enum RevenueCat {
     func offerings() async throws -> Offerings { Offerings(current: offer) }
     func checkTrialOrIntroDiscountEligibility(product: RevenueCat.Product) async -> Eligibility {
         duringEligibility?()
-        return eligibility
+        return perSKU[product.productIdentifier] ?? eligibility
     }
     func purchase(package: RevenueCat.Package) async throws -> Result {
         transactions += 1
@@ -225,6 +229,7 @@ enum RevenueCat {
 struct SandboxOfferChecks {
     static func main() async throws {
         typealias Adapter = RevenueCatSandbox
+        typealias Product = StoreKit.Product
         typealias Receipt = StoreKit.AppTransaction
         let catalog = Adapter.Catalog(publicKey: "appl_fixture", monthlySKU: "month", annualSKU: "year")
         let app = Adapter.shared, sdk = Purchases.shared
@@ -296,18 +301,56 @@ struct SandboxOfferChecks {
         LiveService.annualSKU = "year"
         expect(sdk.transactions == 0)
         expect(loaded.map(\.sku) == ["year", "month"])
-        expect(loaded.first?.trialDuration?.isEmpty == false && loaded.last?.trialDuration == nil)
+        expect(loaded.allSatisfy { $0.trialDuration?.isEmpty == false })
+        expect(loaded[0].trialDuration != loaded[1].trialDuration)
+        expect(loaded[0].annualSavingsPercent(comparedWith: loaded[1]) == 38) // 37 vs 60
+        expect(loaded[1].annualSavingsPercent(comparedWith: loaded[0]) == nil)
+        expect(loaded[0].annualSavingsPercent(comparedWith: loaded[0]) == nil)
         expect(sdk.appUserID == first.account.billingCustomerID?.uuidString.lowercased())
         sdk.eligibility = .ineligible
         let returning = try await load()
         expect(returning.count == 2 && returning.allSatisfy { $0.trialDuration == nil })
+        expect(loaded[0].annualSavingsPercent(comparedWith: returning[1]) == nil)
         for uncertain in [Purchases.Eligibility.unknown, .noIntroOfferExists] {
             sdk.eligibility = uncertain
+            await reject(.unavailable, load)
+            sdk.perSKU = ["month": .eligible]
             expect(try await load().map(\.sku) == ["month"])
+            sdk.perSKU = ["year": .ineligible]
+            let one = try await load()
+            expect(one.map(\.sku) == ["year"] && one.first?.trialDuration == nil)
+            sdk.perSKU = [:]
         }
+        sdk.offer.monthly?.storeProduct.introductoryDiscount = nil
+        expect(try await load().map(\.sku) == ["month"])
         sdk.offer.annual?.storeProduct.introductoryDiscount = nil
-        expect(try await load().count == 2)
+        let noIntro = try await load()
+        expect(noIntro.count == 2 && noIntro.allSatisfy { $0.trialDuration == nil })
         sdk.eligibility = .eligible
+        sdk.offer = .init()
+        func verifiedOffers() async throws -> [Adapter.Offer] {
+            try await app.load(for: first, catalog: catalog, verifyDisplay: true)
+        }
+        let month = Product(id: "month", price: 5, displayPrice: "$5",
+                            subscription: .init(subscriptionPeriod: .init(unit: .month),
+                                                introductoryOffer: .init(periodCount: 1)))
+        Product.storefront = ["year": Product(), "month": month]
+        let verified = try await verifiedOffers()
+        expect(verified.map(\.sku) == ["year", "month"])
+        expect(verified.map { $0.trialPeriod?.weekOfMonth } == [2, 1])
+        Product.storefront?["year"]?.subscription?.eligible = false
+        expect(try await verifiedOffers().map(\.sku) == ["month"])
+        Product.storefront?["month"]?.subscription?.introductoryOffer?.price = 1
+        await reject(.unavailable, verifiedOffers)
+        Product.storefront?["year"] = Product()
+        expect(try await verifiedOffers().map(\.sku) == ["year"])
+        Product.storefront = nil
+        for price in ["59.99", "60", "65"] {
+            sdk.offer.annual?.storeProduct.price = Decimal(string: price)!
+            sdk.offer.annual?.storeProduct.localizedPriceString = "$" + price
+            let plans = try await load()
+            expect(plans[0].annualSavingsPercent(comparedWith: plans[1]) == nil)
+        }
 
         let invalid: [(inout RevenueCat.Offering) -> Void] = [
             { $0.monthly = nil }, { $0.identifier = "" }, { $0.annual?.packageType = .weekly },
@@ -319,7 +362,9 @@ struct SandboxOfferChecks {
             { $0.monthly?.storeProduct.isFamilyShareable = true }, { $0.annual?.storeProduct.installmentsInfo = true },
             { $0.monthly?.storeProduct.subscriptionPeriod?.value = 2 },
             { $0.annual?.storeProduct.subscriptionPeriod?.unit = .week },
-            { $0.monthly?.storeProduct.introductoryDiscount = .init() },
+            { $0.monthly?.storeProduct.introductoryDiscount?.price = 1 },
+            { $0.monthly?.storeProduct.introductoryDiscount?.paymentMode = .payAsYouGo },
+            { $0.monthly?.storeProduct.introductoryDiscount?.numberOfPeriods = 0 },
             { $0.annual?.storeProduct.introductoryDiscount?.price = 1 },
             { $0.annual?.storeProduct.introductoryDiscount?.paymentMode = .payAsYouGo },
             { $0.annual?.storeProduct.introductoryDiscount?.numberOfPeriods = 0 },
@@ -331,7 +376,8 @@ struct SandboxOfferChecks {
             await reject(.unavailable, load)
         }
         sdk.offer = .init()
-        let shown = try await load()[0]
+        let displayed = try await load()
+        let shown = displayed[0]
         let changes: [(inout RevenueCat.Offering) -> Void] = [
             { $0.identifier = "second" }, { $0.annual?.identifier = "new-package" },
             { $0.annual?.storeProduct.localizedPriceString = "$42" }, { $0.annual?.storeProduct.price = 42 },
@@ -348,6 +394,7 @@ struct SandboxOfferChecks {
         for eligibility in [Purchases.Eligibility.unknown, .ineligible] {
             sdk.eligibility = eligibility
             await reject(.changedOffer) { try await buy(shown) }
+            await reject(.changedOffer) { try await buy(displayed[1]) }
         }
         sdk.eligibility = .eligible
         let current = try await load()[0]
@@ -358,7 +405,6 @@ struct SandboxOfferChecks {
         LiveSession.active = first
         expect(sdk.transactions == 0 && verifications == 0)
 
-        typealias Product = StoreKit.Product
         let storeChanges: [(inout Product) -> Void] = [
             { $0.id = "different" }, { $0.type = .consumable }, { $0.isFamilyShareable = true },
             { $0.price = 42 }, { $0.displayPrice = "$42" }, { $0.priceFormatStyle.currencyCode = "CAD" },
@@ -461,9 +507,27 @@ struct SandboxOfferChecks {
         Product.fixture = [Product(id: "month", price: 5, displayPrice: "$5",
                                    subscription: .init(subscriptionPeriod: .init(unit: .month)))]
         await reject(.changedOffer) { try await buy(standard[1]) }
-        Product.fixture[0].subscription?.introductoryOffer = nil
+        Product.fixture[0].subscription?.introductoryOffer?.periodCount = 1
+        await reject(.changedOffer) { try await buy(standard[1]) }
+        Product.fixture[0].subscription?.eligible = false
         expect(try await buy(standard[1]) == nil)
-        expect(sdk.transactions == 6 && verifications == 1)
+        sdk.eligibility = .eligible
+        let trial = try await load()[1]
+        await reject(.changedOffer) { try await buy(trial) }
+        Product.fixture[0].subscription?.eligible = true
+        Product.fixture[0].subscription?.introductoryOffer?.paymentMode = .payUpFront
+        await reject(.changedOffer) { try await buy(trial) }
+        Product.fixture[0].subscription?.introductoryOffer?.paymentMode = .freeTrial
+        Product.fixture[0].subscription?.introductoryOffer?.price = 1
+        await reject(.changedOffer) { try await buy(trial) }
+        Product.fixture[0].subscription?.introductoryOffer?.price = 0
+        expect(try await buy(trial) == nil)
+        sdk.offer.monthly?.storeProduct.introductoryDiscount = nil
+        let regular = try await load()[1]
+        await reject(.changedOffer) { try await buy(regular) }
+        Product.fixture[0].subscription?.introductoryOffer = nil
+        expect(try await buy(regular) == nil)
+        expect(sdk.transactions == 8 && verifications == 1)
         print("\(checks) offline sandbox adapter checks passed")
     }
 }
