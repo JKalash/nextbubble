@@ -8,7 +8,7 @@ The full simulator and extended load suites run daily at 02:37 UTC. Choose **Run
 
 ## Coverage
 
-Open [Codecov](https://app.codecov.io/gh/JKalash/nextbubble) or the GitHub run summary. The Swift and service jobs save separate LCOV artifacts for seven days. Only the upload jobs request an OIDC token. The initial comparison allows one percentage point of project variation and suggests 80% for changed lines. Both targets are informational while the baseline settles.
+Open [Codecov](https://app.codecov.io/gh/JKalash/nextbubble) or the GitHub run summary. The Swift and service jobs save separate LCOV artifacts for seven days. Each report uploads independently using the repository secret `CODECOV_TOKEN` in an isolated upload job. Fork and Dependabot pull requests still generate artifacts without receiving the secret. The initial comparison allows one percentage point of project variation and suggests 80% for changed lines. Both targets are informational while the baseline settles.
 
 To reproduce with Node 24, PostgreSQL and Xcode from the repository root, run
 
