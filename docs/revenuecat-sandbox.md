@@ -19,6 +19,12 @@ An account snapshot includes `proRequired: true` in this mode. An inactive accou
 
 The local simulator checks use invented prices and accounts. This setting does not configure introductory offers in Apple, enable production transactions, activate sponsored practice or change the public beta. No production rollout is approved.
 
+### Partial storefronts and savings
+
+The trial-first sheet can show just one plan when RevenueCat returns only one package. The server still has to confirm both configured SKUs. The available package must match its expected slot and pass a fresh StoreKit check before display and again before payment. Conflicting package currencies or groups block the offering. The comparison build without independent display verification requires the paired catalogue. Restore does not depend on either package being for sale.
+
+Show the annual saving only when both displayed offers support the comparison. Before buying a discounted annual plan, check the monthly price again against RevenueCat and StoreKit as well as the selected yearly terms. If the monthly reference disappears or changes, reload the plans before proceeding. Never switch the user's choice automatically.
+
 ## First dashboard check
 
 Create a separate **NextBubble QA** project. In [API keys](https://www.revenuecat.com/docs/projects/authentication), create a project secret V2 key with only [Products read](https://www.revenuecat.com/docs/api-v2/product) and [Subscriptions read](https://www.revenuecat.com/docs/api-v2/customer/resources). The permission identifiers are `project_configuration:products:read` and `customer_information:subscriptions:read`. Keep the key in a password manager. Skip developer keys and all write permissions. A public iOS SDK key serves a different purpose.
