@@ -3,51 +3,159 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NextBubble — Find the words. Keep your voice.</title>
-<meta name="description" content="Explore the NextBubble iPhone keyboard. Follow a conversation, compare replies and translate both sides in a guided simulator tour.">
-<meta name="theme-color" content="#0e1013">
+<title>NextBubble · Say it your way, in their language</title>
+<meta name="description" content="An iPhone keyboard for texting across languages. Understand what they mean, write in your own words, send it in theirs. Works in every app and learns how you text.">
+<meta property="og:title" content="NextBubble · Say it your way, in their language">
+<meta property="og:description" content="An iPhone keyboard for texting across languages. Works in WhatsApp, Messages, Instagram and every other app.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#F7F3EC">
 <link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css">
-<script defer src="screens.js"></script>
-<script defer src="gallery.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,400&family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="landing.css">
+<script defer src="landing.js"></script>
 </head>
 <body>
-<header>
-  <a class="brand" href="./"><img src="icon.svg" width="42" height="42" alt="">NextBubble</a>
-  <nav><a href="#gallery">Screens</a><a href="https://github.com/JKalash/nextbubble">GitHub ↗</a></nav>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+  <a class="brand" href="./" aria-label="NextBubble home">
+    <svg width="34" height="34" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="230" fill="#1C1B20"/><path fill="#34766A" d="M268 254h257c60 0 109 49 109 109s-49 109-109 109H270c-24 0-42 13-62 34-7 7-16 2-13-8l11-42c-29-20-47-55-47-93 0-60 49-109 109-109z"/><path fill="#70E6C6" d="M432 498h310c67 0 121 54 121 121 0 43-23 82-58 104l12 46c3 10-7 16-14 11-23-20-45-40-66-40H432c-67 0-121-54-121-121s54-121 121-121z"/></svg>
+    NextBubble
+  </a>
+  <nav aria-label="Main">
+    <a href="#how">How it works</a>
+    <a href="#learns">It learns</a>
+    <a href="#privacy">Privacy</a>
+    <a href="screens.html">Screens</a>
+    <a class="pill" href="#join">Get early access</a>
+  </nav>
 </header>
-<main>
-<section class="hero">
-  <div class="copy">
-    <small><i></i> Keyboard for iPhone</small>
-    <h1>Find the words.<br><em>Keep your voice.</em></h1>
-    <p>Write in your own words and preview a translation. Stuck on a reply? Compare ideas, edit one and decide what to send.</p>
-    <div class="actions"><button id="tour">Take the tour <span>→</span></button><a href="#gallery">View all screens ↓</a></div>
+
+<main id="main">
+<section class="wrap hero">
+  <div class="hero-copy">
+    <span class="eyebrow">Keyboard for iPhone</span>
+    <h1>Say it your way.<br>In their language.</h1>
+    <p class="meaning big" lang="es">Dilo a tu manera.</p>
+    <p class="lead">Understand what they mean, write back in your own words, and send it in theirs. NextBubble works inside WhatsApp, Messages, Instagram and every other app, and picks up how you text as you go.</p>
+    <div class="actions">
+      <a class="pill large" href="#join">Get early access <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="text-link" href="#how">See how it works</a>
+    </div>
   </div>
-  <div class="stage">
-    <div class="rings"></div>
-    <button id="phone" aria-label="Enlarge featured screen"><img src="screens/MatchResult.webp" alt="Mira asks about coffee and the keyboard suggests meeting after five"></button>
-    <div class="quote incoming">coffee at 3 by the station?</div>
-    <div class="quote outgoing">coffee after 5?</div>
-    <div class="typing" aria-hidden="true"><b></b><b></b><b></b></div>
+
+  <figure class="phone" id="demo" data-step="0" aria-label="Demo: Lucía asks in Spanish about dinner on Saturday. The keyboard shows what it means, you type a reply in English, and NextBubble previews it in Spanish the way you write before you send it.">
+    <div class="screen" aria-hidden="true">
+      <div class="chat-head"><span class="avatar">L</span><span><b>Lucía</b><small>Madrid</small></span></div>
+      <div class="chat">
+        <p class="bubble them s1" lang="es">¿te vienes el sábado a cenar? 🎉</p>
+        <p class="means s2"><small>Means</small><span>Are you coming to dinner on Saturday?</span></p>
+        <p class="bubble mine s6" lang="es">el sábado no puedo 😭 q tal el domingo?</p>
+      </div>
+      <div class="kb">
+        <div class="strip">
+          <span class="idle">Copy a message and I’ll help.</span>
+          <span class="dots"><b></b><b></b><b></b></span>
+          <span class="preview">
+            <small>In Spanish · your words</small>
+            <span class="out" lang="es">el sábado no puedo 😭 q tal el domingo?</span>
+            <span class="why">Wrote <b>q</b> like you do · no opening ¿</span>
+          </span>
+        </div>
+        <div class="field"><span id="draft"></span><span class="caret">|</span></div>
+        <div class="keys" id="keys"></div>
+      </div>
+    </div>
+  </figure>
+</section>
+
+<section id="how" class="band">
+  <div class="wrap stack">
+    <div class="heading">
+      <span class="eyebrow">Three moves</span>
+      <h2>For when you know what to say, and when you don’t.</h2>
+    </div>
+    <div class="grid three">
+      <article class="move">
+        <span class="num">01</span>
+        <h3>Understand them</h3>
+        <p>Copy their message. The meaning appears in your language, slang and all, so you’re never half-replying.</p>
+        <div class="mini"><span class="them" lang="es">jajaja q fuerte 😂</span><span class="meaning-chip">haha that’s wild</span></div>
+      </article>
+      <article class="move">
+        <span class="num">02</span>
+        <h3>Say it in their language</h3>
+        <p>Type what you mean in your own words. Preview it in theirs, then use it, tweak it or keep yours.</p>
+        <div class="mini"><span class="them">you: running late, 10 min?</span><span class="yours" lang="es">voy tarde, 10 min?</span></div>
+      </article>
+      <article class="move">
+        <span class="num">03</span>
+        <h3>Stuck? Get three ideas</h3>
+        <p>Three genuinely different replies, each with what it means. Pick one, edit it, or write your own.</p>
+        <div class="mini"><span class="them">haha maybe! work is insane rn</span><span class="yours">Keep it open · “no stress, shout when you’re free”</span></div>
+      </article>
+    </div>
+    <ol class="steps">
+      <li><span>1</span>Copy their message</li>
+      <li><span>2</span>Switch to NextBubble with the globe</li>
+      <li><span>3</span>Tap, check, send</li>
+    </ol>
   </div>
 </section>
-<section id="gallery">
-  <div class="bar"><h2>Inside NextBubble</h2><input type="search" aria-label="Search screens" placeholder="Search screens…"></div>
-  <div id="filters" role="group" aria-label="Filter by topic"></div>
-  <div id="count" aria-live="polite"></div>
-  <div id="grid"></div>
+
+<section id="learns" class="wrap split">
+  <div class="stack tight">
+    <span class="eyebrow">It learns from you</span>
+    <h2>Fix it once or twice. It remembers.</h2>
+    <p class="lead">Change “porque” to “xq” a couple of times and NextBubble starts writing it that way. Same for your casing, your shorthand and your emoji. You can see everything it has picked up, with the evidence, and forget any of it.</p>
+    <p class="small">Learning is off until you turn it on. It stays on your iPhone and keeps up to 40 recent edits for 90 days.</p>
+  </div>
+  <div class="card learned" aria-label="Examples of what NextBubble can learn">
+    <div class="row"><div><p class="claim">“porque” → “xq”</p><p>You made this change in 3 suggestions.</p><p class="scope">Spanish · every chat · kept for 90 days</p></div><span class="forget" aria-hidden="true">Forget</span></div>
+    <div class="row"><div><p class="claim">starts lowercase</p><p>Most of your edits removed the capital.</p><p class="scope">All languages · every chat</p></div><span class="forget" aria-hidden="true">Forget</span></div>
+    <div class="row"><div><p class="claim">“jajaja” → “jaja”</p><p>You shortened it in 2 suggestions.</p><p class="scope">Spanish · every chat · kept for 90 days</p></div><span class="forget" aria-hidden="true">Forget</span></div>
+  </div>
+</section>
+
+<section id="privacy" class="dark">
+  <div class="wrap stack">
+    <div class="heading">
+      <span class="eyebrow">Where your words go</span>
+      <h2>A keyboard should tell you exactly what it does.</h2>
+      <p class="lead">iOS shows the same warning for every keyboard that goes online. Here is what that means for this one.</p>
+    </div>
+    <div class="grid three">
+      <div class="panel"><h3 class="where teal">Stays on this iPhone</h3><ul><li>What it learns about how you text</li><li>Saved conversations</li><li>Screenshot images, read on the phone</li></ul></div>
+      <div class="panel"><h3 class="where clay">Sent to OpenAI through our service</h3><ul><li>Only what you copy, share or ask about</li><li>A draft, when you ask to translate or polish it</li><li>Not used to train AI models</li></ul></div>
+      <div class="panel"><h3 class="where light">Never</h3><ul><li>Passwords and other secure fields</li><li>Anything you type when you didn’t ask for help</li><li>Ads or selling your data</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="join" class="wrap">
+  <div class="join">
+    <div class="stack tight">
+      <h2>Text across languages every week?</h2>
+      <p>NextBubble is in a small iPhone pilot, free while it lasts. Pricing comes later. Ask for a TestFlight invite and we’ll send one.</p>
+    </div>
+    <a class="pill large" href="mailto:hello@pinklinkservices.uk?subject=NextBubble%20TestFlight%20invite">Request an invite</a>
+  </div>
+</section>
+
+<section class="wrap grid two faq" aria-label="Questions">
+  <div><h3>Does it read my chats?</h3><p>No. A keyboard can’t see your conversations. NextBubble only sees what you copy, share as a screenshot, or type while asking for help.</p></div>
+  <div><h3>Which languages?</h3><p>English, Spanish, Portuguese, French, Italian and German, including chats that mix them.</p></div>
+  <div><h3>Why does it need Full Access?</h3><p>To go online for translations and ideas, and to read what you copy. Typing still works without it.</p></div>
+  <div><h3>Can I delete everything?</h3><p>Yes. Forget anything it learned, pause learning, or delete your account from the app at any time.</p></div>
 </section>
 </main>
-<footer>Captured on iPhone simulators with fictional chats, accounts and replies. Some screens use a keyboard test app. <a href="https://github.com/JKalash/nextbubble#try-it-first">Try the offline demo ↗</a></footer>
-<dialog aria-labelledby="title">
-  <button id="close" aria-label="Close">×</button>
-  <article>
-    <a id="zoom" target="_blank" rel="noopener" title="Open image at full size"><img alt=""></a>
-    <div class="details" aria-live="polite">
-      <small id="position"></small><h2 id="title"></h2><p id="description"></p>
-      <div class="actions"><button id="prev" aria-label="Previous screen">←</button><button id="next">Next →</button></div>
-    </div>
-  </article>
-</dialog>
-</body></html>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>NextBubble is made by <a href="https://pinklinkservices.uk/">Pinklink Services Ltd</a> · Registered in England and Wales, company number 16278080</span>
+    <span class="links"><a href="screens.html">Every screen</a><a href="https://github.com/JKalash/nextbubble">GitHub</a><a href="mailto:hello@pinklinkservices.uk">hello@pinklinkservices.uk</a></span>
+  </div>
+</footer>
+</body>
+</html>
