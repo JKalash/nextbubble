@@ -4,7 +4,7 @@
 
 ## Deployment boundary checked 17 December 2026
 
-Render reported both Frankfurt free services live with automatic deployment off. GitHub main was at `7fb039a`. The client and sandbox candidate under review is `55ab219`. These are distinct from the installed or submitted builds.
+Render reported both Frankfurt free services live with automatic deployment off. GitHub main was at `7fb039a`. The pending sandbox deployment request covers only `55ab219`. These are distinct from the installed or submitted builds.
 
 | Service | Live revision | Deployment contract |
 | --- | --- | --- |
@@ -14,6 +14,10 @@ Render reported both Frankfurt free services live with automatic deployment off.
 The purchase environment key list included NB_QA_PRO_REQUIRED, NB_BILLING, Apple, OpenAI and RevenueCat keys. The live revision rejects any defined NB_QA_PRO_REQUIRED other than 1 and requires global sandbox billing. This supports the expected configuration but cannot prove the values loaded by the current process or provider access. On a fresh unpaid account verify that Pro is required and all three free counters are zero. The public service had no direct NB_BILLING or RevenueCat keys listed. Linked groups are outside the key listing.
 
 The Service tree in `55ab219` matches `63bd9e0` (tree `a38a9f1528c908666675398b5b65d855458b49f7`). Relative to the live sandbox, five commits affect Service. Runtime differences cover rate-limit waiting, nonblocking Account checks, interrupted request counts and delayed renewals. Other changes are tests. No SQL, model prompt or package changes are needed for this update.
+
+The local source at `cc2c5e6` has a different Service tree (`4635d2fcb92357433ef313035f9d0acacec433ef`). It also changes background verification pacing and counts provider limits and throttles. Do not expect those metrics on `55ab219`. The sandbox schema file is identical on all three revisions, and `4c6841b` already probes the renewal retry column at startup. No schema migration is expected for this specific upgrade.
+
+The client at `cc2c5e6` adds a reader language override on the trial-first welcome screen and corrects the VoiceOver target language. In the separate Maya flow, replies longer than 400 Unicode scalars remain editable. A draft excluded from online practice offers editing or offline continuation before AI consent. Simulator checks passed for the length boundary, editing a blocked draft, offline continuation and normal consent with simulated AI. These changes are absent from both signed builds.
 
 After push and deployment approval, select the exact reviewed SHA for the purchase service only. Verify the live SHA and readiness before the device session. If the deployment fails, check whether the prior deployment is still live before considering rollback. Keep the prior signed 298 as historical evidence. Its IPA digest still matches, but it predates the [trial layout and repricing fixes](subscriptions.md#subscription-review-handoff). Use a new internal export for acceptance.
 
