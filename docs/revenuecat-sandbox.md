@@ -182,3 +182,9 @@ Both runs passed 174 tests with no skips. With elevated capacity the forced phas
 After the paired-request fix, a repeat at the simulated default served 10,000 current grants at 37 ms p95 and 56 forced rechecks in 4.9 seconds. It deferred 9,944 requests. At the hypothetical higher limit, 10,000 forced rechecks succeeded in 33.5 seconds at 119 ms p95. Each final run passed all 184 tests, including the check that a refused request spends nothing.
 
 **Public release gate.** At the current 400-per-minute refill, 10,000 individual reads need about 25 minutes even before competing traffic. With a five-minute deadline after each check, one default key cannot continuously reverify all 10,000 in time. Establish the peak paid population and recovery target, agree capacity with the provider and validate refresh scheduling, outage behavior and timely refund delivery under those limits. A different access lifetime would require an explicit review of revocation risk and webhook reliability. Keep the current deadline and sales off in the meantime.
+
+### Optional private practice rehearsal
+
+Internal purchase QA only. Omit both flags by default. After separate approval of the [EU practice deployment](../Service/practice.md), use both `--sponsored-practice --practice-host <reviewed-EU-hostname>` for archive and validation. The app binds App Attest keys to that host. Only practice challenges and signed practice submissions use it. Sign-in, billing and ordinary assistance keep their original host. Never put a customer token on the practice requests.
+
+Review the two deployments independently, including separate databases, the same approved app identity and build, production App Attest, provider region and budget. A distinct hostname does not prove residency. Confirm the signed build on a device before claiming pre-sign-in help works. This option does not implement a one-result paywall or change the service practice quota.

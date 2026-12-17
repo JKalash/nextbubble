@@ -12,11 +12,32 @@ actor PracticeAttestation {
     private static let device = DCAppAttestService.shared
     #endif
 
+    // Purchase QA has a separate, reviewed practice service. Never fall
+    // through to the billing host if the signed configuration is incomplete.
+    private static var practiceHost: String? {
+        guard LiveService.ready else { return nil }
+        let configured = Bundle.main.object(forInfoDictionaryKey: "NBPracticeHost") as? String ?? ""
+        #if NEXTBUBBLE_REVENUECAT && !ONBOARDING_TESTS
+        guard configured.utf8.count <= 253, configured.utf8.allSatisfy({ $0 < 128 }) else { return nil }
+        let host = configured.lowercased()
+        let labels = host.components(separatedBy: ".")
+        guard host != LiveService.host.lowercased(), labels.count >= 2,
+              let suffix = labels.last, suffix.count >= 2, suffix.allSatisfy({ $0.isLetter }),
+              labels.allSatisfy({ label in
+                  (1...63).contains(label.count) && label.first != "-" && label.last != "-"
+                      && label.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+              }) else { return nil }
+        return host
+        #else
+        return configured.isEmpty ? LiveService.host : nil
+        #endif
+    }
+
     static var supported: Bool {
         #if ONBOARDING_TESTS && targetEnvironment(simulator)
         return ProcessInfo.processInfo.environment["PRACTICE_FIXTURE"] == "1"
         #elseif PRACTICE_PRODUCTION
-        return device.isSupported
+        return practiceHost != nil && device.isSupported
         #else
         return false
         #endif
@@ -34,35 +55,35 @@ actor PracticeAttestation {
     private let unavailable = Rehearsal.SponsorshipError.unavailable
     private var busy = false
 
-    private func createKey(replacing: Bool) async throws -> Key {
+    private func createKey(host: String, replacing: Bool) async throws -> Key {
         try Task.checkCancellation()
         let key = Key(id: try await Self.device.generateKey(), replacedAt: replacing ? Date() : nil)
         // Persist before the first network call, even if the task was cancelled.
-        try Vault.save(key, account: LiveService.host, service: service)
+        try Vault.save(key, account: host, service: service)
         return key
     }
 
     func submit(_ payload: Data, owner: Vault.CaptureContext) async throws -> Data {
-        guard Self.supported, !busy else { throw unavailable }
+        guard Self.supported, let host = Self.practiceHost, !busy else { throw unavailable }
         busy = true
         defer { busy = false }
 
         let key: Key
-        if let stored = try Vault.load(Key.self, account: LiveService.host, service: service) {
+        if let stored = try Vault.load(Key.self, account: host, service: service) {
             key = stored
         } else {
-            key = try await createKey(replacing: false)
+            key = try await createKey(host: host, replacing: false)
         }
 
         let request: URLRequest
         do {
-            request = try await signedRequest(payload, key: key.id)
+            request = try await signedRequest(payload, host: host, key: key.id)
         } catch DCError.invalidKey {
             // Keychain can outlive a reinstall. A server may also expire a key
             // that Apple has already attested. Never rotate for an HTTP error.
             if let date = key.replacedAt, Date().timeIntervalSince(date) < 86400 { throw unavailable }
-            let replacement = try await createKey(replacing: true)
-            request = try await signedRequest(payload, key: replacement.id)
+            let replacement = try await createKey(host: host, replacing: true)
+            request = try await signedRequest(payload, host: host, key: replacement.id)
         }
         try Task.checkCancellation()
         try owner.withCurrent {
@@ -72,8 +93,19 @@ actor PracticeAttestation {
         return try await send(request)
     }
 
-    private func signedRequest(_ payload: Data, key: String) async throws -> URLRequest {
-        let first = try LiveService.request("practice/challenge", data: ["keyId": key])
+    private func practiceRequest(host: String, challenge: Bool, data: [String: String]) throws -> URLRequest {
+        let path = challenge ? "/v1/practice/challenge" : "/v1/practice"
+        guard let url = URL(string: "https://\(host)\(path)"), url.host == host else { throw unavailable }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpShouldHandleCookies = false
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(data)
+        return request
+    }
+
+    private func signedRequest(_ payload: Data, host: String, key: String) async throws -> URLRequest {
+        let first = try practiceRequest(host: host, challenge: true, data: ["keyId": key])
         let data = try await send(first)
         guard data.count <= 1024, let reply = try? JSONDecoder().decode(Challenge.self, from: data),
               reply.challenge.utf8.count == 43,
@@ -99,7 +131,7 @@ actor PracticeAttestation {
         let hash = Data(SHA256.hash(data: bytes))
         let assertion = try await Self.device.generateAssertion(key, clientDataHash: hash)
         body["assertion"] = assertion.base64EncodedString()
-        return try LiveService.request("practice", data: body)
+        return try practiceRequest(host: host, challenge: false, data: body)
     }
 
     private func send(_ request: URLRequest) async throws -> Data {

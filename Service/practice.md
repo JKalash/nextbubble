@@ -29,3 +29,5 @@ A signed assertion carrying Apple distribution metadata must name an approved Te
 ## Pilot acceptance
 
 Check fresh registration, re-entry after relaunch, a device update retaining the key, retired builds, network loss before and after the provider request, exhausted limits, account changes and unsupported hardware. Confirm the free flow does not change the account allowance. Inspect [aggregate timing and admission counts](../Evaluation/README.md#find-slow-operations-in-the-private-pilot) without recording a message or key. Simulator tests use a fixture for Apple. Local service tests use real P-256 signatures and seeded registration, so a first successful Apple-signed production registration is still a release gate.
+
+The private pilot normally uses its own service for practice. For [internal purchase QA](../docs/revenuecat-sandbox.md#optional-private-practice-rehearsal) the app must instead have a distinct signed NBPracticeHost pointing here. Keep sponsorship disabled on the billing service. Approve the client build and limits separately on this private EU service.
