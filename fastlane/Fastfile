@@ -36,6 +36,7 @@ platform :ios do
     UI.user_error!("Invalid verified artifact") unless ipa.start_with?(root + "/Export/") &&
       receipt["build"] == number && receipt["bundle_id"] == "com.jkalash.nextbubble" &&
       File.file?(ipa) && Digest::SHA256.file(ipa).hexdigest == receipt["sha256"]
+    sh("python3", "-I", File.join(project_root, "scripts/check-encryption.py"), ipa)
     upload_to_testflight(ipa: ipa, app_identifier: "com.jkalash.nextbubble",
       api_key_path: ENV["ASC_API_KEY_PATH"], skip_waiting_for_build_processing: true,
       distribute_external: false)

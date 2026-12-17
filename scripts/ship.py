@@ -222,6 +222,7 @@ def deliver(action, channel, number):
         if env.get("ASC_API_KEY_PATH"):
             cmd.extend(["--api_key_path", env["ASC_API_KEY_PATH"]])
         require(digest(ipa) == checksum, "IPA changed before upload")
+        run(sys.executable, "-I", "scripts/check-encryption.py", ipa)
         run(*cmd, env=env)
         with (ipa.parent.parent / "uploaded.json").open("x") as file:
             json.dump(dict(tag=tag, revision=sha, sha256=checksum), file)

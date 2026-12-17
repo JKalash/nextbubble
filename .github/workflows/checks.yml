@@ -51,6 +51,7 @@ jobs:
             NEXTBUBBLE_TRIAL_FIRST=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) NEXTBUBBLE_BETA_PREVIEW' build
           cmp "NextBubble.xcodeproj/$pin" "NextBubbleHosted.xcodeproj/$pin"
           app="$RUNNER_TEMP/Hosted/Build/Products/Release-iphonesimulator/NextBubble.app"
+          python3 -I scripts/check-encryption.py "$app/Info.plist"
           python3 scripts/check-localizations.py "$app"
           python3 scripts/check-release.py --fixture --external-beta "$app"
           test "$(plutil -extract NBDailyAllowance raw "$app/Info.plist")" = "$allowance"
@@ -76,6 +77,7 @@ jobs:
           cmp Config/PurchaseQA.resolved "$lock"
           app="$RUNNER_TEMP/PurchaseQA/Build/Products/Release-iphonesimulator/NextBubble.app"
           test "$(plutil -extract NBTrialFirst raw "$app/Info.plist")" = YES
+          python3 -I scripts/check-encryption.py "$app/Info.plist"
           python3 scripts/check-localizations.py "$app"
           test "$(plutil -extract NBDailyAllowance raw "$app/Info.plist")" = "$allowance"
           for bundle in "$app" "$app"/PlugIns/*.appex; do

@@ -52,3 +52,9 @@ The export uses a clean Git snapshot, excludes local keys and checks the signed 
 The initial 1.0 (276) archive is at `build/TestFlight/NextBubble.xcarchive`; its upload settings are also saved at `build/TestFlight/ExportOptions.plist`. Apple accepted the upload on 13 December 2026. Its encryption declaration was completed and the build was assigned to **Internal Testing**. App Store Connect confirmed one tester, one build, and `joekalash@gmail.com` as **Invited**.
 
 For build 276, the encryption questionnaire selection was **None of the algorithms mentioned above**: the app uses Apple's Keychain and URLSession HTTPS, and CryptoKit only for SHA-256 digests. It does not implement its own encryption or link a third-party crypto library. Reassess this for future code changes; see [Apple's encryption documentation requirements](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/).
+
+### Encryption declaration for future uploads
+
+Builds 297 and 300 lacked the main app declaration. Answering Apple for an existing upload applies to that build. Future builds inherit the Boolean `ITSAppUsesNonExemptEncryption = false` from `Config/App.plist`. Both hosted CI configurations check the processed plist. The shipping script and Fastlane check the exported IPA before upload.
+
+This assessment covers the current use of Apple networking, Keychain and CryptoKit, including hashing and RevenueCat signature verification through Apple APIs. Reassess the app, extensions and SDKs when adding cryptography or changing dependencies. If the assessment changes, update the declaration and release checks together following [Apple’s guidance](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption).

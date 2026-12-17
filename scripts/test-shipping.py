@@ -125,7 +125,24 @@ class Shipping(unittest.TestCase):
             ship.deliver("upload","qa","300")
         with self.assertRaises(SystemExit):
             ship.deliver("draft","qa","300")
-        self.assertEqual(invoke.call_count,1)
+        self.assertEqual(invoke.call_count,2)
+        self.assertEqual(invoke.call_args_list[0].args[-2:], ("scripts/check-encryption.py", ipa))
+
+    def test_encryption_declaration_in_main_app_only(self):
+        import zipfile
+        check = runpy.run_path(str(Path(__file__).with_name("check-encryption.py")))["check"]
+        check(Path(__file__).resolve().parents[1]/"Config/App.plist")
+        ipa = self.root/"app.ipa"
+        key = "ITSAppUsesNonExemptEncryption"
+        for value in (None, True, "NO", 0, False):
+            with zipfile.ZipFile(ipa, "w") as archive:
+                archive.writestr("Payload/App.app/PlugIns/Keys.appex/Info.plist", plistlib.dumps({key:False}))
+                archive.writestr("Payload/App.app/Info.plist", plistlib.dumps({} if value is None else {key:value}))
+            if value is False:
+                check(ipa)
+            else:
+                with self.assertRaisesRegex(SystemExit, key):
+                    check(ipa)
 
     def test_annotated_tag_uses_verified_commit_and_pushes_one_ref(self):
         tag = "ios/v1.0-beta.297"
