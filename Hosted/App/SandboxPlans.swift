@@ -413,11 +413,15 @@ private struct PlanChoice: View {
                     HStack(spacing: 8) {
                         Text(name).font(Quiet.headline)
                         if let n = savings {
-                            Text(copy.text("Save \(n)%", "Ahorra un \(n) %", "\(n) % sparen"))
+                            Text(copy.text("Save \(n)%", "Ahorra un \(n) %", "\(n) % sparen",
+                                           "Économisez \(n) %", "Risparmia il \(n)%", "Economize \(n)%"))
                                 .font(Quiet.sans(12, .bold)).padding(.vertical, 3).padding(.horizontal, 8)
                                 .foregroundStyle(Quiet.onTeal).background(Quiet.teal, in: Capsule())
                                 .accessibilityHint(copy.text("Compared with 12 monthly payments",
-                                                             "Frente a 12 pagos mensuales", "Im Vergleich zu 12 Monatszahlungen"))
+                                                             "Frente a 12 pagos mensuales", "Im Vergleich zu 12 Monatszahlungen",
+                                                             "Par rapport à 12 paiements mensuels",
+                                                             "Rispetto a 12 pagamenti mensili",
+                                                             "Em relação a 12 pagamentos mensais"))
                         }
                     }
                     Text(detail).font(Quiet.sans(14.5)).lineSpacing(2).foregroundStyle(Quiet.muted)
@@ -438,35 +442,54 @@ private struct PlanChoice: View {
 private struct PlansCopy {
     let locale: Locale
 
-    func text(_ en: String, _ es: String, _ de: String) -> String {
+    func text(_ en: String, _ es: String, _ de: String,
+              _ fr: String, _ it: String, _ pt: String) -> String {
         switch locale.language.languageCode?.identifier {
         case "es": return es
         case "de": return de
+        case "fr": return fr
+        case "it": return it
+        case "pt": return pt
         default: return en
         }
     }
 
-    var seePlans: String { text("See Pro plans", "Ver planes Pro", "Pro-Tarife ansehen") }
-    var checking: String { text("Checking plans…", "Consultando planes…", "Tarife werden geprüft…") }
-    var notNow: String { text("Not now", "Ahora no", "Jetzt nicht") }
+    var seePlans: String { text("See Pro plans", "Ver planes Pro", "Pro-Tarife ansehen",
+                                "Voir les offres Pro", "Vedi i piani Pro", "Ver planos Pro") }
+    var checking: String { text("Checking plans…", "Consultando planes…", "Tarife werden geprüft…",
+                                "Vérification des offres…", "Verifica dei piani…", "Verificando planos…") }
+    var notNow: String { text("Not now", "Ahora no", "Jetzt nicht",
+                              "Plus tard", "Non ora", "Agora não") }
     var title: String {
-        text("Keep this going in every chat.", "Sigue así en todos tus chats.", "Mach in jedem Chat so weiter.")
+        text("Keep this going in every chat.", "Sigue así en todos tus chats.", "Mach in jedem Chat so weiter.",
+             "Dans toutes tes conversations.",
+             "Continua così in ogni chat.",
+             "Continue assim em todas as conversas.")
     }
     var body: String {
         text("Pro brings AI help into your keyboard: say it your way in their language, get reply ideas and a second opinion. Typing never needs Pro.",
              "Pro lleva la ayuda de IA a tu teclado: dilo a tu manera en su idioma, recibe ideas de respuesta y una segunda opinión. Para escribir no necesitas Pro.",
-             "Pro bringt KI-Hilfe in deine Tastatur: sag es auf deine Art in ihrer Sprache, mit Antwortideen und einer Zweitmeinung. Zum Tippen brauchst du kein Pro.")
+             "Pro bringt KI-Hilfe in deine Tastatur: sag es auf deine Art in ihrer Sprache, mit Antwortideen und einer Zweitmeinung. Zum Tippen brauchst du kein Pro.",
+             "Avec Pro, l’IA t’aide depuis ton clavier à écrire dans l’autre langue à ta façon. Tu peux aussi demander des idées de réponse ou un deuxième avis. Tu peux toujours taper sans Pro.",
+             "Con Pro hai l’IA nella tastiera per scrivere a modo tuo nell’altra lingua, trovare idee per rispondere o chiedere un secondo parere. Per digitare non serve Pro.",
+             "O Pro traz a IA para o teclado. Escreva do seu jeito no idioma da outra pessoa, receba ideias de resposta e peça uma segunda opinião. Você pode digitar sem o Pro.")
     }
     var cancel: String {
         text("Cancel anytime in Settings › Apple Account › Subscriptions.",
              "Cancela cuando quieras en Ajustes › Cuenta de Apple › Suscripciones.",
-             "Jederzeit kündbar unter Einstellungen › Apple-Account › Abonnements.")
+             "Jederzeit kündbar unter Einstellungen › Apple-Account › Abonnements.",
+             "Résilie à tout moment dans Réglages › Compte Apple › Abonnements.",
+             "Puoi annullare quando vuoi in Impostazioni › Apple Account › Abbonamenti.",
+             "Cancele quando quiser em Ajustes › Conta Apple › Assinaturas.")
     }
     func limits(_ reset: Date) -> String {
         let time = reset.formatted(.dateTime.hour().minute().locale(locale))
         return text("Translate and Polish share language previews. A bilingual copy can use a preview and a set of ideas. Swiping through ideas is free. Resets at \(time).",
                     "Traducir y Pulir comparten las vistas previas. Un texto bilingüe copiado puede usar una vista previa y una tanda de ideas. Deslizar entre ideas es gratis. Se reinicia a las \(time).",
-                    "Übersetzen und Polieren teilen sich die Sprachvorschauen. Ein kopierter zweisprachiger Text kann eine Vorschau und eine Runde Ideen nutzen. Durch Ideen wischen ist kostenlos. Zurückgesetzt um \(time).")
+                    "Übersetzen und Polieren teilen sich die Sprachvorschauen. Ein kopierter zweisprachiger Text kann eine Vorschau und eine Runde Ideen nutzen. Durch Ideen wischen ist kostenlos. Zurückgesetzt um \(time).",
+                    "Traduire et Améliorer partagent le même quota. Un message copié peut utiliser une traduction et une série d’idées. Parcourir les idées est gratuit. Renouvellement à \(time).",
+                    "Traduci e Migliora usano la stessa quota. Un messaggio copiato può usare una traduzione e una serie di idee. Scorrere le idee è gratis. La quota si rinnova alle \(time).",
+                    "Traduzir e Revisar usam o mesmo limite. Uma mensagem copiada pode usar uma tradução e um conjunto de ideias. Deslizar pelas ideias é grátis. O limite é renovado às \(time).")
     }
 
     #if NEXTBUBBLE_REVENUECAT
@@ -478,50 +501,57 @@ private struct PlansCopy {
     func terms(_ offer: RevenueCatSandbox.Offer, now: Date) -> Terms? {
         let annual = offer.plan == .annual
         let price = offer.localizedPrice
-        let name = annual ? text("Yearly", "Anual", "Jährlich") : text("Monthly", "Mensual", "Monatlich")
-        let rate = annual ? text("\(price) a year", "\(price) al año", "\(price) pro Jahr")
-                          : text("\(price) a month", "\(price) al mes", "\(price) pro Monat")
+        let name = annual ? text("Yearly", "Anual", "Jährlich", "Annuel", "Annuale", "Anual")
+                          : text("Monthly", "Mensual", "Monatlich", "Mensuel", "Mensile", "Mensal")
+        let rate = annual ? text("\(price) a year", "\(price) al año", "\(price) pro Jahr",
+                                 "\(price) par an", "\(price) all’anno", "\(price) por ano")
+                          : text("\(price) a month", "\(price) al mes", "\(price) pro Monat",
+                                 "\(price) par mois", "\(price) al mese", "\(price) por mês")
         let calendar = Calendar(identifier: .gregorian)
         func date(_ value: Date) -> String { value.formatted(.dateTime.day().month(.abbreviated).locale(locale)) }
-        func due(_ amount: String) -> String { text("Due today: \(amount)", "Hoy pagas: \(amount)", "Heute fällig: \(amount)") }
+        func due(_ amount: String) -> String {
+            text("Due today: \(amount)", "Hoy pagas: \(amount)", "Heute fällig: \(amount)",
+                 "À payer aujourd’hui : \(amount)", "Da pagare oggi: \(amount)", "Hoje você paga: \(amount)")
+        }
+        let frequency = annual ? text("year", "año", "jedes Jahr", "an", "anno", "ano")
+                               : text("month", "mes", "jeden Monat", "mois", "mese", "mês")
         if offer.trialDuration != nil {
             guard let interval = offer.trialPeriod, let zero = offer.trialPrice,
                   let end = calendar.date(byAdding: interval, to: now),
-                  let days = calendar.dateComponents([.day], from: now, to: end).day, days > 0 else { return nil }
+                  let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
+                                                     to: calendar.startOfDay(for: end)).day, days > 0 else { return nil }
             let day = date(end)
-            let duration = days == 1 ? text("1 day", "1 día", "1 Tag") : text("\(days) days", "\(days) días", "\(days) Tage")
-            let row = text("\(duration) free, then \(rate)", "\(duration) gratis, luego \(rate)", "\(duration) kostenlos, dann \(rate)")
-            let frequency = annual ? text("year", "año", "Jahr") : text("month", "mes", "Monat")
+            let duration = days == 1 ? text("1 day", "1 día", "1 Tag", "1 jour", "1 giorno", "1 dia")
+                                     : text("\(days) days", "\(days) días", "\(days) Tage",
+                                            "\(days) jours", "\(days) giorni", "\(days) dias")
+            let row = text("\(duration) free, then \(rate)", "\(duration) gratis, luego \(rate)", "\(duration) kostenlos, dann \(rate)",
+                           "\(duration) d’essai gratuit, puis \(rate)", "\(duration) di prova gratuita, poi \(rate)",
+                           "\(duration) grátis, depois \(rate)")
             let after = text("On \(day) Apple charges \(price), then every \(frequency) until you cancel.",
                              "El \(day) Apple te cobra \(price) y después cada \(frequency), hasta que canceles.",
-                             "Am \(day) bucht Apple \(price) ab, danach " + (annual ? "jedes Jahr" : "jeden Monat") + " bis zur Kündigung.")
+                             "Am \(day) bucht Apple \(price) ab, danach \(frequency) bis zur Kündigung.",
+                             "Apple prélèvera \(price) le \(day), puis chaque \(frequency) jusqu’à résiliation.",
+                             "Primo addebito Apple di \(price): \(day). Poi ogni \(frequency) fino alla disdetta.",
+                             "A Apple cobrará \(price) em \(day) e depois a cada \(frequency) até você cancelar.")
             return Terms(name: name, row: row, due: due(zero), after: after,
-                         action: text("Start \(days)-day free trial", "Empezar prueba gratis de \(duration)", "\(duration) kostenlos testen"))
+                         action: text("Start \(days)-day free trial", "Empezar prueba gratis de \(duration)", "\(duration) kostenlos testen",
+                                      "Essayer gratuitement pendant \(duration)", "Prova gratis per \(duration)", "Teste grátis por \(duration)"))
         }
-        let row = annual ? rate : text("\(rate), starts today", "\(rate), desde hoy", "\(rate), ab heute")
+        let row = annual ? rate : text("\(rate), starts today", "\(rate), desde hoy", "\(rate), ab heute",
+                                       "\(rate) dès aujourd’hui", "\(rate) da oggi", "\(rate) a partir de hoje")
+        // The next renewal can fall on a shorter month's last day. Don't promise
+        // that this adjusted date repeats every month or every year.
         guard let next = calendar.date(byAdding: annual ? .year : .month, value: 1, to: now) else { return nil }
         let day = date(next)
-        let after: String
-        if annual {
-            after = text("Renews every year on \(day) until you cancel.",
-                         "Se renueva cada año el \(day), hasta que canceles.",
-                         "Verlängert sich jedes Jahr am \(day) bis zur Kündigung.")
-        } else if calendar.component(.day, from: now) > 28 {
-            after = text("Renews on \(day), then monthly until you cancel.",
-                         "Se renueva el \(day) y después cada mes, hasta que canceles.",
-                         "Verlängert sich am \(day), danach monatlich bis zur Kündigung.")
-        } else {
-            let number = calendar.component(.day, from: next)
-            let ordinal = NumberFormatter()
-            ordinal.locale = Locale(identifier: "en")
-            ordinal.numberStyle = .ordinal
-            let nth = ordinal.string(from: NSNumber(value: number)) ?? String(number)
-            after = text("Renews every month on the \(nth) until you cancel.",
-                         "Se renueva cada mes el día \(number), hasta que canceles.",
-                         "Verlängert sich jeden Monat am \(number). bis zur Kündigung.")
-        }
+        let after = text("Renews on \(day), then every \(frequency) until you cancel.",
+                         "Se renueva el \(day) y después cada \(frequency), hasta que canceles.",
+                         "Verlängert sich am \(day), danach \(frequency) bis zur Kündigung.",
+                         "Renouvellement le \(day), puis chaque \(frequency) jusqu’à résiliation.",
+                         "Prossimo rinnovo: \(day). Poi ogni \(frequency) fino alla disdetta.",
+                         "Renovação em \(day) e depois a cada \(frequency) até você cancelar.")
         return Terms(name: name, row: row, due: due(price), after: after,
-                     action: text("Subscribe for \(rate)", "Suscribirme por \(rate)", "Für \(rate) abonnieren"))
+                     action: text("Subscribe for \(rate)", "Suscribirme por \(rate)", "Für \(rate) abonnieren",
+                                  "S’abonner pour \(rate)", "Abbonati a \(rate)", "Assine por \(rate)"))
     }
     #endif
 }
@@ -557,7 +587,8 @@ private struct TrialOfferSheet: View {
                                 }
                             }
                             .accessibilityElement(children: .contain)
-                            .accessibilityLabel(copy.text("Plans", "Planes", "Tarife"))
+                            .accessibilityLabel(copy.text("Plans", "Planes", "Tarife",
+                                                          "Offres", "Piani", "Planos"))
                             billing(offer, terms)
                             dailyLimits(offer.daily)
                         } else {
@@ -586,7 +617,8 @@ private struct TrialOfferSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Text(verbatim: "NextBubble Pro").font(Quiet.sans(13, .bold)).foregroundStyle(Quiet.teal)
-                Text(copy.text("Sandbox · test charges", "Sandbox · cobros de prueba", "Sandbox · Testbuchungen"))
+                Text(copy.text("Sandbox · test charges", "Sandbox · cobros de prueba", "Sandbox · Testbuchungen",
+                               "Sandbox · paiements simulés", "Sandbox · pagamenti simulati", "Sandbox · cobranças simuladas"))
                     .font(Quiet.sans(11, .semibold, relativeTo: .caption))
                     .foregroundStyle(Quiet.pair(0x5E4000, 0xF3D58A)).padding(.horizontal, 7).padding(.vertical, 2)
                     .background(Quiet.amber, in: RoundedRectangle(cornerRadius: 8))
@@ -595,7 +627,8 @@ private struct TrialOfferSheet: View {
                     Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Quiet.muted)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .accessibilityLabel(copy.text("Close", "Cerrar", "Schließen")).padding(.trailing, -10)
+                .accessibilityLabel(copy.text("Close", "Cerrar", "Schließen",
+                                              "Fermer", "Chiudi", "Fechar")).padding(.trailing, -10)
             }
             Text(copy.title).font(Quiet.sans(29, .semibold, relativeTo: .title)).tracking(-0.725)
                 .accessibilityAddTraits(.isHeader).accessibilitySortPriority(2).padding(.top, 2)
@@ -626,7 +659,8 @@ private struct TrialOfferSheet: View {
         .padding(.top, 16)
         if cancelled {
             Text(copy.text("Cancelled. Nothing was charged.", "Cancelado. No se ha cobrado nada.",
-                           "Abgebrochen. Es wurde nichts abgebucht."))
+                           "Abgebrochen. Es wurde nichts abgebucht.",
+                           "Annulé. Aucun débit.", "Annullato. Nessun addebito.", "Cancelado. Nenhuma cobrança."))
                 .font(Quiet.sans(14)).foregroundStyle(Quiet.deep)
                 .padding(.vertical, 6).padding(.horizontal, 10)
                 .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 10)).padding(.top, 12)
@@ -634,7 +668,8 @@ private struct TrialOfferSheet: View {
         Button { purchase(offer) } label: {
             if confirming {
                 HStack {
-                    Text(copy.text("Confirming with Apple", "Confirmando con Apple", "Bestätigung durch Apple"))
+                    Text(copy.text("Confirming with Apple", "Confirmando con Apple", "Bestätigung durch Apple",
+                                   "Confirmation avec Apple", "Conferma con Apple", "Confirmando com a Apple"))
                     Image(systemName: "ellipsis").symbolEffect(.pulse, isActive: !reduceMotion)
                 }
             } else { Text(terms.action) }
@@ -647,14 +682,18 @@ private struct TrialOfferSheet: View {
     private func dailyLimits(_ limits: Allowance) -> some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 10) {
-                limit(copy.text("Language previews", "Vistas previas de idioma", "Sprachvorschauen"), limits.translation)
-                limit(copy.text("Sets of reply ideas", "Tandas de ideas", "Runden mit Antwortideen"), limits.reply)
-                limit(copy.text("Second opinions", "Segundas opiniones", "Zweitmeinungen"), limits.guidance)
+                limit(copy.text("Language previews", "Vistas previas de idioma", "Sprachvorschauen",
+                                "Aperçus linguistiques", "Anteprime linguistiche", "Prévias de idioma"), limits.translation)
+                limit(copy.text("Sets of reply ideas", "Tandas de ideas", "Runden mit Antwortideen",
+                                "Séries d’idées de réponse", "Serie di idee per rispondere", "Conjuntos de ideias de resposta"), limits.reply)
+                limit(copy.text("Second opinions", "Segundas opiniones", "Zweitmeinungen",
+                                "Deuxièmes avis", "Secondi pareri", "Segundas opiniões"), limits.guidance)
                 Text(copy.limits(reset)).font(Quiet.sans(13, relativeTo: .footnote)).foregroundStyle(Quiet.muted)
             }.padding(.vertical, 14).padding(.horizontal, 16)
                 .background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
         } label: {
-            Text(copy.text("What Pro includes each day", "Qué incluye Pro cada día", "Was Pro pro Tag enthält"))
+            Text(copy.text("What Pro includes each day", "Qué incluye Pro cada día", "Was Pro pro Tag enthält",
+                           "Ce que Pro inclut chaque jour", "Cosa include Pro ogni giorno", "O que o Pro inclui por dia"))
                 .font(Quiet.action).frame(minHeight: 44)
         }
         .tint(Quiet.ink).padding(.top, 14).accessibilityIdentifier("subscription.offer.dailyLimits")
@@ -671,24 +710,34 @@ private struct TrialOfferSheet: View {
     private var missingPrices: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(copy.text("Prices aren’t available right now.", "Ahora mismo no podemos mostrar precios.",
-                           "Preise sind gerade nicht verfügbar.")).font(Quiet.sans(17, .semibold))
+                           "Preise sind gerade nicht verfügbar.",
+                           "Les prix sont indisponibles pour le moment.",
+                           "I prezzi non sono disponibili al momento.",
+                           "Os preços estão indisponíveis no momento.")).font(Quiet.sans(17, .semibold))
             Text(copy.text("Check your connection and try again. Typing keeps working.",
                            "Revisa tu conexión y vuelve a intentarlo. Puedes seguir escribiendo.",
-                           "Prüfe deine Verbindung und versuch es noch einmal. Tippen funktioniert weiter."))
+                           "Prüfe deine Verbindung und versuch es noch einmal. Tippen funktioniert weiter.",
+                           "Vérifie ta connexion et réessaie. Tu peux toujours taper.",
+                           "Controlla la connessione e riprova. Puoi continuare a scrivere.",
+                           "Confira sua conexão e tente de novo. Você pode continuar digitando."))
                 .font(Quiet.sans(14.5)).foregroundStyle(Quiet.muted)
-            Button(copy.text("Try again", "Reintentar", "Erneut versuchen"), action: retry)
+            Button(copy.text("Try again", "Reintentar", "Erneut versuchen",
+                             "Réessayer", "Riprova", "Tentar novamente"), action: retry)
                 .buttonStyle(FirstButton(height: 52, size: 16)).padding(.top, 6)
         }.padding(18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
     }
 
     @ViewBuilder private var links: some View {
-        Button(action: restore) { Text(copy.text("Restore", "Restaurar", "Wiederherstellen")).padding(.horizontal, 10).frame(minHeight: 44) }
+        Button(action: restore) { Text(copy.text("Restore", "Restaurar", "Wiederherstellen",
+                                                 "Restaurer", "Ripristina", "Restaurar")).padding(.horizontal, 10).frame(minHeight: 44) }
         Link(destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!) {
-            Text(copy.text("Terms", "Condiciones", "Bedingungen")).padding(.horizontal, 10).frame(minHeight: 44)
+            Text(copy.text("Terms", "Condiciones", "Bedingungen",
+                           "Conditions", "Condizioni", "Termos")).padding(.horizontal, 10).frame(minHeight: 44)
         }
         if let privacy = LiveService.privacy {
             Link(destination: privacy) {
-                Text(copy.text("Privacy", "Privacidad", "Datenschutz")).padding(.horizontal, 10).frame(minHeight: 44)
+                Text(copy.text("Privacy", "Privacidad", "Datenschutz",
+                               "Confidentialité", "Privacy", "Privacidade")).padding(.horizontal, 10).frame(minHeight: 44)
             }
         }
     }
@@ -715,34 +764,49 @@ struct BetaPlansPreview: View {
         let saving = (monthly * 12 - yearly) * 100 / (monthly * 12)
         let eur = Decimal.FormatStyle.Currency(code: "EUR", locale: locale)
         let year = (Decimal(yearly) / 100).formatted(eur)
+        let equivalent = (Decimal(yearly) / 1200).formatted(eur)
         let month = (Decimal(monthly) / 100).formatted(eur)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text(verbatim: "NextBubble Pro").font(Quiet.sans(13, .bold)).foregroundStyle(Quiet.teal)
-                    Text(copy.text("Preview · Spain", "Vista previa · España", "Vorschau · Spanien"))
+                    Text(copy.text("Preview · Spain", "Vista previa · España", "Vorschau · Spanien",
+                                   "Aperçu · Espagne", "Anteprima · Spagna", "Prévia · Espanha"))
                         .font(Quiet.sans(12, .semibold)).padding(.horizontal, 8).padding(.vertical, 4)
                         .background(Quiet.amber, in: Capsule())
                     Spacer()
                     Button { dismiss() } label: {
                         Image(systemName: "xmark").frame(width: 44, height: 44)
-                    }.accessibilityLabel(copy.text("Close", "Cerrar", "Schließen"))
+                    }.accessibilityLabel(copy.text("Close", "Cerrar", "Schließen",
+                                                   "Fermer", "Chiudi", "Fechar"))
                 }
                 Text(copy.title).font(Quiet.sans(29, .semibold, relativeTo: .title)).tracking(-0.725)
                     .accessibilityAddTraits(.isHeader).padding(.top, 8)
                 Text(copy.body).font(Quiet.sans(15.5)).foregroundStyle(Quiet.muted).lineSpacing(3)
                     .padding(.top, 10).padding(.bottom, 22)
-                PlanChoice(name: copy.text("Yearly", "Anual", "Jährlich"),
-                           detail: copy.text("7 days free, then \(year) a year", "7 días gratis, luego \(year) al año", "7 Tage kostenlos, dann \(year) jährlich"),
+                PlanChoice(name: copy.text("Yearly", "Anual", "Jährlich",
+                                           "Annuel", "Annuale", "Anual"),
+                           detail: copy.text("7 days free, then \(year) a year", "7 días gratis, luego \(year) al año", "7 Tage kostenlos, dann \(year) jährlich",
+                                             "7 jours gratuits, puis \(year) par an",
+                                             "7 giorni gratis, poi \(year) all’anno",
+                                             "7 dias grátis, depois \(year) por ano"),
                            annual: true, selected: annual, savings: saving) { annual = true }
-                PlanChoice(name: copy.text("Monthly", "Mensual", "Monatlich"),
-                           detail: copy.text("7 days free, then \(month) a month", "7 días gratis, luego \(month) al mes", "7 Tage kostenlos, dann \(month) monatlich"),
+                PlanChoice(name: copy.text("Monthly", "Mensual", "Monatlich",
+                                           "Mensuel", "Mensile", "Mensal"),
+                           detail: copy.text("7 days free, then \(month) a month", "7 días gratis, luego \(month) al mes", "7 Tage kostenlos, dann \(month) monatlich",
+                                             "7 jours gratuits, puis \(month) par mois",
+                                             "7 giorni gratis, poi \(month) al mese",
+                                             "7 dias grátis, depois \(month) por mês"),
                            annual: false, selected: !annual, savings: nil) { annual = false }
                     .padding(.top, 10)
-                Text(annual ? copy.text("About \((Decimal(yearly) / 1200).formatted(eur)) a month, billed yearly.",
-                                        "Unos \((Decimal(yearly) / 1200).formatted(eur)) al mes, con pago anual.",
-                                        "Etwa \((Decimal(yearly) / 1200).formatted(eur)) pro Monat bei jährlicher Zahlung.")
-                            : copy.text("Billed monthly.", "Pago mensual.", "Monatliche Zahlung."))
+                Text(annual ? copy.text("About \(equivalent) a month, billed yearly.",
+                                        "Unos \(equivalent) al mes, con pago anual.",
+                                        "Etwa \(equivalent) pro Monat bei jährlicher Zahlung.",
+                                        "Environ \(equivalent) par mois, facturé à l’année.",
+                                        "Circa \(equivalent) al mese, con addebito annuale.",
+                                        "Cerca de \(equivalent) por mês, com cobrança anual.")
+                            : copy.text("Billed monthly.", "Pago mensual.", "Monatliche Zahlung.",
+                                        "Facturation mensuelle.", "Addebito mensile.", "Cobrança mensal."))
                     .font(Quiet.label).foregroundStyle(Quiet.deep).padding(.top, 14)
             }.padding(.horizontal, 22).padding(.vertical, 16)
                 .frame(maxWidth: 570).frame(maxWidth: .infinity)
@@ -751,9 +815,15 @@ struct BetaPlansPreview: View {
             VStack(spacing: 12) {
                 Text(copy.text("Your beta access is free. No trial starts and you won’t be charged.",
                                "La beta es gratis. No se inicia ninguna prueba ni se te cobrará.",
-                               "Die Beta ist kostenlos. Kein Probeabo und keine Kosten."))
+                               "Die Beta ist kostenlos. Kein Probeabo und keine Kosten.",
+                               "La bêta est gratuite. Aucun essai ne démarre et rien ne te sera facturé.",
+                               "La beta è gratuita. Non parte nessuna prova e non ti verrà addebitato nulla.",
+                               "A versão beta é grátis. Nenhum teste será iniciado e você não terá cobranças."))
                     .font(Quiet.sans(15)).multilineTextAlignment(.center).foregroundStyle(Quiet.muted)
-                Button(copy.text("Continue free in TestFlight", "Seguir gratis en TestFlight", "Kostenlos in TestFlight weiter")) { dismiss() }
+                Button(copy.text("Continue free in TestFlight", "Seguir gratis en TestFlight", "Kostenlos in TestFlight weiter",
+                                 "Continuer gratuitement dans TestFlight",
+                                 "Continua gratis in TestFlight",
+                                 "Continuar grátis no TestFlight")) { dismiss() }
                     .buttonStyle(FirstButton()).accessibilityIdentifier("beta.continueFree")
             }.padding(20).frame(maxWidth: 570).background(Quiet.paper)
         }

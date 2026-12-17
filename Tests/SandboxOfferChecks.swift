@@ -104,13 +104,12 @@ enum StoreKit {
             var eligible = true
             var isEligibleForIntroOffer: Bool { get async { eligible } }
         }
-        struct Format { var currencyCode = "USD" }
         var id = "year"
         var type = Kind.autoRenewable
         var isFamilyShareable = false
         var price: Decimal = 37
         var displayPrice = "$37"
-        var priceFormatStyle = Format()
+        var priceFormatStyle = Decimal.FormatStyle.Currency(code: "USD", locale: Locale(identifier: "en_US"))
         var subscription: Info? = Info()
         @MainActor static var fixture = [Product()]
         @MainActor static var storefront: [String: Product]?
@@ -338,6 +337,27 @@ struct SandboxOfferChecks {
         let verified = try await verifiedOffers()
         expect(verified.map(\.sku) == ["year", "month"])
         expect(verified.map { $0.trialPeriod?.weekOfMonth } == [2, 1])
+        // Both provider eligibility and the storefront's zero quote are required.
+        let calendar = Calendar(identifier: .gregorian)
+        let january = calendar.date(from: DateComponents(year: 2028, month: 1, day: 31, hour: 12))!
+        let leapDay = calendar.date(byAdding: .month, value: 1, to: january)!
+        let locales = [("en", "Yearly", "Monthly", "days"), ("es", "Anual", "Mensual", "días"),
+                       ("de", "Jährlich", "Monatlich", "Tage"), ("fr", "Annuel", "Mensuel", "jours"),
+                       ("it", "Annuale", "Mensile", "giorni"), ("pt_BR", "Anual", "Mensal", "dias")]
+        for (locale, annual, monthly, days) in locales {
+            let copy = PlansCopy(locale: Locale(identifier: locale))
+            expect(copy.terms(loaded[0], now: january) == nil)
+            for i in [0, 1] {
+                let plan = verified[i]
+                let intro = copy.terms(plan, now: january)!
+                expect(intro.name == (i == 0 ? annual : monthly))
+                expect(intro.row.contains((i == 0 ? "14 " : "7 ") + days))
+                expect(intro.due.contains(plan.trialPrice!) && intro.after.contains(plan.localizedPrice))
+                let paid = copy.terms(returning[i], now: i == 0 ? leapDay : january)!
+                expect(paid.due.contains(plan.localizedPrice) && paid.action.contains(plan.localizedPrice))
+                expect(paid.after.contains(i == 0 ? "28" : "29"))
+            }
+        }
         // An annual purchase must recheck the price used for its savings badge.
         Product.storefront?["month"]?.price = 4
         await reject(.changedOffer) { try await buy(verified[0]) }
@@ -432,7 +452,7 @@ struct SandboxOfferChecks {
 
         let storeChanges: [(inout Product) -> Void] = [
             { $0.id = "different" }, { $0.type = .consumable }, { $0.isFamilyShareable = true },
-            { $0.price = 42 }, { $0.displayPrice = "$42" }, { $0.priceFormatStyle.currencyCode = "CAD" },
+            { $0.price = 42 }, { $0.displayPrice = "$42" }, { $0.priceFormatStyle = .init(code: "CAD") },
             { $0.subscription = nil }, { $0.subscription?.subscriptionGroupID = "other" },
             { $0.subscription?.subscriptionPeriod.value = 6 }, { $0.subscription?.subscriptionPeriod.unit = .week },
             { $0.subscription?.pricingTerms[0].billingPlanType = .monthly },

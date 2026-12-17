@@ -362,11 +362,9 @@ final class RevenueCatSandbox {
                   intro.periodCount > 0, intro.periodCount == shown.numberOfPeriods,
                   matches(intro.period, shown.subscriptionPeriod),
                   await info.isEligibleForIntroOffer == (offer.trialDuration != nil) else { throw Issue.changedOffer }
-            #if os(iOS)
             if offer.trialPeriod != nil {
                 verified.trialPrice = Decimal.zero.formatted(product.priceFormatStyle)
             }
-            #endif
         default: throw Issue.changedOffer
         }
         return verified

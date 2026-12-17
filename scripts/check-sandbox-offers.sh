@@ -14,6 +14,9 @@ cat > "$out/Test.app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 sed '/^import RevenueCat$/d; /^import StoreKit$/d' Hosted/App/RevenueCatSandbox.swift > "$out/Adapter.swift"
+# Exercise the exact Foundation terms formatter with verified storefront fixtures.
+sed -n '/^private struct PlansCopy {$/,/^}$/p' Hosted/App/SandboxPlans.swift \
+  | sed 's/^private struct PlansCopy/struct PlansCopy/' >> "$out/Adapter.swift"
 xcrun swiftc -j 1 -parse-as-library -module-cache-path "$out/cache" \
   -D NEXTBUBBLE_HOSTED -D NEXTBUBBLE_REVENUECAT \
   "$out/Adapter.swift" Tests/SandboxOfferChecks.swift -o "$out/Test.app/Contents/MacOS/Check"
