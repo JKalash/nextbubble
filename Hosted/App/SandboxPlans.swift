@@ -703,6 +703,8 @@ private struct TrialOfferSheet: View {
 
 /// Illustrative Spain catalogue only. Selection never starts a transaction or changes access.
 struct BetaPlansPreview: View {
+    static let seenKey = FirstRun.key("beta.plans.v1")
+    @AppStorage(BetaPlansPreview.seenKey) private var seen = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @State private var annual = true
@@ -756,6 +758,9 @@ struct BetaPlansPreview: View {
             }.padding(20).frame(maxWidth: 570).background(Quiet.paper)
         }
         .background(Quiet.paper.ignoresSafeArea()).foregroundStyle(Quiet.ink).buttonStyle(.plain)
+        // A manual visit from Account also counts, even if a pending capture
+        // deferred the automatic presentation or the app is closed mid-sheet.
+        .onAppear { seen = true }
         .presentationCornerRadius(26)
     }
 }

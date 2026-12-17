@@ -40,6 +40,9 @@ class ArchiveChecks(unittest.TestCase):
     def fake(self, args, *, cwd, env, **kwargs):
         self.assertFalse(set(self.overrides) & set(env))
         self.assertNotIn("-allowProvisioningUpdates", args)
+        if args[0] == "xcodebuild" and args[-1] == "archive":
+            self.assertEqual("SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) NEXTBUBBLE_BETA_PREVIEW" in args,
+                             self.external)
         self.calls.append(args)
         result = ""
         if args[:2] == ("git", "rev-parse"):

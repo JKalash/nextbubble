@@ -219,8 +219,13 @@ struct HomeView: View {
     }
 
     #if NEXTBUBBLE_BETA_PREVIEW
-    @AppStorage(FirstRun.key("beta.plans.v1")) private var sawBetaPlans = false
+    @AppStorage(BetaPlansPreview.seenKey) private var sawBetaPlans = false
     @State private var presentingBetaPlans = false
+
+    private var readyForBetaPlans: Bool {
+        didRestore && scenePhase == .active && path.isEmpty && !sawBetaPlans &&
+        !setupActive && !checks.pendingDeletion && pendingUntil == nil
+    }
     #endif
 
     private var home: some View {
@@ -240,12 +245,10 @@ struct HomeView: View {
             #endif
         }
         #if NEXTBUBBLE_BETA_PREVIEW
-        .task(id: path.isEmpty) {
-            guard path.isEmpty, !sawBetaPlans, !setupActive, !checks.pendingDeletion,
-                  pendingUntil == nil else { return }
-            presentingBetaPlans = true
+        .onChange(of: readyForBetaPlans, initial: true) { _, ready in
+            if ready { presentingBetaPlans = true }
         }
-        .sheet(isPresented: $presentingBetaPlans, onDismiss: { sawBetaPlans = true }) {
+        .sheet(isPresented: $presentingBetaPlans) {
             BetaPlansPreview()
         }
         #endif
