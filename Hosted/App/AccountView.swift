@@ -78,7 +78,7 @@ private extension LiveAccount {
             let names = exhausted.map { accountText($0.label) }.formatted(.list(type: .and))
             return (accountText("Daily limit reached for %@", names), resetTime)
         }
-        if let pendingAllowance { return (NSLocalizedString(pendingAllowance.pending, tableName: "Shared", comment: ""), accountText("Checking your allowance…")) }
+        if let pendingAllowance { return (accountText(pendingAllowance.pending), accountText("Checking your allowance…")) }
         guard remaining.reply <= 5 else { return nil }
         return (remaining.reply == 1 ? accountText("1 reply request left today") : accountText("%@ reply requests left today", remaining.reply.formatted()), resetTime)
     }
