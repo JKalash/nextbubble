@@ -48,7 +48,7 @@ struct ScreenshotShareView: View {
             HStack {
                 Label("NextBubble", systemImage: "bubble.left.fill").font(.headline).foregroundStyle(accent)
                 Spacer()
-                Button(error == nil ? "Cancel" : "Close", action: close)
+                Button(error == nil ? String(localized: "Cancel") : String(localized: "Close"), action: close)
                     .frame(minHeight: 44)
             }
             .padding(.horizontal, 20).padding(.top, 8)
@@ -125,15 +125,15 @@ struct ScreenshotShareView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(includeTitle ? capture.title ?? "Conversation" : "Conversation")
+                    Text(includeTitle ? capture.title ?? String(localized: "Conversation") : String(localized: "Conversation"))
                         .font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 4)
                     if capture.title != nil {
-                        Button(includeTitle ? "Hide name" : "Include name") { includeTitle.toggle() }
+                        Button(includeTitle ? String(localized: "Hide name") : String(localized: "Include name")) { includeTitle.toggle() }
                             .font(.subheadline).frame(minHeight: 44)
                     }
                 }
-                if let notice = capture.sizeNotice {
+                if let notice = capture.shareSizeNotice {
                     Label(notice, systemImage: "exclamationmark.triangle").font(.footnote)
                 }
                 Text("Uncheck messages to leave them out.")
@@ -147,8 +147,8 @@ struct ScreenshotShareView: View {
                 .background(Color(uiColor: .secondarySystemGroupedBackground),
                             in: RoundedRectangle(cornerRadius: 18))
                 Label(includeTitle && capture.title != nil
-                      ? "The name and checked messages are available in NextBubble for up to 10 minutes. The image stays on this device."
-                      : "The checked messages are available in NextBubble for up to 10 minutes. The image stays on this device.",
+                      ? String(localized: "The name and checked messages are available in NextBubble for up to 10 minutes. The image stays on this device.")
+                      : String(localized: "The checked messages are available in NextBubble for up to 10 minutes. The image stays on this device."),
                       systemImage: "lock")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -163,36 +163,36 @@ struct ScreenshotShareView: View {
     private var nextStep: String {
         switch readiness {
         case .signedOut:
-            return "Open the NextBubble app to review offline. For live replies, sign in and share the screenshot again."
+            return String(localized: "Open the NextBubble app to review offline. For live replies, sign in and share the screenshot again.")
         case .needsKeyboard:
-            return "Open the NextBubble app to review the messages and finish keyboard setup."
+            return String(localized: "Open the NextBubble app to review the messages and finish keyboard setup.")
         case .needsConnection:
-            return "Review on the keyboard. For suggestions, connect live replies in the NextBubble app."
+            return String(localized: "Review on the keyboard. For suggestions, connect live replies in the NextBubble app.")
         case .ready:
-            return "In your chat, switch to the NextBubble keyboard and tap Review screenshot."
+            return String(localized: "In your chat, switch to the NextBubble keyboard and tap Review screenshot.")
         }
     }
 
     private func actions(_ capture: ChatCapture, selection: ChatCapture?, automatic: Bool) -> some View {
-        let manualTitle = readiness == .signedOut || readiness == .needsKeyboard ? "Keep for review" : "Review in keyboard"
+        let manualTitle = readiness == .signedOut || readiness == .needsKeyboard ? String(localized: "Keep for review") : String(localized: "Review in keyboard")
         return VStack(spacing: 10) {
             Divider()
             if let selection {
                 if selection.lines.contains(where: { $0.speaker == .unknown }) {
                     Text("Check who sent each message during review.").font(.subheadline.weight(.medium))
                 } else {
-                    Text(selection.replyPrompt ?? "Only your messages are selected.")
+                    Text(selection.shareReplyPrompt ?? String(localized: "Only your messages are selected."))
                         .font(.subheadline.weight(.medium)).lineLimit(2)
                 }
                 Text(automatic
-                     ? "Automatic replies are on. The keyboard may send these messages to OpenAI when you return."
+                     ? String(localized: "Automatic replies are on. The keyboard may send these messages to OpenAI when you return.")
                      : nextStep)
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
                 Text("Choose at least one message.").font(.footnote).foregroundStyle(.secondary)
             }
             Button { publish(capture, automatic: automatic) } label: {
-                Label(automatic ? "Use in keyboard" : manualTitle,
+                Label(automatic ? String(localized: "Use in keyboard") : manualTitle,
                       systemImage: readiness == .ready ? "keyboard" : "text.viewfinder")
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
                     .foregroundStyle(scheme == .dark ? .black : .white)
@@ -212,8 +212,8 @@ struct ScreenshotShareView: View {
 
     private func message(_ line: ChatCapture.Line) -> some View {
         let included = !omit.contains(line.id)
-        let speaker = line.shortened == true ? "Cut short · Check in keyboard" :
-            line.speaker == .them ? "Them" : line.speaker == .me ? "Me" : "Check speaker"
+        let speaker = line.shortened == true ? String(localized: "Cut short · Check in keyboard") :
+            line.speaker == .them ? String(localized: "Them") : line.speaker == .me ? String(localized: "Me") : String(localized: "Check speaker")
         return Button {
             // Change the checkbox, speaker label and reply target together.
             // A crossfade can leave a check and two labels over an excluded line.
@@ -228,8 +228,8 @@ struct ScreenshotShareView: View {
                     .contentTransition(.identity)
                     .font(.title3).foregroundStyle(included ? accent : Color.secondary)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(included ? speaker : "Left out").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(line.text).font(.body).strikethrough(!included)
+                    Text(included ? speaker : String(localized: "Left out")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(verbatim: line.text).font(.body).strikethrough(!included)
                         .foregroundStyle(included ? .primary : .secondary)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
@@ -239,9 +239,9 @@ struct ScreenshotShareView: View {
             .transaction { $0.animation = nil }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(speaker), \(line.text)")
-        .accessibilityValue(included ? "Included" : "Left out")
-        .accessibilityHint(included ? "Double tap to leave out" : "Double tap to include")
+        .accessibilityLabel(Text(verbatim: "\(speaker), \(line.text)"))
+        .accessibilityValue(included ? String(localized: "Included") : String(localized: "Left out"))
+        .accessibilityHint(included ? String(localized: "Double tap to leave out") : String(localized: "Double tap to include"))
     }
 
     private func publish(_ capture: ChatCapture, automatic: Bool) {
@@ -270,7 +270,7 @@ struct ScreenshotShareView: View {
         context = nil
         preview = nil
         omit.removeAll()
-        error = message
+        error = Bundle.main.localizedString(forKey: message, value: message, table: nil)
     }
 
     private func close() {
@@ -299,5 +299,33 @@ struct ScreenshotShareView: View {
         } catch is CancellationError {
             return
         } catch { expire(error.localizedDescription) }
+    }
+}
+
+// Only localize the interface around the screenshot. Keep the captured text verbatim.
+private extension ChatCapture {
+    var shareSizeNotice: String? {
+        var notices: [String] = []
+        if let n = omittedEarlier, n > 0 {
+            notices.append(n == 1
+                ? String(localized: "One earlier message was left out.")
+                : String(localized: "\(n) earlier messages were left out."))
+        }
+        if lines.contains(where: { $0.shortened == true }) {
+            notices.append(String(localized: "Only the first \(Self.maxLineLength) characters of each long message are available. Check the original before replying."))
+        }
+        return notices.isEmpty ? nil : notices.joined(separator: " ")
+    }
+
+    var shareReplyPrompt: String? {
+        guard replyPrompt != nil, let run = thread.incomingText else { return nil }
+        let preview = run.split(whereSeparator: \.isNewline).joined(separator: " ")
+        if needsQuestion {
+            return String(localized: "What were they answering when they said “\(preview)”?")
+        }
+        if lines.last(where: { $0.speaker != .unknown })?.speaker == .me {
+            return String(localized: "You wrote last. They said “\(preview)”")
+        }
+        return String(localized: "Reply to “\(preview)”")
     }
 }
