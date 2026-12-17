@@ -31,6 +31,7 @@ class ArchiveChecks(unittest.TestCase):
             self.addCleanup(ctx.stop)
         self.calls = []
         self.failure = None
+        self.free = False
 
     def fake(self, args, *, cwd, env, **kwargs):
         self.assertFalse(set(self.overrides) & set(env))
@@ -49,7 +50,17 @@ class ArchiveChecks(unittest.TestCase):
         elif "--print-allowance" in args:
             result = "daily limits"
         elif args[0] == "xcodegen":
-            self.assertEqual(args[-1], "revenuecat-sandbox.yml")
+            self.assertEqual(args[-1], "hosted.yml" if self.free else "revenuecat-sandbox.yml")
+        elif args[-1] == "archive" and self.free:
+            self.assertIn("NextBubbleHosted.xcodeproj", args)
+            self.assertIn("TRANSLATE_BUNDLE_BASE=com.jkalash.nextbubble", args)
+            self.assertIn("NEXTBUBBLE_SPONSORED_PRACTICE=NO", args)
+            self.assertFalse(any("NEXTBUBBLE_RC_" in arg or key in arg for arg in args))
+        elif "scripts/check-release.py" in args and self.free:
+            self.assertIn("--bundle-id", args)
+            self.assertIn("com.jkalash.nextbubble", args)
+            self.assertIn(sha, args)
+            self.assertNotIn("--fixture", args)
         elif args[-1] == "archive":
             self.assertIn("-onlyUsePackageVersionsFromResolvedFile", args)
             self.assertIn("NextBubblePurchaseQA.xcodeproj", args)
@@ -88,6 +99,22 @@ class ArchiveChecks(unittest.TestCase):
         for option, value in {**self.flags, **overrides}.items():
             args.extend(["--" + option.replace("_", "-"), value])
         main(args)
+
+    def test_hosted_beta_ignores_local_credentials_and_omits_sales(self):
+        self.free = True
+        args = ["--free-pilot"]
+        for name, value in self.flags.items():
+            if not name.endswith("_sku"):
+                args.extend(["--" + name.replace("_", "-"), value])
+        with patch("builtins.print"):
+            main(args)
+        self.assertIn("scripts/check-release.py", self.calls[-1])
+        self.assertFalse(any("NextBubble.xcodeproj" in call for call in self.calls))
+
+    def test_free_build_rejects_products(self):
+        with self.assertRaisesRegex(SystemExit, "cannot include products"):
+            main(["--free-pilot"] + [part for k,v in self.flags.items() for part in ("--"+k.replace("_","-"), v)])
+        self.assertEqual(self.calls, [])
 
     def test_isolated_export(self):
         with patch("builtins.print"):

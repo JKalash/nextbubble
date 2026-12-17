@@ -8,7 +8,7 @@ App Store Connect: [NextBubble](https://appstoreconnect.apple.com/teams/69a6de7a
 - Bundle IDs: `com.jkalash.nextbubble`, `.keyboard`, and `.capture`
 - Internal group: **Internal Testing**, with manual build assignment
 
-The historical upload described below is the personal/BYOK app from `NextBubble.xcodeproj`. Live AI requires the tester's own OpenAI API key; the offline tour does not. It does not deploy or configure the hosted service. Its bundle IDs and shared Keychain group are separate from the existing personal device build, so that build's saved content and API key do not carry over.
+Every new beta and paid release uses the hosted service. The operator funds model calls. No tester should need a provider key, provider account or separate credits. Previous personal TestFlight builds used a different configuration. Do not assign those builds to testers.
 
 ## Hosted upgrade rehearsal
 
@@ -19,20 +19,13 @@ Launch uses the existing record above. A hosted TestFlight update would replace 
 3. In Account, cancel **Erase earlier data** and check that it remains available. Erase explicitly on the test device. Relaunch and verify the hosted profile still works, earlier data is gone and the extensions observe the same settings. Returning to a personal build cannot recover erased records.
 4. Exercise Apple sandbox purchase, restore, renewal, expiry, refund and account switching before a wider test. Record the signed build, revision and results. Simulator tests and Test Store entries cannot replace this rehearsal.
 
-## Personal build uploads only
+## Internal hosted export
 
-The following script builds the personal app. Never use it to distribute the hosted app or purchase sandbox.
+Use the approved Apple team and the private service’s hostname and public privacy notice. Set `DEVELOPMENT_TEAM`, `NEXTBUBBLE_SERVICE_HOST`, `NEXTBUBBLE_PRIVACY_URL` and `NEXTBUBBLE_SOURCE_REVISION` (the reviewed full HEAD revision). Run `bash scripts/testflight.sh archive <unused-build-number>` for a local signed internal-only export. This does not enable purchases or pre-login sponsored practice. That practice requires its own approved budget, App Attest configuration and an explicit `--sponsored-practice` on the free pilot exporter.
 
-Sign in to Xcode with the account above. Commit the intended changes, choose a new build number greater than the last uploaded build, and run:
+The export uses a clean Git snapshot, excludes local keys and checks the signed app and extensions. The model key belongs only in the service secret store. For purchase tests follow the [RevenueCat sandbox guide](revenuecat-sandbox.md). Get approval before distributing any build.
 
-```sh
-bash scripts/testflight.sh archive 277
-bash scripts/testflight.sh upload 277
-```
-
-The first command archives locally; the second signs for distribution and uploads to Apple. Neither submits a public App Store release. Build numbers are preserved during upload. Archives are kept under the ignored `build/TestFlight/<number>/` directory.
-
-After Apple finishes processing, resolve any export-compliance questions in TestFlight, add the build to **Internal Testing**, and verify the tester can install it. External testers require a separate group and may require beta review.
+## Historical uploads
 
 The initial 1.0 (276) archive is at `build/TestFlight/NextBubble.xcarchive`; its upload settings are also saved at `build/TestFlight/ExportOptions.plist`. Apple accepted the upload on 13 December 2026. Its encryption declaration was completed and the build was assigned to **Internal Testing**. App Store Connect confirmed one tester, one build, and `joekalash@gmail.com` as **Invited**.
 
