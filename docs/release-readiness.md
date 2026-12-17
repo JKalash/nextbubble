@@ -2,6 +2,12 @@
 
 **The free beta and the internal purchase rehearsal are separate.** Build 297 was submitted to TestFlight for beta review. The Frankfurt purchase service is deployed. Live sales remain off and the paid release is blocked pending provider, device, privacy and capacity checks.
 
+## Internal purchase QA 298 · 2075223
+
+Signed and exported locally on 17 December 2026. Xcode warned about account authentication during export, then completed successfully. The signed inspector passed and the exported IPA matched `build/PurchaseQA/298/purchase-qa.json`, SHA-256 `656136a587b0788aa055d4c03f3b7061dec7805403e6e2b007761b2649936246`. Export options confirmed internal TestFlight only. Independently checked the app and both extensions for build 298, revision `20752233ea861ed54aaf994725aba0bcaee0bb1b` and the separate Frankfurt purchase host. Only the companion carries the SDK key. Trial-first is on. Sponsored practice is off, so use the offline sample in this candidate. Live pre-sign-in practice requires a separately approved practice service and new build.
+
+No installation, upload or transaction occurred. The privacy update on the website branch remains unpublished. Verify the service requires Pro, test Apple eligibility, restoration and webhook delivery, and complete the [phone checklist](onboarding-device-check.md) before considering rollout.
+
 ## External beta 297 · e3d59f1
 
 On 17 December 2026 [TestFlight](https://appstoreconnect.apple.com/apps/6846670555/testflight/ios) showed 297 waiting for review for Website Beta. No install or session counts appeared for this build. The separate public beta API was live at `ab87994` in Frankfurt. One GET /ready returned 200 in 276 ms. This checks database readiness only. Verify a first sign-in and first AI request after idle before widening invitations.
@@ -16,7 +22,7 @@ At `208c59f` the internal export checks the trial-first flag and writes a separa
 
 At `b0e6bdf` first sign-in shows a longer wait message after four seconds. With an eight-second simulator delay the original challenge completed once, Later remained available and the Apple sign-in control replaced the message. The six-language source check passed.
 
-A separate read-only check on 17 December returned HTTP 200 from the purchase service’s `/ready` after 13.35 seconds. This single sample measures readiness only. The configured privacy URL still omitted RevenueCat and purchase handling. Review the [draft notice](revenuecat-sandbox.md#purchase-qa-privacy-notice-addition--draft-for-review) against actual processing before distributing the purchase candidate. The signed purchase build, real Apple subscription, webhook delivery and deletion remain unverified.
+A separate read-only check on 17 December returned HTTP 200 from the purchase service’s `/ready` after 13.35 seconds. This single sample measures readiness only. The configured privacy URL still omitted RevenueCat and purchase handling. Review the [draft notice](revenuecat-sandbox.md#purchase-qa-privacy-notice-addition--draft-for-review) against actual processing before distributing the purchase candidate. The signed export was subsequently verified for 298. Real Apple subscription, webhook delivery and deletion remain unverified.
 
 At `4c7113a` the TestFlight preview and purchase offer have English, Spanish, German, French, Italian and Portuguese copy. The trial formatter uses the verified zero quote and the recurring storefront price. For immediate subscriptions it shows the next renewal date and subsequent frequency, including shorter months. The offline adapter suite passed 221 checks, including six locales, trial eligibility, a missing upfront quote, January 31 and February 29. An unsigned beta preview built with stamp 298 passed localization and free build checks. The new free fixture and the previous unsigned purchase fixture each rejected the opposite configuration.
 

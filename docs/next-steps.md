@@ -47,7 +47,7 @@ The [optional subscription-only sandbox](revenuecat-sandbox.md#optional-subscrip
 1. Rehearse the [offer](subscriptions.md) with synthetic eligibility and prices. Verify both plan choices, return from dismissal, restore, pending approval, trial expiry and grace. Block checkout while entitlement status is uncertain.
 2. Check both Apple subscription records in [App Store Connect](https://appstoreconnect.apple.com/apps/6846670555). Resolve the reported missing metadata. Both Apple products matched `nextbubble_pro` and the monthly and annual packages of `default`. Verify durations and trial eligibility on device because the RevenueCat catalogue returned null durations.
 3. Rehearse [sandbox verification](revenuecat-sandbox.md) on the separate Frankfurt QA service, including Apple sign-in, webhook replay, access limits, revocation and account deletion. Validate capacity without simultaneous simulator builds.
-4. Sign a separate internal purchase candidate for `com.jkalash.nextbubble` and run the [phone checklist](onboarding-device-check.md) with eligible and returning accounts. Require explicit approval for external distribution, price changes, trial activation and live billing. Sales stay off.
+4. [Internal purchase candidate 298](release-readiness.md#internal-purchase-qa-298--2075223) for `com.jkalash.nextbubble` is signed and verified locally. After privacy review and distribution approval, run the [phone checklist](onboarding-device-check.md) with eligible and returning accounts. Require explicit approval for external distribution, price changes, trial activation and live billing. Sales stay off.
 
 
 | Phase | Implemented across the relevant targets | Remaining decision or verification |
