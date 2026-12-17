@@ -42,6 +42,39 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertFalse(fixture().account.needsPlanRefresh(at:now))
     }
 
+    func testSubscriptionOnlyBlocksTextBeforeUploadAndPreservesLogin() throws {
+        var current = fixture(consent: true)
+        current.account.billingCustomerID = UUID()
+        current.account.proRequired = true
+        try current.save()
+        defer { try? current.remove() }
+        XCTAssertEqual(LiveSession.current()?.account.requiresPro, true)
+        for kind in ["translation", "reply", "guidance"] {
+            XCTAssertThrowsError(try AIClient(settings: Preferences()).approvedRequest(["kind":kind])) {
+                XCTAssertEqual(($0 as? TranslateIssue)?.retryable, false)
+            }
+        }
+        let response = try XCTUnwrap(HTTPURLResponse(url: URL(string:"https://synthetic.invalid/v1/assist")!,
+                                                 statusCode:403, httpVersion:nil, headerFields:nil))
+        XCTAssertThrowsError(try LiveService.check(response, Data(#"{"error":"pro_required"}"#.utf8))) {
+            XCTAssertEqual(($0 as? TranslateIssue)?.compactMessage, "Check AI access in NextBubble.")
+        }
+        XCTAssertEqual(LiveSession.current()?.token, current.token)
+        let limits = current.account.plus
+        var paid = LiveAccount(accountID:current.account.accountID, paid:true, productID:nil,
+            remaining:limits, cap:limits, plus:limits, expires:current.account.expires, reset:Date())
+        paid.billingCustomerID = current.account.billingCustomerID
+        paid.proRequired = true
+        paid.revenueCat = LivePlan(plan:.annual, period:.trial, renews:false,
+                                  expiresAt:Date().addingTimeInterval(30), verifiedUntil:Date().addingTimeInterval(15))
+        current.account = paid
+        try current.update()
+        XCTAssertNoThrow(try AIClient(settings: Preferences()).approvedRequest(["kind":"translation"]))
+        current.account.revenueCat = LivePlan(plan:.annual, period:.trial, renews:false, expiresAt:Date().addingTimeInterval(-5))
+        try current.update()
+        XCTAssertThrowsError(try AIClient(settings: Preferences()).approvedRequest(["kind":"translation"]))
+    }
+
     func testHostedHasNoPersonalKeyFallbackOrImplicitConsent() throws {
         var settings = Preferences()
         settings.apiKey = "developer-fixture"

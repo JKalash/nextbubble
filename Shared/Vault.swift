@@ -238,6 +238,10 @@ struct LiveAccount: Codable {
     var billingCustomerID: UUID? = nil
     var billingVerificationPending: Bool? = nil
     var revenueCat: LivePlan? = nil
+    // Omitted by the free pilot and legacy services. Never infer subscription
+    // policy from remaining counts or an exhausted allowance.
+    var proRequired: Bool? = nil
+    var requiresPro: Bool { proRequired == true && !paid }
 
     var planDeadline: Date? {
         guard paid, billingCustomerID != nil, billingVerificationPending != true,

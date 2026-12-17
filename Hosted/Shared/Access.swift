@@ -106,8 +106,24 @@ enum LiveService {
 
     private static let allowanceKey = "NextBubble.allowanceKind"
 
+    private static var unavailableAI: TranslateIssue {
+        TranslateIssue("Open NextBubble to check AI access. You can still type.", retryable: false,
+                       compactMessage: "Check AI access in NextBubble.")
+    }
+
     fileprivate static func assist(_ data: [String: Any], using approved: LiveSession.Approval?) throws -> URLRequest {
         guard let approved, approved == LiveSession.approvedToken else { throw TranslateIssue(signIn) }
+        // Avoid building an assist body for a known inactive account. A fresh
+        // server reservation still checks revocations and verification age.
+        guard let session = LiveSession.current(), session.token == approved.token,
+              session.consentID == approved.consentID, session.consent, session.pendingDeletion != true
+        else { throw TranslateIssue(signIn) }
+        if session.account.proRequired == true {
+            guard session.account.paid, session.account.billingVerificationPending != true,
+                  let period = session.account.revenueCat, period.expiresAt > Date() else {
+                throw unavailableAI
+            }
+        }
         var result = try request("assist", data: data, token: approved.token)
         result.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
         // Preserve the operation on the original request for local error handling.
@@ -136,6 +152,8 @@ enum LiveService {
             throw TranslateIssue("No complete result came through. Try again.")
         case (502, "repeated_choices"):
             throw TranslateIssue("The replies were too similar. Try again.")
+        case (403, "pro_required"):
+            throw unavailableAI
         case (503, "allowance_unverified"):
             throw TranslateIssue("Couldn’t check your allowance. Try again shortly or open NextBubble.")
         case (429, "allowance_pending"):
