@@ -104,7 +104,7 @@ extension OpeningTests {
         tap("maya.send")
         button("Stay offline")
         XCTAssertFalse(app.staticTexts["Maya, oh no, should i tell sam?"].exists)
-        tap("Use OpenAI")
+        tap("Use AI")
         see("Maya, oh no, should i tell sam?")
         type("yes please", into: "maya.message")
         tap("maya.send")

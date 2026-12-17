@@ -1223,7 +1223,9 @@ struct CoreChecks {
     }
 
     static func checkErrors(_ api: AIClient, session: URLSession) async {
-        for (code, hint) in [(400, "model"), (401, "key"), (403, "model"), (404, "model"), (429, "Wait"), (503, "503")] {
+        for (code, hint) in [(400, "process this message"), (401, "temporarily unavailable"), (402, "temporarily unavailable"),
+                             (403, "temporarily unavailable"), (404, "temporarily unavailable"),
+                             (429, "NextBubble is busy"), (503, "temporarily unavailable")] {
             StubHTTP.respond = { _ in (code, Data()) }
             await rejected("Handle HTTP \(code)", contains: hint) {
                 _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
@@ -1232,7 +1234,7 @@ struct CoreChecks {
         // OpenAI's own error code decides the message: no credit and too many requests are both 429.
         let noCredit = Data(#"{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","code":"insufficient_quota"}}"#.utf8)
         StubHTTP.respond = { _ in (429, noCredit) }
-        await rejected("No API credit explained while streaming", contains: "no API credit") {
+        await rejected("No API credit explained while streaming", contains: "AI help is temporarily unavailable") {
             _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
         }
         do {
@@ -1241,25 +1243,25 @@ struct CoreChecks {
         } catch {
             check(!error.localizedDescription.contains("You exceeded"), "Never echo provider text that may include private input")
         }
-        await rejected("No API credit explained for reply ideas", contains: "no API credit") {
+        await rejected("No API credit explained for reply ideas", contains: "AI help is temporarily unavailable") {
             _ = try await api.coaching(for: ChatThread(), language: .es, latest: "hola")
         }
         let noCreditsWording = Data(#"{"error":{"message":"You have no credits remaining. Add credits to continue using the API.","type":"requests","code":"rate_limit_exceeded"}}"#.utf8)
         StubHTTP.respond = { _ in (429, noCreditsWording) }
-        await rejected("Empty balance recognized from OpenAI's wording", contains: "no API credit") {
+        await rejected("Empty balance recognized from OpenAI's wording", contains: "AI help is temporarily unavailable") {
             _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
         }
         let tooFast = Data(#"{"error":{"message":"Rate limit reached for requests","type":"requests","code":"rate_limit_exceeded"}}"#.utf8)
         StubHTTP.respond = { _ in (429, tooFast) }
-        await rejected("Rate limit is not called a billing problem", contains: "limiting requests") {
+        await rejected("Rate limit is not called a billing problem", contains: "NextBubble is busy") {
             _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
         }
         StubHTTP.respond = { _ in preconditionFailure("Validation should happen before any request") }
-        await rejected("Missing key caught locally", contains: "key") {
+        await rejected("Missing key caught locally", contains: "set up AI help") {
             _ = try await AIClient(settings: Preferences(), session: session)
                 .translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
         }
-        await rejected("Missing key caught before reply ideas", contains: "key") {
+        await rejected("Missing key caught before reply ideas", contains: "set up AI help") {
             _ = try await AIClient(settings: Preferences(), session: session).coaching(for: ChatThread(), language: .es)
         }
         await rejected("Empty input caught locally", contains: "text") {

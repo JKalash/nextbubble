@@ -695,7 +695,7 @@ struct SetupFlow: View {
             #if NEXTBUBBLE_HOSTED
             heading("Last thing", "Turn on live replies", state.signedIn ?
                     "You’re signed in. Allow live replies to let NextBubble help you write." :
-                    "Sign in so NextBubble can write fresh replies. No email, no password, no API key.")
+                    "Sign in for daily AI help with NextBubble.")
             #else
             heading("Last thing", "Turn on live replies", "Add your OpenAI API key to use fresh replies in this development build.")
             #endif

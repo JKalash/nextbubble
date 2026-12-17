@@ -22,7 +22,7 @@ struct FirstSignIn: View {
         if checks.signedIn { return "You’re signed in." }
         return LiveService.ready ? "Sign in to keep your free daily AI help." : "You can keep practising offline."
         #else
-        return checks.live ? "Your OpenAI connection is ready." : "Connect OpenAI to use live help on this iPhone."
+        return checks.live ? "Live help is ready." : "You can keep practising offline."
         #endif
     }
 
@@ -92,18 +92,13 @@ struct FirstSignIn: View {
             }
         }
         #else
-        if checks.live { Button("Continue", action: leave).buttonStyle(FirstButton()) }
-        else { connection }
+        Button("Continue", action: leave).buttonStyle(FirstButton())
         #endif
     }
 
     private var connection: some View {
         NavigationLink(value: CompanionRoute.connection) {
-            #if NEXTBUBBLE_HOSTED
             Text("Account & plan")
-            #else
-            Text("Connect OpenAI")
-            #endif
         }.buttonStyle(FirstButton())
     }
 

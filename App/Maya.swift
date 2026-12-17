@@ -156,10 +156,10 @@ struct MayaChat: View {
         }
         #endif
         .alert("Let Maya reply with AI?", isPresented: $ask) {
-            Button("Use OpenAI") { send() }
+            Button("Use AI") { send() }
             Button("Stay offline") { route = .offline; send() }
         } message: {
-            Text("This practice chat goes to OpenAI. Use fictional details. \(route.disclosure)")
+            Text("NextBubble sends this chat to OpenAI. Use fictional details. \(route.disclosure)")
         }
         .alert("Couldn’t save your learning settings.", isPresented: $failed) {
             Button("Try again") { decide(requestedLearning) }
@@ -227,7 +227,7 @@ struct MayaChat: View {
                 }.disabled(!ready || !text.hasVisibleText)
                     .accessibilityLabel("Send").accessibilityIdentifier("maya.send")
             }
-            Text(online ? "Replies go to OpenAI so Maya can answer." : "Offline. Maya’s lines are pre-written.")
+            Text(online ? "Use fictional details here." : "Offline. Maya’s lines are pre-written.")
                 .font(Quiet.sans(11.5, relativeTo: .caption)).foregroundStyle(Quiet.muted)
                 .padding(.leading, 6)
         }.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 14)

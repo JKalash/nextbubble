@@ -43,9 +43,9 @@ enum Rehearsal {
         var disclosure: String {
             switch self {
             case .offline: return "You can write both sides without AI. Offline practice stays on this iPhone."
-            case .direct: return "Practice uses API credit from your OpenAI connection."
-            case .sponsored: return "NextBubble covers up to 12 requests in 30 days, subject to daily limits. Apple verifies this installation. You can finish offline."
-            case .account: return "Each practice request uses one reply from your allowance."
+            case .direct: return "You can finish offline at any time."
+            case .sponsored: return "Practice is included. Apple verifies this installation."
+            case .account: return "Practice counts toward your daily replies."
             }
         }
     }
@@ -189,7 +189,7 @@ enum Rehearsal {
             #if NEXTBUBBLE_HOSTED
             if route == .account { try client.verifySession() }
             #else
-            guard try Vault.load().apiKey == client.settings.apiKey else { throw TranslateIssue("OpenAI connection changed.") }
+            guard try Vault.load().apiKey == client.settings.apiKey else { throw TranslateIssue("AI help changed. Please try again.") }
             #endif
             return try decode(data, action: action, language: language, base: base, draft: draft)
         }
