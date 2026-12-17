@@ -99,6 +99,19 @@ struct FirstRun: View {
     }
 
     enum Step: Int { case hello, learn, keyboard, live, save, paste, ready }
+    static func recentTrip(_ timestamp: Double) -> Bool {
+        (0...1800).contains(Date().timeIntervalSince1970 - timestamp)
+    }
+
+    static var interruptedReplay: Bool {
+        let defaults = UserDefaults.standard
+        switch Step(rawValue: defaults.integer(forKey: key("chapter"))) {
+        case .keyboard: return recentTrip(defaults.double(forKey: key("keyboardSettingsTrip")))
+        case .paste: return recentTrip(defaults.double(forKey: key("pasteTrip")))
+        default: return false
+        }
+    }
+
     let entry: Step
     let finish: () -> Void
     @AppStorage(FirstRun.key("chapter")) private var saved = 0
@@ -183,7 +196,7 @@ struct FirstRun: View {
                 resuming = entry == .hello && saved > 0 && Step(rawValue: saved) != nil
                 introOwner = checks.owner
                 if resuming, saved == Step.paste.rawValue,
-                   (0...1800).contains(Date().timeIntervalSince1970 - pasteTrip) {
+                   Self.recentTrip(pasteTrip) {
                     step = .paste
                     resuming = false
                 }
@@ -262,9 +275,9 @@ struct FirstRun: View {
     // Only the extension's fresh receipt can confirm Full Access.
     private func returnFromSettings() {
         guard settingsTrip > 0 else { return }
-        let elapsed = Date().timeIntervalSince1970 - settingsTrip
+        let recent = Self.recentTrip(settingsTrip)
         settingsTrip = 0
-        guard (0...1800).contains(elapsed),
+        guard recent,
               step == .keyboard || (step == .hello && saved == Step.keyboard.rawValue) else { return }
         visited = true
         fieldOpened = nil

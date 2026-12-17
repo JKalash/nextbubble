@@ -4,6 +4,12 @@
 
 ## V2 local verification · 17 December
 
+Personal build 291 at `a735aa449d58` was installed and launched on the paired iPhone. Its local tag is `iphone-build-291`. The app and both extensions passed signature and version checks. It replaces 289. Build 290 was built locally and superseded before installation. Physical device acceptance of the new Settings handoff and the iOS paste prompt remains open.
+
+The signed personal app uses a different bundle from the RevenueCat candidate. The unsigned free and purchase simulator builds passed mutual exclusion after updating the inspector to recognize the V2 allowance disclosure. All 20 release inspector tests passed. The sandbox account UI passed a simulated trial, grace and recovery journey. No real purchase, vendor webhook or Apple trial eligibility was exercised.
+
+The keyboard suite passed 60 UI and 157 personal host tests, including revision-checked deletion. A separate two-Alex simulator test passed after correcting the fixture namespace. The V2 full path through Home and interrupted keyboard setup passed in the simulator, including a return from Settings without a Full Access receipt.
+
 Build 288 predates the new first run. Use the [V2 device checklist](onboarding-device-check.md) with one configured hosted candidate. Historical screenshots, published CI and build 288 cannot verify V2.
 
 - At `e7923c6` the local PostgreSQL suite passed 187 tests without skips. The offline evaluation suite passed 61 checks. The TLS rehearsal rejected missing grants and the wrong master key. The restore drill reproduced stale sessions and a replayable challenge in quarantine, then rejected both after cleanup and enforced the reconciled cap.

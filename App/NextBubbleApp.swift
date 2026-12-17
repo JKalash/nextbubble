@@ -119,6 +119,7 @@ struct HomeView: View {
                     seenDemo = true
                     setupActive = false
                 } else if seenDemo && setupActive { path = [.setup] }
+                else if seenDemo && FirstRun.interruptedReplay { path = [.demo] }
                 #if ONBOARDING_TESTS
                 refresh()
                 // Allow isolated tests of editors that no longer appear on the landing screen.

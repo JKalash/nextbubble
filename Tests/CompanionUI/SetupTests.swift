@@ -92,6 +92,18 @@ final class SetupTests: FirstRunCase {
         see("Add the keyboard.")
     }
 
+    func testReplayReturnsToPasteInsteadOfHome() {
+        start("switched", from: .paste)
+        tryCopy()
+        app.terminate()
+        let trial = app.launchEnvironment["SETUP_TRIAL"]!
+        app.launchArguments = ["-firstRun.v2.\(trial).done", "YES", "-onboardingSetupActive", "NO"]
+        app.launch()
+        button("Check paste")
+        XCTAssertFalse(app.buttons["maya.start"].exists)
+        XCTAssertFalse(app.buttons["Account and plan"].exists)
+    }
+
     func testLeavingPasteHelpResumesAtCheckWithLargerText() {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXL"]
         start("paste", from: .paste)
