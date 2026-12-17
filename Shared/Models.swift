@@ -230,9 +230,23 @@ struct Preferences: Codable, Equatable {
 
     /// Automatic drafts use a language learned from this conversation, never the default second language.
     func automaticDraftDirection(for text: String, chatLanguage: ChatLanguage?) -> Direction? {
-        guard let chatLanguage, chatLanguage != primary, !LanguageDetector.preserveOriginalLanguage(text) else { return nil }
-        let draftLanguage = LanguageDetector.confidentLanguage(in: text) ?? primary
-        return draftLanguage == primary ? Direction(from: primary, to: chatLanguage) : nil
+        guard let chatLanguage, chatLanguage != primary,
+              let source = LanguageDetector.confidentLanguage(in: text), source != chatLanguage else { return nil }
+
+        // A multilingual writer can draft in a third language. Avoid sending
+        // brief guesses or obvious language switches automatically. Manual
+        // translation is still available for those and longer exchanges.
+        if source != primary, text.split(whereSeparator: { !$0.isLetter }).count < 3 { return nil }
+        let clauses = text.split(whereSeparator: { $0.isNewline || ".,;:!?".contains($0) })
+        if clauses.count > 1 {
+            guard clauses.count <= 8 else { return nil }
+            for clause in clauses where clause.filter(\.isLetter).count >= 6 {
+                if let language = LanguageDetector.confidentLanguage(in: String(clause)), language != source {
+                    return nil
+                }
+            }
+        }
+        return Direction(from: source, to: chatLanguage)
     }
 
     var modelName: String {
@@ -251,6 +265,11 @@ struct Preferences: Codable, Equatable {
         let fallback = origin == .incoming ? (theirs ?? primary) : primary
         let source = LanguageDetector.confidentLanguage(in: text)
             ?? LanguageDetector.detect(text, pair: [primary, destination], fallback: fallback)
+        // An outgoing draft may use a third language. Prefer the current
+        // conversation unless the draft is already written in that language.
+        if origin == .writing, let theirs, theirs != primary, source != theirs {
+            return Direction(from: source, to: theirs)
+        }
         return Direction(from: source, to: source == primary ? destination : primary)
     }
 }

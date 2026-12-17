@@ -229,6 +229,23 @@ struct CoreChecks {
         check(prefs.direction(for: "¿Te apetece?", origin: .incoming) == Direction(from: .es, to: .en),
               "Translate to my language from a detected incoming message")
         let french = "Est-ce que tu veux prendre un café avec moi demain ?"
+        let english = "I can make it after work tomorrow"
+        check(spanish.direction(for: english, origin: .writing, theirs: .fr) == Direction(from: .en, to: .fr)
+              && spanish.automaticDraftDirection(for: english, chatLanguage: .fr) == Direction(from: .en, to: .fr),
+              "An English draft in a French chat goes to French even for a Spanish speaker")
+        check(spanish.direction(for: french, origin: .writing, theirs: .en) == Direction(from: .fr, to: .en)
+              && spanish.automaticDraftDirection(for: french, chatLanguage: .en) == Direction(from: .fr, to: .en),
+              "Switching back to an English chat updates the target for a French draft")
+        check(spanish.automaticDraftDirection(for: french, chatLanguage: .fr) == nil
+              && spanish.direction(for: french, origin: .writing, theirs: .fr) == Direction(from: .fr, to: .es),
+              "Already French stays untouched unless the user asks for a translation back into Spanish")
+        check(spanish.direction(for: english, origin: .incoming, theirs: .fr) == Direction(from: .en, to: .es)
+              && spanish.direction(for: english, origin: .writing, theirs: nil) == Direction(from: .en, to: .es)
+              && spanish.direction(for: english, origin: .writing, theirs: .es) == Direction(from: .en, to: .es),
+              "Incoming messages and drafts without a foreign chat retain their original routing")
+        check(["OK", "wyd", english + ". Nos vemos mañana en la estación", "habibi ❤️"].allSatisfy {
+            spanish.automaticDraftDirection(for: $0, chatLanguage: .fr) == nil
+        }, "Uncertain or mixed drafts require an explicit action")
         check(prefs.direction(for: french, origin: .incoming) == Direction(from: .fr, to: .en),
               "A clear message can identify a supported language outside the saved pair")
         check(prefs.direction(for: "Where would you like to meet tomorrow?", origin: .writing, theirs: .fr)
