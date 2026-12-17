@@ -70,11 +70,18 @@ struct MayaStart: View {
                     .foregroundStyle(Quiet.paper).background(Quiet.ink, in: Capsule())
             }.accessibilityIdentifier("maya.start")
                 .modifier(MayaEntrance(delay: resume ? 0.8 : 1.3))
-            Button("skip", action: skip).font(Quiet.sans(13))
-                .foregroundStyle(Quiet.line).padding(.horizontal, 4)
-                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.top, 6).accessibilityIdentifier("tour.skip")
+            HStack {
+                if !resume {
+                    ExplanationLanguagePicker(compact: true)
+                        .foregroundStyle(Quiet.muted)
+                        .modifier(MayaEntrance(delay: 1.4))
+                }
+                Spacer(minLength: 4)
+                Button("skip", action: skip).font(Quiet.sans(13))
+                    .foregroundStyle(Quiet.line).padding(.horizontal, 4)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                    .accessibilityIdentifier("tour.skip")
+            }.padding(.top, 6)
         }.padding(.horizontal, 28).padding(.bottom, 18)
             .buttonStyle(.plain).foregroundStyle(Quiet.ink)
     }

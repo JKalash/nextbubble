@@ -27,7 +27,7 @@ struct CompanionBack: View {
         Button { dismiss() } label: {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 18)
-                Text(label).font(Quiet.action)
+                Text(LocalizedStringKey(label)).font(Quiet.action)
             }
             .foregroundStyle(Quiet.muted).frame(minHeight: 44).contentShape(Rectangle())
         }
@@ -168,7 +168,7 @@ struct QuietHome<Capture: View, Balance: View>: View {
         .sheet(isPresented: $confirmAI) {
             LiveHelpPrompt(accept: {
                 confirmAI = false
-                guard let owner = checks.owner else { error = "Unlock your iPhone and try again."; return }
+                guard let owner = checks.owner else { error = String(localized: "Unlock your iPhone and try again."); return }
                 do {
                     try LiveHelpChoice.save(true, for: owner)
                     appliedOwner = owner
@@ -182,21 +182,21 @@ struct QuietHome<Capture: View, Balance: View>: View {
     @ViewBuilder private var status: some View {
         if let (title, action, route) = fix {
             VStack(alignment: .leading, spacing: 14) {
-                Text(title).font(Quiet.sans(22, .semibold, relativeTo: .title2)).tracking(-0.22)
+                Text(LocalizedStringKey(title)).font(Quiet.sans(22, .semibold, relativeTo: .title2)).tracking(-0.22)
                     .foregroundStyle(Tour.ochre)
                 if let route {
-                    NavigationLink(value: route) { Text(action).companionCapsule() }
+                    NavigationLink(value: route) { Text(LocalizedStringKey(action)).companionCapsule() }
                 } else {
                     Button {
                         if !checks.added || !checks.access {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                         } else { confirmAI = true }
-                    } label: { Text(action).companionCapsule() }
+                    } label: { Text(LocalizedStringKey(action)).companionCapsule() }
                 }
             }.padding(20).background(Quiet.amber, in: RoundedRectangle(cornerRadius: 24)).padding(.top, 22)
         } else {
             let again = firstVisit > 0 && Date().timeIntervalSince1970 - firstVisit >= 6 * 86400
-            Text(again ? "Hi again." : "All set.").font(Quiet.sans(40, .semibold, relativeTo: .largeTitle))
+            Text(LocalizedStringKey(again ? "Hi again." : "All set.")).font(Quiet.sans(40, .semibold, relativeTo: .largeTitle))
                 .tracking(-1.2).padding(.top, 34).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
         }
     }
@@ -213,7 +213,7 @@ struct QuietHome<Capture: View, Balance: View>: View {
                                 .padding(.horizontal, 8).padding(.vertical, 1).background(Quiet.mint, in: Capsule())
                         }
                     }
-                    Text(summary.style.isEmpty ? "Still getting to know you" : summary.style)
+                    Text(summary.style.isEmpty ? String(localized: "Still getting to know you") : summary.style)
                         .font(Tour.meaning(26)).foregroundStyle(Quiet.teal)
                     if !summary.learning { Text("Learning is off").font(Quiet.sans(13)).foregroundStyle(Quiet.muted) }
                 } else {
@@ -244,7 +244,7 @@ struct QuietHome<Capture: View, Balance: View>: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Text(shot ? "Share a screenshot" : "What it can do")
+                Text(LocalizedStringKey(shot ? "Share a screenshot" : "What it can do"))
                     .font(Quiet.sans(17, .semibold)).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, minHeight: 94, alignment: .leading)

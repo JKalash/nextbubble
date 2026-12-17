@@ -70,13 +70,14 @@ struct CompanionAccountLinks: View {
     }
     private func row(_ title: String, _ route: CompanionRoute) -> some View {
         NavigationLink(value: route) {
-            Text(title).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(Rectangle())
+            Text(LocalizedStringKey(title)).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 }
 
 /// Sets the language for meanings and advice. Outgoing text follows the conversation.
 struct ExplanationLanguagePicker: View {
+    var compact = false
     @Environment(\.scenePhase) private var phase
     @State private var owner: Vault.CaptureContext?
     @State private var selected: ChatLanguage?
@@ -94,13 +95,13 @@ struct ExplanationLanguagePicker: View {
             } label: {
                 HStack(spacing: 10) {
                     Text("Explain messages in")
-                    Spacer(minLength: 0)
+                    if !compact { Spacer(minLength: 0) }
                     Text(verbatim: autonym(selected ?? Preferences().primary)).foregroundStyle(Quiet.teal)
                     Image(systemName: "chevron.up.chevron.down").font(Quiet.caption).foregroundStyle(Quiet.muted)
                 }
-                .font(Quiet.sans(16)).padding(.horizontal, 18).padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
-                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
+                .font(Quiet.sans(compact ? 13 : 16)).padding(.horizontal, compact ? 0 : 18).padding(.vertical, 8)
+                .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? 44 : 56).contentShape(Rectangle())
+                .background(compact ? Color.clear : Quiet.card, in: RoundedRectangle(cornerRadius: 24))
             }
             .disabled(owner == nil)
             .accessibilityIdentifier("account.explanationLanguage")

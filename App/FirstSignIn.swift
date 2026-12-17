@@ -31,7 +31,7 @@ struct FirstSignIn: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Keep it going.").font(Quiet.sans(34, .semibold, relativeTo: .title))
                     .tracking(-0.68).accessibilityAddTraits(.isHeader).firstArrival()
-                Text(subtitle).font(Quiet.sans(17)).lineSpacing(3)
+                Text(LocalizedStringKey(subtitle)).font(Quiet.sans(17)).lineSpacing(3)
                     .foregroundStyle(Quiet.muted).firstArrival(0.5)
                 Text("How you text stays on this iPhone.")
                     .font(Quiet.sans(14)).foregroundStyle(Quiet.muted).firstArrival(0.9)
@@ -109,7 +109,7 @@ struct FirstSignIn: View {
         issue = nil
         defer { working = false }
         do { challenge = try await AccountSignIn.prepare() }
-        catch { if !Task.isCancelled { issue = "Couldn’t connect. Try again or sign in later." } }
+        catch { if !Task.isCancelled { issue = String(localized: "Couldn’t connect. Try again or sign in later.") } }
     }
 
     private func complete(_ result: Result<ASAuthorization, Error>, _ attempt: AccountSignIn) async {
@@ -150,7 +150,7 @@ struct FirstSignIn: View {
         do {
             try ActivityLearning.set(true, for: owner, samples: carry.samples)
             leave()
-        } catch { issue = "Couldn’t copy this practice. Your profiles stayed separate." }
+        } catch { issue = String(localized: "Couldn’t copy this practice. Your profiles stayed separate.") }
     }
     #endif
 }
