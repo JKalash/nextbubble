@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>loading</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,400&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#000}</style>
+<script src="copy.js"></script>
+<script src="layout.js"></script>
+</head>
+<body>
+<div id="shot"></div>
+<script>
+// shot.html?lang=en&n=1&device=iphone-6.9
+const q = new URLSearchParams(location.search);
+Promise.all([document.fonts.load("700 58px 'Instrument Sans'"), document.fonts.load("italic 400 22px 'Fraunces'")]).then(() => document.fonts.ready).then(() => {
+  NB.shot(document.getElementById('shot'), { lang: q.get('lang') || 'en', n: q.get('n') || 1, device: q.get('device') || 'iphone-6.9' });
+  document.title = 'ready';
+});
+</script>
+</body>
+</html>
