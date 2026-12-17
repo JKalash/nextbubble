@@ -4,6 +4,8 @@
 
 ## Local changes after 298
 
+The keyboard binds each retry button to the displayed failure. In the hosted simulator two identical copies caused four requests (meaning and replies for each copy). A stale tap and two taps on the current reply retry added only one request. The old button could not act on the next failure. Retrying the meaning separately added one request. All 73 hosted checks passed. Both keyboard UI exercises passed with fictional responses, including independent recovery of the two tools. The real-device timeout and service latency checks remain open.
+
 On 17 December the external beta readiness endpoint returned HTTP 200 in 13.49 seconds and then 0.24 seconds on a later check. These are isolated health requests. They do not measure sign-in or AI latency. The signed 297 privacy link returned HTTP 200 but still described build 295 and outdated settings. The pending enrollment package from website commit `aa0be49` contained 197 files. Only `privacy.html` differed from the previous local pending package. Verify the corrected notice is live before inviting testers.
 
 The next build retires idle Apple sign-in challenges four minutes after starting the request. The service expires them after five minutes. Starting authorization keeps that attempt intact while Apple responds. Long approvals can still time out at the server. Check a delayed sign-in on the same device pass by leaving the button idle for five minutes and tapping Try again before signing in.

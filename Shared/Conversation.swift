@@ -18,10 +18,19 @@ final class Conversation: ObservableObject {
     }
     @Published private(set) var replyLanguage = ChatLanguage.en
     @Published var error: String? {
-        didSet { compactTranslationError = nil }
+        didSet {
+            compactTranslationError = nil
+            replyFailureID = UUID()
+        }
     }
     private(set) var compactTranslationError: String?
-    @Published var coachError: String?
+    @Published var coachError: String? {
+        didSet { replyFailureID = UUID() }
+    }
+
+    // Distinguish even identical failures across two copies or a second
+    // failed attempt. A stale button must never retry the latest context.
+    private(set) var replyFailureID = UUID()
 
     private let makeClient: (Preferences) -> AIClient
     private var job: Task<Void, Never>?

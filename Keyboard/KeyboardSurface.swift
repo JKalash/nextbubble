@@ -471,7 +471,7 @@ private struct InlineReplyStrip: View {
                 if problem == KeyboardState.missingQuestion {
                     Button("Add context", action: state.openReply).font(.caption).controlSize(.small)
                 } else if !chat.retryBlocked && (chat.canRetry || state.guidanceRequested || state.captureReply == nil) {
-                    Button(chat.canRetry ? String(localized: "Retry replies") : String(localized: "Try again"), action: state.retry).font(.caption).controlSize(.small)
+                    Button(chat.canRetry ? String(localized: "Retry replies") : String(localized: "Try again"), action: { [id = chat.replyFailureID] in state.retry(id) }).font(.caption).controlSize(.small)
                 } else {
                     Button("Details", action: state.openReply).font(.caption).controlSize(.small)
                 }
@@ -1234,11 +1234,11 @@ private struct ReplyPanel: View {
                 Text("Your update didn’t go through.").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button("Show previous replies") { state.restoreReplies(id) }
-                    if !chat.retryBlocked { Button("Retry update", action: state.retry) }
+                    if !chat.retryBlocked { Button("Retry update", action: { [id = chat.replyFailureID] in state.retry(id) }) }
                 }
                 .buttonStyle(.bordered).controlSize(.small).font(.footnote.weight(.medium))
             } else if state.guidanceRequested && !chat.isBusy && !chat.retryBlocked {
-                Button("Try guidance again", action: state.retry).font(.subheadline)
+                Button("Try guidance again", action: { [id = chat.replyFailureID] in state.retry(id) }).font(.subheadline)
             } else if problem == KeyboardState.missingQuestion {
                 if let answer = state.replyInput {
                     Button("Add my question", systemImage: "plus.bubble") { addingQuestion = answer }
@@ -1248,7 +1248,7 @@ private struct ReplyPanel: View {
                 Text("Capture the chat again to request another reply.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if !chat.retryBlocked && !chat.isBusy {
-                Button(state.savedChatName.map { String(localized: "Retry for \($0)") } ?? (chat.canRetry ? String(localized: "Retry replies") : String(localized: "Try again")), action: state.retry)
+                Button(state.savedChatName.map { String(localized: "Retry for \($0)") } ?? (chat.canRetry ? String(localized: "Retry replies") : String(localized: "Try again")), action: { [id = chat.replyFailureID] in state.retry(id) })
                     .font(.subheadline)
             }
         }

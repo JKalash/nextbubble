@@ -799,7 +799,22 @@ extension TypingTests {
             return try XCTUnwrap(state.incoming.translationRetryID)
         }
         let first = try await failCopy()
+        let previousReply = state.chat.replyFailureID
         let current = try await failCopy()
+        let currentReply = state.chat.replyFailureID
+        XCTAssertNotEqual(currentReply, previousReply)
+        state.retry(previousReply)
+        XCTAssertFalse(state.chat.isBusy)
+        state.retry(currentReply)
+        XCTAssertTrue(state.chat.thinking)
+        state.retry(currentReply)
+        for _ in 0..<100 where state.chat.isBusy { try await Task.sleep(for:.milliseconds(20)) }
+        XCTAssertTrue(state.chat.canRetry)
+        XCTAssertNotEqual(state.chat.replyFailureID, currentReply)
+        state.retry(currentReply)
+        XCTAssertFalse(state.chat.isBusy)
+        XCTAssertEqual(state.incoming.translationRetryID, current)
+        XCTAssertEqual(BusyService.lock.withLock { BusyService.attempts }, 5)
         XCTAssertNotEqual(first, current)
         state.retryMeaning(first)
         XCTAssertEqual(state.incoming.translationRetryID, current)
@@ -808,7 +823,7 @@ extension TypingTests {
         for _ in 0..<100 where state.incoming.isBusy { try await Task.sleep(for:.milliseconds(20)) }
         let retry = try XCTUnwrap(state.incoming.translationRetryID)
         XCTAssertNotEqual(retry, current)
-        XCTAssertEqual(BusyService.lock.withLock { BusyService.attempts }, 5)
+        XCTAssertEqual(BusyService.lock.withLock { BusyService.attempts }, 6)
         field.field.documentIdentifier = UUID()
         state.retryMeaning(retry)
         XCTAssertNil(state.incoming.translationRetryID)
@@ -829,7 +844,7 @@ extension TypingTests {
         state.retryMeaning(afterConsent)
         XCTAssertNil(state.incoming.translationRetryID)
         XCTAssertNil(state.latestIncoming)
-        XCTAssertEqual(BusyService.lock.withLock { BusyService.attempts }, 11)
+        XCTAssertEqual(BusyService.lock.withLock { BusyService.attempts }, 12)
         XCTAssertEqual(field.field.text, "")
     }
 

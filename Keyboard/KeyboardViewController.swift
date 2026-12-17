@@ -2025,11 +2025,14 @@ final class KeyboardState: ObservableObject {
         chat.restoreReplies(id)
     }
 
-    func retry() {
+    func retry(_ id: UUID) {
+        guard isVisible, chat.replyFailureID == id, !chat.isBusy, !chat.retryBlocked,
+              chat.error != nil || chat.coachError != nil else { return }
         sync()
         refreshCapture(force: true)
-        guard !editing, owner?.hasFullAccess == true, !hasWaitingCapture, let anchor, anchor == capture() else { return }
-        guard !chat.retryBlocked, canReuseMessage() else { return }
+        guard !editing, owner?.hasFullAccess == true, !hasWaitingCapture, placement == nil,
+              let anchor, anchor == capture(), !expireContext(verifySaved: true),
+              chat.replyFailureID == id, canReuseMessage() else { return }
         if guidanceRequested { requestGuidance(); return }
         if chat.canRetry { chat.retryApprovedContext(); return }
         if capturedReplyTitle != nil { return }
