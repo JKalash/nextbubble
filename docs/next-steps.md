@@ -21,9 +21,18 @@ The [native V2 flow](quiet-companion/README.md) replaces the three-way opening. 
 
 Home shows a single repair when needed. **How you text** holds learning, **People** holds explicitly saved conversations, and **Account and plan** holds access and usage. **What it can do** demonstrates one feature at a time. The old three demos, permission inventory and separate learning controls are historical.
 
+## Multilingual first run
+
+Use the first supported iOS language for a new reader. Keep “Explain messages in” optional under Start and available in Account. Automatic follows iOS again. Do not infer this setting from region, keyboard layout, a single pasted message or a person's name. Keep interface controls in the app language. The reader choice determines Maya’s language and what meanings are for. Let each conversation determine the reply language. Support English, Spanish, French, Italian, Portuguese and German. These choices do not establish translation quality.
+
+- [x] Run Spanish from Welcome to Home using simulated permissions. Run English controls with Spanish selected through Maya’s opener.
+- [x] Check the hosted instruction language for each of the 36 reader and chat pairs and package all six locales in the free and purchase simulator builds.
+- [ ] Verify on the [single device pass](onboarding-device-check.md#bilingual-first-run) that an actual sign-in keeps the chosen language, app and keyboard agree, language changes preserve drafts, and switches between real chats discard stale suggestions.
+- [ ] Have bilingual testers check the meaning in both directions. Check accent input, pronouns, dates, slang and corrections. Keep the existing translation approval gate.
+
 ## Development candidate
 
-Personal build **291** from `a735aa449d58` was signed, installed and verified running on the paired iPhone. The local tag is `iphone-build-291`. It supersedes 289 and includes both Settings return and first paste fixes. Use it for the first-run experience. It does not contain RevenueCat.
+Personal build **291** from `a735aa449d58` was signed, installed and verified running on the paired iPhone. The local tag is `iphone-build-291`. It supersedes 289 and includes both Settings return and first paste fixes. It predates multilingual first run and does not contain RevenueCat. Use a newer hosted candidate for the consolidated device session.
 
 ## Payment priority
 

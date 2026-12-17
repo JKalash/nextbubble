@@ -2,6 +2,10 @@
 
 **Decision for testing, 13 December 2026.** Keep sales closed. No store prices, entitlements, live login credentials or distribution settings changed. Build 284 is the personal app. The hosted pilot, paid sandbox and paid release are distinct.
 
+## Purchase UI decision · 17 December
+
+Use RevenueCat for offerings, purchasing, restoring and subscription events. Keep the existing server as authority for verified access, quotas and time-limited tester grants. Keep the companion’s SwiftUI offer for the first comparison so real account limits, checkout recovery and service verification remain visible. Apple controls the payment sheet and subscription management. The [Plans design brief](claude-design-paywall.md) describes the next design pass. If a hosted RevenueCat paywall is evaluated later, require the same verified offer, cancellation, restore and delayed-access behavior before replacing this screen.
+
 ## How someone gets started
 
 1. Let the person try a fictional chat before installing the keyboard. Explain what live practice shares before the first request. Use the capped sponsored route only when proof and budget are configured. Keep offline practice and skipping available.

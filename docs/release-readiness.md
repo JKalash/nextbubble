@@ -2,6 +2,14 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## Purchase and free beta separation · 17 December
+
+- The hosted pilot has no checkout. Internal export remains the default. Only the free pilot can use `--free-pilot --external-beta`, which produces a local artifact and digest receipt. No automatic upload or distribution. Keep the public link closed until hosted readiness and a dedicated privacy notice are verified.
+- Purchase QA has a one-time, dismissible invitation after a useful result. No purchase contact from the invitation. In Account, checking the offers loads the comparison with the service’s Free and Pro limits, localized Apple prices and verified trial eligibility. Keep the SDK and purchase controls out of the keyboard.
+- All four synthetic purchase UI cases passed using the isolated offers fixture. They exercised annual trial eligibility, monthly switching, dismissal, returning customer cancellation, unknown eligibility, grace and verification recovery. The initial local runner omitted the fixture and failed three offer lookups with a synthetic SDK key. No real Apple product, payment, restore or webhook has been verified.
+- Two local runs used isolated PostgreSQL and simulated providers. Each spread 10,000 accounts over 100 seconds, with 500 required verification reads, 480 requests/minute configured for provider reads, 32 workers and 750 seeded operations. Each completed 20,000 operations with no missing or partial pairs. Scheduled-to-ready p95 was 102 ms paired and 84 ms with competing work. These are local results with mocked network calls. Synchronized verification after an outage remains a separate release blocker.
+- The six-language build passed the localization check. Spanish first run through Home and an English interface with a Spanish reader through the first practice message passed in the simulator. The earlier full companion suite had 82 passes and three failures. Those three passed focused reruns after fixes. No subsequent full-suite pass is claimed.
+
 ## V2 local verification · 17 December
 
 Personal build 291 at `a735aa449d58` was installed and launched on the paired iPhone. Its local tag is `iphone-build-291`. The app and both extensions passed signature and version checks. It replaces 289. Build 290 was built locally and superseded before installation. Physical device acceptance of the new Settings handoff and the iOS paste prompt remains open.
