@@ -2,6 +2,7 @@ services:
   - type: web
     name: nextbubble-api
     runtime: docker
+    dockerCommand: node render.mjs
     plan: free
     region: frankfurt
     dockerfilePath: ./Service/Dockerfile
