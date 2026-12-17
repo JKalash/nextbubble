@@ -1,5 +1,7 @@
 # NextBubble
 
+[![Codecov coverage on main](https://codecov.io/gh/JKalash/nextbubble/branch/main/graph/badge.svg)](https://app.codecov.io/gh/JKalash/nextbubble)
+
 **An iPhone keyboard for texting across languages.** Write what you mean, see how it reads in their language, and edit it before you send. Stuck on a reply? Copy a message or share a screenshot to get ideas that fit the conversation.
 
 [Website](https://nextbubble.app/) · [Join the iPhone beta](https://nextbubble.app/#join) · [Interactive tour](https://nextbubble.app/screens) · [Privacy and help](https://nextbubble.app/privacy)
