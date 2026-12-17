@@ -39,6 +39,7 @@ def main(argv=None):
     parser.add_argument("--external-beta", action="store_true",
                         help="Export an external-eligible free pilot and verification receipt. No upload.")
     parser.add_argument("--sponsored-practice", action="store_true", help="Only after approving the pilot budget")
+    parser.add_argument("--trial-first", action="store_true", help="Internal trial-first UI with NB_QA_PRO_REQUIRED=1")
     parser.add_argument("--practice-host", help="Separately reviewed EU host for internal sponsored purchase QA only")
     parser.add_argument("--monthly-sku")
     parser.add_argument("--annual-sku")
@@ -51,6 +52,7 @@ def main(argv=None):
             "External beta requires --free-pilot without sponsored practice")
     require((a.sponsored_practice and not a.free_pilot) == (a.practice_host is not None),
             "Only sponsored purchase QA requires --practice-host together with --sponsored-practice")
+    require(not (a.free_pilot and a.trial_first), "Trial first requires internal purchase QA")
     if a.free_pilot:
         require(a.monthly_sku is None and a.annual_sku is None, "A free pilot cannot include products")
     else:
@@ -109,6 +111,7 @@ def main(argv=None):
             "-archivePath", str(archive), "DEVELOPMENT_TEAM=" + a.team, "TRANSLATE_BUNDLE_BASE=" + BUNDLE,
             "CURRENT_PROJECT_VERSION=" + a.build, "NEXTBUBBLE_SOURCE_REVISION=" + a.revision,
             "NEXTBUBBLE_SERVICE_HOST=" + a.service_host, "NEXTBUBBLE_PRIVACY_URL=" + a.privacy_url,
+            "NEXTBUBBLE_TRIAL_FIRST=" + ("YES" if a.trial_first else "NO"),
             "NEXTBUBBLE_PRACTICE_HOST=" + (a.practice_host or ""),
             "NEXTBUBBLE_SPONSORED_PRACTICE=" + ("YES" if a.sponsored_practice else "NO"),
             "NEXTBUBBLE_DAILY_ALLOWANCE=" + allowance, *build_options, "archive")

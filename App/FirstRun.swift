@@ -328,7 +328,7 @@ struct FirstRun: View {
     }
 }
 
-private struct SwitchExample: View {
+struct SwitchExample: View {
     let label: String
     let delay: Double
     @State private var on = false

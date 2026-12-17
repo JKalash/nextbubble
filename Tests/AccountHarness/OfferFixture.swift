@@ -6,11 +6,14 @@ extension RevenueCatSandbox {
         let generation = UUID()
         func offer(_ plan: Offer.Plan) -> Offer {
             let yearly = plan == .annual
+            let trial = eligibility == "both" || (yearly && eligibility == "eligible")
             return Offer(daily: session.account.plus, plan: plan, sku: yearly ? "test.year" : "test.month",
                          localizedPrice: yearly ? "39,99 €" : "4,99 €", localizedPeriod: yearly ? "1 year" : "1 month",
-                         trialDuration: yearly && eligibility == "eligible" ? "2 weeks" : nil,
+                         trialDuration: trial ? "2 weeks" : nil,
                          generation: generation, offeringID: "test", packageID: yearly ? "annual" : "monthly",
-                         groupID: "fictional", price: yearly ? 39.99 : 4.99, currency: "EUR")
+                         groupID: "fictional", price: yearly ? 39.99 : 4.99, currency: "EUR",
+                         trialPeriod: trial ? DateComponents(day: 14) : nil,
+                         trialPrice: trial ? "0,00 €" : nil)
         }
         return eligibility == "unknown" ? [offer(.monthly)] : [offer(.monthly), offer(.annual)]
     }

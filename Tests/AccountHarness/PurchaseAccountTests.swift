@@ -63,12 +63,17 @@ import XCTest
     func testSubscriptionOnlyOfferHasNoFreeQuotaPromise() {
         app.launchEnvironment["FIXTURE_PRO_REQUIRED"] = "1"
         showOffers("eligible")
-        verifyPlan("plan.year", price: "39,99 € every 1 year", trial: true)
-        XCTAssertTrue(label("Keep using AI after practice").exists)
+        XCTAssertTrue(app.buttons["plan.year"].isSelected)
+        let terms = app.descendants(matching: .any)["subscription.offer.terms"].firstMatch
+        XCTAssertTrue(terms.label.contains("39,99 €"), terms.label)
+        XCTAssertTrue(terms.label.contains("0,00 €"), terms.label)
         XCTAssertFalse(label("Every feature stays on Free").exists)
         XCTAssertFalse(app.staticTexts["Free"].exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(
-            format: "label == %@", "Language previews, Pro 300")).firstMatch.exists)
+        tap("plan.month")
+        XCTAssertTrue(terms.label.contains("4,99 €"), terms.label)
+        XCTAssertFalse(terms.label.contains("0,00 €"))
+        tap("plan.year")
+        XCTAssertTrue(app.buttons["subscription.offer.buy"].label.contains("trial"))
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "NextBubbleTrialOnly"
         shot.lifetime = .keepAlways
@@ -76,6 +81,19 @@ import XCTest
         tap("Not now")
         XCTAssertTrue(app.buttons["Try Pro"].waitForExistence(timeout: 4))
         XCTAssertFalse(label("Free limits apply").exists)
+    }
+
+    func testBothPlansOfferOneIntroductoryTrial() {
+        app.launchEnvironment["FIXTURE_PRO_REQUIRED"] = "1"
+        showOffers("both")
+        XCTAssertTrue(app.buttons["plan.year"].label.contains("Save 33%"))
+        let terms = app.descendants(matching: .any)["subscription.offer.terms"].firstMatch
+        for (plan, price) in [("plan.month", "4,99 €"), ("plan.year", "39,99 €")] {
+            tap(plan)
+            XCTAssertTrue(terms.label.contains(price), terms.label)
+            XCTAssertTrue(terms.label.contains("0,00 €"), terms.label)
+            XCTAssertTrue(app.buttons["subscription.offer.buy"].label.contains("14-day"))
+        }
     }
 
     func testReturningCustomerSeesFullAnnualPrice() {

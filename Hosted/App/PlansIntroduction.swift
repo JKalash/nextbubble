@@ -1,0 +1,246 @@
+#if NEXTBUBBLE_REVENUECAT
+import SwiftUI
+import StoreKit
+
+/// Only exposed by an explicit internal archive. The service decides access.
+struct PlansIntroduction: View {
+    static var enabled: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "NBTrialFirst") as? String == "YES"
+    }
+
+    let finish: () -> Void
+    private enum Stage: String { case welcome, practice, signIn, plans, keyboard, verify, consent }
+    @AppStorage("qa.plans.stage") private var stage = Stage.welcome
+    @State private var session = LiveSession.current()
+    @State private var restore = false
+    @State private var busy = false
+    @State private var manage = false
+    @State private var successOffer: RevenueCatSandbox.Offer?
+    @State private var checks = SetupDetection.current()
+    @State private var opened: Date?
+    @State private var example = ""
+    @State private var pictures = false
+    @State private var checked = false
+    @State private var issue: String?
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.locale) private var locale
+
+    private func t(_ en: String, _ es: String) -> String {
+        locale.language.languageCode?.identifier == "es" ? es : en
+    }
+
+    private func complete() {
+        stage = .welcome
+        finish()
+    }
+
+    private func enter(_ restoring: Bool) {
+        restore = restoring
+        checked = false
+        session = LiveSession.current()
+        stage = session == nil ? .signIn : .plans
+    }
+
+    var body: some View {
+        Group {
+            switch stage {
+            case .welcome: welcome
+            case .practice:
+                PlansPractice(plans: { enter(false) }, setup: { stage = .keyboard }, restore: { enter(true) })
+            case .signIn:
+                FirstSignIn(checks: checks, agreement: nil) {
+                    session = LiveSession.current()
+                    stage = session == nil ? .practice : .plans
+                }
+            case .plans: plans
+            case .keyboard, .verify: keyboard
+            case .consent:
+                VStack {
+                    Spacer()
+                    LiveHelpPrompt(accept: enable, decline: complete)
+                    if let issue { Text(issue).font(Quiet.caption) }
+                }
+            }
+        }
+        .font(Quiet.text).foregroundStyle(Quiet.ink).background(Quiet.paper.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .manageSubscriptionsSheet(isPresented: $manage)
+        .task(id: phase) {
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                let fresh = SetupDetection.current(fieldOpened: opened)
+                if checks != fresh { checks = fresh }
+                if stage == .verify && fresh.access && fresh.switched { proceed() }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+        }
+    }
+
+    private var welcome: some View {
+        FirstPage {
+            Spacer()
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 17).fill(Color(red: 0.11, green: 0.106, blue: 0.125))
+                Capsule().fill(.white).frame(width: 24, height: 15).offset(x: 13, y: 17)
+                Capsule().fill(Color(red: 0.37, green: 0.76, blue: 0.66)).frame(width: 24, height: 15).offset(x: 24, y: 29)
+            }.frame(width: 60, height: 60).accessibilityHidden(true).firstArrival()
+            (Text(t("Say it your way.\nIn ", "Dilo a tu manera.\nEn ")) +
+             Text(t("their", "su")).font(Tour.meaning(38)).foregroundColor(Quiet.teal) +
+             Text(t(" language.", " idioma.")))
+                .font(Quiet.sans(38, .semibold, relativeTo: .largeTitle)).tracking(-0.95)
+                .padding(.vertical, 20).firstArrival(0.3)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(t("Typing with NextBubble is free.", "Escribir con NextBubble es gratis."))
+                Text(t("Ongoing AI help needs NextBubble Pro.", "Para seguir usando la IA necesitas NextBubble Pro."))
+                Text(t("Try one reply first. No setup needed.", "Prueba una respuesta sin configurar nada.")).foregroundStyle(Quiet.muted)
+            }.font(Quiet.sans(17)).firstArrival(0.7)
+            Spacer(minLength: 30)
+            Button(t("Try a reply", "Probar una respuesta")) { stage = .practice }.buttonStyle(FirstButton()).firstArrival(1.1)
+            HStack {
+                Button(accountText("Restore purchases")) { enter(true) }.frame(minHeight: 44)
+                Spacer()
+                Button(t("Set up instead", "Configurar teclado")) { stage = .keyboard }.frame(minHeight: 44)
+            }.font(Quiet.sans(14)).foregroundStyle(Quiet.muted).buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder private var plans: some View {
+        if let current = session, current.pendingDeletion != true {
+            if !checked {
+                ProgressView().task { await refresh(current) }
+            } else if current.account.paid && !current.account.needsPlanRefresh() {
+                success(current.account)
+            } else if current.account.proRequired == true && issue == nil {
+                ScrollView {
+                    SandboxPlans(current: current, session: $session, busy: $busy, manage: $manage,
+                                 stale: current.account.needsPlanRefresh(), introduction: true,
+                                 restoreOnEntry: restore, onDecline: { stage = .practice },
+                                 onPurchased: { successOffer = $0 })
+                }.padding(22)
+            } else {
+                VStack(spacing: 18) {
+                    Text(issue ?? t("Check your plan in Account.", "Consulta tu plan en Cuenta."))
+                    if issue != nil { Button(accountText("Try again")) { checked = false } }
+                    Button(t("Set up the keyboard", "Configurar teclado")) { stage = .keyboard }.buttonStyle(FirstButton())
+                }.padding(24)
+            }
+        } else {
+            Button(accountText("Not now")) { stage = .practice }
+        }
+    }
+
+    private func refresh(_ current: LiveSession) async {
+        issue = nil
+        do { session = try await StoreAccess.refresh(current) }
+        catch { issue = error.localizedDescription }
+        if !Task.isCancelled { checked = true }
+    }
+
+    private func terms(_ plan: LivePlan) -> String {
+        let date = plan.expiresAt.formatted(date: .abbreviated, time: .omitted)
+        if plan.renews == false { return t("Ends \(date). It won’t renew.", "Finaliza el \(date). No se renovará.") }
+        if plan.period == .grace { return accountText("Payment issue. Grace period ends %@.", date) }
+        if plan.period == .trial {
+            if let offer = successOffer, plan.renews == true, offer.plan == (plan.plan == .annual ? .annual : .monthly) {
+                let rate = plan.plan == .annual ? t("a year", "al año") : t("a month", "al mes")
+                return t("Free until \(date). Then Apple charges \(offer.localizedPrice) \(rate). Cancel at least 24 hours before the trial ends to avoid a charge.",
+                         "Gratis hasta el \(date). Después Apple cobra \(offer.localizedPrice) \(rate). Cancela al menos 24 horas antes de que termine la prueba para evitar el cobro.")
+            }
+            return accountText("Trial ends %@", date)
+        }
+        return accountText(plan.renews == true ? "Renews %@" : "Current period ends %@", date)
+    }
+
+    private func success(_ account: LiveAccount) -> some View {
+        FirstPage {
+            Image(systemName: "checkmark").font(.title2.bold()).foregroundStyle(Quiet.deep)
+                .frame(width: 64, height: 64).background(Quiet.mint, in: Circle()).padding(.top, 40).firstArrival()
+            Text(t("Pro is on.", "Pro está activo.")).font(Quiet.title).padding(.vertical, 18)
+            if let plan = account.revenueCat { Text(terms(plan)) }
+            VStack(alignment: .leading, spacing: 12) {
+                Text(accountText("Each day")).font(Quiet.label)
+                limit(accountText("Language previews"), account.plus.translation)
+                limit(t("Sets of reply ideas", "Grupos de respuestas"), account.plus.reply)
+                limit(accountText("Second opinions"), account.plus.guidance)
+            }.padding(16).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20)).padding(.top, 20)
+            Spacer(minLength: 26)
+            Button(t("Next: add the keyboard", "Siguiente: añadir el teclado")) { stage = .keyboard }.buttonStyle(FirstButton())
+            management
+        }
+    }
+
+    private func limit(_ title: String, _ value: Int) -> some View {
+        HStack { Text(title); Spacer(); Text(value.formatted()).bold().foregroundStyle(Quiet.deep) }
+    }
+
+    private var management: some View {
+        Button(accountText("Manage subscription")) { manage = true }
+            .font(Quiet.label).frame(maxWidth: .infinity, minHeight: 44)
+    }
+
+    private func proceed() {
+        if let live = LiveSession.current(), live.account.paid, !live.account.needsPlanRefresh(),
+           !live.consent, live.pendingDeletion != true {
+            session = live
+            stage = .consent
+        } else { complete() }
+    }
+
+    private func enable() {
+        do {
+            guard let session, let owner = checks.owner, owner.hasLogin,
+                  let active = try? StoreAccess.current(session), active.account.paid,
+                  !active.account.needsPlanRefresh(), active.pendingDeletion != true,
+                  try Vault.captureContext() == owner else { throw TranslateIssue(LiveService.signIn) }
+            try LiveHelpChoice.save(true, for: owner)
+            complete()
+        } catch { issue = error.localizedDescription }
+    }
+
+    private var keyboard: some View {
+        FirstPage {
+            VStack(alignment: .leading, spacing: 16) {
+                if stage == .verify {
+                    Text(t("Try the keyboard.", "Prueba el teclado.")).font(Quiet.title)
+                    Text(t("Tap here, then hold 🌐 and choose NextBubble.", "Toca aquí, mantén pulsado 🌐 y elige NextBubble."))
+                    TextField(t("Try typing", "Prueba a escribir"), text: $example)
+                        .padding().background(Quiet.card, in: RoundedRectangle(cornerRadius: 16))
+                        .background(SetupKeyboardAccess()).onAppear { opened = Date() }
+                    Text(t("Can’t see it? Check both switches.", "¿No aparece? Comprueba los dos ajustes."))
+                        .font(Quiet.label).padding(14).background(Quiet.amber, in: RoundedRectangle(cornerRadius: 14))
+                } else {
+                    Text("Add the keyboard.").font(Quiet.title)
+                    Text(t("One visit to Settings. Turn on both.", "En Ajustes, activa las dos opciones."))
+                }
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(t("1   NextBubble in Keyboards", "1   NextBubble en Teclados"))
+                    Text(t("2   Allow Full Access", "2   Permitir acceso total"))
+                }.font(Quiet.headline).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+                Text(t("Full Access lets the keyboard paste and reach AI help.", "El acceso total permite pegar texto y usar la IA."))
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                Button("Open Settings") {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    example = ""
+                    stage = .verify
+                    UIApplication.shared.open(url)
+                }.buttonStyle(FirstButton())
+                if stage == .verify {
+                    Button(t("Show me with pictures", "Ver instrucciones con imágenes")) { pictures.toggle() }
+                        .buttonStyle(FirstButton(secondary: true, height: 48, size: 16))
+                    if pictures {
+                        SwitchExample(label: "NextBubble", delay: 0)
+                        SwitchExample(label: "Allow Full Access", delay: 0.4)
+                    }
+                }
+                if let account = session?.account, let plan = account.revenueCat, !account.needsPlanRefresh() {
+                    VStack(alignment: .leading) { Text(terms(plan)); management }
+                        .padding(14).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+                }
+                Button(t("Finish later", "Terminar más tarde"), action: complete)
+                    .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(Quiet.muted)
+            }.padding(.top, 26)
+        }
+    }
+}
+#endif

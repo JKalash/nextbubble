@@ -8,7 +8,7 @@ Use RevenueCat for offerings, purchasing, restoring and subscription events. Kee
 
 ## Trial-only hypothesis · 17 December
 
-Compare requiring Pro for ongoing AI against a daily free allowance. Give both groups the same practice opportunity and the same verified offer terms. The proposed annual trial is 14 days for eligible users. Monthly starts paid. Returning users can have neither trial nor introductory price. Preserve ordinary typing, setup help, sign-out, deletion and restore even without an entitlement. The [design brief](claude-design-paywall.md) proposes testing the offer after one useful result, before asking for keyboard permissions. The current [QA switch](revenuecat-sandbox.md#optional-subscription-only-rehearsal) tests access and the Account offer only. It does not change the order of onboarding or activate a trial.
+Compare requiring Pro for ongoing AI against a daily free allowance. Give both groups the same practice opportunity and the same verified offer terms. Offer a 14-day introductory trial on both plans, redeemable once across the group. Verify eligibility on each package. Highlight annual savings against 12 monthly payments only when both current prices are comparable. Round down to the nearest whole percentage. Preserve ordinary typing, setup help, sign-out, deletion and restore even without an entitlement. The [design brief](claude-design-paywall.md) proposes testing the offer after one useful result, before asking for keyboard permissions. The current [QA switch](revenuecat-sandbox.md#optional-subscription-only-rehearsal) tests access and the Account offer only. It does not change the order of onboarding or activate a trial.
 
 Decide using day-60 net proceeds less variable service costs per install. Keep a day-35 paid conversion read and compare setup completion, week-one repeat use, refunds, and support complaints about unintended charges. Include people who leave before checkout in the denominator. A high trial conversion rate among a small self-selected group can disguise lower overall revenue. Use comparable cohorts and storefronts. No text collection, new analytics opt-ins, or pricing changes are part of this rehearsal. Keep the free pilot intact while deciding.
 
@@ -25,7 +25,7 @@ Decide using day-60 net proceeds less variable service costs per install. Keep a
 | Plan | Proposed Spain price | Access |
 | --- | --- | --- |
 | Free | €0 | Daily 20 language previews, 5 sets of ideas and 1 second opinion. Keep voice learning optional and available. |
-| Pro monthly | €4.99 per month | Paid immediately. Higher daily limits. |
+| Pro monthly | €4.99 per month | Eligible accounts get two weeks free. Otherwise display the current full offer. Higher daily limits. |
 | Pro annual | €39.99 per year | Eligible accounts get two weeks free. Otherwise display the current full offer. Higher daily limits. |
 
 Keep both products at the same entitlement level in one group. No Family Sharing for the initial experiment. Use the current Pro defaults of 300 previews, 100 reply sets and 10 deeper reads as an initial ceiling. Measure usage before finalizing. One bilingual copy may use both a preview and a set of replies. Swiping the returned options costs nothing extra. Track the first constraint people hit and accidental consumption from auto-preview. The free **pilot** keeps its existing 40, 10 and 2. Never display “unlimited.”

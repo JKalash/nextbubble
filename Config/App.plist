@@ -72,6 +72,8 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
+	<key>NBTrialFirst</key>
+	<string>$(NEXTBUBBLE_TRIAL_FIRST)</string>
 	<key>NBPracticeHost</key>
 	<string>$(NEXTBUBBLE_PRACTICE_HOST)</string>
 	<key>NBSponsoredPractice</key>

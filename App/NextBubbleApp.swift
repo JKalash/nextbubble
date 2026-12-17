@@ -191,12 +191,22 @@ struct HomeView: View {
         pendingUntil = (try? ChatCaptureInbox.latest())?.capturedAt.addingTimeInterval(ChatCapture.lifetime)
     }
 
-    private var welcome: some View {
-        FirstRun(entry: .hello) {
-            seenDemo = true
-            setupActive = false
-            refresh()
+    @ViewBuilder private var welcome: some View {
+        #if NEXTBUBBLE_REVENUECAT
+        if PlansIntroduction.enabled {
+            PlansIntroduction(finish: finishWelcome)
+        } else {
+            FirstRun(entry: .hello, finish: finishWelcome)
         }
+        #else
+        FirstRun(entry: .hello, finish: finishWelcome)
+        #endif
+    }
+
+    private func finishWelcome() {
+        seenDemo = true
+        setupActive = false
+        refresh()
     }
 
     private var capturePage: some View {
