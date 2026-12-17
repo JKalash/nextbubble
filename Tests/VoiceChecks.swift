@@ -888,6 +888,19 @@ struct VoiceChecks {
     }
 
     static func practiceChecks() throws {
+        for language in ChatLanguage.allCases {
+            let lesson = PracticeDialogue.lesson(language)
+            check(lesson.language == language && lesson.lines.count == 4 && lesson.scene.unicodeScalars.count <= 160,
+                  "Practice opens and wraps up in \(language.rawValue)")
+            check(lesson.foreign.language == (language == .en ? .es : .en)
+                  && lesson.foreign.copyQuestion != lesson.copyQuestion && lesson.foreign.copyReply != lesson.copyReply,
+                  "Copy help inserts only the foreign reply for \(language.rawValue)")
+            check(lesson.affirmative(lesson.suggested.lowercased()) && !lesson.affirmative("no"),
+                  "Practice preserves a refusal in \(language.rawValue)")
+        }
+        let spanish = PracticeDialogue.lesson(.es)
+        check(spanish.affirmative("Sí") && !spanish.affirmative("y") && spanish.foreign.copyReply == "Yes, perfect. See you!",
+              "Spanish practice recognizes consent and inserts English only for the foreign chat")
         check(Rehearsal.reversesAbility("thanks, I can only stay briefly", "merci fik dal chwe"),
               "Reject the observed first-to-second-person flip in practice")
         check(!Rehearsal.reversesAbility("I can come later", "fiyye eje baaden") &&
