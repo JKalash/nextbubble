@@ -127,6 +127,8 @@ For an approved rehearsal only, give a separate process the QA database and bind
 
 Run `BILLING_PAIRED_BENCH=1 bash Service/check.sh` separately. The manual [Swift checks workflow](../.github/workflows/checks.yml) includes this run in the service job. The test issues 100 pairs per second for 100 seconds across two local workers, with up to 32 pairs in flight. All 10,000 synthetic accounts have stale verification. For 9,500, both tools still have a free use. For 250 only translation has one. The other 250 need Pro for both. The fixture uses one free use per tool to reach these boundaries quickly. The mix is a stress input, not a conversion estimate.
 
+For new paired runs, `scheduledToReadyP95ms` measures each complete pair from its planned arrival until both response bodies pass validation. It includes client queue time. `readyWithin2s` counts complete pairs meeting the two-second target out of all 10,000 scheduled arrivals. `partialPairs` received one usable response and `missingPairs` received neither. Compare both counts against actual database settlements. The separate covered and recheck timings start at dispatch and include unsuccessful responses. Earlier figures below use that older dispatch-based measurement.
+
 The same workload ran before and after the reservation change. Both runs used synthetic 100 ms customer reads, simulated model results and a shared disposable PostgreSQL database per run. Both measured 1 ms p95 dispatch lag. One incomplete pair can account for two deferred requests.
 
 | Service revision | Complete pairs | Deferred requests | Customer reads | New settled uses | Free pair p95 |

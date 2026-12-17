@@ -10,6 +10,37 @@ import {store} from './store.mjs'
 import {sandboxBilling} from './revenuecat.mjs'
 import {providerBudget,revenueCatProvider} from './revenuecat-provider.mjs'
 
+// A slow caller can queue for longer than the HTTP exchange. Keep that
+// time in the user-facing result. A fast refusal is never a usable pair.
+function pairedOutcomes(rows) {
+  const ready=[]
+  let partialPairs=0, missingPairs=0, readyWithin2s=0
+  for (const {due,finished,pair} of rows) {
+    if (pair.every(Boolean)) {
+      const elapsed=finished-due
+      ready.push(elapsed)
+      if (elapsed<=2000) readyWithin2s++
+    } else if (pair.some(Boolean)) partialPairs++
+    else missingPairs++
+  }
+  ready.sort((a,b)=>a-b)
+  return {served:ready.length,partialPairs,missingPairs,readyWithin2s,
+    scheduledToReadyP95ms:ready.length ? Math.round(ready[Math.ceil(ready.length*.95)-1]) : null}
+}
+
+test('paired latency includes queue time and excludes incomplete responses',()=>{
+  const rows=[
+    {due:0,finished:2000,pair:[true,true]},
+    {due:10,finished:2020,pair:[true,true]},
+    {due:20,finished:50,pair:[true,false]},
+    {due:30,finished:45,pair:[false,false]}
+  ]
+  assert.deepEqual(pairedOutcomes(rows),{
+    served:2,partialPairs:1,missingPairs:1,readyWithin2s:1,scheduledToReadyP95ms:2010
+  })
+  assert.equal(pairedOutcomes(rows.slice(2)).scheduledToReadyP95ms,null)
+})
+
 // Deliberate synchronization stress, not a forecast of the normal subscriber mix.
 // All accounts have one free use. Every second use requires fresh Plus access.
 const competing=process.env.BILLING_COMPETING_BENCH==='1'
@@ -137,7 +168,8 @@ if (mixed || process.env.BILLING_BENCH==='1') test(competing ? '10,000 paired ke
       assert.equal(current.rowCount,n-required.size)
     }
     const start=performance.now(), lag=[], coveredTimes=[], recheckTimes=[]
-    let served=0, deferred=0
+    const outcomes=[]
+    let deferred=0
     await batch(async i=>{
       // Start 100 pairs per second. Vary which worker gets the paid reply.
       const due=start+i*10
@@ -156,10 +188,11 @@ if (mixed || process.env.BILLING_BENCH==='1') test(competing ? '10,000 paired ke
         else assert.match((await res.json()).choices[0].message.content,/let me check/)
         return true
       }))
-      if (pair.every(Boolean)) served++
+      const finished=performance.now()
+      outcomes.push({due,finished,pair})
       deferred+=pair.filter(success=>!success).length
       const times=i%20 ? coveredTimes : recheckTimes
-      times.push(performance.now()-then)
+      times.push(finished-then)
     })
     await Promise.all(servers.map(server=>server.shutdown()))
     const percentile=values=>Math.round(values.sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1])
@@ -170,14 +203,19 @@ if (mixed || process.env.BILLING_BENCH==='1') test(competing ? '10,000 paired ke
           count(*) FILTER(WHERE kind='translation') AS translations
         FROM usage WHERE billable AND NOT pending AND request=ANY($1::uuid[]) GROUP BY account) pairs`,[sent])
     const {rows:[budget]}=await pool.query(`SELECT sum(requests)::int AS spent FROM daily_budget`)
+    const outcomesSummary=pairedOutcomes(outcomes)
     const requiredReads=[...required].filter(id=>checked.has(id)).length
-    console.log(JSON.stringify({phase:competing ? 'competing' : 'paired',requiredReads,rpm,parallel,served,deferred,providerCalls,catalogueCalls,
+    console.log(JSON.stringify({phase:competing ? 'competing' : 'paired',requiredReads,rpm,parallel,...outcomesSummary,deferred,providerCalls,catalogueCalls,
       modelCalls,seeded,...result,seconds:Math.round((performance.now()-start)/100)/10,
       dispatchP95ms:percentile(lag),coveredP95ms:percentile(coveredTimes),recheckP95ms:percentile(recheckTimes)}))
     assert.equal(sent.length,n*2)
     assert.equal(result.settled,modelCalls)
     assert.equal(budget.spent,modelCalls+seeded)
-    assert.equal(served,n)
+    assert.equal(outcomes.length,n)
+    assert.equal(outcomesSummary.partialPairs,result.incomplete)
+    assert.equal(outcomesSummary.missingPairs,n-result.owners)
+    assert.equal(outcomesSummary.partialPairs+2*outcomesSummary.missingPairs,deferred)
+    assert.equal(outcomesSummary.served,n)
     assert.equal(deferred,0)
     assert.equal(result.owners,n)
     assert.equal(result.incomplete,0)
