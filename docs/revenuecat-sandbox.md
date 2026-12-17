@@ -227,6 +227,8 @@ After the paired-request fix, a repeat at the simulated default served 10,000 cu
 
 Internal purchase QA only. Omit both flags by default. After separate approval of the [EU practice deployment](../Service/practice.md), use both `--sponsored-practice --practice-host <reviewed-EU-hostname>` for archive and validation. The app binds App Attest keys to that host. Only practice challenges and signed practice submissions use it. Sign-in, billing and ordinary assistance keep their original host. Never put a customer token on the practice requests.
 
+For the sponsored trial-first exercise, the note above the send button identifies OpenAI and asks for fictional details. Before starting the signed request, the app checks for visible text, the service limit of 400 Unicode scalars, and recognized private values such as codes, email addresses, phone numbers and web links. A flagged draft stays editable without spending the attempt. These heuristics can miss private details or flag ordinary numbers. Test with fictional data only. The offline exercise sends nothing.
+
 Review the two deployments independently, including separate databases, the same approved app identity and build, production App Attest, provider region and budget. A distinct hostname does not prove residency. Confirm the signed build on a device before claiming pre-sign-in help works. This option does not implement a one-result paywall or change the service practice quota.
 
 ## Purchase QA privacy notice addition · draft for review

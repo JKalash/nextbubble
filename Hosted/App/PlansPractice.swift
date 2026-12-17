@@ -35,6 +35,7 @@ struct PlansPractice: View {
     @State private var result: Rehearsal.Option?
     @State private var sample = false
     @State private var showingOffer = false
+    @State private var offerSettled = false
     @State private var details = false
     @FocusState private var focused: Bool
 
@@ -89,7 +90,10 @@ struct PlansPractice: View {
                             } else if result == nil && !waiting {
                                 composer
                             } else if showingOffer {
-                                offer.transition(reduced ? .identity : .move(edge: .bottom))
+                                // The slide exposes final accessibility coordinates before
+                                // the buttons arrive there. Keep focus on the result until settled.
+                                offer.accessibilityHidden(!offerSettled)
+                                    .transition(reduced ? .identity : .move(edge: .bottom))
                             }
                             Color.clear.frame(height: 1).id("end")
                         }.frame(minHeight: area.size.height)
@@ -110,6 +114,7 @@ struct PlansPractice: View {
                 draft = previous.draft
                 sample = previous.example
                 result = previous.option
+                offerSettled = true
                 showingOffer = true
             } else if used { showExample() }
         }
@@ -118,7 +123,11 @@ struct PlansPractice: View {
             guard result != nil, !showingOffer else { return }
             if !reduced { try? await Task.sleep(for: .seconds(1)) }
             guard !Task.isCancelled else { return }
-            withAnimation(animation) { showingOffer = true }
+            withAnimation(animation, completionCriteria: .removed) {
+                showingOffer = true
+            } completion: {
+                offerSettled = true
+            }
         }
     }
 
@@ -194,6 +203,26 @@ struct PlansPractice: View {
         }
     }
 
+    // Match the service's Unicode-scalar limit. Keep the whole draft editable
+    // and screen it before spending the single exercise or starting attestation.
+    private var draftWarning: String? {
+        guard sponsored else { return nil }
+        if draft.unicodeScalars.prefix(401).count > 400 {
+            return t("Shorten your reply to 400 characters.", "Acorta tu respuesta a 400 caracteres.",
+                     "Kürze deine Antwort auf 400 Zeichen.", "Limite ta réponse à 400 caractères.",
+                     "Riduci la risposta a 400 caratteri.", "Encurte a resposta para 400 caracteres.")
+        }
+        let plain = draft.precomposedStringWithCompatibilityMapping
+        let scan = String(plain.unicodeScalars.filter { $0.properties.generalCategory != .format })
+        guard ClipboardFilter.containsPrivateValue(scan) || VoiceLearning.scrub(scan) != scan else { return nil }
+        return t("Remove private details, links or codes to practise.",
+                 "Quita los datos privados, enlaces o códigos para practicar.",
+                 "Entferne private Angaben, Links oder Codes zum Üben.",
+                 "Retire les infos privées, les liens ou les codes pour continuer.",
+                 "Rimuovi dati privati, link o codici per esercitarti.",
+                 "Remova dados pessoais, links ou códigos para praticar.")
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(sponsored ? t("Reply in English, however you’d say it.", "Responde en español, a tu manera.",
@@ -218,18 +247,22 @@ struct PlansPractice: View {
                 }.accessibilityAddTraits(line == draft ? .isSelected : [])
             }
             Text(sponsored
-                 ? t("One free practice. Tap ↑ to send your reply once to our AI service for Spanish. NextBubble doesn’t save it.",
-                     "Una práctica gratis. Toca ↑ para enviar tu respuesta una vez a nuestra IA y traducirla al inglés. NextBubble no la guarda.",
-                    "Eine kostenlose Übung. Tippe auf ↑, um deine Antwort einmal zur Übersetzung ins Englische an unsere KI zu senden. NextBubble speichert sie nicht.",
-                    "Un essai gratuit. Touche ↑ pour envoyer ta réponse une seule fois à notre IA pour la traduire en anglais. NextBubble ne la conserve pas.",
-                    "Una prova gratuita. Tocca ↑ per inviare la risposta una sola volta alla nostra IA per tradurla in inglese. NextBubble non la salva.",
-                    "Um exercício grátis. Toque em ↑ para enviar sua resposta uma vez à nossa IA para tradução em inglês. O NextBubble não salva sua resposta.", in: primary)
+                 ? t("One free try. Tap ↑ to send this reply to OpenAI for translation. Use fictional details.",
+                     "Una prueba gratis. Toca ↑ para enviar tu respuesta a OpenAI y traducirla. Usa datos ficticios.",
+                     "Ein Versuch gratis. Tippe auf ↑, um deine Antwort zur Übersetzung an OpenAI zu senden. Nutze erfundene Angaben.",
+                     "Un essai gratuit. Touche ↑ pour envoyer ta réponse à OpenAI pour traduction. Utilise des détails fictifs.",
+                     "Una prova gratuita. Tocca ↑ per inviare la risposta a OpenAI per la traduzione. Usa dati inventati.",
+                     "Um teste grátis. Toque em ↑ para enviar a resposta à OpenAI para tradução. Use dados fictícios.")
                  : t("Offline example. Nothing is sent.", "Ejemplo sin conexión. No se envía nada.",
                     "Offline-Beispiel. Es wird nichts gesendet.",
                     "Exemple hors ligne. Rien n’est envoyé.",
                     "Esempio offline. Non viene inviato nulla.",
                     "Exemplo offline. Nada é enviado."))
                 .font(Quiet.sans(12.5)).foregroundStyle(Quiet.muted)
+            if let warning = draftWarning {
+                Text(warning).font(Quiet.caption).foregroundStyle(Quiet.clay)
+                    .accessibilityIdentifier("plans.practice.warning")
+            }
             HStack(spacing: 8) {
                 Group {
                     if sponsored {
@@ -239,7 +272,7 @@ struct PlansPractice: View {
                     "La tua risposta",
                     "Sua resposta"), text: $draft, axis: .vertical)
                             .accessibilityIdentifier("plans.practice.reply")
-                            .focused($focused).lineLimit(1...4).onChange(of: draft) { draft = String(draft.prefix(400)) }
+                            .focused($focused).lineLimit(1...4).onChange(of: draft) { if draft.isEmpty { usedPreset = false } }
                     } else {
                         Text(draft.isEmpty ? t("Your reply", "Tu respuesta",
                     "Deine Antwort",
@@ -250,7 +283,7 @@ struct PlansPractice: View {
                 }.padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
                 Button {
-                    guard !used, let composerOwner,
+                    guard !used, draft.hasVisibleText, draftWarning == nil, let composerOwner,
                           composerOwner == (try? Vault.captureContext()) else { return }
                     focused = false
                     used = true
@@ -258,7 +291,7 @@ struct PlansPractice: View {
                 } label: {
                     Image(systemName: "arrow.up").font(.headline).frame(width: 44, height: 44)
                         .foregroundStyle(Quiet.onTeal).background(Quiet.teal, in: Circle())
-                }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.disabled(!draft.hasVisibleText || draftWarning != nil)
                     .accessibilityLabel(t("Write it in Spanish", "Escribir en inglés",
                     "Auf Englisch schreiben",
                     "Écrire en anglais",
@@ -309,7 +342,7 @@ struct PlansPractice: View {
         guard !started else { return }
         started = true
         defer { if result == nil { failed = true; waiting = false } }
-        guard sponsored, Rehearsal.Route.current() == .sponsored,
+        guard sponsored, draftWarning == nil, draft.hasVisibleText, Rehearsal.Route.current() == .sponsored,
               let author = composerOwner, author == (try? Vault.captureContext()) else { return }
         let options = try? await Rehearsal.generate(.translate, scene: "Dinner invitation from a friend",
             language: target, base: primary,

@@ -160,6 +160,24 @@ import XCTest
         tap("Write it in Spanish")
     }
 
+    func testPracticeBlocksCodeUntilEditedWithoutSpendingTheTry() {
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        launchPractice(active: true)
+        let field = app.descendants(matching: .any)["plans.practice.reply"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("maybe later 123456")
+        let warning = app.staticTexts["plans.practice.warning"]
+        XCTAssertTrue(warning.waitForExistence(timeout: 4))
+        let send = app.buttons["Write it in Spanish"]
+        XCTAssertFalse(send.isEnabled)
+        XCTAssertTrue((field.value as? String)?.contains("123456") == true)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7))
+        XCTAssertFalse(warning.exists)
+        tap("Write it in Spanish")
+        XCTAssertTrue(label("igual luego").waitForExistence(timeout: 8))
+    }
+
     func testPracticeLimitPreservesDraftUntilChoosingExample() {
         app.launchEnvironment["PRACTICE_LIMIT"] = "1"
         writePracticeReply()
