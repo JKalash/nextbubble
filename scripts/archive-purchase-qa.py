@@ -129,7 +129,7 @@ def main(argv=None):
         ipas = list(export.glob("*.ipa"))
         require(len(ipas) == 1, "Expected exactly one exported IPA")
         ipa = ipas[0]
-        if a.external_beta:
+        if a.external_beta or not a.free_pilot:
             require(ipa.is_file() and not ipa.is_symlink() and ipa.resolve().parent == export,
                     "Expected a regular IPA in the export directory")
             digest = hashlib.sha256(ipa.read_bytes()).hexdigest()
@@ -143,17 +143,27 @@ def main(argv=None):
                 *expected, *(["--sponsored-practice"] if a.sponsored_practice else []))
         else:
             run(src, sys.executable, "scripts/check-purchase-qa.py", str(apps[0]), "--signed",
-                *expected, *(["--sponsored-practice", "--practice-host", a.practice_host] if a.practice_host else []),
+                *expected, *(["--trial-first"] if a.trial_first else []),
+                *(["--sponsored-practice", "--practice-host", a.practice_host] if a.practice_host else []),
                 "--monthly-sku", a.monthly_sku, "--annual-sku", a.annual_sku,
                 "--sdk-key-sha256", hashlib.sha256(key.encode()).hexdigest())
-        if a.external_beta:
-            require(hashlib.sha256(ipa.read_bytes()).hexdigest() == digest, "IPA changed during verification")
-            receipt = dict(channel="external-beta", team=a.team, bundle_id=BUNDLE, build=a.build,
-                           revision=a.revision, service_host=a.service_host, privacy_url=a.privacy_url,
+        if a.external_beta or not a.free_pilot:
+            require(ipa.is_file() and not ipa.is_symlink() and ipa.resolve().parent == export
+                    and hashlib.sha256(ipa.read_bytes()).hexdigest() == digest, "IPA changed during verification")
+            receipt = dict(channel="external-beta" if a.external_beta else "internal-purchase-qa",
+                           team=a.team, bundle_id=BUNDLE, build=a.build, revision=a.revision,
+                           service_host=a.service_host, privacy_url=a.privacy_url,
                            ipa=str(ipa.relative_to(out)), sha256=digest)
-            with (out / "verified.json").open("x", encoding="utf-8") as file:
+            if not a.free_pilot:
+                receipt.update(monthly_sku=a.monthly_sku, annual_sku=a.annual_sku,
+                               trial_first=a.trial_first, practice_host=a.practice_host,
+                               sdk_key_sha256=hashlib.sha256(key.encode()).hexdigest())
+            # Keep internal purchase exports outside the free beta upload path.
+            name = "verified.json" if a.external_beta else "purchase-qa.json"
+            with (out / name).open("x", encoding="utf-8") as file:
                 json.dump(receipt, file, indent=2)
                 file.write("\n")
+        if a.external_beta:
             print("Verified local external beta export", ipa)
         else:
             print("Verified local internal-only hosted export", ipa)

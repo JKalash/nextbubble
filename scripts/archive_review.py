@@ -50,7 +50,7 @@ def signed_entitlements(bundle):
 
 
 def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, privacy_url=None,
-             revision=None, build=None, sponsored_practice=False, *, purchase=False, practice_host=None):
+             revision=None, build=None, sponsored_practice=False, *, purchase=False, practice_host=None, trial_first=False):
     issues = []
     def require(ok, what):
         if not ok:
@@ -72,6 +72,13 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
         require(purchase and not fixture and sponsored_practice and valid_practice_host(practice_host, service_host),
                 "Expected a distinct reviewed practice host for signed purchase QA only")
     main = plist(app)
+    # A missing flag skips the offer even on a correctly signed subscription build.
+    if purchase:
+        require(main.get("NBTrialFirst") == ("YES" if trial_first else "NO"),
+                "Unexpected purchase onboarding mode")
+    else:
+        require(not trial_first and main.get("NBTrialFirst", "") in ("", "NO"),
+                "Free pilot cannot enable trial-first onboarding")
     require(main.get("NBPracticeHost", "") == (practice_host or ""), "Unexpected practice hostname")
     identity = main.get("CFBundleIdentifier", "")
     require(identity, "Missing app identifier")

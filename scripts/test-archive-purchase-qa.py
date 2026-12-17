@@ -107,6 +107,8 @@ class ArchiveChecks(unittest.TestCase):
         elif args[0] == "ditto":
             (cwd / "Unpacked/Payload/NextBubble.app").mkdir(parents=True)
         elif "--signed" in args:
+            if self.failure == "changed":
+                (self.out / "Export/Qa.ipa").write_bytes(b"modified")
             self.assertEqual(args[1], "scripts/check-purchase-qa.py")
             self.assertEqual(Path(args[2]), cwd / "Unpacked/Payload/NextBubble.app")
             self.assertEqual(args[-1], hashlib.sha256(key.encode()).hexdigest())
@@ -211,7 +213,28 @@ class ArchiveChecks(unittest.TestCase):
         with patch("builtins.print"):
             self.invoke()
         self.assertIn("--signed", self.calls[-1])
-        self.assertEqual(list(self.out.iterdir()), [self.out / "Export"])
+        self.assertEqual(set(self.out.iterdir()), {self.out / "Export", self.out / "purchase-qa.json"})
+        self.assertFalse(json.loads((self.out / "purchase-qa.json").read_text())["trial_first"])
+
+    def test_internal_trial_receipt_matches_inspected_build(self):
+        with patch("builtins.print"):
+            main(["--trial-first"] + [v for k, value in self.flags.items() for v in ("--"+k.replace("_","-"), value)])
+        self.assertIn("--trial-first", self.calls[-1])
+        self.assertTrue(any("NEXTBUBBLE_TRIAL_FIRST=YES" in c for c in self.calls))
+        raw = (self.out / "purchase-qa.json").read_text()
+        self.assertNotIn(key, raw)
+        receipt = json.loads(raw)
+        self.assertEqual(receipt["channel"], "internal-purchase-qa")
+        self.assertTrue(receipt["trial_first"])
+        self.assertEqual(receipt["revision"], sha)
+        self.assertEqual(receipt["sha256"], hashlib.sha256((self.out / receipt["ipa"]).read_bytes()).hexdigest())
+        self.assertFalse((self.out / "verified.json").exists())
+
+    def test_internal_ipa_replaced_during_validation(self):
+        self.failure = "changed"
+        with self.assertRaisesRegex(SystemExit, "IPA changed"):
+            self.invoke()
+        self.assertFalse((self.out / "purchase-qa.json").exists())
 
     def test_invalid_key_revision_sku_or_existing_output_never_archives(self):
         for bad in ["test_" + "Z"*24, "sk_" + "Z"*24, "appl_synthetic"]:

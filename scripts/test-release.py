@@ -91,7 +91,7 @@ class ArchiveTests(unittest.TestCase):
         check = inspect.__globals__["validate"]
         key = "appl_" + "Z" * 24
         signed = SimpleNamespace(team=team, revision=revision, build="3", service_host=host,
-            practice_host=None, sponsored_practice=False,
+            practice_host=None, sponsored_practice=False, trial_first=False,
             privacy_url="https://privacy.nextbubble.internal/policy", monthly_sku="app.month",
             annual_sku="app.year", sdk_key_sha256=hashlib.sha256(key.encode()).hexdigest())
         identity = "com.jkalash.nextbubble"
@@ -110,13 +110,25 @@ class ArchiveTests(unittest.TestCase):
                         DTPlatformName="iphoneos", CFBundleSupportedPlatforms=["iPhoneOS"])
             ent.update({"application-identifier":team+"."+identifier, "keychain-access-groups":[shared]})
             if bundle == self.app:
-                info.update(NBRevenueCatPublicKey=key, NBRevenueCatMonthlySKU="app.month", NBRevenueCatAnnualSKU="app.year")
+                info.update(NBTrialFirst="NO", NBRevenueCatPublicKey=key, NBRevenueCatMonthlySKU="app.month", NBRevenueCatAnnualSKU="app.year")
                 ent["com.apple.developer.devicecheck.appattest-environment"] = "production"
             path.write_bytes(plistlib.dumps(info))
         with patch.dict(check.__globals__, signed_entitlements=self.signatures.__getitem__):
             inspect(self.app, signed)
             info = self.app / "Info.plist"
             original_info = info.read_bytes()
+            trial = {**plistlib.loads(original_info), "NBTrialFirst": "YES"}
+            with patch.object(signed, "trial_first", True):
+                with self.assertRaisesRegex(SystemExit, "onboarding mode"):
+                    inspect(self.app, signed)
+                info.write_bytes(plistlib.dumps(trial))
+                inspect(self.app, signed)
+            with self.assertRaisesRegex(SystemExit, "onboarding mode"):
+                inspect(self.app, signed)
+            del trial["NBTrialFirst"]
+            info.write_bytes(plistlib.dumps(trial))
+            with self.assertRaisesRegex(SystemExit, "onboarding mode"):
+                inspect(self.app, signed)
             practice = "practice.nextbubble.internal"
             info.write_bytes(plistlib.dumps({**plistlib.loads(original_info), "NBPracticeHost": practice,
                                               "NBSponsoredPractice": "YES"}))
@@ -209,6 +221,11 @@ class ArchiveTests(unittest.TestCase):
         fields["NBSponsoredPractice"] = "unexpected"
         path.write_bytes(plistlib.dumps(fields))
         self.assertIn("Unexpected sponsorship flag", self.check())
+
+    def test_free_export_rejects_trial_first(self):
+        path = self.app / "Info.plist"
+        path.write_bytes(plistlib.dumps({**plistlib.loads(path.read_bytes()), "NBTrialFirst":"YES"}))
+        self.assertIn("Free pilot cannot enable trial-first onboarding", self.check())
 
     def test_free_and_unsigned_exports_reject_a_separate_practice_host(self):
         path = self.app / "Info.plist"

@@ -46,7 +46,7 @@ def inspect(app, signed=None):
         problems = validate(app, team=signed.team, service_host=signed.service_host, bundle_id=base,
                             privacy_url=signed.privacy_url, revision=signed.revision, build=signed.build,
                             purchase=True, sponsored_practice=signed.sponsored_practice,
-                            practice_host=signed.practice_host)
+                            practice_host=signed.practice_host, trial_first=signed.trial_first)
         require(not problems, "Export checks failed\n" + "\n".join(problems))
         skus = (signed.monthly_sku, signed.annual_sku)
         require(len(set(skus)) == 2 and all(re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", sku)
@@ -107,11 +107,14 @@ if __name__ == "__main__":
     modes.add_argument("--fixture", action="store_true", help="Unsigned simulator with synthetic settings")
     modes.add_argument("--signed", action="store_true", help="Inspect the exported, signed iPhone app")
     parser.add_argument("--sponsored-practice", action="store_true")
+    parser.add_argument("--trial-first", action="store_true", help="Expect trial-first onboarding in the signed app")
     parser.add_argument("--practice-host", help="Reviewed EU practice host, separate from the billing service")
     options = ("team", "service-host", "privacy-url", "build", "revision", "monthly-sku", "annual-sku", "sdk-key-sha256")
     for option in options:
         parser.add_argument("--" + option)
     args = parser.parse_args()
+    if args.trial_first and not args.signed:
+        parser.error("--trial-first requires a signed export")
     if args.sponsored_practice != (args.practice_host is not None) or (args.sponsored_practice and not args.signed):
         parser.error("Use --practice-host and --sponsored-practice together in signed purchase QA only")
     for option in options:
