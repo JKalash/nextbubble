@@ -1,6 +1,6 @@
 # NextBubble purchase QA
 
-Local development only. Sales remain disabled. The [offer proposal](subscriptions.md) is a hypothesis. The companion controls are temporary for testing. Claude Design owns the visual exploration.
+Internal testing only. An isolated Frankfurt sandbox is deployed. Sales remain disabled. The [offer proposal](subscriptions.md) is a hypothesis. The companion controls are temporary for testing. Claude Design owns the visual exploration.
 
 ## Upgrading an existing sandbox
 
@@ -94,6 +94,8 @@ python3 -I scripts/archive-purchase-qa.py --trial-first \
 ```
 
 The helper requests a local internal-only TestFlight export, then checks the IPA’s app and both extensions. It checks signatures, identity, shared Keychain, host, price-independent product mapping, SDK key fingerprint, privacy declarations and absence of inherited telemetry settings. It never requests provisioning updates or uploads. Treat any output from a failed run as unverified. A passing export still requires a separate distribution decision and [device checks](onboarding-device-check.md). Keep real sales off.
+
+From `208c59f`, the inspector also checks the signed companion’s `NBTrialFirst` against the requested mode. Include `--trial-first` when manually rechecking that variant with `check-purchase-qa.py --signed`. A successful purchase export writes `purchase-qa.json` alongside the Export directory. Match its `internal-purchase-qa` channel, build, revision, host, practice host, trial mode, products and IPA SHA-256 to the planned test before installation or distribution. It contains the public SDK key fingerprint only. Keep the external free beta’s `verified.json` separate. Neither record proves a successful transaction.
 
 ## Isolated configuration after approval
 

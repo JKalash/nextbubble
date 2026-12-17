@@ -1,6 +1,6 @@
 # NextBubble release review · 17 December 2026
 
-**Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
+**The free beta and the internal purchase rehearsal are separate.** Build 297 was submitted to TestFlight for beta review. The Frankfurt purchase service is deployed. Live sales remain off and the paid release is blocked pending provider, device, privacy and capacity checks.
 
 ## External beta 297 · e3d59f1
 
@@ -11,6 +11,12 @@ The external beta export enables NEXTBUBBLE_BETA_PREVIEW. Testers see the Spain 
 Signed IPA SHA-256 `d999e68bffbc1382ec0c503cab14071d371e2f9160224f74887d4f2faf426d49` matched the local receipt. Device install and launch reported 1.0 (297). Both simulator billing isolation checks passed after setting synthetic product IDs and the HTTPS privacy URL on the paired fixtures. The free app and the purchase app each rejected the opposite configuration. Twelve archive checks passed. These checks do not prove Apple sign-in, a storefront transaction, or distribution.
 
 ### Local changes after 297
+
+At `208c59f` the internal export checks the trial-first flag and writes a separate [purchase verification record](revenuecat-sandbox.md#local-internal-export-after-signing-approval). Passed 14 simulated archive tests, 22 bundle tests and both directions of billing isolation on the unsigned fixtures. The existing 297 IPA still matched its SHA-256, with trial-first off and no RevenueCat public key. Its distribution summary identified cloud-managed signing. The local Keychain showed two Apple Development identities, so local identity counts alone do not establish distribution signing availability.
+
+At `b0e6bdf` first sign-in shows a longer wait message after four seconds. With an eight-second simulator delay the original challenge completed once, Later remained available and the Apple sign-in control replaced the message. The six-language source check passed.
+
+A separate read-only check on 17 December returned HTTP 200 from the purchase service’s `/ready` after 13.35 seconds. This single sample measures readiness only. The configured privacy URL still omitted RevenueCat and purchase handling. Review the [draft notice](revenuecat-sandbox.md#purchase-qa-privacy-notice-addition--draft-for-review) against actual processing before distributing the purchase candidate. The signed purchase build, real Apple subscription, webhook delivery and deletion remain unverified.
 
 At `4c7113a` the TestFlight preview and purchase offer have English, Spanish, German, French, Italian and Portuguese copy. The trial formatter uses the verified zero quote and the recurring storefront price. For immediate subscriptions it shows the next renewal date and subsequent frequency, including shorter months. The offline adapter suite passed 221 checks, including six locales, trial eligibility, a missing upfront quote, January 31 and February 29. An unsigned beta preview built with stamp 298 passed localization and free build checks. The new free fixture and the previous unsigned purchase fixture each rejected the opposite configuration.
 
