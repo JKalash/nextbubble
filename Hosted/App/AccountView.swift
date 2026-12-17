@@ -53,12 +53,14 @@ private extension LiveAccount {
         #if NEXTBUBBLE_SALES
         false
         #else
-        pilotEligible == true && !paid && productID == nil && appAccountToken == nil
+        !requiresPro && pilotEligible == true && !paid && productID == nil && appAccountToken == nil
         #endif
     }
 
     var pilotEnd: Date? { isFreePilot ? testerUntil : nil }
-    var allowanceDeadline: Date { min(reset, pilotEnd ?? .distantFuture, planDeadline ?? .distantFuture) }
+    var allowanceDeadline: Date {
+        requiresPro ? expires : min(reset, pilotEnd ?? .distantFuture, planDeadline ?? .distantFuture)
+    }
 
     private func isPending(_ kind: AllowanceKind) -> Bool {
         remaining[keyPath: kind.count] == 0 && (held?[keyPath: kind.count] ?? 0) > 0
@@ -66,7 +68,16 @@ private extension LiveAccount {
 
     var pendingAllowance: AllowanceKind? { AllowanceKind.allCases.first(where: isPending) }
 
-    var allowanceNotice: (title: String, detail: String)? {
+    func allowanceNotice(checkoutPending: Bool) -> (title: String, detail: String)? {
+        // Trial-only accounts don't gain AI access at the daily reset.
+        if requiresPro {
+            if checkoutPending || billingVerificationPending == true || needsPlanRefresh() {
+                return (accountText("Check your subscription before trying again."),
+                        accountText("You can keep typing while you wait."))
+            }
+            return (accountText("Try NextBubble Pro"),
+                    accountText("Keep using AI after practice with Pro. You can always type without a subscription."))
+        }
         guard reset > Date(), (pilotEnd ?? .distantFuture) > Date(), !needsPlanRefresh() else { return nil }
         if billingVerificationPending == true {
             return (accountText("Check your allowance"), accountText("Free limits apply until access is verified."))
@@ -90,12 +101,13 @@ struct AllowanceNotice: View {
     @State private var invited: Vault.CaptureContext?
     #endif
     @State private var balance: LiveAccount?
+    @State private var checkoutPending = false
     @Environment(\.scenePhase) private var phase
 
     @ViewBuilder private var standardNotice: some View {
-        if let notice = balance?.allowanceNotice {
-            NavigationLink(value: CompanionRoute.connection) {
-                CompanionRow(notice.title, icon:"clock", detail:notice.detail)
+        if let balance, let notice = balance.allowanceNotice(checkoutPending: checkoutPending) {
+            NavigationLink(value: balance.requiresPro ? CompanionRoute.account : .connection) {
+                CompanionRow(notice.title, icon: balance.requiresPro ? "person.crop.circle" : "clock", detail: notice.detail)
             }.buttonStyle(.plain)
                 .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
         } else { Color.clear.frame(height: 0).accessibilityHidden(true) }
@@ -104,7 +116,7 @@ struct AllowanceNotice: View {
     var body: some View {
         Group {
             #if NEXTBUBBLE_REVENUECAT
-            if let balance, let invited, invited == invitationOwner, phase == .active {
+            if let balance, !balance.requiresPro, let invited, invited == invitationOwner, phase == .active {
                 ProInvitation(account: balance, later: { self.invited = nil })
             } else { standardNotice }
             #else
@@ -151,6 +163,11 @@ struct AllowanceNotice: View {
                 }
                 balance = refreshed.account
                 #if NEXTBUBBLE_REVENUECAT
+                if refreshed.account.requiresPro {
+                    // A local Apple approval can still be outstanding after a clean server check.
+                    checkoutPending = (try? RevenueCatSandbox.Checkout.status(refreshed)) != .ready
+                    return
+                }
                 if let invitationOwner, ProInvitation.claim(refreshed, owner: invitationOwner) {
                     invited = invitationOwner
                 }
@@ -399,14 +416,18 @@ struct AccountView: View {
         let settingUp = setupChoice != nil || offerAll
         if settingUp { sharing(current) }
         #if NEXTBUBBLE_REVENUECAT
-        if plansFirst { plans(current) }
+        // Keep the plan view mounted through approval and the first verified paid refresh.
+        let showPlansFirst = plansFirst || current.account.proRequired == true
+        if showPlansFirst { plans(current) }
         #endif
-        allowance(current.account).disabled(busy)
+        if !current.account.requiresPro {
+            allowance(current.account).disabled(busy)
+        }
         if !settingUp { sharing(current) }
         #if NEXTBUBBLE_SALES
         if current.account.productID != nil || current.account.paid { subscription(current).disabled(busy) }
         #elseif NEXTBUBBLE_REVENUECAT
-        if !plansFirst { plans(current) }
+        if !showPlansFirst { plans(current) }
         #endif
     }
 
