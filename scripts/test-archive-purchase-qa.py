@@ -75,6 +75,7 @@ class ArchiveChecks(unittest.TestCase):
             self.assertIn("NEXTBUBBLE_PRACTICE_HOST=" + self.practice_host, args)
             self.assertFalse(any("NEXTBUBBLE_RC_" in arg or key in arg for arg in args))
         elif "scripts/check-release.py" in args and self.free:
+            self.assertEqual("--external-beta" in args, self.external)
             self.assertIn("--bundle-id", args)
             self.assertIn("com.jkalash.nextbubble", args)
             self.assertIn(sha, args)

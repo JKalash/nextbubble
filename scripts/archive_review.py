@@ -50,7 +50,7 @@ def signed_entitlements(bundle):
 
 
 def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, privacy_url=None,
-             revision=None, build=None, sponsored_practice=False, *, purchase=False, practice_host=None, trial_first=False):
+             revision=None, build=None, sponsored_practice=False, *, purchase=False, practice_host=None, trial_first=False, external_beta=False):
     issues = []
     def require(ok, what):
         if not ok:
@@ -63,6 +63,8 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
             issues.append(f"{bundle.name} missing or invalid {name}")
             return {}
 
+    require(not external_beta or not (purchase or sponsored_practice),
+            "External beta requires the free unsponsored pilot")
     if purchase:
         require(not fixture, "Purchase export requires separate signing checks")
         require(sponsored_practice == (practice_host is not None),
@@ -172,6 +174,13 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
         exe = item / fields.get("CFBundleExecutable","")
         if exe.is_file() and exe.parent == item and not exe.is_symlink():
             binary = exe.read_bytes()
+            # Verify the actual account entry and free exit, independent of
+            # language. A compiler flag alone does not prove they shipped.
+            preview = (b"account.betaPlans", b"beta.continueFree")
+            if external_beta and item == app:
+                require(all(key in binary for key in preview), "Missing free TestFlight preview controls")
+            elif item != app or not fixture:
+                require(not any(key in binary for key in preview), "Unexpected free TestFlight preview controls")
             markers = (b"LAB_SCENARIO", b"org.nextbubble.keyboard-lab", b"synthetic.invalid", b"OpenAI API key",
                        b"Connect OpenAI", b"platform.openai.com/api-keys", b"API credit", b"Add API key",
                        b"ACCOUNT_FIXTURE_HOST", b"Simulate sign-in",

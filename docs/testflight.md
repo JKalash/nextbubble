@@ -31,6 +31,8 @@ This lane pins the service and privacy URL from the verified 297 receipt (`nextb
 
 Review `build/TestFlight/299/verified.json` against the intended revision, channel `external-beta`, host and SHA-256 of the referenced IPA before requesting upload approval. The export does not upload, assign testers or replace a build in review. The separate `purchase_qa` lane produces an internal-only artifact under `build/PurchaseQA`.
 
+For a second inspection of an unpacked external build, pass `--external-beta` to `scripts/check-release.py` alongside the signed distribution arguments. Without this flag the signed inspector expects an internal free pilot. It checks for the external preview’s account entry and free exit in the companion executable and rejects them in either extension. These checks cover packaging. Use the [phone walkthrough](onboarding-device-check.md#external-beta-297-and-later) to verify presentation and dismissal.
+
 ## Internal hosted export
 
 Use the approved Apple team and the private service’s hostname and public privacy notice. Set `DEVELOPMENT_TEAM`, `NEXTBUBBLE_SERVICE_HOST`, `NEXTBUBBLE_PRIVACY_URL` and `NEXTBUBBLE_SOURCE_REVISION` (the reviewed full HEAD revision). Run `bash scripts/testflight.sh archive <unused-build-number>` for a local signed internal-only export. This does not enable purchases or pre-login sponsored practice. That practice requires its own approved budget, App Attest configuration and an explicit `--sponsored-practice` on the free pilot exporter.

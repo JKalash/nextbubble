@@ -4,6 +4,8 @@
 
 ## Local changes after 298
 
+On 17 December the modified CI steps passed locally against the app sources at `63bd9e0`. Both unsigned simulator Release builds used synthetic services and pinned dependencies. The external preview included the Account entry and free exit. Purchase QA had trial-first enabled and billing confined to the companion. Both builds passed localization and rejected the opposite channel. The 39 archive checks passed. The new inspector also accepted the existing signed 297 and 298 exports using their verified digests and recorded settings. These checks do not create or upload a new TestFlight build.
+
 The keyboard binds each retry button to the displayed failure. In the hosted simulator two identical copies caused four requests (meaning and replies for each copy). A stale tap and two taps on the current reply retry added only one request. The old button could not act on the next failure. Retrying the meaning separately added one request. All 73 hosted checks passed. Both keyboard UI exercises passed with fictional responses, including independent recovery of the two tools. The real-device timeout and service latency checks remain open.
 
 On 17 December the external beta readiness endpoint returned HTTP 200 in 13.49 seconds and then 0.24 seconds on a later check. These are isolated health requests. They do not measure sign-in or AI latency. The signed 297 privacy link returned HTTP 200 but still described build 295 and outdated settings. The pending enrollment package from website commit `aa0be49` contained 197 files. Only `privacy.html` differed from the previous local pending package. Verify the corrected notice is live before inviting testers.

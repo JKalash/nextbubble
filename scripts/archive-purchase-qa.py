@@ -140,7 +140,8 @@ def main(argv=None):
                     "--build", a.build, "--revision", a.revision]
         if a.free_pilot:
             run(src, sys.executable, "scripts/check-release.py", str(apps[0]), "--bundle-id", BUNDLE,
-                *expected, *(["--sponsored-practice"] if a.sponsored_practice else []))
+                *expected, *(["--external-beta"] if a.external_beta else []),
+                *(["--sponsored-practice"] if a.sponsored_practice else []))
         else:
             run(src, sys.executable, "scripts/check-purchase-qa.py", str(apps[0]), "--signed",
                 *expected, *(["--trial-first"] if a.trial_first else []),

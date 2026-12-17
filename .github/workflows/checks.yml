@@ -24,19 +24,24 @@ jobs:
       - name: Verify crash report scrubbing with the pinned SDK
         run: bash scripts/check-diagnostics.sh "$RUNNER_TEMP/NextBubble"
 
-      - name: Inspect hosted app with synthetic settings
+      - name: Inspect the external beta preview with synthetic settings
         run: |
           brew install xcodegen
           xcodegen generate --spec hosted.yml
+          pin=project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          mkdir -p "NextBubbleHosted.xcodeproj/$(dirname "$pin")"
+          cp "NextBubble.xcodeproj/$pin" "NextBubbleHosted.xcodeproj/$pin"
           allowance="$(python3 scripts/check-release.py --print-allowance)"
           xcodebuild -quiet -project NextBubbleHosted.xcodeproj -scheme NextBubble -configuration Release \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Hosted" \
             NEXTBUBBLE_SERVICE_HOST=synthetic.invalid NEXTBUBBLE_PRIVACY_URL=https://synthetic.invalid/privacy \
             NEXTBUBBLE_SOURCE_REVISION="$GITHUB_SHA" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            NEXTBUBBLE_DAILY_ALLOWANCE="$allowance" CODE_SIGNING_ALLOWED=NO build
+            NEXTBUBBLE_DAILY_ALLOWANCE="$allowance" CODE_SIGNING_ALLOWED=NO -onlyUsePackageVersionsFromResolvedFile \
+            NEXTBUBBLE_TRIAL_FIRST=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) NEXTBUBBLE_BETA_PREVIEW' build
+          cmp "NextBubble.xcodeproj/$pin" "NextBubbleHosted.xcodeproj/$pin"
           app="$RUNNER_TEMP/Hosted/Build/Products/Release-iphonesimulator/NextBubble.app"
           python3 scripts/check-localizations.py "$app"
-          python3 scripts/check-release.py --fixture "$app"
+          python3 scripts/check-release.py --fixture --external-beta "$app"
           test "$(plutil -extract NBDailyAllowance raw "$app/Info.plist")" = "$allowance"
           for bundle in "$app" "$app"/PlugIns/*.appex; do
             test "$(plutil -extract NBSourceRevision raw "$bundle/Info.plist")" = "$GITHUB_SHA"
@@ -56,9 +61,10 @@ jobs:
             NEXTBUBBLE_SOURCE_REVISION="$GITHUB_SHA" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             NEXTBUBBLE_DAILY_ALLOWANCE="$allowance" CODE_SIGNING_ALLOWED=NO \
             NEXTBUBBLE_RC_PUBLIC_KEY=appl_synthetic NEXTBUBBLE_RC_MONTHLY_SKU=test.month \
-            NEXTBUBBLE_RC_ANNUAL_SKU=test.year build
+            NEXTBUBBLE_RC_ANNUAL_SKU=test.year NEXTBUBBLE_TRIAL_FIRST=YES build
           cmp Config/PurchaseQA.resolved "$lock"
           app="$RUNNER_TEMP/PurchaseQA/Build/Products/Release-iphonesimulator/NextBubble.app"
+          test "$(plutil -extract NBTrialFirst raw "$app/Info.plist")" = YES
           python3 scripts/check-localizations.py "$app"
           test "$(plutil -extract NBDailyAllowance raw "$app/Info.plist")" = "$allowance"
           for bundle in "$app" "$app"/PlugIns/*.appex; do

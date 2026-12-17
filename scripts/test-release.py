@@ -222,6 +222,19 @@ class ArchiveTests(unittest.TestCase):
         path.write_bytes(plistlib.dumps(fields))
         self.assertIn("Unexpected sponsorship flag", self.check())
 
+    def test_external_beta_requires_both_controls_only_in_companion(self):
+        main = self.app / "Executable"
+        for partial in [b"", b"account.betaPlans", b"beta.continueFree"]:
+            main.write_bytes(partial)
+            self.assertIn("Missing free TestFlight preview controls", self.check(external_beta=True))
+        main.write_bytes(b"account.betaPlans\x00beta.continueFree")
+        self.assertEqual(self.check(external_beta=True), [])
+        self.assertIn("Unexpected free TestFlight preview controls", self.check())
+        self.assertIn("External beta requires the free unsponsored pilot",
+                      self.check(external_beta=True, sponsored_practice=True))
+        (self.keyboard / "Executable").write_bytes(b"beta.continueFree")
+        self.assertIn("Unexpected free TestFlight preview controls", self.check(external_beta=True))
+
     def test_free_export_rejects_trial_first(self):
         path = self.app / "Info.plist"
         path.write_bytes(plistlib.dumps({**plistlib.loads(path.read_bytes()), "NBTrialFirst":"YES"}))
