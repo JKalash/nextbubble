@@ -208,23 +208,25 @@ Check these alongside `subscription_refresh_failed`, which also covers backgroun
 
 ### A day with 10,000 paid accounts
 
-Run `BILLING_SESSIONS=1 BILLING_DAILY_BENCH=1 bash Service/check.sh` for this scenario alone alongside the standard suite. Leave `BILLING_CONFIRMED_BENCH` unset. This is a fixed stress assumption. No user behavior was measured.
+Run `BILLING_SESSIONS=1 BILLING_DAILY_BENCH=1 bash Service/check.sh` for this scenario alone alongside the standard suite. Leave `BILLING_CONFIRMED_BENCH` unset for 480 RPM. To repeat the identical day with a 50% higher synthetic ceiling and matching response headers, run `BILLING_SESSIONS=1 BILLING_DAILY_BENCH=1 BILLING_CONFIRMED_BENCH=1 bash Service/check.sh`. This is a fixed stress assumption. No user behavior was measured.
 
 Each account has an active paid period, with stale verification at midnight. Each makes eight visits 90 seconds apart in each of three sessions. Session starts spread across the first eight hours, the next eight hours and the evening. In the evening, 2,500 starts concentrate between 19:00 and 19:15 while 7,500 spread from 16:00 to 23:40. Every tenth account also requests an explicit status refresh during the peak. Those 1,000 checks compete for the same key and are counted separately.
 
-Local PostgreSQL results using service code at `3d5d3dc`, a synthetic 480 RPM limit and the existing five-minute verification deadline
+Local PostgreSQL results using the same service logic at `3d5d3dc` and the existing five-minute verification deadline
 
-| Metric | Result |
-| --- | ---: |
-| Visits without verified access | 1,025 / 240,000 (0.43%) |
-| Accounts with at least one miss | 664 / 10,000 (6.64%) |
-| Misses in the 15-minute peak | 923 / 14,976 (6.16%) |
-| Misses outside that interval | 102 / 225,024 (0.045%) |
-| Explicit refreshes completed | 1,000 / 1,000 |
-| Required reads completed | 32,119 |
-| Background reads completed / deferred | 84,217 / 6,866 |
+| Metric | 480 RPM simulated | 720 RPM simulated |
+| --- | ---: | ---: |
+| Visits without verified access | 1,025 / 240,000 (0.43%) | 0 / 240,000 |
+| Accounts with at least one miss | 664 / 10,000 (6.64%) | 0 / 10,000 |
+| Misses in the 15-minute peak | 923 / 14,976 (6.16%) | 0 / 14,976 |
+| Misses outside that interval | 102 / 225,024 (0.045%) | 0 / 225,024 |
+| Explicit refreshes completed | 1,000 / 1,000 | 1,000 / 1,000 |
+| Required reads completed | 32,119 | 30,614 |
+| Background reads completed / deferred | 84,217 / 6,866 | 88,290 / 2,755 |
 
-The 198 checks passing establishes correct accounting, including denied requests. The workload still missed access checks. A deferred background read leaves valid proof usable. A missed visit lacks proof at that moment. The model omits the optional brief wait for a refill and assumes immediate single-page provider responses, no vendor outages and no webhook traffic. It measures neither user-visible latency nor failures of actual AI requests. Validate peak demand and manual refresh frequency in the pilot before choosing a quota. Do not extrapolate availability from the daily average.
+Both runs passed 198 checks. The higher-capacity run requires zero affected accounts and zero refused explicit checks. At 720 RPM the same algorithm refills at 600 reads per minute. This is a candidate for provider capacity planning. It establishes neither a minimum nor the project's actual quota. Keep the default ceiling until capacity is confirmed and the pilot workload measured.
+
+A deferred background read leaves valid proof usable. A missed visit lacks proof at that moment. The model omits the optional brief wait for a refill and assumes immediate single-page provider responses, no vendor outages and no webhook traffic. It measures neither user-visible latency nor failures of actual AI requests. Validate peak demand and manual refresh frequency in the pilot before choosing a quota. Do not extrapolate availability from the daily average.
 
 ### Single-session verification windows
 

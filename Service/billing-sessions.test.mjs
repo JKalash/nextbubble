@@ -32,8 +32,8 @@ if (process.env.BILLING_SESSIONS==='1') test('repeated paid sessions across mult
   }}
   const elevated=process.env.BILLING_CONFIRMED_BENCH==='1'
   const daily=process.env.BILLING_DAILY_BENCH==='1'
-  assert.ok(!(daily && elevated),'Run the daily workload with the default quota')
-  const rpm=elevated ? 2400 : 480
+  // Combining the flags models a 50% quota increase for the same day.
+  const rpm=elevated ? (daily ? 720 : 2400) : 480
   const spacing=Math.ceil(72000/rpm)
   for (const minutes of daily ? [1440] : elevated ? [15] : [180,60,15]) {
     const expiresAt=new Date(start+86400000)
@@ -112,6 +112,8 @@ if (process.env.BILLING_SESSIONS==='1') test('repeated paid sessions across mult
       assert.equal(events.length,n*visits*3+n/10)
       assert.equal(reads.interactive+refused.interactive,n/10)
       assert.ok(peakVisits>=n/4)
+      assert.equal(refused.interactive,0)
+      if (elevated) assert.equal(peakMisses,0)
       console.log(JSON.stringify({peakVisits,peakMisses}))
     }
     assert.ok(reads.required+reads.background+reads.interactive<=Math.floor((daily ? 9000 : 3600)/spacing)+Math.floor((time-start)/spacing))
