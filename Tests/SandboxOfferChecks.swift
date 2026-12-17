@@ -338,6 +338,31 @@ struct SandboxOfferChecks {
         let verified = try await verifiedOffers()
         expect(verified.map(\.sku) == ["year", "month"])
         expect(verified.map { $0.trialPeriod?.weekOfMonth } == [2, 1])
+        // An annual purchase must recheck the price used for its savings badge.
+        Product.storefront?["month"]?.price = 4
+        await reject(.changedOffer) { try await buy(verified[0]) }
+        Product.storefront?["month"] = month
+        sdk.offer.monthly?.storeProduct.price = 4
+        await reject(.changedOffer) { try await buy(verified[0]) }
+        sdk.offer.monthly = nil
+        await reject(.changedOffer) { try await buy(verified[0]) }
+        expect(sdk.transactions == 0)
+        let yearlyOnly = try await verifiedOffers()
+        expect(yearlyOnly.map(\.sku) == ["year"])
+        sdk.offer.annual = nil
+        await reject(.unavailable, verifiedOffers)
+        sdk.offer = .init()
+        sdk.offer.annual = nil
+        let monthlyOnly = try await verifiedOffers()
+        expect(monthlyOnly.map(\.sku) == ["month"])
+        Product.storefront?["month"]?.price = 8
+        await reject(.changedOffer) { try await buy(monthlyOnly[0]) }
+        await reject(.unavailable, verifiedOffers)
+        Product.storefront?["month"] = month
+        sdk.offer = .init()
+        sdk.offer.monthly?.storeProduct.subscriptionGroupIdentifier = "different"
+        await reject(.unavailable, verifiedOffers)
+        sdk.offer = .init()
         Product.storefront?["year"]?.subscription?.eligible = false
         expect(try await verifiedOffers().map(\.sku) == ["month"])
         Product.storefront?["month"]?.subscription?.introductoryOffer?.price = 1
@@ -528,6 +553,16 @@ struct SandboxOfferChecks {
         Product.fixture[0].subscription?.introductoryOffer = nil
         expect(try await buy(regular) == nil)
         expect(sdk.transactions == 8 && verifications == 1)
+        sdk.offer = .init()
+        Product.storefront = ["year": Product(), "month": month]
+        sdk.offer.annual = nil
+        expect(try await buy(verifiedOffers()[0]) == nil)
+        sdk.offer = .init()
+        sdk.offer.monthly = nil
+        expect(try await buy(verifiedOffers()[0]) == nil)
+        sdk.offer = .init()
+        expect(try await buy(verifiedOffers()[0]) == nil)
+        expect(sdk.transactions == 11 && verifications == 1)
         print("\(checks) offline sandbox adapter checks passed")
     }
 }

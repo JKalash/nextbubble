@@ -127,12 +127,16 @@ final class RevenueCatSandbox {
     private var generation = UUID()
     private var busy = false
     private var offeredTo: String?
+    private var verifiedDisplay = false
+    private var savingsBasis: Offer?
 
     /// Never call SDK logOut, which creates an anonymous customer. The next signed-in
     /// profile logs in directly. An in-flight payment must finish before switching IDs.
     func clear() {
         generation = UUID()
         offeredTo = nil
+        verifiedDisplay = false
+        savingsBasis = nil
     }
 
     private func current(_ session: LiveSession, _ stamp: UUID) throws -> LiveSession {
@@ -222,19 +226,25 @@ final class RevenueCatSandbox {
     }
 
     /// The paywall receives display data, never an SDK object it could purchase directly.
-    private func offers(_ session: LiveSession, _ catalog: Catalog, _ stamp: UUID) async throws -> [(Offer, RevenueCat.Package)] {
+    private func offers(_ session: LiveSession, _ catalog: Catalog, _ stamp: UUID, allowSingle: Bool) async throws -> [(Offer, RevenueCat.Package)] {
         let result = try await Purchases.shared.offerings()
         _ = try checked(session, stamp)
-        guard let offering = result.current, !offering.identifier.isEmpty,
-              let monthly = offering.monthly, monthly.packageType == .monthly,
-              let annual = offering.annual, annual.packageType == .annual,
-              let group = monthly.storeProduct.subscriptionGroupIdentifier, !group.isEmpty,
-              group == annual.storeProduct.subscriptionGroupIdentifier,
-              let currency = monthly.storeProduct.currencyCode, !currency.isEmpty,
-              currency == annual.storeProduct.currencyCode else { throw Issue.unavailable }
+        guard let offering = result.current, !offering.identifier.isEmpty else { throw Issue.unavailable }
+        // Only the path with independent StoreKit checks may present one SKU.
+        // If both are present, conflicting metadata still blocks the entire offering.
+        let monthly = offering.monthly, annual = offering.annual
+        if let monthly, let annual {
+            guard monthly.storeProduct.subscriptionGroupIdentifier == annual.storeProduct.subscriptionGroupIdentifier,
+                  monthly.storeProduct.currencyCode == annual.storeProduct.currencyCode else { throw Issue.unavailable }
+        } else if !allowSingle || (monthly == nil && annual == nil) {
+            throw Issue.unavailable
+        }
         var list: [(Offer, RevenueCat.Package)] = []
-        for package in [annual, monthly] {
-            let yearly = package.packageType == .annual
+        for (candidate, yearly) in [(annual, true), (monthly, false)] {
+            guard let package = candidate else { continue }
+            guard package.packageType == (yearly ? .annual : .monthly),
+                  let group = package.storeProduct.subscriptionGroupIdentifier, !group.isEmpty,
+                  let currency = package.storeProduct.currencyCode, !currency.isEmpty else { throw Issue.unavailable }
             let product = package.storeProduct
             guard !package.identifier.isEmpty, product.productIdentifier == (yearly ? catalog.annualSKU : catalog.monthlySKU),
                   product.productType == .autoRenewableSubscription, !product.isFamilyShareable,
@@ -273,7 +283,7 @@ final class RevenueCatSandbox {
         let stamp = generation
         try await connect(session, catalog, stamp)
         guard try Checkout.status(session) == .ready else { throw Issue.verification }
-        let list = try await offers(session, catalog, stamp)
+        let list = try await offers(session, catalog, stamp, allowSingle: verifyDisplay)
         var verified: [Offer] = []
         for (offer, package) in list {
             if verifyDisplay {
@@ -288,6 +298,12 @@ final class RevenueCatSandbox {
         guard !latest.account.paid, latest.account.billingVerificationPending != true,
               try Checkout.status(latest) == .ready else { throw Issue.verification }
         guard !verified.isEmpty else { throw Issue.unavailable }
+        verifiedDisplay = verifyDisplay
+        if verifyDisplay, let year = verified.first(where: { $0.plan == .annual }),
+           let month = verified.first(where: { $0.plan == .monthly }),
+           year.annualSavingsPercent(comparedWith: month) != nil {
+            savingsBasis = month
+        }
         offeredTo = session.token
         return verified
     }
@@ -367,10 +383,18 @@ final class RevenueCatSandbox {
             throw Issue.unavailable
         }
         try await connect(session, catalog, stamp)
-        let available = try await offers(session, catalog, stamp)
+        let available = try await offers(session, catalog, stamp, allowSingle: verifiedDisplay)
         var expected = offer
         expected.trialPrice = nil // Derived from StoreKit, rechecked below.
         guard let package = available.first(where: { $0.0 == expected })?.1 else { throw Issue.changedOffer }
+        if offer.plan == .annual, let basis = savingsBasis {
+            // The displayed saving depends on today's monthly price too.
+            guard let (month, monthlyPackage) = available.first(where: { $0.0.plan == .monthly }),
+                  month.price == basis.price, month.currency == basis.currency,
+                  month.groupID == basis.groupID, month.sku == basis.sku else { throw Issue.changedOffer }
+            _ = try await Self.validateStoreTerms(month, package: monthlyPackage)
+            _ = try checked(session, stamp)
+        }
         let verified = try await Self.validateStoreTerms(expected, package: package)
         guard offer.trialPrice == nil || verified == offer else { throw Issue.changedOffer }
         guard AppStore.canMakePayments else { throw Issue.unavailable }
