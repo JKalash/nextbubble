@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises'
+
 // RevenueCat v2. The subscription grants access. The product lookup only
 // verifies which app and SKU the configured RevenueCat product represents.
 const customer = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
@@ -90,7 +92,8 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
     probing?.resolve()
     probing=undefined
   }
-  async function reserve(domain,priority) {
+  let waiting=false
+  async function reserve(domain,priority,signal) {
     // All three tiers advance the same clock. A refresh that could wait
     // must leave headroom for a request blocked on proof. Restores and
     // webhooks retain their own headroom above both.
@@ -117,11 +120,22 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
       spacing=customer.spacing
       burst=customer.burst
     }
+    signal?.throwIfAborted()
     const {rowCount}=await pool.query(`UPDATE rc_limits SET
       scheduled_until=greatest(statement_timestamp(),scheduled_until)+$2*interval '1 millisecond'
       WHERE domain=$1 AND paused_until<=statement_timestamp()
         AND scheduled_until<=statement_timestamp()+$3*interval '1 millisecond'`,
       [domain,spacing,(burst-1)*spacing])
+    // Give one blocked subscription lookup per worker a single refill.
+    // No DB client is held. A fresh reservation sees pauses and rate changes.
+    if (rowCount===0 && signal && !waiting && domain==='customer' &&
+        priority==='required' && spacing<=150) {
+      waiting=true
+      try {
+        await delay(spacing+5,undefined,{signal})
+        return await reserve(domain,priority,signal)
+      } finally { waiting=false }
+    }
     check(rowCount===1)
   }
 
@@ -160,7 +174,7 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
   const catalogueReads = new Map()
   async function get(url, signal, domain, priority) {
     signal.throwIfAborted()
-    await budget?.reserve(domain,priority)
+    await budget?.reserve(domain,priority,signal)
     signal.throwIfAborted()
     const response = await request(url, {redirect:'error', signal,
       headers:{authorization:'Bearer '+apiKey, accept:'application/json'}})

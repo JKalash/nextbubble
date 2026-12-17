@@ -568,6 +568,11 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     const reset=async()=>pool.query("UPDATE rc_limits SET scheduled_until='-infinity',paused_until='-infinity'")
     await reset()
     const a=providerBudget(pool), b=providerBudget(pool)
+    // The next required slot opens in 100ms. Only a fresh reservation
+    // after refill may authorize the lookup.
+    await pool.query("UPDATE rc_limits SET scheduled_until=now()+interval '3.55 seconds' WHERE domain='customer'")
+    await a.reserve('customer','required',AbortSignal.timeout(2000))
+    await reset()
     // Both workers debit one shared schedule. Simulate a full background
     // burst before the required and interactive checks arrive.
     await pool.query("UPDATE rc_limits SET scheduled_until=now()+interval '2.5 seconds'")
