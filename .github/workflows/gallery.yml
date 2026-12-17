@@ -38,6 +38,8 @@ jobs:
         run: |
           brew install xcodegen webp
           bash scripts/refresh-gallery.sh
+      - name: Serve the gallery at both legacy screenshot URLs
+        run: cp showcase/screens.html showcase/index.html
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: showcase

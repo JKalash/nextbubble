@@ -14,17 +14,17 @@ NextBubble helps you decide what to say back. Copy one message or share a conver
 
 ## What the app looks like
 
-[**Take the interactive tour →**](https://jkalash.github.io/nextbubble/) · [Browse all screens](https://jkalash.github.io/nextbubble/#gallery)
+[**NextBubble for iPhone →**](https://nextbubble.app/) · [Take the tour](https://nextbubble.app/screens) · [Browse all screens](https://nextbubble.app/screens#gallery)
 
 <p align="center">
-  <a href="https://jkalash.github.io/nextbubble/#MatchResult"><img width="29%" src="showcase/screens/MatchResult.webp" alt="Mira suggests coffee at three. The keyboard remembers you finish at five."></a>
+  <a href="https://nextbubble.app/screens#MatchResult"><img width="29%" src="showcase/screens/MatchResult.webp" alt="Mira suggests coffee at three. The keyboard remembers you finish at five."></a>
   &nbsp;
-  <a href="https://jkalash.github.io/nextbubble/#SpanishPanel"><img width="29%" src="showcase/screens/SpanishPanel.webp" alt="Spanish reply options with their English meanings"></a>
+  <a href="https://nextbubble.app/screens#SpanishPanel"><img width="29%" src="showcase/screens/SpanishPanel.webp" alt="Spanish reply options with their English meanings"></a>
   &nbsp;
-  <a href="https://jkalash.github.io/nextbubble/#ShareOmission"><img width="29%" src="showcase/screens/ShareOmission.webp" alt="Leave a private appointment out of a shared conversation"></a>
+  <a href="https://nextbubble.app/screens#ShareOmission"><img width="29%" src="showcase/screens/ShareOmission.webp" alt="Leave a private appointment out of a shared conversation"></a>
 </p>
 
-The tour uses fictional conversations and simulated replies. [GitHub Actions](https://github.com/JKalash/nextbubble/actions/workflows/gallery.yml) refreshes the hosted gallery on Mondays. [How to update screenshots](CONTRIBUTING.md#screenshot-gallery)
+The tour uses fictional conversations and simulated replies. The [developer gallery](https://jkalash.github.io/nextbubble/screens.html) refreshes separately on Mondays. [How to update screenshots](CONTRIBUTING.md#screenshot-gallery)
 
 ## Try it first
 
