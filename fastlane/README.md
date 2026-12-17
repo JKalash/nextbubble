@@ -1,5 +1,7 @@
 # Fastlane
 
+Start with [Shipping NextBubble](../docs/shipping.md) for the combined workflow. The lower-level commands below remain available.
+
 Use Ruby 3.3 or newer and Bundler, following the [Fastlane setup guide](https://docs.fastlane.tools/getting-started/ios/setup/). On macOS:
 
 ```sh
@@ -24,7 +26,7 @@ The `archive` lane prepares a local internal-only hosted pilot export. It requir
 
 ## External free TestFlight preview
 
-Use `bundle exec fastlane ios external_beta build_number:299` for a local external-eligible export after checking the number, team and revision in the [external beta instructions](../docs/testflight.md#external-free-beta). This follows the free preview configuration of build 297 and writes a verification receipt. Upload requires separate approval.
+Use `bundle exec fastlane ios external_beta build_number:301` for a local external-eligible export after checking the number, team and revision in the [external beta instructions](../docs/testflight.md#external-free-beta). This follows the free preview configuration of build 297 and writes a verification receipt. Upload requires separate approval.
 
 ## Internal purchase QA
 

@@ -1,5 +1,7 @@
 # TestFlight
 
+Start with [Shipping NextBubble](../docs/shipping.md) for the combined workflow. The lower-level commands below remain available.
+
 App Store Connect: [NextBubble](https://appstoreconnect.apple.com/teams/69a6de7a-6cf1-47e3-e053-5b8c7c11a4d1/apps/6846670555/testflight).
 
 - Apple account: `joekalash@gmail.com`
@@ -30,12 +32,12 @@ Launch uses the existing record above. A hosted TestFlight update would replace 
 Use the `external_beta` Fastlane lane for a local successor to 297. Confirm the number is unused in App Store Connect and set `DEVELOPMENT_TEAM` and `NEXTBUBBLE_SOURCE_REVISION` to the approved team and reviewed full HEAD revision. The example uses 299.
 
 ```sh
-bundle exec fastlane ios external_beta build_number:299
+bundle exec fastlane ios external_beta build_number:301
 ```
 
 This lane pins the service and privacy URL from the verified 297 receipt (`nextbubble-api.onrender.com` and `https://nextbubble.app/privacy`). It ignores purchase QA environment settings. Change these pins and their tests together if the public pilot moves. The preview permits free use in TestFlight. The export excludes the purchase SDK and sponsored practice.
 
-Review `build/TestFlight/299/verified.json` against the intended revision, channel `external-beta`, host and SHA-256 of the referenced IPA before requesting upload approval. The export does not upload, assign testers or replace a build in review. The separate `purchase_qa` lane produces an internal-only artifact under `build/PurchaseQA`.
+Review `build/TestFlight/301/verified.json` against the intended revision, channel `external-beta`, host and SHA-256 of the referenced IPA before requesting upload approval. The export does not upload, assign testers or replace a build in review. The separate `purchase_qa` lane produces an internal-only artifact under `build/PurchaseQA`.
 
 For a second inspection of an unpacked external build, pass `--external-beta` to `scripts/check-release.py` alongside the signed distribution arguments. Without this flag the signed inspector expects an internal free pilot. It checks for the external preview’s account entry and free exit in the companion executable and rejects them in either extension. These checks cover packaging. Use the [phone walkthrough](onboarding-device-check.md#external-beta-297-and-later) to verify presentation and dismissal.
 

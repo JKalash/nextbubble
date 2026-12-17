@@ -1,0 +1,66 @@
+# Shipping NextBubble
+
+Run from the main checkout on a Mac. Start with `python3 scripts/ship.py plan`. This reads the marketing version, source commit, local export directories and local tags. Use a single increasing build sequence across both channels. Check [App Store Connect](https://appstoreconnect.apple.com/apps/6846670555/testflight) for numbers used on another machine. The suggestion reserves nothing.
+
+| Channel | App | Render branch | Apple distribution |
+| --- | --- | --- | --- |
+| `beta` | Hosted free preview | `codex/website-beta-invites` | Eligible for external TestFlight review |
+| `qa` | Trial-first RevenueCat sandbox | `main` | Internal only |
+
+Both use the same Apple record. Live sales remain disabled. The personal development project is outside this flow.
+
+## Prepare a build
+
+Install Xcode, XcodeGen, GitHub CLI and the [locked Fastlane bundle](../fastlane/README.md). Sign in to the team in Xcode and run `gh auth status`. For QA keep the public Apple SDK key in ignored `Config/PurchaseQA.local.xcconfig` as `NEXTBUBBLE_RC_PUBLIC_KEY=appl_…`. The shortcut pins the two service hosts and the live privacy URL, and leaves sponsored practice off. Use the existing separate [pilot procedure](testflight.md) for other configurations.
+
+Only when changing the customer-facing version, run e.g. `python3 scripts/ship.py version 1.1`. This edits the shared project spec and Xcode project together. Check the diff and commit before building. Keep the same marketing version for ordinary beta iterations.
+
+With signing approval, choose one channel and an unused number. The example uses 301.
+
+```sh
+python3 scripts/ship.py build beta 301
+```
+
+This signs a clean Git snapshot, exports and inspects it locally. For internal purchase testing use `build qa` with its own number. Output lives under `build/TestFlight/<number>` or `build/PurchaseQA/<number>`. Never commit the output. If export fails, inspect the partial directory before choosing a fresh number.
+
+## Check, upload and record
+
+Each command stands alone. No command below pushes main. Get approval for external writes. Use the exact same channel and number throughout.
+
+| Command | Effect |
+| --- | --- |
+| `python3 scripts/ship.py verify beta 301` | Offline recheck of the IPA, receipt, export settings, signatures, app and both extensions. |
+| `python3 scripts/ship.py check beta 301` | Also require successful verify and service jobs in the latest push run for that exact SHA on main. |
+| `python3 scripts/ship.py upload beta 301` | Repeat checks, then send the IPA to Apple through Fastlane Pilot. No submission or group assignment requested. |
+| `python3 scripts/ship.py tag beta 301 --processed` | After confirming processing in Apple, create and push one annotated tag with the IPA digest on the verified SHA, even if HEAD moved. |
+| `python3 scripts/ship.py draft beta 301` | Create a GitHub prerelease draft from the published tag. Review and edit the notes separately. No IPA attachment. |
+
+Upload needs a Fastlane Apple login or an external JSON key file via `ASC_API_KEY_PATH`. Keep that file outside Git. `uploaded.json` records a successful upload command only. If interrupted, check Apple before retrying. Existing automatic tester groups can receive eligible builds according to Apple settings. Review those settings first. For external testing, use **Website Beta** only after the [device checks](onboarding-device-check.md) and appropriate review approval.
+
+Tags follow `ios/v1.0-beta.301` or `ios/v1.0-qa.302`. An explicit tag push exposes the version, commit and digest to repository readers. Internal QA has no GitHub Release. Keep stable version tags for actual store releases. Normal branch pushes and PRs run [CI](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml). Only superseded PR checks are cancelled. Build tags reuse the verified source run. Run the full simulator and load suites by manual dispatch for release candidates. No signing keys are needed in GitHub.
+
+## Deploy an API independently
+
+Use the Render CLI in the existing workspace. The GitHub identity needs deployment write access for apply. The plan reads the remote branch, service configuration, current deployment and CI. It checks the candidate is the exact pushed branch head and a descendant of the live commit. Review the diff, SQL compatibility, secrets and prior revision before applying. Auto-deploy stays off. A site change does not require an API deploy.
+
+```sh
+python3 scripts/deploy.py status beta
+python3 scripts/deploy.py status qa
+python3 scripts/deploy.py plan qa HEAD
+```
+
+For the beta API run `python3 scripts/deploy.py plan beta codex/website-beta-invites` from the main checkout with the website branch available locally. Its root Docker image requires Service/render.mjs. The QA service builds from the Service directory on main.
+
+After approval, copy the full candidate and live SHAs from the plan into the command below.
+
+```sh
+python3 scripts/deploy.py apply qa CANDIDATE_SHA --from LIVE_SHA
+```
+
+Apply checks the plan again, opens a [GitHub deployment](https://github.com/JKalash/nextbubble/deployments) with auto-merge disabled, and triggers only the pinned Render service and commit. Success requires that deploy ID to go live and its /ready endpoint to return 200. This is a readiness check. Test authentication, purchase reconciliation and keyboard requests separately.
+
+If the command fails or loses connectivity, inspect the printed Render deployment and GitHub record before retrying. A reporting error can occur after traffic moved. Check `status` and the prior SHA. Rollback is a separate operator decision after confirming database compatibility. This tool cannot change database schemas, credentials, plans or DNS.
+
+## Website
+
+Run `python3 scripts/deploy.py site codex/website-beta-invites` from the main checkout to package closed enrollment. Once the [external group](https://appstoreconnect.apple.com/apps/6846670555/testflight/groups/7cca4c06-6651-45c8-aae4-1b82b767cd8c) has a joinable approved build, append `--approved-link "$TESTFLIGHT_LINK"` with its verified public Apple URL. This generates a separate ZIP with all three beta buttons pointing to Apple. Upload the reviewed ZIP to the NextBubble Cloudflare Pages project after publication approval. Verify the homepage, privacy page and enrollment on iPhone. GitHub Pages serves the developer gallery separately.
