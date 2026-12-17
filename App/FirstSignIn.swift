@@ -153,11 +153,7 @@ struct FirstSignIn: View {
     private func copyPractice(_ owner: Vault.CaptureContext) {
         guard carry.guest, carry.owner == owner, owner.hasLogin else { leave(); return }
         do {
-            try TypingStyle.update(owner: owner) { if !$0.enabled { $0.setEnabled(true) } }
-            try EditMemory.update(owner: owner) { memory in
-                if !memory.enabled { memory.setEnabled(true) }
-                memory.learnPractice(carry.samples)
-            }
+            try ActivityLearning.set(true, for: owner, samples: carry.samples)
             leave()
         } catch { issue = "Couldn’t copy this practice. Your profiles stayed separate." }
     }

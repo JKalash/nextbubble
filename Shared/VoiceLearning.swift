@@ -749,3 +749,48 @@ struct EditMemory: Codable, Equatable, Sendable {
         }
     }
 }
+
+/// The companion exposes a single choice. Keyboard writes still need their
+/// original per-store grant, so pausing also invalidates pending observations.
+enum ActivityLearning {
+    static func set(_ enabled: Bool, for owner: Vault.CaptureContext, samples: [DraftStyle] = []) throws {
+        try owner.withCurrent {
+            try apply(enabled, typing: { enabled in
+                var created: UUID?
+                try TypingStyle.update(owner: owner) { style in
+                    created = nil
+                    if style.enabled != enabled {
+                        style.setEnabled(enabled)
+                        created = style.permission
+                    }
+                }
+                return created
+            }, edits: { enabled in
+                try EditMemory.update(owner: owner) { memory in
+                    if memory.enabled != enabled { memory.setEnabled(enabled) }
+                    if enabled && !samples.isEmpty { memory.learnPractice(samples) }
+                }
+            }, revoke: { permission in
+                try TypingStyle.update(owner: owner, permission: permission) { $0.setEnabled(false) }
+            })
+        }
+    }
+
+    /// Never undo a pause on partial failure. Attempt both withdrawals and
+    /// surface the error so the person can retry. Only revoke our own new grant.
+    static func apply(_ enabled: Bool, typing: (Bool) throws -> UUID?,
+                      edits: (Bool) throws -> Void, revoke: (UUID) throws -> Void) throws {
+        if !enabled {
+            do { _ = try typing(false) }
+            catch { try edits(false); throw error }
+            try edits(false)
+            return
+        }
+        let created = try typing(true)
+        do { try edits(true) }
+        catch {
+            if let created { try revoke(created) }
+            throw error
+        }
+    }
+}

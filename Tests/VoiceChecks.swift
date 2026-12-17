@@ -161,6 +161,37 @@ struct VoiceChecks {
         check(valid.replies.map(\.reply) == ["👍", "👎", "no thanks"], "Keep different emoji and flatten CRLF in a single bubble")
     }
 
+    static func permissionChecks() throws {
+        enum Failure: Error { case store }
+        for existing in [false, true] {
+            let grant = UUID()
+            var revoked: UUID?
+            do {
+                try ActivityLearning.apply(true, typing: { _ in existing ? nil : grant },
+                    edits: { _ in throw Failure.store }, revoke: { revoked = $0 })
+                check(false, "A partial learning opt-in must report failure")
+            } catch Failure.store {
+                check(revoked == (existing ? nil : grant), "Only the new typing grant rolls back after a failed transfer")
+            }
+        }
+        for failTyping in [false, true] {
+            var attempts = [Bool]()
+            do {
+                try ActivityLearning.apply(false, typing: { value in
+                    attempts.append(value)
+                    if failTyping { throw Failure.store }
+                    return nil
+                }, edits: { value in
+                    attempts.append(value)
+                    if !failTyping { throw Failure.store }
+                }, revoke: { _ in check(false, "Never reverse a pause") })
+                check(false, "A partial pause must report failure")
+            } catch Failure.store {
+                check(attempts == [false, false], "A pause attempts both stores even if one fails")
+            }
+        }
+    }
+
     static func learningChecks() {
         let document = UUID(), now = Date()
         func field(_ text: String, in id: UUID? = nil) -> DraftExcerpt {
@@ -960,6 +991,7 @@ struct VoiceChecks {
         try await flowChecks()
         try await personChecks()
         learningChecks()
+        try permissionChecks()
         print(failures == 0 ? "All voice checks passed." : "\(failures) voice check(s) failed.")
         exit(failures == 0 ? 0 : 1)
     }

@@ -170,15 +170,7 @@ struct CompanionStyle: View {
         guard let owner else { return }
         undo = nil
         do {
-            try owner.withCurrent {
-                let wasOn = try TypingStyle.load().enabled
-                try TypingStyle.update(owner: owner) { $0.setEnabled(on) }
-                do { try EditMemory.update(owner: owner) { $0.setEnabled(on) } }
-                catch {
-                    if on && !wasOn { try TypingStyle.update(owner: owner) { $0.setEnabled(false) } }
-                    throw error
-                }
-            }
+            try ActivityLearning.set(on, for: owner)
             if !on { carry.clear() }
             message = nil
         } catch { message = error.localizedDescription }

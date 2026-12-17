@@ -98,6 +98,7 @@ struct MayaChat: View {
     @State private var owner: Vault.CaptureContext?
     @State private var ask = false
     @State private var failed = false
+    @State private var requestedLearning = false
     @State private var session = UUID()
     private struct ReplyID: Equatable {
         let session: UUID
@@ -161,12 +162,14 @@ struct MayaChat: View {
             Text("This practice chat goes to OpenAI. Use fictional details. \(route.disclosure)")
         }
         .alert("Couldn’t save your learning settings.", isPresented: $failed) {
-            Button("Try again") { decide(true) }
-            Button("Continue without saving") { carry.clear(); finish() }
+            Button("Try again") { decide(requestedLearning) }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
     private func reset() {
+        failed = false
+        requestedLearning = false
         history = []
         draft = ""
         ask = false
@@ -353,24 +356,13 @@ struct MayaChat: View {
     }
 
     private func decide(_ learn: Bool) {
-        guard learn else { carry.clear(); finish(); return }
-        guard let owner else { failed = true; return }
-        let samples = safeAnswers.compactMap(DraftStyle.practice)
+        requestedLearning = learn
+        guard let owner else { reset(); return }
+        let samples = learn ? safeAnswers.compactMap(DraftStyle.practice) : []
         do {
-            let previous = try owner.withCurrent { try TypingStyle.load() }
-            let updated = try TypingStyle.update(owner: owner) { if !$0.enabled { $0.setEnabled(true) } }
-            do {
-                try EditMemory.update(owner: owner) { memory in
-                    if !memory.enabled { memory.setEnabled(true) }
-                    memory.learnPractice(samples)
-                }
-            } catch {
-                if !previous.enabled, let permission = updated.permission {
-                    _ = try? TypingStyle.update(owner: owner, permission: permission) { $0.setEnabled(false) }
-                }
-                throw error
-            }
+            try ActivityLearning.set(learn, for: owner, samples: samples)
             carry.clear()
+            guard learn else { finish(); return }
             carry.owner = owner
             carry.samples = samples
             carry.sample = history.last.flatMap { EditMemory.safe($0.text) ? $0.text : nil }
