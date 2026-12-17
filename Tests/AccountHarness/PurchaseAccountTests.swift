@@ -297,6 +297,11 @@ import XCTest
             XCTAssertTrue(terms.label.contains("0,00 €"), terms.label)
             XCTAssertTrue(app.buttons["subscription.offer.buy"].label.contains("7-day"))
             XCTAssertTrue(app.buttons[plan].isSelected)
+            // On a standard iPhone the due line plus the two renewal lines
+            // need more than the 40pt frame that clipped cancellation terms.
+            if app.frame.width <= 430 {
+                XCTAssertGreaterThan(terms.frame.height, 48, terms.label)
+            }
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "QAOnly-" + plan
             shot.lifetime = .keepAlways

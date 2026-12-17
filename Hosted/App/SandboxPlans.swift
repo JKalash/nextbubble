@@ -676,6 +676,8 @@ private struct TrialOfferSheet: View {
             Text(terms.due).font(Quiet.action)
             Text(terms.after).font(Quiet.sans(14)).foregroundStyle(Quiet.muted).lineSpacing(2)
         }
+        .lineLimit(nil)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine).accessibilityIdentifier("subscription.offer.terms")
         .padding(.top, 16)
         if cancelled {

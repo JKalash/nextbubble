@@ -10,6 +10,8 @@ On 17 December 2026 both [Monthly](https://appstoreconnect.apple.com/apps/684667
 2. On each product, use Review Information → Screenshot. Both slots were empty. The optional product image and the App Store marketing galleries are separate. Never upload QAOnly attachments or the free TestFlight preview.
 3. Recheck status, subscription levels and group localization before requesting approval to open availability and submit. Review notes are optional. Confirm the instructions below on the actual release candidate before using them.
 
+Build 298 predates the fix for clipped renewal terms. On a 402pt simulator the full accessibility label masked a 38.7pt text block ending in an ellipsis. The new height check failed before the fix and passed for both plans afterwards. The French practice-to-offer check passed too. Use a newer paid build for visual sign-off and verify the full renewal sentence above the action button with real store prices.
+
 Draft reviewer note for each product, substituting Monthly or Yearly for PLAN
 
 > Complete the introductory practice, sign in with Apple and select PLAN on the Pro offer. Monthly and Yearly unlock the same AI features, including translation and reply suggestions. Eligible subscribers can try either plan free for seven days, once across the subscription group. The selected plan renews at the displayed price unless cancelled.
