@@ -916,6 +916,47 @@ struct CoreChecks {
                                 row("123", 0.04, 0.88, width: 0.08), row("return", 0.78, 0.88, width: 0.17)])
         check(numbers.lines.map(\.text) == good.lines.map(\.text) && !numbers.canSuggestAutomatically,
               "Bottom-row keyboard markers also exclude draft text")
+        // A screenshot's language can differ from both the app and the user's primary language.
+        for (placeholder, status, day, delivered, space, enter) in [
+            ("Type a message…", "Typing…", "Yesterday", "Read", "space", "return"),
+            ("Escribí un mensaje…", "En línea", "Ayer", "Leído", "espacio", "intro"),
+            ("Écrire un message…", "En train d’écrire…", "Aujourd'hui", "Distribué", "espace", "retour"),
+            ("Scrivi un messaggio…", "Sta scrivendo…", "Ieri", "Consegnato", "spazio", "invio"),
+            ("Nachricht schreiben…", "Schreibt…", "Gestern", "Zugestellt", "Leerzeichen", "Eingabe"),
+            ("Escreve uma mensagem…", "A escrever…", "Ontem", "Entregue", "espaço", "retorno"),
+            ("Digite uma mensagem…", "Digitando…", "Hoje", "Visualizado", "espaço", "enter")
+        ] {
+            var receipt = stamp
+            receipt.text = delivered
+            let screen = try read([title, row(status, 0.4, 0.115, width: 0.2), mine, receipt, theirs,
+                                   row(day, 0.4, 0.19, width: 0.2), row(placeholder, 0.15, 0.9)])
+            check(screen.title == "Sam" && screen.lines.map(\.text) == good.lines.map(\.text)
+                  && screen.canSuggestAutomatically, "Localized chat controls: \(placeholder)")
+            let withKeys = try read([title, mine, theirs, row("unsent", 0.1, 0.575),
+                                     row(space, 0.35, 0.88, width: 0.25), row(enter, 0.78, 0.88, width: 0.17)])
+            check(withKeys.lines.map(\.text) == good.lines.map(\.text) && !withKeys.canSuggestAutomatically,
+                  "Localized bottom row excludes unsent content: \(space)")
+            let ambiguous = try read(clear + [row(day, 0.09, 0.55), row(delivered, 0.09, 0.61),
+                                              row(placeholder, 0.09, 0.70), row("No", 0.09, 0.77)])
+            check(ambiguous.lines.suffix(4).map(\.text) == [day, delivered, placeholder, "No"]
+                  && !ambiguous.canSuggestAutomatically, "Labels inside a chat cannot hide later messages")
+        }
+        for keys in ["QWERTZUIOPÜ", "QWERTZUIOP", "AZERTYUIOP"] {
+            let localized = try read([title, mine, theirs, row("unsent", 0.1, 0.575),
+                                      row(keys, 0.1, 0.70, width: 0.7)])
+            check(localized.lines.map(\.text) == good.lines.map(\.text), "Exclude drafts above \(keys)")
+        }
+        let edge = try read([title, mine, theirs, row("Nachricht", 0.07, 0.89)])
+        check(edge.lines.last?.text == "Nachricht" && !edge.canSuggestAutomatically,
+              "Keep ambiguous one-word replies near the left edge")
+        let question = try read([title, mine, theirs, row("Messaggio?", 0.09, 0.89)])
+        check(question.lines.last?.text == "Messaggio?" && !question.canSuggestAutomatically,
+              "A question about a message is not a placeholder")
+        for label in ["Posteingang", "Unbekannte Nummer", "Messaggi", "Mittente sconosciuto",
+                      "4 membri", "Boîte de réception", "Número desconhecido", "Caixa de entrada"] {
+            let unidentified = try read([row(label, 0.14, 0.08), mine, theirs, composer])
+            check(unidentified.title == nil && !unidentified.canSuggestAutomatically, "Unsafe header: \(label)")
+        }
         let withStatus = try read(clear + [row("En línea", 0.40, 0.115, width: 0.20)])
         check(withStatus.title == "Sam" && withStatus.canSuggestAutomatically, "A presence label is not a second contact")
         let group = try read(clear + [row("3 participantes", 0.34, 0.115)])
