@@ -538,7 +538,7 @@ import XCTest
 
         tap("Learning controls")
         tap("Privacy and data")
-        let link = app.buttons["What it knows"]
+        let link = app.buttons["How you text"]
         for _ in 0..<5 where !link.exists || !link.isHittable { app.swipeUp() }
         XCTAssertTrue(link.waitForExistence(timeout: 4))
         link.tap()

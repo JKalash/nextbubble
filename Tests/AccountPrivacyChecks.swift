@@ -106,6 +106,7 @@ struct AccountPrivacyChecks {
         precondition(!copies.description.contains("screenshots"))
         settings.automaticScreenshotsSince = Date()
         let all = AutomaticSources(settings)
+        precondition(all.description.contains("Turn off AI help in Account."))
         precondition(all != copies && all.description.contains("screenshots"))
         precondition(AutomaticSources(settings, proposing: false) == all)
         print("PASS signed-out choice is scoped to its session and never overrides a saved mode")

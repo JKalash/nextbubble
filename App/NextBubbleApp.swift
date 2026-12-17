@@ -269,7 +269,7 @@ struct HomeView: View {
         case .voice:
             VoiceSettingsView(examplesOnly: path.contains(.style)) { showLearningPage(.settings) }
         case .privacy:
-            CompanionPrivacyView { showLearningPage(.style) }
+            CompanionPrivacyView { showLearningPage(path.contains(.voice) ? .voice : .style) }
         case .settings:
             SettingsView()
         case .connection:

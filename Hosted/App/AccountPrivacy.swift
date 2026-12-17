@@ -81,10 +81,10 @@ struct AutomaticSources: Equatable {
         if selections { sources.append("highlighted text in another language") }
         if sources.isEmpty {
             return copies == nil
-                ? "You’ll choose when to get suggestions before live replies turn on."
+                ? "Turn on AI help in Account to get automatic suggestions."
                 : "Only text you ask the keyboard to use goes to OpenAI."
         }
         return "With live replies on, the keyboard can automatically send " +
-            sources.formatted(.list(type:.and)) + " to OpenAI. Change these options under What it does."
+            sources.formatted(.list(type:.and)) + " to OpenAI. Turn off AI help in Account."
     }
 }

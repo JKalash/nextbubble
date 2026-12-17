@@ -517,7 +517,7 @@ struct VoiceSettingsView: View {
 
     @ViewBuilder private var learnedVoice: some View {
         if memory.pairs.isEmpty && !memory.hasPractice && habits.samples == 0 {
-            Text("No writing patterns yet. Practise here or turn on learning in What it does.")
+            Text("No writing patterns yet. You can turn on learning in How you text.")
                 .font(Quiet.text).foregroundStyle(Quiet.muted)
         }
         if memory.hasPracticePatterns {
@@ -810,10 +810,10 @@ struct CompanionPrivacyView: View {
                 detail("Replies", "Our service passes the selected messages and relevant writing examples to OpenAI. Asking for guidance sends that context again.")
                 #else
                 detail("Replies", "OpenAI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.")
-                detail("Automatic help", "If you enable it, copies and paused drafts in another language can be sent while the keyboard is open. Highlighted text and shared screenshots have separate switches.")
+                detail("Automatic help", "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account.")
                 #endif
                 detail("Writing style", "With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.")
-                detail("Practice", "Starting live practice shares your scene, messages, requests for help and style hints. Your optional rewrite at the end stays on this iPhone.")
+                detail("Practice", "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone.")
                 detail("Drafts", "Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.")
                 Link("OpenAI API data controls", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
@@ -830,16 +830,16 @@ struct CompanionPrivacyView: View {
             } header: {
                 Text("Help improve NextBubble")
             } footer: {
-                Text("Optional. You can also enable these during setup. Sentry receives crash stacks and app/device diagnostics and may derive approximate location from the connection. TelemetryDeck receives app opens, setup steps and a random analytics identifier, separate from your account. Neither receives messages, drafts, screenshots or clipboard contents. Turning sharing off stops new reports; reports already sent remain with the provider.")
+                Text("Optional. Sentry receives crash stacks and app/device diagnostics and may derive approximate location from the connection. TelemetryDeck receives app opens, setup steps and a random analytics identifier, separate from your account. Neither receives messages, drafts, screenshots or clipboard contents. Turning sharing off stops new reports. The provider keeps reports already sent.")
             }
             Section("On this iPhone") {
                 detail("Screenshots", "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.")
-                detail("Learning from edits", "If you turn this on, NextBubble keeps up to 40 edited suggestions and your versions, even unsent ones. Edits expire after 90 days. Manage them in How you text.")
+                detail("Learn from my activity", "When enabled, typing contributes pattern counts. NextBubble also keeps up to 40 suggestions with your edits for up to 90 days, even if unsent. Pause or delete in How you text.")
                 detail("Saved conversations", "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.")
                 NavigationLink("Manage saved conversations", value: CompanionRoute.conversations)
                 Button(action: showVoice) {
                     HStack {
-                        Text("What it knows")
+                        Text("How you text")
                         Spacer()
                         Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary).accessibilityHidden(true)

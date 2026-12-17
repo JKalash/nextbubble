@@ -61,8 +61,8 @@ import XCTest
         field.typeText(message)
     }
 
-    func practice() {
-        tap("maya.start")
+    func practice(open: Bool = true) {
+        if open { tap("maya.start") }
         see("Maya")
         for (i, reply) in ["uh oh what did you do", "maya why haha", "not weird he can come"].enumerated() {
             type(reply, into: "maya.message")

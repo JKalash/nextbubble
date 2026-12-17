@@ -1,6 +1,28 @@
 import XCTest
 
 final class OpeningTests: FirstRunCase {
+    func testDecliningPracticePausesExistingLearning() {
+        start("ready")
+        tap("tour.skip")
+        tap("Account and plan")
+        openFeature("How you text")
+        let toggle = app.switches["style.learning"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        if toggle.value as? String == "0" {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        }
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+        openFeature("Teach it how you text")
+        practice(open: false)
+        tap("maya.decline")
+        tap("Account and plan")
+        openFeature("How you text")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(app.buttons["Forget all of it"].exists)
+    }
+
     func testOneInvitationWithoutAChoiceOfSituations() {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
         start("missing")
