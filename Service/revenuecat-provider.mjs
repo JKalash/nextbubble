@@ -62,7 +62,9 @@ function period(status) {
 
 function customerWindow(rate,priority) {
   const spacing=Math.ceil(72000/rate)
-  const window=priority==='interactive' ? 9000 : priority==='background' ? 1800 : 3600
+  // At the default rate, let discretionary refreshes borrow six slots.
+  // Leave the next 18 for blocked users and the final 36 for store events.
+  const window=priority==='interactive' ? 9000 : priority==='background' ? 900 : 3600
   const ceiling=priority==='interactive' ? 256 : priority==='background' ? 64 : 128
   return {spacing,burst:Math.max(1,Math.min(ceiling,Math.floor(window/spacing)))}
 }

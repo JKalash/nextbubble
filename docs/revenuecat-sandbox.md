@@ -129,7 +129,7 @@ For the two-device rehearsal, open an offer on one device, complete a sandbox pu
 
 For keyboard assistance the service checks the requested tool’s allowance first. A valid grant covers the request during a background refresh. If proof is stale but the free allowance covers that tool, the service uses it immediately without starting a customer lookup. If only a successful check could cover the request, the server releases the account lock before verification. Concurrent requests for the same profile can wait for one in-progress check across workers for up to eight seconds. A new reservation rechecks login, quota, current period and verification age. No allowance is held while waiting. A completed failure clears the in-progress flag without extending access or bypassing the cooldown. Reservation checks both deadlines and shutdown drains outstanding verifications. Verification expires after five minutes at most and never extends past the verified period. A failed check can temporarily show free limits. Restore is user initiated.
 
-The dedicated key requires one shared database across all QA workers. Each page and catalogue request consumes a slot. By default the customer budget refills at 400 calls per minute with a burst of 60. The product budget refills at 48 with a burst of 10. All workers share one schedule per domain. At default capacity, background checks may use the first 12 customer slots, required checks and the separate erasure worker can use up to 24, and explicit restores and webhooks up to 60. These limits overlap. Catalogue limits are 2, 4 and 10 respectively. A routine check skips the last 15 seconds of a valid grant so its cooldown cannot block verification at expiry. A 429 pauses the affected domain on all replicas for the provider's Retry-After interval. See the [provider defaults](https://www.revenuecat.com/docs/api-v2-spec). Do not share that key across independent deployments.
+The dedicated key requires one shared database across all QA workers. Each page and catalogue request consumes a slot. By default the customer budget refills at 400 calls per minute with a burst of 60. The product budget refills at 48 with a burst of 10. All workers share one schedule per domain. At default capacity, background checks may use the first 6 customer slots, required checks and the separate erasure worker can use up to 24, and explicit restores and webhooks up to 60. These limits overlap. Catalogue limits are 2, 4 and 10 respectively. A routine check skips the last 15 seconds of a valid grant so its cooldown cannot block verification at expiry. A 429 pauses the affected domain on all replicas for the provider's Retry-After interval. See the [provider defaults](https://www.revenuecat.com/docs/api-v2-spec). Do not share that key across independent deployments.
 
 Account reads return current proof immediately with its original deadline. A discretionary recheck runs in the background, so a change to renewal status can appear on the next read. Pending verification still waits for reconciliation. Explicit purchase and restore checks still wait for the provider. The local two-worker regression holds a recheck open, verifies the same deadline on both workers, then releases a refund and checks that shutdown drains it and removes access. All 194 service checks passed with local PostgreSQL on 17 December.
 
@@ -200,12 +200,24 @@ Run `BILLING_SESSIONS=1 bash Service/check.sh` for the default scenarios. Add `B
 
 Each local scenario starts 10,000 fictional paid accounts with expired verification but a paid period lasting another day. A fixed seed spreads first visits uniformly across the stated window. Each person returns seven more times, every 90 seconds. A miss means the database could not confirm access at that visit. The person still returns on schedule. “Affected” counts distinct accounts with any miss.
 
+Baseline with 12 slots available to background checks
+
 | Simulated RPM | Start window | Required reads | Background reads | First visits missed | Visits missed of 80,000 | Affected of 10,000 |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 480 | 180 min | 10,000 | 30,000 | 0 | 0 | 0 |
 | 480 | 60 min | 18,166 | 7,913 | 12 | 24 | 24 |
 | 480 | 15 min | 9,839 | 372 | 6,813 | 46,650 | 8,123 |
 | 2,400 | 15 min | 12,184 | 24,667 | 0 | 0 | 0 |
+
+After reducing the background burst to six slots at the default rate
+
+| Simulated RPM | Start window | Required reads | Background reads | First visits missed | Visits missed of 80,000 | Affected of 10,000 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 480 | 180 min | 10,000 | 30,000 | 0 | 0 | 0 |
+| 480 | 60 min | 18,230 | 7,810 | 2 | 4 | 4 |
+| 480 | 15 min | 9,839 | 360 | 6,813 | 46,650 | 8,123 |
+
+At 480 RPM the shared schedule now leaves 18 slots for customers blocked on verification before reaching the same 24-slot required limit. The final 36 remain reserved for interactive work. The five-minute grant deadline, pause handling and refill rate are unchanged. More background checks are deferred, so an individual renewal or cancellation may be detected later within the existing window. The one-hour run reduced interruptions from 24 to 4. The 15-minute surge still blocks rollout. Even ignoring repeat visits, 10,000 stale accounts need at least one read each while only about 6,024 required reads fit in 15 minutes. Confirm higher throughput or redesign verification before admitting that workload. The elevated 2,400 RPM result above is historical.
 
 Measured locally on 17 December. The fixture runs the service's PostgreSQL queries for claim, budget, verification and access with a virtual clock. It serializes visits and omits the short queue, HTTP, contention, other provider traffic, outages and model latency. Each accepted read returns a valid subscription immediately. These are sensitivity tests, not predictions of user behavior. Confirm real peak demand and provider capacity before paid rollout. Keep the synchronized recovery gate separate.
 

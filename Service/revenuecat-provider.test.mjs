@@ -195,6 +195,22 @@ test('Cold customers share only product metadata and retain independent cancella
   assert.equal(retry.calls.length,4)
 })
 
+test('background refreshes leave room for blocked customers and store events on the same ledger',async()=>{
+  let scheduled=0
+  const ledger={query:async(_sql,[domain,spacing,headroom])=>{
+    assert.equal(domain,'customer')
+    assert.equal(spacing,150)
+    if (scheduled>headroom) return {rowCount:0}
+    scheduled+=spacing
+    return {rowCount:1}
+  }}
+  const workers=[providerBudget(ledger),providerBudget(ledger)]
+  for (const [priority,count] of [['background',6],['required',18],['interactive',36]]) {
+    for(let i=0;i<count;i++) await workers[i%2].reserve('customer',priority)
+    await assert.rejects(workers[0].reserve('customer',priority),/Invalid RevenueCat response/)
+  }
+})
+
 test('erasure batches fit the shared required burst even at lower operator ceilings',()=>{
   assert.deepEqual(erasurePacing(),{batch:4,gap:0})
   assert.deepEqual(erasurePacing(24000),{batch:4,gap:0})
