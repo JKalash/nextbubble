@@ -706,7 +706,7 @@ import XCTest
         tap("Done")
     }
     func testPeopleForgetOnlySelectedNamesakeAndUndo() {
-        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "people-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "namesakes-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchEnvironment["SEED_NAMESAKES"] = "1"
         launch(true)
         app.launchEnvironment["SEED_NAMESAKES"] = nil
