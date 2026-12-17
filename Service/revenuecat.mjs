@@ -39,7 +39,9 @@ export function sandboxConfig(env) {
   return {projectID,appID,entitlementID,products,apiKey,webhookKey,customerCeiling}
 }
 
-export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fetch,providerBudget(pool,config.customerCeiling))) {
+export function sandboxBilling(pool, config, lookup) {
+  const budget=providerBudget(pool,config.customerCeiling)
+  if (lookup===undefined) lookup=revenueCatProvider(config,fetch,budget)
   const {projectID,appID,entitlementID,products} = config
   const authorization = digest('Bearer '+config.webhookKey)
   // Distinct from the fixed-length Apple subject used by the same vault.
@@ -115,6 +117,7 @@ export function sandboxBilling(pool, config, lookup=revenueCatProvider(config,fe
   }
 
   return {
+    drainProviderCounters:budget.drainCounters,
     binding:['revenuecat-sandbox',projectID,appID,entitlementID,products],
     async bind() {
       const {rows:[row]} = await pool.query(`SELECT NOT EXISTS (

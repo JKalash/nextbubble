@@ -86,10 +86,30 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
   }
   // An operator setting alone can never raise the default. Each process must
   // have a recent successful response from the pinned customer endpoint.
+  // Report only aggregate customer capacity. Do not retain response
+  // headers, request URLs, customer identifiers or individual events.
+  let counters={}
+  function drainCounters() {
+    const snapshot=counters
+    counters={}
+    return snapshot
+  }
   let confirmed=0, until=0, probing
   function observe(domain,header) {
     if (domain!=='customer') return
-    confirmed=/^[1-9][0-9]{0,7}$/.test(header) ? Number(header) : 480
+    const rate=typeof header==='string' && /^[1-9][0-9]{0,7}$/.test(header) ? Number(header) : null
+    if (rate===null) {
+      counters.rc_limit_unknown=(counters.rc_limit_unknown??0)+1
+    } else {
+      counters.rc_limit_samples=(counters.rc_limit_samples??0)+1
+      counters.rc_limit_min_rpm=Math.min(counters.rc_limit_min_rpm??rate,rate)
+      counters.rc_limit_max_rpm=Math.max(counters.rc_limit_max_rpm??rate,rate)
+      counters.rc_ceiling_rpm=customerCeiling
+    }
+    confirm(rate??480)
+  }
+  function confirm(rate) {
+    confirmed=rate
     until=now()+60000
     probing?.resolve()
     probing=undefined
@@ -138,11 +158,19 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
         return await reserve(domain,priority,signal)
       } finally { waiting=false }
     }
+    if (domain==='customer' && rowCount===0) {
+      // Only count a final refusal, not the initial attempt before a refill.
+      const key='rc_denied_'+priority
+      counters[key]=(counters[key]??0)+1
+    }
     check(rowCount===1)
   }
 
   async function pause(domain, value) {
-    if (domain==='customer') observe(domain,null)
+    if (domain==='customer') {
+      counters.rc_customer_429=(counters.rc_customer_429??0)+1
+      confirm(480)
+    }
     // RevenueCat specifies seconds. Never discard an existing longer pause.
     const seconds=/^[0-9]{1,6}$/.test(value) && Number(value)>0 ? Number(value) : 60
     await pool.query(`UPDATE rc_limits SET
@@ -150,7 +178,7 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
       WHERE domain=$1`,[domain,seconds])
   }
 
-  return {reserve,pause,observe}
+  return {reserve,pause,observe,drainCounters}
 }
 
 export function revenueCatProvider({projectID, appID, entitlementID, products, apiKey}, request = fetch, budget) {

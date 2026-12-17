@@ -188,6 +188,16 @@ Run `BILLING_COMPETING_BENCH=1 bash Service/check.sh` separately. The [manual CI
 
 The original scheduling let background refreshes take nearly every slot. Reserving headroom for blocked requests brought the pair p95 to 183 ms for those needing proof and 4 ms for already covered accounts. Both figures include a local model stub. The new service passed all 185 checks in this run. There were 178 background reads, so many current grants could still need verification on a later visit. This 100-second run measures one visit per account. It cannot establish sustained capacity over multiple five-minute verification periods.
 
+## Confirm customer capacity during purchase QA
+
+Use the existing one-minute aggregate reports on a sandbox revision with capacity reporting. During a normal sandbox purchase or restore, compare the following fields across all workers. No extra customer requests are needed. Do not query a real customer for this check.
+
+- `rc_limit_samples` counts usable customer limit headers. `rc_limit_min_rpm` and `rc_limit_max_rpm` are the lowest and highest advertised values, before applying `rc_ceiling_rpm` (the operator ceiling). Take the minimum across workers for planning. Do not add their limits. The [RevenueCat API reference](https://www.revenuecat.com/docs/api-v2) specifies separate rate limits by domain, so a successful product catalogue read cannot establish customer capacity.
+- `rc_limit_unknown` counts successful list responses with missing or unusable limit headers. Missing samples leave capacity unconfirmed. A reported ceiling alone cannot establish throughput.
+- `rc_customer_429` counts remote throttles. `rc_denied_background`, `rc_denied_required` and `rc_denied_interactive` count local reservation refusals, including during a shared pause. A required request that gets a slot on its one refill is not counted as refused. Individual pages count separately. Cross-check these with the assist counters below before drawing conclusions about user impact.
+
+These fields are absent when there were no relevant events. Reports contain no headers, URLs, credentials or customer identifiers. A higher observed limit does not raise the configured ceiling. Repeat the load rehearsal with the verified budget and actual traffic distribution before increasing exposure.
+
 ## Measure the effect on keyboard requests
 
 On purchase QA, sum the service's aggregate reports across workers over the same time range. `assist_verification_needed` counts assist requests which could not use a current grant or remaining free allowance and entered verification. `assist_verification_deferred` counts assist requests rejected with `allowance_unverified`. A translation and a suggested reply waiting for one lookup can count as two interrupted requests. An ordinary free use contributes to neither count. No user identifiers, subscription identifiers, chat content or new client events are included.

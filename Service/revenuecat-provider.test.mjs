@@ -241,4 +241,28 @@ test('one required check can wait for refill, without bypassing a pause or retry
   await assert.rejects(read(customer,undefined,'interactive'))
   assert.equal(queries,8)
   assert.equal(calls,1)
+  assert.deepEqual(budget.drainCounters(),{
+    rc_denied_required:2,rc_denied_background:1,rc_denied_interactive:1,rc_limit_unknown:1
+  })
+})
+
+test('capacity reports include only aggregate customer numbers from normal lookups',async()=>{
+  const {api}=await import('./http.mjs')
+  const budget=providerBudget({query:async()=>({rowCount:1})},1200)
+  const server=api({revenueCat:{drainProviderCounters:budget.drainCounters}})
+  const empty={active:0,peak_active:0}
+  const responses=['2400','480',customer,null].map(value=>Response.json(list([]),
+    {headers:value ? {'RevenueCat-Rate-Limit-Current-Limit':value} : {}}))
+  responses.push(new Response('private transaction detail',{status:429,headers:{'Retry-After':'60'}}))
+  const read=revenueCatProvider(config,async()=>responses.shift(),budget)
+  budget.observe('catalogue','48')
+  await budget.pause('catalogue','12')
+  assert.deepEqual(server.drainCounters(),empty)
+  for(let i=0;i<4;i++) assert.equal(await read(customer),null)
+  await assert.rejects(read(customer),unavailable)
+  assert.equal(responses.length,0)
+  assert.deepEqual(server.drainCounters(),{...empty,rc_limit_min_rpm:480,rc_limit_max_rpm:2400,
+    rc_limit_samples:2,rc_limit_unknown:2,rc_ceiling_rpm:1200,rc_customer_429:1})
+  assert.deepEqual(server.drainCounters(),empty)
+  assert.deepEqual(api({}).drainCounters(),empty)
 })

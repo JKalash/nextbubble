@@ -393,7 +393,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     })
   }).then(()=>Promise.all(billingTasks))
   server.drainCounters = () => {
-    const snapshot = {...outcomes,active,peak_active:peak}
+    const snapshot = {...outcomes,...revenueCat?.drainProviderCounters?.(),active,peak_active:peak}
     peak = active
     outcomes = {}
     return snapshot
