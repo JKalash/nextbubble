@@ -65,16 +65,23 @@ struct MayaStart: View {
                 ScrollView { hero }
             }.frame(maxHeight: .infinity)
             Button(action: start) {
-                Text(resume ? "Continue" : "Start").font(Tour.heading(17))
+                Text(resume ? String(localized: "Continue") : String(localized: "Start")).font(Tour.heading(17))
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .foregroundStyle(Quiet.paper).background(Quiet.ink, in: Capsule())
             }.accessibilityIdentifier("maya.start")
                 .modifier(MayaEntrance(delay: resume ? 0.8 : 1.3))
-            Button("skip", action: skip).font(Quiet.sans(13))
-                .foregroundStyle(Quiet.line).padding(.horizontal, 4)
-                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.top, 6).accessibilityIdentifier("tour.skip")
+            HStack {
+                if !resume {
+                    ExplanationLanguagePicker(compact: true)
+                        .foregroundStyle(Quiet.muted)
+                        .modifier(MayaEntrance(delay: 1.4))
+                }
+                Spacer(minLength: 4)
+                Button("skip", action: skip).font(Quiet.sans(13))
+                    .foregroundStyle(Quiet.line).padding(.horizontal, 4)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                    .accessibilityIdentifier("tour.skip")
+            }.padding(.top, 6)
         }.padding(.horizontal, 28).padding(.bottom, 18)
             .buttonStyle(.plain).foregroundStyle(Quiet.ink)
     }
@@ -91,6 +98,7 @@ struct MayaChat: View {
     @Environment(\.dynamicTypeSize) private var size
     @FocusState private var focus: Bool
     @State private var history: [Rehearsal.Line] = []
+    @State private var lesson = PracticeDialogue.lesson(Preferences().primary)
     @State private var draft = ""
     @State private var typing = false
     @State private var review = false
@@ -156,10 +164,10 @@ struct MayaChat: View {
         }
         #endif
         .alert("Let Maya reply with AI?", isPresented: $ask) {
-            Button("Use OpenAI") { send() }
+            Button("Use AI") { send() }
             Button("Stay offline") { route = .offline; send() }
         } message: {
-            Text("This practice chat goes to OpenAI. Use fictional details. \(route.disclosure)")
+            Text("NextBubble sends this chat to OpenAI. Use fictional details. \(route.disclosure)")
         }
         .alert("Couldn’t save your learning settings.", isPresented: $failed) {
             Button("Try again") { decide(requestedLearning) }
@@ -194,7 +202,7 @@ struct MayaChat: View {
                             .frame(maxWidth: max(1, proxy.size.width - 28) * 0.78,
                                    alignment: line.mine ? .trailing : .leading)
                             .frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
-                            .accessibilityLabel((line.mine ? "You, " : "Maya, ") + line.text)
+                            .accessibilityLabel((line.mine ? String(localized: "You") + ", " : "Maya, ") + line.text)
                             .modifier(MayaEntrance(delay: 0))
                     }
                     if typing && !reduce {
@@ -227,7 +235,7 @@ struct MayaChat: View {
                 }.disabled(!ready || !text.hasVisibleText)
                     .accessibilityLabel("Send").accessibilityIdentifier("maya.send")
             }
-            Text(online ? "Replies go to OpenAI so Maya can answer." : "Offline. Maya’s lines are pre-written.")
+            Text(online ? String(localized: "Use fictional details here.") : String(localized: "Offline. Maya’s lines are pre-written."))
                 .font(Quiet.sans(11.5, relativeTo: .caption)).foregroundStyle(Quiet.muted)
                 .padding(.leading, 6)
         }.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 14)
@@ -248,20 +256,18 @@ struct MayaChat: View {
     }
 
     private func partner(_ turn: Int) async -> String {
-        let local = ["ok don’t be mad", "i kind of told sam about your birthday thing 🙈",
-                     "he wants to come. is that weird??", "ok ok 😂 i’ll tell him"]
-        guard turn > 0, online, let owner else { return local[turn] }
-        let scene = "You’re Maya. You told Sam about my birthday. He wants to come. Follow my lead, then wrap up after my third reply."
+        guard turn > 0, online, let owner else { return lesson.lines[turn] }
         do {
-            let options = try await Rehearsal.generate(.partner, scene: scene, language: .en,
-                base: .en, lines: history, draft: "", cues: [], route: route, owner: owner)
+            let options = try await Rehearsal.generate(.partner, scene: lesson.scene, language: lesson.language,
+                base: lesson.language, lines: history, draft: "", cues: [], route: route, owner: owner)
             if let message = options.first { return message.text }
         } catch { if Task.isCancelled { return "" } }
         route = .offline
-        return local[turn]
+        return lesson.lines[turn]
     }
 
     private func reply() async {
+        if history.isEmpty { lesson = .current() }
         let turn = answers.count
         guard turn <= 3 else { return }
         guard history.isEmpty || history.last?.mine == true else {
@@ -296,11 +302,11 @@ struct MayaChat: View {
         let lines = safeAnswers
         guard !lines.isEmpty else { return [] }
         var result: [String] = []
-        if lines.filter({ $0.first?.isLowercase == true }).count >= 2 { result.append("lowercase") }
-        else if lines.filter({ $0.first?.isUppercase == true }).count >= 2 { result.append("Capitals") }
-        result.append(lines.contains { $0.hasSuffix(".") } ? "full stops" : "no full stops")
+        if lines.filter({ $0.first?.isLowercase == true }).count >= 2 { result.append(String(localized: "lowercase")) }
+        else if lines.filter({ $0.first?.isUppercase == true }).count >= 2 { result.append(String(localized: "Capitals")) }
+        result.append(lines.contains { $0.hasSuffix(".") } ? String(localized: "full stops") : String(localized: "no full stops"))
         let words = lines.reduce(0) { $0 + $1.split(whereSeparator: \.isWhitespace).count }
-        result.append(words <= 7 * lines.count ? "short" : "full sentences")
+        result.append(words <= 7 * lines.count ? String(localized: "short") : String(localized: "full sentences"))
         if let emoji = lines.joined().first(where: { VoiceBank.hasEmoji(String($0)) }) {
             result.append(String(emoji))
         }

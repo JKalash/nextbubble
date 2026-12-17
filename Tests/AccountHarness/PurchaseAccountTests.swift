@@ -16,6 +16,57 @@ import XCTest
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 
+    private func showOffers(_ eligibility: String) {
+        continueAfterFailure = false
+        app.launchArguments = ["-firstRun.v2.done", "YES", "-onboardingSetupActive", "NO"]
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "sandboxui-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchEnvironment["FIXTURE_ELIGIBILITY"] = eligibility
+        app.launch()
+        app.openAccountRow()
+        tap("Simulate sign-in")
+        XCTAssertTrue(app.switches["AI help"].firstMatch.waitForExistence(timeout: 5))
+        app.swipeUp()
+        tap("Try Pro")
+        XCTAssertTrue(app.buttons["plan.month"].waitForExistence(timeout: 6))
+    }
+
+    private func verifyPlan(_ id: String, price: String, trial: Bool) {
+        XCTAssertTrue(app.buttons[id].isSelected)
+        let terms = app.descendants(matching: .any)["plan.terms"].firstMatch
+        XCTAssertTrue(terms.waitForExistence(timeout: 4))
+        XCTAssertTrue(terms.label.contains(price), terms.label)
+        XCTAssertEqual(terms.label.contains("Free for 2 weeks"), trial)
+        XCTAssertTrue(app.buttons[trial ? "Test free trial" : "Test subscription"].exists)
+        XCTAssertFalse(app.buttons[trial ? "Test subscription" : "Test free trial"].exists)
+        XCTAssertTrue(label("Renews automatically").exists)
+    }
+
+    func testTrialOnlyAppearsOnEligibleAnnualAndDismisses() {
+        showOffers("eligible")
+        verifyPlan("plan.year", price: "39,99 € every 1 year", trial: true)
+        tap("plan.month")
+        verifyPlan("plan.month", price: "4,99 € every 1 month", trial: false)
+        tap("plan.year")
+        verifyPlan("plan.year", price: "39,99 € every 1 year", trial: true)
+        tap("Not now")
+        XCTAssertTrue(app.buttons["Try Pro"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["plan.year"].exists)
+    }
+
+    func testReturningCustomerSeesFullAnnualPrice() {
+        showOffers("ineligible")
+        verifyPlan("plan.year", price: "39,99 € every 1 year", trial: false)
+        tap("Test subscription")
+        XCTAssertTrue(label("Purchase cancelled.").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Try Pro"].exists)
+    }
+
+    func testUnknownEligibilityOnlyShowsMonthly() {
+        showOffers("unknown")
+        XCTAssertFalse(app.buttons["plan.year"].exists)
+        verifyPlan("plan.month", price: "4,99 € every 1 month", trial: false)
+    }
+
     func testAccountRechecksWithoutAnotherCheckout() {
         continueAfterFailure = false
         app.launchArguments = ["-firstRun.v2.done", "YES", "-onboardingSetupActive", "NO"]

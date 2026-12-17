@@ -9,21 +9,26 @@ struct FirstCopy: View {
     @State private var external = false
     @State private var failed = false
     @State private var lowercase = false
-    private let message = "¿Te viene bien el sábado a las 8?"
-    private var reply: String { lowercase ? "sí, perfecto. ¡nos vemos!" : "Sí, perfecto. ¡Nos vemos!" }
+    @State private var lesson = PracticeDialogue.lesson(Preferences().primary)
+    private var message: String { lesson.foreign.copyQuestion }
+    private var reply: String {
+        let text = lesson.foreign.copyReply
+        return lowercase ? text.lowercased() : text
+    }
 
     var body: some View {
         Group {
             if stage == 3 { permission } else { conversation }
         }
         .onAppear {
+            lesson = .current()
             external = SetupDetection.current().crossAppPaste
             if trip != 0 {
                 stage = 3
                 visited = settingsOpened && external
             } else { settingsOpened = false }
             if let owner = try? Vault.captureContext(),
-               let cues = try? owner.withCurrent({ try EditMemory.load().hints(language: .es, mixed: false) }) {
+               let cues = try? owner.withCurrent({ try EditMemory.load().hints(language: lesson.foreign.language, mixed: false) }) {
                 lowercase = cues.contains(.lowercase)
             }
         }
@@ -32,7 +37,7 @@ struct FirstCopy: View {
     private var conversation: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(["Oh, and one more thing.", "Tap the reply.", "That’s copy help."][min(stage, 2)])
+                Text([String(localized: "Oh, and one more thing."), String(localized: "Tap the reply."), String(localized: "That’s copy help.")][min(stage, 2)])
                     .font(Quiet.sans(26, .semibold)).tracking(-0.52).firstArrival().id(stage)
                 if stage == 0 { Text("Tap the message to copy it.").foregroundStyle(Quiet.muted).firstArrival(1.4) }
             }.padding(.horizontal, 22).padding(.bottom, 6)
@@ -55,7 +60,7 @@ struct FirstCopy: View {
                 }.padding(.horizontal, 14).padding(.vertical, 12)
             }.defaultScrollAnchor(.bottom)
             if stage > 0 {
-                Text(stage == 1 ? "Message" : reply).font(Quiet.sans(16)).foregroundStyle(stage == 1 ? Quiet.muted : Quiet.ink)
+                Text(stage == 1 ? String(localized: "Message") : reply).font(Quiet.sans(16)).foregroundStyle(stage == 1 ? Quiet.muted : Quiet.ink)
                     .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
                     .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Quiet.divider) }
@@ -68,14 +73,14 @@ struct FirstCopy: View {
 
     private var keypad: some View {
         VStack(spacing: 8) {
-            Text("Does Saturday at 8 work for you?").font(Tour.meaning(17)).foregroundStyle(Quiet.clay)
+            Text(verbatim: lesson.copyQuestion).font(Tour.meaning(17)).foregroundStyle(Quiet.clay)
                 .padding(.vertical, 9).padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Quiet.card, in: RoundedRectangle(cornerRadius: 14)).firstArrival(0.5)
             if stage == 1 {
                 Button { stage = 2 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(reply)
-                        Text("Yes, perfect. See you!").font(Tour.meaning(14)).foregroundStyle(Quiet.clay)
+                        Text(verbatim: lesson.copyReply).font(Tour.meaning(14)).foregroundStyle(Quiet.clay)
                     }.padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 14))
                         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Quiet.teal, lineWidth: 1.5) }

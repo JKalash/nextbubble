@@ -228,6 +228,10 @@ struct SettingsView: View {
     }
 }
 
+private func voiceLabel(_ key: String) -> String {
+    NSLocalizedString(key, tableName: "Voice", comment: "")
+}
+
 private struct ShortcutRow: View {
     let evidence: EditMemory.ShortcutEvidence
     let forget: (EditMemory.ShortcutEvidence) -> Void
@@ -237,26 +241,26 @@ private struct ShortcutRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("“\(evidence.spelling.from)” → “\(evidence.spelling.to)”")
                 .font(Tour.meaning(18)).foregroundStyle(Quiet.clay)
-            Text("Learned from \(evidence.distinctDrafts) different drafts.")
+            Text(String(format: voiceLabel("Learned from %lld different drafts."), evidence.distinctDrafts))
                 .font(Quiet.text)
             HStack {
-                Text("Up to 90 days per edit").font(Quiet.caption).foregroundStyle(Quiet.muted)
+                Text(voiceLabel("Up to 90 days per edit")).font(Quiet.caption).foregroundStyle(Quiet.muted)
                 Spacer()
                 Button { confirmation = evidence } label: {
-                    Text("Forget").font(Quiet.label).padding(.horizontal, 14)
+                    Text(voiceLabel("Forget")).font(Quiet.label).padding(.horizontal, 14)
                         .frame(minHeight: 44).background(Quiet.stone, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Forget “\(evidence.spelling.to)”")
+                .accessibilityLabel(String(format: voiceLabel("Forget “%@”"), evidence.spelling.to))
             }
         }
-        .alert("Forget this shortcut?", isPresented: Binding(
+        .alert(voiceLabel("Forget this shortcut?"), isPresented: Binding(
             get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }
         ), presenting: confirmation) { snapshot in
-            Button("Keep edits", role: .cancel) {}
-            Button("Delete \(snapshot.edits.count) supporting edits", role: .destructive) { forget(snapshot) }
+            Button(voiceLabel("Keep edits"), role: .cancel) {}
+            Button(String(format: voiceLabel("Delete %lld supporting edits"), snapshot.edits.count), role: .destructive) { forget(snapshot) }
         } message: { _ in
-            Text("Each supporting edit will be deleted in full. Other habits learned from those edits may change too.")
+            Text(voiceLabel("Each supporting edit will be deleted in full. Other habits learned from those edits may change too."))
         }
     }
 }
@@ -269,7 +273,7 @@ private struct EditHistory: View {
     @State private var expanded = false
 
     var body: some View {
-        let title = "\(group) · \(pairs.count) " + (pairs.count == 1 ? "edit" : "edits")
+        let title = "\(group) · \(pairs.count) " + (pairs.count == 1 ? voiceLabel("edit") : voiceLabel("edits"))
         Button { expanded.toggle() } label: {
             HStack {
                 Text(title).font(Quiet.action)
@@ -280,16 +284,16 @@ private struct EditHistory: View {
             .foregroundStyle(Quiet.deep).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        .accessibilityValue(expanded ? voiceLabel("Expanded") : voiceLabel("Collapsed"))
         if expanded {
             ForEach(pairs) { pair in
                 VStack(alignment: .leading, spacing: 5) {
                     Divider()
-                    Text(pair.source.rawValue.capitalized).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                    Text(voiceLabel(pair.source.rawValue.capitalized)).font(Quiet.caption).foregroundStyle(Quiet.muted)
                     Text(verbatim: pair.before).foregroundStyle(Quiet.muted)
                     Text(verbatim: pair.after).fontWeight(.medium)
                     Button(role: .destructive) { remove(pair.id) } label: {
-                        Text("Delete edit").frame(minHeight: 44).contentShape(Rectangle())
+                        Text(voiceLabel("Delete edit")).frame(minHeight: 44).contentShape(Rectangle())
                     }.buttonStyle(.borderless)
                 }
                 .padding(.vertical, 4)
@@ -337,7 +341,7 @@ struct VoiceSettingsView: View {
             if loaded && (editingExamples || examples != saved) {
                 VStack(spacing: 8) {
                     if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
-                    Button("Save examples") { save(examples) }
+                    Button(voiceLabel("Save examples")) { save(examples) }
                         .buttonStyle(TourPill(teal: true))
                         .disabled(examples == saved)
                 }
@@ -359,10 +363,10 @@ struct VoiceSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if examplesOnly {
-                    Text("Saved edits and examples").companionTitle()
+                    Text(voiceLabel("Saved edits and examples")).companionTitle()
                     if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
                     if !memory.pairs.isEmpty || memory.hasPractice {
-                        CompanionSection("Your edits") { learnedVoice }
+                        CompanionSection(voiceLabel("Your edits")) { learnedVoice }
                     }
                 } else {
                     QuietHeader(title: "What it knows",
@@ -484,18 +488,18 @@ struct VoiceSettingsView: View {
     }
 
     private var manualExamples: some View {
-        CompanionSection("Examples you added yourself") {
+        CompanionSection(voiceLabel("Examples you added yourself")) {
             if loaded && saved.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("What would you text back?").font(Quiet.headline)
-                    Text("Noor asks “are you still coming tonight??” You’re exhausted. Write what you’d actually send, in any mix of languages.")
+                    Text(voiceLabel("What would you text back?")).font(Quiet.headline)
+                    Text(voiceLabel("Noor asks “are you still coming tonight??” You’re exhausted. Write what you’d actually send, in any mix of languages."))
                         .font(Quiet.text).foregroundStyle(Quiet.muted)
                 }
             }
-            Text("Saved examples can go to OpenAI with live replies and draft translations. Use wording that fits any chat. Add up to 40 messages, one per line. Leave out passwords and codes.")
+            Text(voiceLabel("Saved examples can go to OpenAI with live replies and draft translations. Use wording that fits any chat. Add up to 40 messages, one per line. Leave out passwords and codes."))
                 .font(Quiet.caption).foregroundStyle(Quiet.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            TextField("Your own wording", text: $examples, axis: .vertical)
+            TextField(voiceLabel("Your own wording"), text: $examples, axis: .vertical)
                 .focused($editingExamples)
                 .accessibilityIdentifier("voice.examples")
                 .id("voice.examples")
@@ -503,13 +507,13 @@ struct VoiceSettingsView: View {
                 .padding(12).background(Quiet.paper, in: RoundedRectangle(cornerRadius: 12))
                 .disabled(!loaded)
             if !saved.isEmpty && examples == saved {
-                Button("Delete my examples", role: .destructive) { deleteExamples = true }
+                Button(voiceLabel("Delete my examples"), role: .destructive) { deleteExamples = true }
                     .frame(minHeight: 44)
-                    .alert("Delete the examples you added for every chat?", isPresented: $deleteExamples) {
-                        Button("Delete examples", role: .destructive) { save("") }
-                        Button("Keep examples", role: .cancel) {}
+                    .alert(voiceLabel("Delete the examples you added for every chat?"), isPresented: $deleteExamples) {
+                        Button(voiceLabel("Delete examples"), role: .destructive) { save("") }
+                        Button(voiceLabel("Keep examples"), role: .cancel) {}
                     } message: {
-                        Text("This leaves saved conversations, wording for individual people and automatic learning unchanged.")
+                        Text(voiceLabel("This leaves saved conversations, wording for individual people and automatic learning unchanged."))
                     }
             }
         }
@@ -521,32 +525,32 @@ struct VoiceSettingsView: View {
                 .font(Quiet.text).foregroundStyle(Quiet.muted)
         }
         if memory.hasPracticePatterns {
-            Text("Practice · " + (memory.practice.cues.isEmpty ? "Still learning" :
-                memory.practice.cues.map(\.rawValue).joined(separator: " · "))).font(Quiet.caption)
+            Text(voiceLabel("Practice · ") + (memory.practice.cues.isEmpty ? voiceLabel("Still learning") :
+                memory.practice.cues.map(\.title).joined(separator: " · "))).font(Quiet.caption)
             if memory.hasPracticePreference {
-                Text("A practice choice can reinforce a pattern you already use in that language. A pick alone never saves a message.")
+                Text(voiceLabel("A practice choice can reinforce a pattern you already use in that language. A pick alone never saves a message."))
                     .font(Quiet.caption).accessibilityIdentifier("voice.preference.saved")
             }
         }
         if memory.hasPracticeEdits {
-            Button("Forget practice edits and patterns", role: .destructive) { forgetPractice = true }
-                .confirmationDialog("Forget everything learned in practice?", isPresented: $forgetPractice) {
-                    Button("Delete practice learning", role: .destructive) { changeMemory { $0.removePractice() } }
+            Button(voiceLabel("Forget practice edits and patterns"), role: .destructive) { forgetPractice = true }
+                .confirmationDialog(voiceLabel("Forget everything learned in practice?"), isPresented: $forgetPractice) {
+                    Button(voiceLabel("Delete practice learning"), role: .destructive) { changeMemory { $0.removePractice() } }
                 } message: {
-                    Text("This removes your practice edits, choices and patterns. Edits made in the keyboard stay saved.")
+                    Text(voiceLabel("This removes your practice edits, choices and patterns. Edits made in the keyboard stay saved."))
                 }
         } else if memory.hasPracticePatterns {
-            Button("Forget practice patterns", role: .destructive) { changeMemory { $0.removePractice() } }
+            Button(voiceLabel("Forget practice patterns"), role: .destructive) { changeMemory { $0.removePractice() } }
         }
         let groups = Dictionary(grouping: memory.pairs, by: \.group)
         ForEach(groups.keys.sorted(), id: \.self) { name in
             if let pairs = groups[name], let example = pairs.first {
                 Group {
                     if let preference = memory.reactionPreference(language: example.language, mixed: example.mixed) {
-                        Label(preference == .noEmoji ? "Suggest fewer emoji" : "Use emoji when they fit",
+                        Label(preference == .noEmoji ? voiceLabel("Suggest fewer emoji") : voiceLabel("Use emoji when they fit"),
                               systemImage: "face.smiling")
                             .font(Tour.meaning(18)).foregroundStyle(Quiet.clay)
-                        Text("You changed emoji at the end of at least two different suggestions. This can guide replies and Polish.")
+                        Text(voiceLabel("You changed emoji at the end of at least two different suggestions. This can guide replies and Polish."))
                             .font(Quiet.caption).foregroundStyle(.secondary)
                     }
                     let shortcuts = memory.shortcutEvidence(language: example.language, mixed: example.mixed)
@@ -557,11 +561,11 @@ struct VoiceSettingsView: View {
                                 removed = $0.forget(snapshot, language: example.language, mixed: example.mixed)
                             }
                             if error == nil && !removed {
-                                error = "Your edits changed. Check the updated list before trying again."
+                                error = voiceLabel("Your edits changed. Check the updated list before trying again.")
                             }
                         }
                     }
-                    EditHistory(group: name, pairs: pairs) { id in
+                    EditHistory(group: example.mixed ? name : example.language.displayName, pairs: pairs) { id in
                         changeMemory { $0.remove(id) }
                     }
                     Divider()
@@ -569,9 +573,9 @@ struct VoiceSettingsView: View {
             }
         }
         if !memory.pairs.isEmpty || memory.hasPractice || habits.samples > 0 {
-            Button("Forget all automatic learning", role: .destructive) { forgetEdits = true }
-                .confirmationDialog("Forget edits, practice patterns and typing habits?", isPresented: $forgetEdits) {
-                    Button("Forget and stop learning", role: .destructive) {
+            Button(voiceLabel("Forget all automatic learning"), role: .destructive) { forgetEdits = true }
+                .confirmationDialog(voiceLabel("Forget edits, practice patterns and typing habits?"), isPresented: $forgetEdits) {
+                    Button(voiceLabel("Forget and stop learning"), role: .destructive) {
                         guard let owner else { return }
                         do {
                             memory = try EditMemory.update(owner: owner) { $0 = EditMemory() }
@@ -579,7 +583,7 @@ struct VoiceSettingsView: View {
                             error = nil
                         } catch { self.error = error.localizedDescription }
                     }
-                } message: { Text("Examples you added and saved chats stay separate.") }
+                } message: { Text(voiceLabel("Examples you added and saved chats stay separate.")) }
         }
     }
 
@@ -618,7 +622,7 @@ struct VoiceSettingsView: View {
                 _ = try VoiceLearning.generalExamples(saved)
                 error = nil
             } catch {
-                self.error = "Examples across all chats are paused. " + error.localizedDescription
+                self.error = voiceLabel("Examples across all chats are paused. ") + error.localizedDescription
             }
         } catch {
             owner = nil
@@ -636,13 +640,13 @@ struct VoiceSettingsView: View {
         guard let owner else { return }
         do {
             guard examples.split(maxSplits: 40, whereSeparator: \.isNewline).count <= 40 else {
-                throw TranslateIssue("Keep up to 40 examples, one per line.")
+                throw TranslateIssue(voiceLabel("Keep up to 40 examples, one per line."))
             }
             _ = try VoiceLearning.generalExamples(examples)
             try owner.withCurrent {
                 var preferences = try Vault.load()
                 guard preferences.myTexts == saved else {
-                    throw TranslateIssue("Your examples changed. Check the latest wording before saving.")
+                    throw TranslateIssue(voiceLabel("Your examples changed. Check the latest wording before saving."))
                 }
                 preferences.myTexts = examples
                 try Vault.save(preferences)
@@ -765,11 +769,11 @@ struct CompanionPrivacyView: View {
     @ViewBuilder private var sharingSummary: some View {
         switch sharing {
         case .off:
-            detail("Live replies are off", "Practice works offline. You can turn on live replies in Account & plan after signing in.")
+            detail(String(localized: "Live replies are off", table: "Data"), String(localized: "Practice works offline. You can turn on live replies in Account & plan after signing in.", table: "Data"))
         case .allowed(let sources):
-            detail("Live replies allowed", sources.description)
+            detail(String(localized: "Live replies allowed", table: "Data"), sources.description)
         case .unavailable:
-            detail("Can’t check sharing", "Check Account & plan before using live replies.")
+            detail(String(localized: "Can’t check sharing", table: "Data"), String(localized: "Check Account & plan before using live replies.", table: "Data"))
         case nil:
             ProgressView()
         }
@@ -797,49 +801,49 @@ struct CompanionPrivacyView: View {
             #endif
             #if NEXTBUBBLE_HOSTED
             Section {
-                DisclosureGroup("What NextBubble keeps") {
-                    detail("Sign-in attempts", "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.")
-                    detail("Free practice", "Apple verifies the app. Our service keeps a public key, app build and counter for 30 days after the last accepted request. Coded usage counts last 30 days per installation and two days per network. These records are separate from your account and never go to OpenAI.")
-                    detail("Daily allowance", "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.")
-                    detail("Your account", "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.")
+                DisclosureGroup(String(localized: "What NextBubble keeps", table: "Data")) {
+                    detail(String(localized: "Sign-in attempts", table: "Data"), String(localized: "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.", table: "Data"))
+                    detail(String(localized: "Free practice", table: "Data"), String(localized: "Apple verifies the app. Our service keeps a public key, app build and counter for 30 days after the last accepted request. Coded usage counts last 30 days per installation and two days per network. These records are separate from your account and never go to OpenAI.", table: "Data"))
+                    detail(String(localized: "Daily allowance", table: "Data"), String(localized: "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.", table: "Data"))
+                    detail(String(localized: "Your account", table: "Data"), String(localized: "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.", table: "Data"))
                 }
             }
             #endif
-            Section("What goes to OpenAI") {
+            Section(String(localized: "What goes to OpenAI", table: "Data")) {
                 #if NEXTBUBBLE_HOSTED
-                detail("Replies", "Our service passes the selected messages and relevant writing examples to OpenAI. Asking for guidance sends that context again.")
+                detail(String(localized: "Replies", table: "Data"), String(localized: "Our service passes the selected messages and relevant writing examples to OpenAI. Asking for guidance sends that context again.", table: "Data"))
                 #else
-                detail("Replies", "OpenAI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.")
-                detail("Automatic help", "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account.")
+                detail(String(localized: "Replies", table: "Data"), String(localized: "OpenAI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.", table: "Data"))
+                detail(String(localized: "Automatic help", table: "Data"), String(localized: "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account.", table: "Data"))
                 #endif
-                detail("Writing style", "With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.")
-                detail("Practice", "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone.")
-                detail("Drafts", "Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.")
-                Link("OpenAI API data controls", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
+                detail(String(localized: "Writing style", table: "Data"), String(localized: "With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.", table: "Data"))
+                detail(String(localized: "Practice", table: "Data"), String(localized: "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone.", table: "Data"))
+                detail(String(localized: "Drafts", table: "Data"), String(localized: "Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.", table: "Data"))
+                Link(String(localized: "OpenAI API data controls", table: "Data"), destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
             Section {
-                Toggle("Share crash reports", isOn: $shareCrashes)
+                Toggle(String(localized: "Share crash reports", table: "Data"), isOn: $shareCrashes)
                     .disabled(!CrashDiagnostics.configured)
                     .onChange(of: shareCrashes) { _, _ in CrashDiagnostics.update() }
-                Toggle("Share app usage", isOn: $shareUsage)
+                Toggle(String(localized: "Share app usage", table: "Data"), isOn: $shareUsage)
                     .disabled(!UsageAnalytics.shared.configured)
                     .onChange(of: shareUsage) { _, value in UsageAnalytics.shared.setEnabled(value) }
                 if !CrashDiagnostics.configured && !UsageAnalytics.shared.configured {
-                    Text("Remote diagnostics are not configured in this build.").font(Quiet.caption)
+                    Text(String(localized: "Remote diagnostics are not configured in this build.", table: "Data")).font(Quiet.caption)
                 }
             } header: {
-                Text("Help improve NextBubble")
+                Text(String(localized: "Help improve NextBubble", table: "Data"))
             } footer: {
-                Text("Optional. Sentry receives crash stacks and app/device diagnostics and may derive approximate location from the connection. TelemetryDeck receives app opens, setup steps and a random analytics identifier, separate from your account. Neither receives messages, drafts, screenshots or clipboard contents. Turning sharing off stops new reports. The provider keeps reports already sent.")
+                Text(String(localized: "Optional. Sentry receives crash stacks and app/device diagnostics and may derive approximate location from the connection. TelemetryDeck receives app opens, setup steps and a random analytics identifier, separate from your account. Neither receives messages, drafts, screenshots or clipboard contents. Turning sharing off stops new reports. The provider keeps reports already sent.", table: "Data"))
             }
-            Section("On this iPhone") {
-                detail("Screenshots", "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.")
-                detail("Learn from my activity", "When enabled, typing contributes pattern counts. NextBubble also keeps up to 40 suggestions with your edits for up to 90 days, even if unsent. Pause or delete in How you text.")
-                detail("Saved conversations", "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.")
-                NavigationLink("Manage saved conversations", value: CompanionRoute.conversations)
+            Section(String(localized: "On this iPhone", table: "Data")) {
+                detail(String(localized: "Screenshots", table: "Data"), String(localized: "NextBubble reads the image on your device. The extracted text is available for review for up to 10 minutes. Only messages you include are used for replies.", table: "Data"))
+                detail(String(localized: "Learn from my activity", table: "Data"), String(localized: "When enabled, typing contributes pattern counts. NextBubble also keeps up to 40 suggestions with your edits for up to 90 days, even if unsent. Pause or delete in How you text.", table: "Data"))
+                detail(String(localized: "Saved conversations", table: "Data"), String(localized: "Choose a saved chat to use its earlier messages and wording. Deleting the chat removes its examples too.", table: "Data"))
+                NavigationLink(String(localized: "Manage saved conversations", table: "Data"), value: CompanionRoute.conversations)
                 Button(action: showVoice) {
                     HStack {
-                        Text("How you text")
+                        Text(String(localized: "How you text", table: "Data"))
                         Spacer()
                         Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary).accessibilityHidden(true)
@@ -848,64 +852,64 @@ struct CompanionPrivacyView: View {
                 }.buttonStyle(.plain)
             }
             Section {
-                Toggle("Measure replies on this iPhone", isOn: Binding(get: { counts != nil }, set: { enabled in
+                Toggle(String(localized: "Measure replies on this iPhone", table: "Data"), isOn: Binding(get: { counts != nil }, set: { enabled in
                     updateMetrics { try LocalMetrics.setEnabled(enabled) }
                 }))
                 if let counts {
                     if let seconds = counts.averageReplySeconds {
-                        LabeledContent("Average request time", value: String(format: "%.2f s", seconds))
+                        LabeledContent(String(localized: "Average request time", table: "Data"), value: String(format: "%.2f s", locale: Locale.current, seconds))
                     }
                     if let timing = counts.automaticTiming, timing.count > 0 {
-                        LabeledContent("Automatic suggestions", value: String(timing.count))
-                        LabeledContent("Ready within 2 seconds", value: "\(timing.withinTwoSeconds) of \(timing.count)")
+                        LabeledContent(String(localized: "Automatic suggestions", table: "Data"), value: String(timing.count))
+                        LabeledContent(String(localized: "Ready within 2 seconds", table: "Data"), value: String(localized: "\(timing.withinTwoSeconds) of \(timing.count)", table: "Data"))
                         if let median = timing.percentile(50), let slow = timing.percentile(95) {
-                            LabeledContent("Median wait", value: median)
-                            LabeledContent("95th percentile", value: slow)
+                            LabeledContent(String(localized: "Median wait", table: "Data"), value: median)
+                            LabeledContent(String(localized: "95th percentile", table: "Data"), value: slow)
                         }
                     }
-                    LabeledContent("Reply requests", value: String(counts.replyRequests))
-                    LabeledContent("Guidance requests", value: String(counts.guidanceRequests))
-                    LabeledContent("Language previews", value: String(counts.translationRequests))
-                    LabeledContent("Inserted", value: String(counts.inserted))
-                    LabeledContent("Edited after insertion", value: String(counts.edited))
-                    LabeledContent("Replies with no observed edit", value: String(counts.uneditedInsertions))
-                    LabeledContent("Small edits", value: String(counts.smallEdits))
-                    LabeledContent("Larger rewrites", value: String(counts.substantialEdits))
-                    LabeledContent("Translation edits", value: String(counts.translationCorrections))
-                    LabeledContent("Polish edits", value: String(counts.polishCorrections))
-                    LabeledContent("Days with requests", value: String(counts.activeDays))
-                    LabeledContent("Dismissed", value: String(counts.dismissed))
+                    LabeledContent(String(localized: "Reply requests", table: "Data"), value: String(counts.replyRequests))
+                    LabeledContent(String(localized: "Guidance requests", table: "Data"), value: String(counts.guidanceRequests))
+                    LabeledContent(String(localized: "Language previews", table: "Data"), value: String(counts.translationRequests))
+                    LabeledContent(String(localized: "Inserted", table: "Data"), value: String(counts.inserted))
+                    LabeledContent(String(localized: "Edited after insertion", table: "Data"), value: String(counts.edited))
+                    LabeledContent(String(localized: "Replies with no observed edit", table: "Data"), value: String(counts.uneditedInsertions))
+                    LabeledContent(String(localized: "Small edits", table: "Data"), value: String(counts.smallEdits))
+                    LabeledContent(String(localized: "Larger rewrites", table: "Data"), value: String(counts.substantialEdits))
+                    LabeledContent(String(localized: "Translation edits", table: "Data"), value: String(counts.translationCorrections))
+                    LabeledContent(String(localized: "Polish edits", table: "Data"), value: String(counts.polishCorrections))
+                    LabeledContent(String(localized: "Days with requests", table: "Data"), value: String(counts.activeDays))
+                    LabeledContent(String(localized: "Dismissed", table: "Data"), value: String(counts.dismissed))
                     if shareUsage && UsageAnalytics.shared.configured {
-                        Button(countsShared ? "Counts submitted" : "Share these three counts") {
+                        Button(countsShared ? String(localized: "Counts submitted", table: "Data") : String(localized: "Share these three counts", table: "Data")) {
                             UsageAnalytics.shared.shareCounts(inserted: counts.inserted, edited: counts.edited,
                                 requests: counts.replyRequests + counts.guidanceRequests + counts.translationRequests)
                             countsShared = true
                         }.disabled(countsShared)
-                        Text("Sends only totals for requests, insertions and observed edits to TelemetryDeck. Delivery requires a connection. No timing or text is included.").font(Quiet.caption)
+                        Text(String(localized: "Sends only totals for requests, insertions and observed edits to TelemetryDeck. Delivery requires a connection. No timing or text is included.", table: "Data")).font(Quiet.caption)
                     }
-                    Button("Reset counts") { updateMetrics { try LocalMetrics.reset() } }
+                    Button(String(localized: "Reset counts", table: "Data")) { updateMetrics { try LocalMetrics.reset() } }
                 }
             } footer: {
-                Text("Timings cover successful suggestions only. Automatic waits start when the keyboard notices a copy, including paste permission. They exclude switching keyboards. Counts and timings stay here unless you tap to share the three totals. No messages, names or send activity are recorded. Turning this off erases the counts.")
+                Text(String(localized: "Timings cover successful suggestions only. Automatic waits start when the keyboard notices a copy, including paste permission. They exclude switching keyboards. Counts and timings stay here unless you tap to share the three totals. No messages, names or send activity are recorded. Turning this off erases the counts.", table: "Data"))
             }
             if hasLegacyData {
                 Section {
-                    Button("Delete older voice data", role: .destructive) { confirmDelete = true }
+                    Button(String(localized: "Delete older voice data", table: "Data"), role: .destructive) { confirmDelete = true }
                 } footer: {
-                    Text("An earlier version kept text when the draft cleared. Those records stay unused and can be removed separately.")
+                    Text(String(localized: "An earlier version kept text when the draft cleared. Those records stay unused and can be removed separately.", table: "Data"))
                 }
             }
             if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
         }
         .scrollContentBackground(.hidden).background(Quiet.paper)
-        .navigationTitle("Privacy and data").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(String(localized: "Privacy and data", table: "Data")).navigationBarTitleDisplayMode(.inline)
         .onAppear {
             updateMetrics {}
             do { hasLegacyData = try VoiceLearning.hasLegacyData() }
             catch { self.error = error.localizedDescription }
         }
-        .confirmationDialog("Delete older voice data from this iPhone?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete older voice data", role: .destructive) {
+        .confirmationDialog(String(localized: "Delete older voice data from this iPhone?", table: "Data"), isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(String(localized: "Delete older voice data", table: "Data"), role: .destructive) {
                 do {
                     try VoiceLearning.forgetLegacyData()
                     hasLegacyData = false

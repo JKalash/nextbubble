@@ -49,13 +49,13 @@ final class RevenueCatSandbox {
 
         var errorDescription: String? {
             switch self {
-            case .unavailable: return "Subscription testing is unavailable. Check your connection and sandbox account."
-            case .accountChanged: return "Your account changed. Open the plan again."
-            case .busy: return "Another subscription check is still running."
-            case .pending: return "Your purchase is awaiting approval. Access starts after verification."
-            case .verification: return "We couldn’t verify access. Try restoring purchases before buying again."
-            case .changedOffer: return "The offer changed. Refresh your allowance and check the offers again."
-            case .existingPurchase: return "This account has a previous purchase. Check purchase status before continuing."
+            case .unavailable: return NSLocalizedString("Subscription testing is unavailable. Check your connection and sandbox account.", tableName: "Account", comment: "")
+            case .accountChanged: return NSLocalizedString("Your account changed. Open the plan again.", tableName: "Account", comment: "")
+            case .busy: return NSLocalizedString("Another subscription check is still running.", tableName: "Account", comment: "")
+            case .pending: return NSLocalizedString("Your purchase is awaiting approval. Access starts after verification.", tableName: "Account", comment: "")
+            case .verification: return NSLocalizedString("We couldn’t verify access. Try restoring purchases before buying again.", tableName: "Account", comment: "")
+            case .changedOffer: return NSLocalizedString("The offer changed. Refresh your allowance and check the offers again.", tableName: "Account", comment: "")
+            case .existingPurchase: return NSLocalizedString("This account has a previous purchase. Check purchase status before continuing.", tableName: "Account", comment: "")
             }
         }
     }

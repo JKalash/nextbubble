@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { EventEmitter } from 'node:events'
 import assert from 'node:assert/strict'
-import { completion, provider, forward } from './ai.mjs'
+import { completion, provider, forward, practiceCompletion } from './ai.mjs'
 
 const input = {kind:'reply',primary:'en',language:'es',history:[{speaker:'them',text:'¿a las 3?'}]}
 test('operation fixes the route, output cost and handling of untrusted examples',()=>{
@@ -132,6 +132,26 @@ test('All staging operations stay on the European provider and disallow redirect
   assert.deepEqual(urls, Array(3).fill('https://eu.api.openai.com/v1/chat/completions'))
   await provider('test', 'global')(completion(input))
   assert.equal(urls.at(-1), 'https://api.openai.com/v1/chat/completions')
+})
+
+test('only the operator pays and provider credit failures never become customer billing prompts', async t => {
+  for (const field of ['apiKey','api_key','openaiKey','authorization','billingAccount']) {
+    assert.throws(() => completion({...input, [field]:'client-supplied'}), /invalid_input/)
+  }
+  let status
+  const send = t.mock.method(globalThis, 'fetch', async (_, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer operator-only')
+    assert.doesNotMatch(options.body, /operator-only/)
+    return Response.json({error:{code:'insufficient_quota', message:'private billing detail'}}, {status})
+  })
+  for (const stage of ['eu-staging','global']) {
+    for (status of [401,402,403,429]) {
+      await assert.rejects(provider('operator-only',stage)(completion(input)), {
+        status:503, message:'provider_unavailable'
+      })
+    }
+  }
+  assert.equal(send.mock.callCount(),8)
 })
 
 test('An unavailable regional endpoint never retries on a different host', async t => {
@@ -400,6 +420,22 @@ test('style hints are a bounded vocabulary on replies, guidance, draft translati
     if (request.polish) assert.match(prompt,/missing accents/)
     for (const invalid of ['short phrasing', ['my private draft'], [null], ['short phrasing','short phrasing']]) {
       assert.throws(()=>completion({...request,styleHints:invalid}),/invalid_input/)
+    }
+  }
+})
+
+test('practice follows the reader while each chat sets its own reply language', () => {
+  const names = { en:'English', es:'Spanish', fr:'French', it:'Italian', pt:'Portuguese', de:'German' }
+  for (const [primary, reader] of Object.entries(names)) {
+    const practice = practiceCompletion({kind:'reply', primary, language:primary, practice:'partner',
+      scene:'Maya is planning a party.', draft:'', history:[]})
+    assert.ok(practice.messages[0].content.includes('Write in ' + reader + '.'))
+    for (const [language, destination] of Object.entries(names)) {
+      const reply = completion({...input, primary, language}).messages[0].content
+      assert.ok(reply.includes('all nonempty meanings in ' + reader + ' only'))
+      assert.ok(reply.includes('Write each reply in ' + destination + '.'))
+      const draft = completion({kind:'translation', primary, language, text:'Sam?'}).messages[0].content
+      assert.ok(draft.includes('Translate only the text field into ' + destination + '.'))
     }
   }
 })

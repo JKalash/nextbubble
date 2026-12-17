@@ -255,7 +255,7 @@ struct FirstRun: View {
                         }.background(.white, in: RoundedRectangle(cornerRadius: 12))
                     }.padding(14).background(Color(red: 0.95, green: 0.95, blue: 0.97), in: RoundedRectangle(cornerRadius: 20)).firstArrival(0.5)
                 }
-                Text(visited && !checks.access ? "We’ll check Full Access when you open the keyboard." : "Full Access lets it help with what you type.")
+                Text(LocalizedStringKey(visited && !checks.access ? "We’ll check Full Access when you open the keyboard." : "Full Access lets it help with what you type."))
                     .font(Quiet.text).foregroundStyle(Quiet.muted).lineSpacing(3).firstArrival(visited || checks.access ? 0 : 2.8)
             }
             Spacer(minLength: 24)
@@ -306,8 +306,8 @@ struct FirstRun: View {
                 if ok { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Quiet.paper) }
                 else { Circle().strokeBorder(Quiet.line, lineWidth: 2) }
             }.frame(width: 28, height: 28)
-            Text(label).font(Quiet.sans(19, .semibold))
-        }.accessibilityElement(children: .combine).accessibilityValue(ok ? "Verified" : "Not verified")
+            Text(LocalizedStringKey(label)).font(Quiet.sans(19, .semibold))
+        }.accessibilityElement(children: .combine).accessibilityValue(Text(ok ? String(localized: "Verified") : String(localized: "Not verified")))
     }
 
     private var ready: some View {
@@ -335,14 +335,14 @@ private struct SwitchExample: View {
     @Environment(\.accessibilityReduceMotion) var reduce
     var body: some View {
         HStack {
-            Text(label).font(.system(size: 17)).foregroundStyle(.black)
+            Text(LocalizedStringKey(label)).font(.system(size: 17)).foregroundStyle(.black)
             Spacer()
             Capsule().fill(on ? Color(red: 0.204, green: 0.78, blue: 0.35) : Color(white: 0.92))
                 .frame(width: 51, height: 31)
                 .overlay(alignment: on ? .trailing : .leading) {
                     Circle().fill(.white).frame(width: 27, height: 27).shadow(color: .black.opacity(0.3), radius: 2, y: 1).padding(2)
                 }
-        }.padding(.horizontal, 14).padding(.vertical, 12).accessibilityLabel("Turn on \(label)")
+        }.padding(.horizontal, 14).padding(.vertical, 12).accessibilityLabel("Turn on \(NSLocalizedString(label, comment: ""))")
         .task {
             if reduce { on = true; return }
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }

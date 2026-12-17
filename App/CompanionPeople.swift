@@ -23,7 +23,7 @@ struct CompanionPeople: View {
         CompanionInner(gap: 10) {
             Text("People").companionTitle().padding(.bottom, 6)
             if !duplicates.isEmpty {
-                Button(showPreviews ? "Hide last messages" : "Show last messages") { showPreviews.toggle() }
+                Button(LocalizedStringKey(showPreviews ? "Hide last messages" : "Show last messages")) { showPreviews.toggle() }
                     .font(Quiet.action).frame(minHeight: 44)
             }
             ForEach(people) { person in
@@ -55,7 +55,7 @@ struct CompanionPeople: View {
         }
         .safeAreaInset(edge: .bottom) {
             if let forgotten {
-                CompanionUndo(text: "\(forgotten.name) forgotten.") { undo(forgotten) }
+                CompanionUndo(text: String(localized: "\(forgotten.name) forgotten.")) { undo(forgotten) }
             }
         }
         .task(id: forgotten?.id) {
@@ -78,10 +78,10 @@ struct CompanionPeople: View {
 
     private func detail(_ person: SavedChat) -> String {
         if let language = person.thread.turns.last(where: { $0.speaker == .me && $0.language != nil })?.language {
-            return "You write in " + language.name
+            return String(localized: "You write in ") + language.displayName
         }
         let count = person.thread.turns.count
-        return count == 1 ? "1 saved message" : "\(count) saved messages"
+        return count == 1 ? String(localized: "1 saved message") : String(localized: "\(count) saved messages")
     }
 
     private func personPage(_ person: SavedChat) -> some View {
@@ -95,7 +95,7 @@ struct CompanionPeople: View {
                     if let error { Text(error).font(Quiet.text) }
                     Spacer(minLength: 20)
                     Button { forget(person) } label: {
-                        Text(verbatim: "Forget " + person.name)
+                        Text("Forget \(person.name)")
                             .font(Quiet.headline).foregroundStyle(Quiet.danger)
                             .frame(maxWidth: .infinity, minHeight: 54).background(Quiet.stone, in: Capsule())
                     }.accessibilityHint("Removes this conversation and its examples from this iPhone.")

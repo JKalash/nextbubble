@@ -17,7 +17,7 @@ struct AccountSignIn: Equatable {
     private static func signedOutContext() throws -> Vault.CaptureContext {
         try Task.checkCancellation()
         guard try Vault.activeSession() == nil else {
-            throw TranslateIssue("Your account changed. Check who’s signed in before continuing.")
+            throw TranslateIssue(NSLocalizedString("Your account changed. Check who’s signed in before continuing.", tableName: "Account", comment: ""))
         }
         return try Vault.captureContext()
     }
@@ -32,7 +32,7 @@ struct AccountSignIn: Equatable {
 
     private func validate() throws {
         guard try Self.signedOutContext() == guest else {
-            throw TranslateIssue("Your account changed. Start sign-in again.")
+            throw TranslateIssue(NSLocalizedString("Your account changed. Start sign-in again.", tableName: "Account", comment: ""))
         }
     }
 
@@ -76,15 +76,15 @@ struct AutomaticSources: Equatable {
 
     var description: String {
         var sources: [String] = []
-        if copies == true { sources += ["new copies", "paused drafts in another language"] }
-        if screenshots { sources.append("text from clear screenshots you share") }
-        if selections { sources.append("highlighted text in another language") }
+        if copies == true { sources += [NSLocalizedString("new copies", tableName: "Account", comment: ""), NSLocalizedString("paused drafts in another language", tableName: "Account", comment: "")] }
+        if screenshots { sources.append(NSLocalizedString("text from clear screenshots you share", tableName: "Account", comment: "")) }
+        if selections { sources.append(NSLocalizedString("highlighted text in another language", tableName: "Account", comment: "")) }
         if sources.isEmpty {
             return copies == nil
-                ? "Turn on AI help in Account to get automatic suggestions."
-                : "Only text you ask the keyboard to use goes to OpenAI."
+                ? NSLocalizedString("Turn on AI help in Account to get automatic suggestions.", tableName: "Account", comment: "")
+                : NSLocalizedString("Only text you ask the keyboard to use goes to OpenAI.", tableName: "Account", comment: "")
         }
-        return "With live replies on, the keyboard can automatically send " +
-            sources.formatted(.list(type:.and)) + " to OpenAI. Turn off AI help in Account."
+        return String(format: NSLocalizedString("With live replies on, the keyboard can automatically send %@ to OpenAI. Turn off AI help in Account.", tableName: "Account", comment: ""),
+                      sources.formatted(.list(type:.and)))
     }
 }

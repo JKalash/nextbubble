@@ -229,7 +229,8 @@ class ArchiveTests(unittest.TestCase):
         self.assertTrue(self.check("other.nextbubble.internal"))
         (self.share/"Executable").unlink()
         self.assertTrue(self.check())
-        for marker in (b"LAB_SCENARIO", b"org.nextbubble.keyboard-lab", b"StoreKit.framework/StoreKit", b"Simulate sign-in", b"api.openai.com/v1/"):
+        for marker in (b"LAB_SCENARIO", b"org.nextbubble.keyboard-lab", b"StoreKit.framework/StoreKit", b"Simulate sign-in", b"api.openai.com/v1/",
+                       b"Connect OpenAI", b"platform.openai.com/api-keys", b"API credit", b"Add API key"):
             (self.share/"Executable").write_bytes(marker)
             self.assertTrue(self.check())
 

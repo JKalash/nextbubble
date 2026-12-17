@@ -14,6 +14,7 @@ cp Tests/AccountHarness/AccountFixture.swift "$out/Hosted/Shared/"
 if [[ "${PURCHASE_QA_ONLY:-}" == 1 ]]; then
   cp revenuecat-sandbox.yml Config/PurchaseQA.resolved "$out/"
   cp Tests/AccountHarness/PurchaseAccountTests.swift "$out/CompanionUI/"
+  python3 Tests/AccountHarness/fixture-offers.py "$out"
 fi
 cd "$out"
 # Patch only the temporary copy. Keep release targets completely free of test flags.

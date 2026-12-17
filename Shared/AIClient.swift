@@ -314,9 +314,16 @@ struct AIClient {
 
         func localAdvice(primary: ChatLanguage) -> Coaching? {
             guard explicitStop else { return nil }
-            return primary == .es
-                ? Coaching(read: "Te pide que dejes de escribirle.", nextMove: "Respeta su petición. No hace falta responder.", replies: [])
-                : Coaching(read: "They asked you to stop messaging.", nextMove: "Respect their request and leave it here.", replies: [])
+            // The chosen reading language can differ from the interface language.
+            let text: (String, String) = switch primary {
+            case .en: ("They asked you to stop messaging.", "Respect their request and leave it here.")
+            case .es: ("Te pide que dejes de escribirle.", "Respeta su petición. No hace falta responder.")
+            case .fr: ("Cette personne te demande de ne plus lui écrire.", "Respecte sa demande et laisse la conversation ici.")
+            case .it: ("Ti chiede di non scrivere più.", "Rispetta la richiesta e non rispondere.")
+            case .pt: ("Essa pessoa pediu que você pare de mandar mensagens.", "Respeite o pedido e não responda.")
+            case .de: ("Die Person möchte keine weiteren Nachrichten.", "Respektiere das und antworte nicht mehr.")
+            }
+            return Coaching(read: text.0, nextMove: text.1, replies: [])
         }
 
         func validate(for client: AIClient) throws {
@@ -502,22 +509,13 @@ struct AIClient {
         let noCredit = ["insufficient_quota", "billing_hard_limit_reached"].contains(code)
             || ["credit", "quota", "billing"].contains { lower.contains($0) }
         switch (http.statusCode, code) {
-        case (429, _) where noCredit, (402, _):
-            throw TranslateIssue("Your OpenAI account has no API credit. API billing is separate from ChatGPT Plus: add credit at platform.openai.com → Settings → Billing, then try again.", retryable: false)
-        case (429, _):
-            throw TranslateIssue("OpenAI is limiting requests right now. Wait a few seconds and try again.")
-        case (401, _):
-            throw TranslateIssue("OpenAI didn’t accept this API key. Paste it again in the NextBubble app.", retryable: false)
-        case (403, _):
-            throw TranslateIssue("This API key can’t use that model. Check the key’s permissions or the model name in settings.")
-        case (404, _), (_, "model_not_found"):
-            throw TranslateIssue("OpenAI doesn’t recognize that model. Check the model name in settings.")
-        case (400, _):
-            throw TranslateIssue("OpenAI rejected the request. Check the model name in settings.")
-        case (500..<600, _):
-            throw TranslateIssue("OpenAI is having trouble (error \(http.statusCode)). Try again.")
+        case (429, _) where !noCredit:
+            throw TranslateIssue("NextBubble is busy. Try again shortly.")
+        case (400, _) where code != "model_not_found":
+            throw TranslateIssue("Couldn’t process this message. Try again.")
         default:
-            throw TranslateIssue("OpenAI returned error \(http.statusCode). Try again.")
+            throw TranslateIssue("AI help is temporarily unavailable. Try again later.",
+                                 retryable: http.statusCode >= 500)
         }
         #endif
     }
@@ -526,7 +524,7 @@ struct AIClient {
         #if NEXTBUBBLE_HOSTED
         LiveService.signIn
         #else
-        "Add your OpenAI API key in the NextBubble app."
+        "Open NextBubble to set up AI help."
         #endif
     }
 }

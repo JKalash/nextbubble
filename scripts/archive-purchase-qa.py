@@ -1,4 +1,4 @@
-"""Build and inspect an internal-only RevenueCat QA export using installed signing assets."""
+"""Build and inspect an internal-only hosted pilot or RevenueCat QA export using installed signing assets."""
 import argparse
 import hashlib
 import os
@@ -35,15 +35,24 @@ def run(cwd, *args, read=False):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
         epilog="Set NEXTBUBBLE_RC_PUBLIC_KEY to the Apple app's public SDK key. No upload.")
-    for name in ("team", "service-host", "privacy-url", "build", "revision", "monthly-sku", "annual-sku"):
+    parser.add_argument("--free-pilot", action="store_true", help="Build hosted NextBubble without a billing SDK")
+    parser.add_argument("--sponsored-practice", action="store_true", help="Only after approving the pilot budget")
+    parser.add_argument("--monthly-sku")
+    parser.add_argument("--annual-sku")
+    for name in ("team", "service-host", "privacy-url", "build", "revision"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--output", required=True, type=Path, help="A new directory under an existing parent")
     a = parser.parse_args(argv)
     key = os.environ.get("NEXTBUBBLE_RC_PUBLIC_KEY", "")
-    require(re.fullmatch(r"appl_[A-Za-z0-9_-]{16,128}", key), "Expected an Apple public SDK key")
+    require(not a.sponsored_practice or a.free_pilot, "Sponsorship requires the free hosted pilot")
+    if a.free_pilot:
+        require(a.monthly_sku is None and a.annual_sku is None, "A free pilot cannot include products")
+    else:
+        require(a.monthly_sku and a.annual_sku, "Supply the Apple subscription SKUs")
+        require(re.fullmatch(r"appl_[A-Za-z0-9_-]{16,128}", key), "Expected an Apple public SDK key")
     require(re.fullmatch(r"[A-Z0-9]{10}", a.team) and re.fullmatch(r"[1-9][0-9]{0,8}", a.build),
             "Expected Apple team and positive build number")
-    require(a.monthly_sku != a.annual_sku and all(
+    require(a.free_pilot or a.monthly_sku != a.annual_sku and all(
         re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", s) for s in (a.monthly_sku, a.annual_sku)),
         "Expected two distinct Apple product IDs")
     require(re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,63}", a.service_host)
@@ -61,22 +70,27 @@ def main(argv=None):
         run(src, "tar", "-xf", "source.tar")
         require(not (src / "Config/LocalSigning.xcconfig").exists(), "Unexpected local settings")
         allowance = run(src, sys.executable, "scripts/check-release.py", "--print-allowance", read=True)
-        run(src, "xcodegen", "generate", "--spec", "revenuecat-sandbox.yml")
-        lock = src / PROJECT / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-        lock.parent.mkdir(parents=True, exist_ok=True)
-        pin = src / "Config/PurchaseQA.resolved"
-        shutil.copyfile(pin, lock)
+        project = "NextBubbleHosted.xcodeproj" if a.free_pilot else PROJECT
+        run(src, "xcodegen", "generate", "--spec", "hosted.yml" if a.free_pilot else "revenuecat-sandbox.yml")
+        billing = []
+        if not a.free_pilot:
+            lock = src / project / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            pin = src / "Config/PurchaseQA.resolved"
+            shutil.copyfile(pin, lock)
+            billing = ["-onlyUsePackageVersionsFromResolvedFile", "NEXTBUBBLE_RC_PUBLIC_KEY=" + key,
+                       "NEXTBUBBLE_RC_MONTHLY_SKU=" + a.monthly_sku, "NEXTBUBBLE_RC_ANNUAL_SKU=" + a.annual_sku]
         archive = out / "NextBubble.xcarchive"
-        run(src, "xcodebuild", "-quiet", "-project", PROJECT, "-scheme", "NextBubble",
+        run(src, "xcodebuild", "-quiet", "-project", project, "-scheme", "NextBubble",
             "-configuration", "Release", "-destination", "generic/platform=iOS",
-            "-onlyUsePackageVersionsFromResolvedFile", "-derivedDataPath", str(src / "DerivedData"),
+            "-derivedDataPath", str(src / "DerivedData"),
             "-archivePath", str(archive), "DEVELOPMENT_TEAM=" + a.team, "TRANSLATE_BUNDLE_BASE=" + BUNDLE,
             "CURRENT_PROJECT_VERSION=" + a.build, "NEXTBUBBLE_SOURCE_REVISION=" + a.revision,
             "NEXTBUBBLE_SERVICE_HOST=" + a.service_host, "NEXTBUBBLE_PRIVACY_URL=" + a.privacy_url,
-            "NEXTBUBBLE_SPONSORED_PRACTICE=NO", "NEXTBUBBLE_DAILY_ALLOWANCE=" + allowance,
-            "NEXTBUBBLE_RC_PUBLIC_KEY=" + key, "NEXTBUBBLE_RC_MONTHLY_SKU=" + a.monthly_sku,
-            "NEXTBUBBLE_RC_ANNUAL_SKU=" + a.annual_sku, "archive")
-        require(lock.read_bytes() == pin.read_bytes(), "Package resolution changed during archive")
+            "NEXTBUBBLE_SPONSORED_PRACTICE=" + ("YES" if a.sponsored_practice else "NO"),
+            "NEXTBUBBLE_DAILY_ALLOWANCE=" + allowance, *billing, "archive")
+        if not a.free_pilot:
+            require(lock.read_bytes() == pin.read_bytes(), "Package resolution changed during archive")
         options = src / "InternalExport.plist"
         options.write_bytes(plistlib.dumps(dict(method="app-store-connect", destination="export",
             teamID=a.team, signingStyle="automatic", testFlightInternalTestingOnly=True,
@@ -89,11 +103,16 @@ def main(argv=None):
         run(src, "ditto", "-x", "-k", str(ipas[0]), "Unpacked")
         apps = list((src / "Unpacked/Payload").glob("*.app"))
         require(len(apps) == 1, "Expected exactly one exported app")
-        run(src, sys.executable, "scripts/check-purchase-qa.py", str(apps[0]), "--signed",
-            "--team", a.team, "--service-host", a.service_host, "--privacy-url", a.privacy_url,
-            "--build", a.build, "--revision", a.revision, "--monthly-sku", a.monthly_sku,
-            "--annual-sku", a.annual_sku, "--sdk-key-sha256", hashlib.sha256(key.encode()).hexdigest())
-        print("Verified local internal-only QA export", ipas[0])
+        expected = ["--team", a.team, "--service-host", a.service_host, "--privacy-url", a.privacy_url,
+                    "--build", a.build, "--revision", a.revision]
+        if a.free_pilot:
+            run(src, sys.executable, "scripts/check-release.py", str(apps[0]), "--bundle-id", BUNDLE,
+                *expected, *(["--sponsored-practice"] if a.sponsored_practice else []))
+        else:
+            run(src, sys.executable, "scripts/check-purchase-qa.py", str(apps[0]), "--signed",
+                *expected, "--monthly-sku", a.monthly_sku, "--annual-sku", a.annual_sku,
+                "--sdk-key-sha256", hashlib.sha256(key.encode()).hexdigest())
+        print("Verified local internal-only hosted export", ipas[0])
 
 
 if __name__ == "__main__":

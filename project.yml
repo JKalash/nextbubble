@@ -51,6 +51,8 @@ targets:
     platform: iOS
     sources:
       - CaptureShare
+      - path: Shared
+        includes: ["*.lproj/Shared.strings"]
       - Shared/ChatCapture.swift
       - Shared/ChatMemory.swift
       - Shared/ChatScreenshotOCR.swift

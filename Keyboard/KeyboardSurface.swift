@@ -43,8 +43,8 @@ struct KeyboardSurface: View {
                         Label("Check your selection",systemImage:"lock.shield")
                             .font(.subheadline.weight(.semibold))
                     } else {
-                        Text(state.owner?.hasFullAccess == false ? "Reply setup" :
-                             state.captureReview != nil ? "Check who said what" : "Conversation")
+                        Text(state.owner?.hasFullAccess == false ? String(localized: "Reply setup") :
+                             state.captureReview != nil ? String(localized: "Check who said what") : String(localized: "Conversation"))
                             .font(.subheadline.weight(.semibold))
                     }
                     Spacer()
@@ -109,7 +109,7 @@ struct KeyboardSurface: View {
                 Button("Back", systemImage: "chevron.left") { inspectingDraft = false }
                 Spacer()
                 if state.needsKeyboardSwitch { globe }
-                Button(state.highlight != nil ? "Replace selection" : "Replace text") {
+                Button(state.highlight != nil ? String(localized: "Replace selection") : String(localized: "Replace text")) {
                     inspectingDraft = false
                     state.useDraftTranslation()
                 }
@@ -118,11 +118,11 @@ struct KeyboardSurface: View {
             .font(.subheadline.weight(.semibold))
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(state.highlight != nil ? "Selection" : "Text to replace")
+                    Text(state.highlight != nil ? String(localized: "Selection") : String(localized: "Text to replace"))
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Text(outgoing.source).foregroundStyle(.secondary)
                     Divider()
-                    Text(state.polishing ? "Polished" : outgoing.direction?.to.name ?? "Translation")
+                    Text(state.polishing ? String(localized: "Polished") : outgoing.direction?.to.displayName ?? String(localized: "Translation"))
                         .font(.caption.weight(.semibold)).foregroundStyle(Style.accent)
                     Text(outgoing.translation).fontWeight(.medium)
                 }
@@ -152,21 +152,21 @@ struct KeyboardSurface: View {
             HStack(spacing: 5) {
                 Button("Translate · \(item.target.code)") { state.prepareHighlight(item) }
                     .buttonStyle(.borderedProminent).tint(Style.action)
-                    .accessibilityLabel("Translate selection to \(item.target.name)")
+                    .accessibilityLabel("Translate selection to \(item.target.displayName)")
                 Menu {
                     ForEach(ChatLanguage.allCases.filter { $0 != item.detected }) { language in
-                        Button(language.name) { state.prepareHighlight(item, to:language) }
+                        Button(language.displayName) { state.prepareHighlight(item, to:language) }
                     }
                 } label: {
                     Image(systemName:"chevron.down").frame(width:28, height:34)
                 }.accessibilityLabel("Choose translation language")
                 Spacer(minLength:0)
-                Button(other ? "Translate + reply" : "Polish") {
+                Button(other ? String(localized: "Translate + reply") : String(localized: "Polish")) {
                     if other { state.answerHighlight(item) }
                     else { state.prepareHighlight(item, polish:true) }
                 }
                 .buttonStyle(.bordered).tint(Style.accent)
-                .accessibilityLabel(other ? "Translate and suggest replies" : "Polish selection")
+                .accessibilityLabel(other ? String(localized: "Translate and suggest replies") : String(localized: "Polish selection"))
             }
             .font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
             .controlSize(.small).buttonBorderShape(.capsule)
@@ -185,7 +185,7 @@ struct KeyboardSurface: View {
                 .accessibilityHint("Use the conversation to choose the language")
             Menu {
                 ForEach(ChatLanguage.allCases) { language in
-                    Button(language.name) { state.prepareDraft(polish:false, to:language) }
+                    Button(language.displayName) { state.prepareDraft(polish:false, to:language) }
                 }
             } label: {
                 Image(systemName:"chevron.down").frame(width:30, height:34)
@@ -221,12 +221,12 @@ struct KeyboardSurface: View {
                     .font(.caption.weight(.semibold))
                     .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
                     .fixedSize()
-                    .accessibilityLabel(state.polishing ? "Retry polish" : "Retry translation")
+                    .accessibilityLabel(state.polishing ? String(localized: "Retry polish") : String(localized: "Retry translation"))
                     .accessibilityHint("Preview the same text again without replacing it")
             }
         } else if outgoing.translating {
             ProgressView().controlSize(.mini)
-            Text(outgoing.translation.isEmpty ? (state.polishing ? "Polishing…" : "Translating…") : outgoing.translation)
+            Text(outgoing.translation.isEmpty ? (state.polishing ? String(localized: "Polishing…") : String(localized: "Translating…")) : outgoing.translation)
                 .font(.footnote).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if state.manualDraftPreview {
@@ -237,8 +237,8 @@ struct KeyboardSurface: View {
                 HStack {
                     Text(outgoing.translation).font(.footnote.weight(.medium))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(state.highlight == nil ? "Use" : "Replace", action: state.useDraftTranslation)
-                        .accessibilityLabel(state.highlight == nil ? "Replace draft with translation" : "Replace selection")
+                    Button(state.highlight == nil ? String(localized: "Use") : String(localized: "Replace"), action: state.useDraftTranslation)
+                        .accessibilityLabel(state.highlight == nil ? String(localized: "Replace draft with translation") : String(localized: "Replace selection"))
                         .buttonStyle(.borderedProminent).controlSize(.small).tint(Style.action)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -263,13 +263,13 @@ struct KeyboardSurface: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(original ? "Keep \(word)" : "Use \(word)")
+                .accessibilityLabel(original ? String(localized: "Keep \(word)") : String(localized: "Use \(word)"))
                 .accessibilityHint("Add a space after the word")
             }
             ForEach(choices.alternatives.count..<2, id:\.self) { _ in
                 Color.clear.frame(maxWidth:.infinity).allowsHitTesting(false)
             }
-            chromeButton("chevron.down", label:"Hide word suggestions", action:state.hideWords)
+            chromeButton("chevron.down", label:String(localized: "Hide word suggestions"), action:state.hideWords)
         }
     }
 
@@ -326,45 +326,45 @@ struct KeyboardSurface: View {
     private var assistStrip: some View {
         HStack(spacing: 6) {
             if state.hasUndo {
-                chromeButton("arrow.uturn.backward", label: "Undo last insertion", action: state.undo)
+                chromeButton("arrow.uturn.backward", label: String(localized: "Undo last insertion"), action: state.undo)
             }
             if let issue = state.insertionIssue {
                 Text("Check your draft")
                     .font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6)
                 if issue.canRestore {
-                    learnButton("Restore draft", icon: "arrow.uturn.backward") { state.restoreDraft(issue.id) }
+                    learnButton(String(localized: "Restore draft"), icon: "arrow.uturn.backward") { state.restoreDraft(issue.id) }
                         .accessibilityHint("Put back the original words removed from this field")
                 }
-                chromeButton("xmark", label: "Dismiss draft notice", action: state.dismissInsertionIssue)
+                chromeButton("xmark", label: String(localized: "Dismiss draft notice"), action: state.dismissInsertionIssue)
             } else if let words = state.wordChoices, !state.showsInlineReplies, !state.hasWaitingCapture,
                !hasDraft, state.highlight == nil, !state.canRemember, state.remembered == nil {
                 localWords(words)
             } else if state.showsInlineReplies && !state.hasWaitingCapture {
                 ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
-                chromeButton("chevron.up", label: "See replies and guidance", action: state.openReply)
+                chromeButton("chevron.up", label: String(localized: "See replies and guidance"), action: state.openReply)
             } else {
                 if state.hasWaitingCapture {
                     screenshotActions
                 } else if state.owner?.hasFullAccess == true, let item = state.highlight {
                     if hasDraft {
                         draftStrip
-                        chromeButton("xmark", label: "Cancel preview", action: state.cancelHighlightPreview)
+                        chromeButton("xmark", label: String(localized: "Cancel preview"), action: state.cancelHighlightPreview)
                     } else { highlightStrip(item) }
                 } else if hasDraft && state.wordingError == nil {
                     draftStrip
-                    chromeButton("xmark", label: "Cancel preview", action: state.cancelHighlightPreview)
+                    chromeButton("xmark", label: String(localized: "Cancel preview"), action: state.cancelHighlightPreview)
                     if !state.manualDraftPreview && state.remembered != nil {
-                        chromeButton("bookmark.slash", label: "Undo saved wording", action: state.forgetRemembered)
+                        chromeButton("bookmark.slash", label: String(localized: "Undo saved wording"), action: state.forgetRemembered)
                     } else if !state.manualDraftPreview && state.canRemember {
-                        chromeButton("bookmark", label: "Remember my wording", action: state.rememberWording)
+                        chromeButton("bookmark", label: String(localized: "Remember my wording"), action: state.rememberWording)
                     }
                 } else if state.remembered != nil || state.canRemember {
                     if state.remembered != nil {
-                        learnButton("Undo save", icon: "arrow.uturn.backward", action: state.forgetRemembered)
+                        learnButton(String(localized: "Undo save"), icon: "arrow.uturn.backward", action: state.forgetRemembered)
                             .accessibilityHint("Forget the wording you just saved")
                     } else {
-                        learnButton("Remember", icon: "bookmark", action: state.rememberWording)
+                        learnButton(String(localized: "Remember"), icon: "bookmark", action: state.rememberWording)
                             .accessibilityHint("Save this wording for the selected conversation")
                     }
                     Text(state.wordingError ?? state.rememberName ?? "")
@@ -394,7 +394,7 @@ struct KeyboardSurface: View {
                     ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
                 }
                 if state.owner?.hasFullAccess != false && state.highlight == nil && !hasDraft && state.historyOffer == nil {
-                    chromeButton("ellipsis", label: "Conversation context", action: state.openReply)
+                    chromeButton("ellipsis", label: String(localized: "Conversation context"), action: state.openReply)
                 }
             }
         }
@@ -433,7 +433,7 @@ private struct GlobeButton: UIViewRepresentable {
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
         button.setImage(UIImage(systemName: "globe"), for: .normal)
-        button.accessibilityLabel = "Switch keyboard"
+        button.accessibilityLabel = String(localized: "Switch keyboard")
         button.tintColor = .secondaryLabel
         button.addTarget(owner, action: #selector(UIInputViewController.handleInputModeList(from:with:)), for: .allTouchEvents)
         return button
@@ -452,7 +452,7 @@ private struct InlineReplyStrip: View {
         HStack(spacing: 5) {
             if chat.thinking {
                 ProgressView().controlSize(.small)
-                Text(state.guidanceRequested ? "Thinking it through…" : "Thinking of replies…").font(.caption).foregroundStyle(.secondary)
+                Text(state.guidanceRequested ? String(localized: "Thinking it through…") : String(localized: "Thinking of replies…")).font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             } else if let problem = chat.error ?? chat.coachError, chat.coaching == nil {
                 Text(problem).font(.caption).lineLimit(2).foregroundStyle(Style.ink)
@@ -460,7 +460,7 @@ private struct InlineReplyStrip: View {
                 if problem == KeyboardState.missingQuestion {
                     Button("Add context", action: state.openReply).font(.caption).controlSize(.small)
                 } else if !chat.retryBlocked && (chat.canRetry || state.guidanceRequested || state.captureReply == nil) {
-                    Button(chat.canRetry ? "Retry replies" : "Try again", action: state.retry).font(.caption).controlSize(.small)
+                    Button(chat.canRetry ? String(localized: "Retry replies") : String(localized: "Try again"), action: state.retry).font(.caption).controlSize(.small)
                 } else {
                     Button("Details", action: state.openReply).font(.caption).controlSize(.small)
                 }
@@ -511,9 +511,9 @@ private struct ReplyContextStrip: View {
 
     private func gloss(for original: String) -> String? {
         if incoming.source == original {
-            if incoming.error != nil { return incoming.compactTranslationError ?? "Translation unavailable" }
+            if incoming.error != nil { return incoming.compactTranslationError ?? String(localized: "Translation unavailable") }
             if !incoming.translation.isEmpty { return incoming.translation }
-            if incoming.translating { return "Translating…" }
+            if incoming.translating { return String(localized: "Translating…") }
             return nil
         }
         guard chat.practice == .spanish || chat.replyLanguage != state.preferences.primary, !LanguageDetector.containsArabizi(original),
@@ -530,7 +530,7 @@ private struct ReplyContextStrip: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
-                                if let title = chat.practice != nil ? "Practice" : (state.capturedReplyTitle ?? state.savedChatName) {
+                                if let title = chat.practice != nil ? String(localized: "Practice") : (state.capturedReplyTitle ?? state.savedChatName) {
                                     Text(title).font(.caption.weight(.bold)).foregroundStyle(Style.accent)
                                         .truncationMode(.middle)
                                 }
@@ -576,7 +576,7 @@ private struct ReplyContextStrip: View {
                             .background(Style.accentWash, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(state.guidanceRequested ? "Show guidance" : "Help me think it through")
+                    .accessibilityLabel(state.guidanceRequested ? String(localized: "Show guidance") : String(localized: "Help me think it through"))
                 }
             } else if let original = state.latestIncoming {
                 let meaning = incoming.source == original && incoming.error == nil && !incoming.translation.isEmpty
@@ -596,19 +596,19 @@ private struct ReplyContextStrip: View {
                 if state.hasEditableDraft {
                     let translate = incoming.source == original && incoming.direction?.from != state.preferences.primary
                     HStack(spacing: 0) {
-                        Button(translate ? "Translate mine" : "Polish mine") {
+                        Button(translate ? String(localized: "Translate mine") : String(localized: "Polish mine")) {
                             state.prepareDraft(polish: !translate)
                         }
-                        .accessibilityLabel(translate ? "Translate my draft" : "Polish my draft")
+                        .accessibilityLabel(translate ? String(localized: "Translate my draft") : String(localized: "Polish my draft"))
                         .accessibilityHint("Review before replacing your text")
                         .padding(.leading, 10)
                         Menu {
-                            Button(translate ? "Polish draft" : "Translate draft") {
+                            Button(translate ? String(localized: "Polish draft") : String(localized: "Translate draft")) {
                                 state.prepareDraft(polish: translate)
                             }
                             Menu("Translate to") {
                                 ForEach(ChatLanguage.allCases) { language in
-                                    Button(language.name) { state.prepareDraft(polish:false, to:language) }
+                                    Button(language.displayName) { state.prepareDraft(polish:false, to:language) }
                                 }
                             }
                         } label: {
@@ -629,10 +629,10 @@ private struct ReplyContextStrip: View {
                     Button(action: state.openReply) {
                         Label(recent.name, systemImage: "bubble.left.fill")
                             .font(.caption.weight(.semibold)).lineLimit(1)
-                    }.accessibilityLabel("Recent chat, " + recent.name + ". Review context")
+                    }.accessibilityLabel("Recent chat, \(recent.name). Review context")
                 }
                 Text(state.clipboardNotice ?? (state.preferences.suggestsRepliesAutomatically
-                     ? "Copy a message or share a screenshot" : "Paste a message or share a screenshot"))
+                     ? String(localized: "Copy a message or share a screenshot") : String(localized: "Paste a message or share a screenshot")))
                     .foregroundStyle(.secondary).font(state.clipboardNotice == nil ? .footnote : .caption)
                     .lineLimit(2).minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5)
@@ -688,7 +688,7 @@ private struct FullReplyReview: View {
                 Button {
                     state.chooseReply(suggestion.reply, captureID: captureID)
                 } label: {
-                    Text(state.highlight == nil ? "Use reply" : "Replace selection")
+                    Text(state.highlight == nil ? String(localized: "Use reply") : String(localized: "Replace selection"))
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
                 .font(.subheadline.weight(.semibold))
@@ -725,7 +725,7 @@ private struct ReplyPlacementPanel: View {
                 Button {
                     state.confirmPlacement(id: choice.id, replace: false)
                 } label: {
-                    Text(choice.canReplace ? "Add to end" : "Insert here")
+                    Text(choice.canReplace ? String(localized: "Add to end") : String(localized: "Insert here"))
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
                 .buttonStyle(.borderedProminent).tint(Style.action)
@@ -755,10 +755,10 @@ enum ReplyGoal: String, CaseIterable {
 
     var compactTitle: String {
         switch self {
-        case .interest: return "Show\ninterest"
-        case .open: return "Keep it\nopen"
-        case .plans: return "Make\nplans"
-        case .close: return "Wrap\nit up"
+        case .interest: return String(localized: "Show\ninterest")
+        case .open: return String(localized: "Keep it\nopen")
+        case .plans: return String(localized: "Make\nplans")
+        case .close: return String(localized: "Wrap\nit up")
         }
     }
 
@@ -800,7 +800,7 @@ private struct ReplyPanel: View {
                         Text(review.text)
                             .font(.body).frame(maxWidth:.infinity,alignment:.leading)
                             .padding(12).background(Style.accentWash,in:RoundedRectangle(cornerRadius:14))
-                        Text("Check for private codes before sharing this text with AI. You’ll get a translation in \(state.preferences.primary.name). Replies may also use your writing examples.")
+                        Text("Check for private codes before sharing this text with AI. You’ll get a translation in \(state.preferences.primary.displayName). Replies may also use your writing examples.")
                             .foregroundStyle(.secondary)
                     }
                     .font(.footnote)
@@ -842,16 +842,16 @@ private struct ReplyPanel: View {
         } else if let capture = state.captureReview {
             CaptureReviewPanel(state: state, chat: chat, capture: capture, addingQuestion: $addingQuestion)
         } else if let answer = addingQuestion, answer == state.replyInput, chat.coachError == KeyboardState.missingQuestion {
-            LocalKeyboardEditor(state: state, title: "What did you ask?", initial: "",
-                prompt: "Include your question with “\(answer)” for this exchange. It stays out of your draft.",
-                action: "Suggest", close: { addingQuestion = nil }) { question in
+            LocalKeyboardEditor(state: state, title: String(localized: "What did you ask?"), initial: "",
+                prompt: String(localized: "Include your question with “\(answer)” for this exchange. It stays out of your draft."),
+                action: String(localized: "Suggest"), close: { addingQuestion = nil }) { question in
                     state.supplyQuestion(question, for: answer)
                     return true
             }
         } else if draftingDirection, chat.coaching?.replies.isEmpty == false, chat.practice == nil {
-            LocalKeyboardEditor(state: state, title: "Your direction", initial: activeGoal == nil ? (chat.replyIntent ?? "") : "",
-                prompt: "For example, “interested, but not tonight”. Sent with this exchange only.",
-                action: "Update", close: { draftingDirection = false }) { direction in
+            LocalKeyboardEditor(state: state, title: String(localized: "Your direction"), initial: activeGoal == nil ? (chat.replyIntent ?? "") : "",
+                prompt: String(localized: "For example, “interested, but not tonight”. Sent with this exchange only."),
+                action: String(localized: "Update"), close: { draftingDirection = false }) { direction in
                     state.refineReply(direction)
                     return true
             }
@@ -890,8 +890,8 @@ private struct ReplyPanel: View {
                 Text("Full Access lets NextBubble reach the AI and read copied messages. You choose whether replies start automatically.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Divider()
-                sourceLabel("Open Settings → General", hint: "On your iPhone, choose Keyboard, then Keyboards.", icon: "1.circle")
-                sourceLabel("Tap NextBubble", hint: "Turn on Allow Full Access, then return to your chat.", icon: "2.circle")
+                sourceLabel(String(localized: "Open Settings → General"), hint: String(localized: "On your iPhone, choose Keyboard, then Keyboards."), icon: "1.circle")
+                sourceLabel(String(localized: "Tap NextBubble"), hint: String(localized: "Turn on Allow Full Access, then return to your chat."), icon: "2.circle")
                 Button("Keep typing", action: state.backToKeys)
                     .buttonStyle(.bordered).tint(Style.accent)
             } else {
@@ -902,12 +902,12 @@ private struct ReplyPanel: View {
                     Text("What are you replying to?").font(.headline).padding(.top, 4)
                 }
                 if state.replyInput != nil && !chat.thinking && chat.coaching == nil && chat.coachError == nil && chat.error == nil {
-                    pill("Suggest reply") { state.reply() }
+                    pill(String(localized: "Suggest reply")) { state.reply() }
                 }
                 if !state.hasWaitingCapture {
                     if chat.coachError != KeyboardState.missingQuestion {
                         HStack(spacing: 10) {
-                            sourceLabel("One message", hint: "Copy their last bubble.", icon: "text.bubble")
+                            sourceLabel(String(localized: "One message"), hint: String(localized: "Copy their last bubble."), icon: "text.bubble")
                             PasteButton(payloadType: String.self) { [revision = state.pasteRevision] items in
                                 if let text = items.first, state.acceptsPaste(revision) { state.pasteAndSuggest(text) }
                             }.accessibilityLabel("Paste message and suggest replies")
@@ -915,7 +915,7 @@ private struct ReplyPanel: View {
                         Divider()
                     }
                     HStack(spacing: 10) {
-                        sourceLabel("Screenshot", hint: "Use Share → NextBubble, or paste a copied image.", icon: "text.viewfinder")
+                        sourceLabel(String(localized: "Screenshot"), hint: String(localized: "Use Share → NextBubble, or paste a copied image."), icon: "text.viewfinder")
                         PasteButton(supportedContentTypes: [.image]) { [revision = state.pasteRevision] providers in
                             state.pasteScreenshot(from: providers, revision: revision)
                         }
@@ -928,7 +928,7 @@ private struct ReplyPanel: View {
                     choosingSavedChat = true
                 } label: {
                     HStack(spacing: 10) {
-                        sourceLabel("Saved chats", hint: "Choose whose history to include.", icon: "bubble.left.and.bubble.right")
+                        sourceLabel(String(localized: "Saved chats"), hint: String(localized: "Choose whose history to include."), icon: "bubble.left.and.bubble.right")
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
                             .foregroundStyle(Style.accent).padding(.trailing, 7)
                     }
@@ -988,8 +988,8 @@ private struct ReplyPanel: View {
                     }
                     .layoutPriority(1)
                     .accessibilityHint(state.captureHistoryName == nil
-                        ? "Correct the text or speakers before asking for a new reply"
-                        : "Review the screenshot without saved history. You can add the chat again.")
+                        ? String(localized: "Correct the text or speakers before asking for a new reply")
+                        : String(localized: "Review the screenshot without saved history. You can add the chat again."))
                 }
             }
             if let input = state.replyAnchorText ?? state.replyInput {
@@ -1033,8 +1033,8 @@ private struct ReplyPanel: View {
             }
             if let context = chat.replyContext, context.turns.count > 1 || context.omitted > 0 {
                 let reading = contextualReading(context)
-                let title = reading == nil ? "Messages in this reply (\(context.turns.count))"
-                    : "Meaning in context · \(context.turns.count) messages"
+                let title = reading == nil ? String(localized: "Messages in this reply (\(context.turns.count))")
+                    : String(localized: "Meaning in context · \(context.turns.count) messages")
                 DisclosureGroup(title) {
                     VStack(alignment: .leading, spacing: 6) {
                         if let reading {
@@ -1053,7 +1053,7 @@ private struct ReplyPanel: View {
                                     .foregroundStyle(Style.insight)
                             }
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(turn.speaker == .them ? "Them" : "Me")
+                                Text(turn.speaker == .them ? String(localized: "Them") : String(localized: "Me"))
                                     .fontWeight(.semibold).foregroundStyle(Style.accent).frame(width: 42, alignment: .leading)
                                 Text(turn.text).fixedSize(horizontal: false, vertical: true)
                             }
@@ -1064,14 +1064,14 @@ private struct ReplyPanel: View {
             if chat.practice != nil {
                 Label("Offline practice", systemImage: "checkmark.shield").font(.caption.weight(.medium))
             } else if let title = state.capturedReplyTitle, state.recheckID == nil || state.captureHistoryName != nil {
-                let context = state.captureHistoryName.map { "Using \($0)’s history and screenshot" } ?? "From \(title)"
+                let context = state.captureHistoryName.map { String(localized: "Using \($0)’s history and screenshot") } ?? String(localized: "From \(title)")
                 Label(context, systemImage: "text.viewfinder").lineLimit(1)
                     .font(.caption.weight(.semibold))
                     .accessibilityHint("Check that this chat is still open before inserting")
             } else if let name = state.savedChatName {
                 HStack {
                     Label(name, systemImage: "bubble.left.and.bubble.right.fill").lineLimit(1)
-                        .accessibilityLabel("Using saved chat: " + name)
+                        .accessibilityLabel("Using saved chat: \(name)")
                     Spacer()
                     if state.replyInput != nil {
                         Button("Latest message only") { state.reply() }.fixedSize()
@@ -1115,8 +1115,8 @@ private struct ReplyPanel: View {
                 .font(.callout).foregroundStyle(.secondary)
         } else {
             Text(state.replyInput == nil
-                 ? "Tap a chat to use its history. Paste includes a new message for this reply only."
-                 : "Choose whose history to use. This paste won’t be saved.")
+                 ? String(localized: "Tap a chat to use its history. Paste includes a new message for this reply only.")
+                 : String(localized: "Choose whose history to use. This paste won’t be saved."))
                 .font(.caption).foregroundStyle(.secondary)
             ForEach(state.savedChats) { saved in
                 savedChatRow(saved)
@@ -1154,7 +1154,7 @@ private struct ReplyPanel: View {
                 }
             }
             .labelStyle(.titleOnly).controlSize(.small)
-            .accessibilityLabel("Paste latest message for " + saved.name)
+            .accessibilityLabel("Paste latest message for \(saved.name)")
         }
     }
 
@@ -1179,7 +1179,7 @@ private struct ReplyPanel: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(selected)
-                .accessibilityLabel(goal.rawValue)
+                .accessibilityLabel(NSLocalizedString(goal.rawValue, comment: "Reply goal"))
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityHint("Ask for three replies using this conversation")
             }
@@ -1204,7 +1204,7 @@ private struct ReplyPanel: View {
                 .accessibilityHint("Write a custom direction for this reply")
             }
             if let intent = chat.replyIntent {
-                Label(activeGoal?.rawValue ?? intent, systemImage: "checkmark")
+                Label(activeGoal.map { NSLocalizedString($0.rawValue, comment: "Reply goal") } ?? intent, systemImage: "checkmark")
                     .font(.caption.weight(.medium)).foregroundStyle(Style.accent)
                     .lineLimit(2).multilineTextAlignment(.leading)
             }
@@ -1214,7 +1214,7 @@ private struct ReplyPanel: View {
 
     @ViewBuilder private var replyResults: some View {
         if chat.thinking {
-            HStack { ProgressView(); Text(state.guidanceRequested ? "Thinking it through…" : "Thinking of replies…").font(.subheadline) }
+            HStack { ProgressView(); Text(state.guidanceRequested ? String(localized: "Thinking it through…") : String(localized: "Thinking of replies…")).font(.subheadline) }
         }
         if let problem = chat.error ?? chat.coachError {
             Text(problem).font(.callout)
@@ -1237,7 +1237,7 @@ private struct ReplyPanel: View {
                 Text("Capture the chat again to request another reply.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if !chat.retryBlocked && !chat.isBusy {
-                Button(state.savedChatName.map { "Retry for \($0)" } ?? (chat.canRetry ? "Retry replies" : "Try again"), action: state.retry)
+                Button(state.savedChatName.map { String(localized: "Retry for \($0)") } ?? (chat.canRetry ? String(localized: "Retry replies") : String(localized: "Try again")), action: state.retry)
                     .font(.subheadline)
             }
         }
@@ -1297,8 +1297,8 @@ private struct ReplyPanel: View {
                                 .frame(width: 44, height: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(recipient.map { "Insert the \(state.preferences.primary.name) version for \($0)" }
-                                            ?? "Insert the \(state.preferences.primary.name) version")
+                        .accessibilityLabel(recipient.map { String(localized: "Insert the \(state.preferences.primary.displayName) version for \($0)") }
+                                            ?? String(localized: "Insert the \(state.preferences.primary.displayName) version"))
                     }
                 }
                 .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 6)
@@ -1359,7 +1359,7 @@ private struct LocalKeyboardEditor: View {
             if let error = state.captureNotice {
                 Text(error).font(.caption).lineLimit(2).foregroundStyle(Style.insight)
             } else if !state.isCompact {
-                Text(text.unicodeScalars.count >= ChatCapture.maxLineLength ? "Message limit reached." : prompt)
+                Text(text.unicodeScalars.count >= ChatCapture.maxLineLength ? String(localized: "Message limit reached.") : prompt)
                     .font(.caption).foregroundStyle(.secondary)
             }
             TypingKeys(compact: true, type: { key in
@@ -1446,9 +1446,9 @@ private struct CaptureReviewPanel: View {
     var body: some View {
         Group {
             if let editingLine = capture.lines.first(where: { $0.id == state.editingCaptureLineID }) {
-                LocalKeyboardEditor(state: state, title: "Edit message", initial: editingLine.text,
-                    prompt: "Tap to move the cursor. Your chat draft stays untouched.",
-                    action: "Done", close: { state.editingCaptureLineID = nil }) { text in
+                LocalKeyboardEditor(state: state, title: String(localized: "Edit message"), initial: editingLine.text,
+                    prompt: String(localized: "Tap to move the cursor. Your chat draft stays untouched."),
+                    action: String(localized: "Done"), close: { state.editingCaptureLineID = nil }) { text in
                         state.editLine(in: capture, lineID: editingLine.id, text: text)
                 }
             } else {
@@ -1464,8 +1464,8 @@ private struct CaptureReviewPanel: View {
             } else {
                 #if NEXTBUBBLE_HOSTED
                 setupHint = LiveSession.current() == nil
-                    ? "For replies, sign in to NextBubble and share this screenshot again."
-                    : "Turn on live replies in the NextBubble app, then return to this chat."
+                    ? String(localized: "For replies, sign in to NextBubble and share this screenshot again.")
+                    : String(localized: "Turn on live replies in the NextBubble app, then return to this chat.")
                 #else
                 setupHint = AIClient.connectionHint
                 #endif
@@ -1480,8 +1480,8 @@ private struct CaptureReviewPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(capture.title ?? "Chat screenshot").font(.subheadline.weight(.semibold)).lineLimit(1)
-                    let count = capture.lines.count == 1 ? "1 message" : "\(capture.lines.count) messages"
+                    Text(capture.title ?? String(localized: "Chat screenshot")).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    let count = capture.lines.count == 1 ? String(localized: "1 message") : String(localized: "\(capture.lines.count) messages")
                     Text("\(count) · \(capture.capturedAt.formatted(date: .omitted, time: .shortened))")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
@@ -1571,7 +1571,7 @@ private struct CaptureReviewPanel: View {
                             .frame(minHeight: 36).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Edit message, " + line.text)
+                        .accessibilityLabel("Edit message, \(line.text)")
                     }
                 }
             }
@@ -1625,12 +1625,12 @@ private struct CaptureReviewPanel: View {
             HStack {
                 Label(attached.chat.name, systemImage: "bubble.left.and.bubble.right.fill")
                     .font(.caption.weight(.semibold)).lineLimit(1)
-                    .accessibilityLabel("Selected saved chat: " + attached.chat.name)
+                    .accessibilityLabel("Selected saved chat: \(attached.chat.name)")
                 Spacer()
                 Button("Detach", action: state.detachCaptureChat).font(.caption)
             }
             if case .extended(let count) = attached.continuation.outcome {
-                Toggle(count == 1 ? "Keep 1 new message" : "Keep \(count) new messages", isOn: $keep)
+                Toggle(count == 1 ? String(localized: "Keep 1 new message") : String(localized: "Keep \(count) new messages"), isOn: $keep)
                     .font(.footnote.weight(.medium)).controlSize(.small)
             } else {
                 Text(attachmentDetail(attached)).font(.caption2).foregroundStyle(.secondary)
@@ -1652,12 +1652,12 @@ private struct CaptureReviewPanel: View {
                     Text("Reply with \(attached.chat.name)’s history").lineLimit(2).minimumScaleFactor(0.8)
                 }
                 .buttonStyle(.borderedProminent)
-                Button(capture.needsQuestion ? "Add my question" : "Screen only") { useScreen() }
+                Button(capture.needsQuestion ? String(localized: "Add my question") : String(localized: "Screen only")) { useScreen() }
                     .buttonStyle(.bordered)
                     .fixedSize()
-                    .accessibilityLabel(capture.needsQuestion ? "Add my question" : "Reply to this screen only")
+                    .accessibilityLabel(capture.needsQuestion ? String(localized: "Add my question") : String(localized: "Reply to this screen only"))
             } else {
-                Button(capture.needsQuestion ? "Add my question" : (canKeep && keep ? "Keep and reply" : "Suggest reply")) {
+                Button(capture.needsQuestion ? String(localized: "Add my question") : (canKeep && keep ? String(localized: "Keep and reply") : String(localized: "Suggest reply"))) {
                     useScreen()
                 }
                 .buttonStyle(.borderedProminent).tint(Style.action)
@@ -1677,19 +1677,19 @@ private struct CaptureReviewPanel: View {
     private func attachmentDetail(_ attached: KeyboardState.CaptureAttachment) -> String {
         switch attached.continuation.outcome {
         case .extended:
-            return "Use once or keep the new messages."
+            return String(localized: "Use once or keep the new messages.")
         case .alreadyIncluded:
-            return "The saved chat already includes these messages."
+            return String(localized: "The saved chat already includes these messages.")
         case .noReliableOverlap:
-            return "These messages will be combined for this reply only."
+            return String(localized: "These messages will be combined for this reply only.")
         }
     }
 
     private func label(for speaker: ChatCapture.Speaker) -> String {
         switch speaker {
-        case .them: return "Them"
-        case .me: return "Me"
-        case .unknown: return "Exclude"
+        case .them: return String(localized: "Them")
+        case .me: return String(localized: "Me")
+        case .unknown: return String(localized: "Exclude")
         }
     }
 }
@@ -1698,7 +1698,7 @@ private func savedChatDetail(_ saved: SavedChat) -> String {
     let updated = saved.thread.updated
     let date = updated == .distantPast ? nil : updated.formatted(date: .abbreviated, time: .shortened)
     let count = saved.thread.turns.count
-    let countLabel = count == 0 ? "No saved messages" : "\(count) \(count == 1 ? "message" : "messages")"
+    let countLabel = count == 0 ? String(localized: "No saved messages") : count == 1 ? String(localized: "1 message") : String(localized: "\(count) messages")
     return [saved.source, countLabel, date].compactMap { $0 }.joined(separator: " · ")
 }
 

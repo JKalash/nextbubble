@@ -39,6 +39,7 @@ struct FirstLive: View {
     let back: () -> Void
     let next: () -> Void
     @Environment(PracticeCarry.self) private var carry
+    @State private var lesson = PracticeDialogue.lesson(Preferences().primary)
     @State private var draft = ""
     @State private var activated = false
     @State private var approvedOwner: Vault.CaptureContext?
@@ -51,10 +52,10 @@ struct FirstLive: View {
     private var needsPermission: Bool { activated && checks.switched && !allowed }
     private var tip: String {
         if !sent.isEmpty || needsPermission { return "" }
-        if !activated { return "Back to Maya. Tap the message box." }
-        if !checks.switched { return "Hold the globe. Pick NextBubble." }
-        if inserted { return "Change it or send it." }
-        return offer.isEmpty ? "Type anything." : "Tap the suggestion."
+        if !activated { return String(localized: "Back to Maya. Tap the message box.") }
+        if !checks.switched { return String(localized: "Hold the globe. Pick NextBubble.") }
+        if inserted { return String(localized: "Change it or send it.") }
+        return offer.isEmpty ? String(localized: "Type anything.") : String(localized: "Tap the suggestion.")
     }
 
     var body: some View {
@@ -74,11 +75,11 @@ struct FirstLive: View {
             }
             ScrollView {
                 VStack(spacing: 8) {
-                    FirstBubble(text: carry.sample ?? "ok ok 😂 i’ll tell him").opacity(0.55)
-                    FirstBubble(text: "wait are you still free saturday?").firstArrival(0.6)
+                    FirstBubble(text: carry.sample ?? lesson.lines[3]).opacity(0.55)
+                    FirstBubble(text: lesson.question).firstArrival(0.6)
                     if !sent.isEmpty {
                         FirstBubble(text: sent, mine: true)
-                        FirstBubble(text: affirmative(sent) ? "yesss 8 🎉" : "ok got it!").firstArrival(1.1)
+                        FirstBubble(text: lesson.affirmative(sent) ? lesson.excited : lesson.acknowledged).firstArrival(1.1)
                     }
                 }.padding(.vertical, 12).padding(.horizontal, 14)
             }.defaultScrollAnchor(.bottom)
@@ -106,7 +107,7 @@ struct FirstLive: View {
             }
         }
         .background(Quiet.chat)
-        .onAppear { opened() }
+        .onAppear { lesson = .current(); opened() }
         .onChange(of: focused) { _, value in
             if value {
                 activated = true
@@ -116,6 +117,7 @@ struct FirstLive: View {
             }
         }
         .onChange(of: checks.owner) { _, current in
+            lesson = .current()
             // A switch before the first approval leaves allowed false on both
             // sides. Never carry the previous person's draft into a new grant.
             guard current == nil || current != approvedOwner else { return }
@@ -183,16 +185,11 @@ struct FirstLive: View {
                         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Quiet.teal, lineWidth: 1.5) }
                 }.buttonStyle(.plain).accessibilityIdentifier("live.suggestion").modifier(Pulse()).firstArrival()
             } else {
-                Text(inserted ? "In the box. Nothing sent." : "Ready when you are")
+                Text(inserted ? String(localized: "In the box. Nothing sent.") : String(localized: "Ready when you are"))
                     .font(Quiet.caption).foregroundStyle(Quiet.muted)
                     .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             }
         }.padding(8).background(Quiet.keys)
-    }
-
-    private func affirmative(_ draft: String) -> Bool {
-        ["ye", "y", "yes", "yeah", "yep", "yeah, still on for saturday. what time?", "sure", "yup"].contains(
-            draft.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }
 
     private func suggest() async {
@@ -205,16 +202,16 @@ struct FirstLive: View {
         var vote = TypingStyle()
         if carry.owner == owner { carry.samples.forEach { vote.record($0) } }
         let cues = vote.cues.isEmpty ? style.activeCues : vote.cues
-        var suggestion = affirmative(input) ? "Yeah, still on for Saturday. What time?" : input
+        var suggestion = lesson.affirmative(input) ? lesson.suggested : input
         let route = Rehearsal.Route.current()
-        if route != .offline, !affirmative(input), EditMemory.safe(input),
-           let options = try? await Rehearsal.generate(.polish, scene: "Maya asks if I’m still free Saturday.",
-                language: .en, base: .en, lines: [.init(mine: false, text: "wait are you still free saturday?")],
+        if route != .offline, !lesson.affirmative(input), EditMemory.safe(input),
+           let options = try? await Rehearsal.generate(.polish, scene: "Maya: " + lesson.question,
+                language: lesson.language, base: lesson.language, lines: [.init(mine: false, text: lesson.question)],
                 draft: input, cues: cues, route: route, owner: owner),
            let option = options.first { suggestion = option.text }
         guard !Task.isCancelled, owner == (try? Vault.captureContext()) else { return }
         if cues.contains(.lowercase) {
-            suggestion = affirmative(input) ? suggestion.lowercased() : suggestion.prefix(1).lowercased() + suggestion.dropFirst()
+            suggestion = lesson.affirmative(input) ? suggestion.lowercased() : suggestion.prefix(1).lowercased() + suggestion.dropFirst()
         }
         if cues.contains(.noPeriod), suggestion.last == "." { suggestion.removeLast() }
         offer = suggestion

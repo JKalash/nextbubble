@@ -204,12 +204,12 @@ final class KeyboardState: ObservableObject {
         clearReplyEdit()
         clearAssist()
         close()
-        clipboardNotice = changed ? "Saved chat changed. Choose it again." : "Copy or share a message to start again."
+        clipboardNotice = changed ? String(localized: "Saved chat changed. Choose it again.") : String(localized: "Copy or share a message to start again.")
         return true
     }
 
     @Published private(set) var replyAnchorText: String?
-    var capturedReplyTitle: String? { captureReply.map { captureHistoryName ?? $0.title ?? "Chat screenshot" } }
+    var capturedReplyTitle: String? { captureReply.map { captureHistoryName ?? $0.title ?? String(localized: "Chat screenshot") } }
 
     func close() {
         if insertionIssue != nil { insertionIssue = nil }
@@ -290,7 +290,7 @@ final class KeyboardState: ObservableObject {
             }
             // Preview the same deterministic correction that Space will apply.
             var probe = self.correction
-            if let change = probe.key(" ",at:field), word.hasSuffix(change.remove) {
+            if let change = probe.key(" ", at: field, language: self.preferences.primary), word.hasSuffix(change.remove) {
                 offer(String(word.dropLast(change.remove.count)) + change.insert.trimmingCharacters(in:.whitespaces))
             }
             let preferred = self.chatLanguage ?? self.preferences.primary
@@ -422,7 +422,7 @@ final class KeyboardState: ObservableObject {
     func type(_ text: String) {
         guard !enqueueDuringCorrection(.type(text)), let proxy = owner?.textDocumentProxy else { return }
         let current = keyContext(proxy)
-        if let change = correction.key(text, at: current), let current {
+        if let change = correction.key(text, at: current, language: preferences.primary), let current {
             applyKeyChange(change, to: current, proxy: proxy, fallback: .type(text))
             return
         }
@@ -838,7 +838,7 @@ final class KeyboardState: ObservableObject {
         document = context.document
         self.pasted = pasted
         guard owner?.hasFullAccess == true else {
-            chat.error = "Turn on Allow Full Access for NextBubble in iOS Keyboard settings."
+            chat.error = String(localized: "Turn on Allow Full Access for NextBubble in iOS Keyboard settings.")
             return nil
         }
         do {
@@ -877,7 +877,7 @@ final class KeyboardState: ObservableObject {
         clearAssist()
         close()
         guard (1...6000).contains(message.count) else {
-            clipboardNotice = "Paste a message up to 6,000 characters."
+            clipboardNotice = String(localized: "Paste a message up to 6,000 characters.")
             return true
         }
         reviewing = true
@@ -994,7 +994,7 @@ final class KeyboardState: ObservableObject {
                   try Vault.load().liveRepliesAvailable else { return }
             let chats = try savedChatStore.list()
             guard chats.contains(offer.chat), CaptureContinuation.hasUniqueName(offer.chat, among: chats) else {
-                captureNotice = "Saved chats changed. Check the conversation before using its history."
+                captureNotice = String(localized: "Saved chats changed. Check the conversation before using its history.")
                 openReply()
                 return
             }
@@ -1006,7 +1006,7 @@ final class KeyboardState: ObservableObject {
             reply(savedChat: offer.chat.id)
             if !expanded && savedChatID == offer.chat.id { reviewing = false }
         } catch {
-            captureNotice = "Couldn’t check your saved chats. Try again."
+            captureNotice = String(localized: "Couldn’t check your saved chats. Try again.")
             openReply()
         }
     }
@@ -1198,7 +1198,7 @@ final class KeyboardState: ObservableObject {
         polishing = polish
         let text = field.source
         guard text.unicodeScalars.count <= 6000, ClipboardFilter.allows(text) else {
-            outgoing.error = "Highlight a shorter phrase without links or codes."
+            outgoing.error = String(localized: "Highlight a shorter phrase without links or codes.")
             return
         }
         guard settings.liveRepliesAvailable else {
@@ -1295,7 +1295,7 @@ final class KeyboardState: ObservableObject {
               hasUnprocessedCopy else { return true }
         close()
         clearAssist()
-        clipboardNotice = "New copy. Previous suggestions cleared."
+        clipboardNotice = String(localized: "New copy. Previous suggestions cleared.")
         return false
     }
 
@@ -1517,7 +1517,7 @@ final class KeyboardState: ObservableObject {
                 captureReview = nil
                 captureAttachment = nil
                 chat.reset()
-                captureNotice = "This screenshot is no longer available. Capture the chat again."
+                captureNotice = String(localized: "This screenshot is no longer available. Capture the chat again.")
             }
             return
         }
@@ -1585,13 +1585,13 @@ final class KeyboardState: ObservableObject {
         if !reviewing { openReply() }
         guard replying, !editing, pasteReview == nil else { return }
         guard owner?.hasFullAccess == true else {
-            captureNotice = "Turn on Allow Full Access for NextBubble in iOS Keyboard settings."
+            captureNotice = String(localized: "Turn on Allow Full Access for NextBubble in iOS Keyboard settings.")
             return
         }
         do {
             guard let capture = try ChatCaptureInbox.latest() else {
                 waitingCapture = nil
-                captureNotice = "In the screenshot preview, choose Share → NextBubble. You can also paste a copied screenshot here."
+                captureNotice = String(localized: "In the screenshot preview, choose Share → NextBubble. You can also paste a copied screenshot here.")
                 return
             }
             waitingCapture = capture
@@ -1614,7 +1614,7 @@ final class KeyboardState: ObservableObject {
     func pasteScreenshot(from providers: [NSItemProvider], revision: Int) {
         guard acceptsPaste(revision), replying, let field = capture(), let image = providers.first else { return }
         screenshotJob?.cancel()
-        captureNotice = "Reading screenshot…"
+        captureNotice = String(localized: "Reading screenshot…")
         screenshotJob = Task { [weak self] in
             do {
                 let context = try Vault.captureContext()
@@ -1713,7 +1713,7 @@ final class KeyboardState: ObservableObject {
         var history = screen
         var unstitchedScreenTurns: Int?
         guard let incomingText = screen.incomingText else {
-            captureNotice = "Mark a message as theirs to suggest a reply."
+            captureNotice = String(localized: "Mark a message as theirs to suggest a reply.")
             return
         }
         guard begin(pasted: true) != nil else { return }
@@ -1739,7 +1739,7 @@ final class KeyboardState: ObservableObject {
             guard let correction = try ChatCaptureInbox.consumeForReply(original, now: now) else {
                 captureReview = nil
                 captureAttachment = nil
-                captureNotice = "This screenshot changed or expired. Review a fresh capture."
+                captureNotice = String(localized: "This screenshot changed or expired. Review a fresh capture.")
                 refreshCapture(force: true)
                 return
             }
@@ -1756,7 +1756,7 @@ final class KeyboardState: ObservableObject {
                 }
                 selected = newChat
                 captureHistoryName = newChat.name
-                captureNotice = "Saved for next time."
+                captureNotice = String(localized: "Saved for next time.")
             } else if let archive = selected {
                 let continuation = CaptureContinuation.build(archive: archive.thread, capture: review)
                 history = continuation.thread
@@ -1768,11 +1768,11 @@ final class KeyboardState: ObservableObject {
                     if let index = savedChats.firstIndex(where: { $0.id == archive.id }) {
                         savedChats[index] = updated.chat
                     }
-                    captureNotice = added == 1 ? "Saved 1 new message." : "Saved \(added) new messages."
+                    captureNotice = added == 1 ? String(localized: "Saved 1 new message.") : String(localized: "Saved \(added) new messages.")
                 case .extended:
-                    captureNotice = "Used once. Your saved chat hasn’t changed."
+                    captureNotice = String(localized: "Used once. Your saved chat hasn’t changed.")
                 case .alreadyIncluded:
-                    captureNotice = "These messages are already in the saved chat."
+                    captureNotice = String(localized: "These messages are already in the saved chat.")
                 case .noReliableOverlap where review.needsQuestion:
                     // A name match cannot make an old question the one they
                     // just answered. Ask for the missing exchange locally.
@@ -1781,7 +1781,7 @@ final class KeyboardState: ObservableObject {
                     captureHistoryName = nil
                 case .noReliableOverlap:
                     unstitchedScreenTurns = screen.turns.count
-                    captureNotice = "Combined the messages for this reply only."
+                    captureNotice = String(localized: "Combined the messages for this reply only.")
                 }
             }
             confirmedChat = selected
@@ -1818,9 +1818,9 @@ final class KeyboardState: ObservableObject {
                 openCaptureReview()
                 guard captureReview?.id == id else { return }
                 loadSavedChats()
-                captureNotice = error.localizedDescription + " You can still use the screenshot once."
+                captureNotice = error.localizedDescription + String(localized: " You can still use the screenshot once.")
             } else if waitingCapture == nil {
-                captureNotice = "Couldn’t save this screenshot. Share it again to try another reply."
+                captureNotice = String(localized: "Couldn’t save this screenshot. Share it again to try another reply.")
             }
         }
     }
@@ -1834,7 +1834,7 @@ final class KeyboardState: ObservableObject {
               canReuseMessage() else { return }
         do {
             guard try recheck.reopen() else {
-                clearCapturedResult("This screenshot is no longer available. Share it again to review it.")
+                clearCapturedResult(String(localized: "This screenshot is no longer available. Share it again to review it."))
                 refreshCapture(force: true)
                 return
             }
@@ -1849,7 +1849,7 @@ final class KeyboardState: ObservableObject {
 
     private func expireCaptureResult(now: Date = Date()) {
         guard let receipt = captureReply, !receipt.isFresh(now: now) else { return }
-        clearCapturedResult("The captured reply expired. Capture the chat again.")
+        clearCapturedResult(String(localized: "The captured reply expired. Capture the chat again."))
     }
 
     private func clearCapturedResult(_ notice: String) {
@@ -1871,7 +1871,7 @@ final class KeyboardState: ObservableObject {
     func loadSavedChats() {
         guard profileIsCurrent() else { return }
         guard owner?.hasFullAccess == true else {
-            savedChatsError = "Turn on Allow Full Access to use saved chats."
+            savedChatsError = String(localized: "Turn on Allow Full Access to use saved chats.")
             return
         }
         do {
@@ -1936,7 +1936,7 @@ final class KeyboardState: ObservableObject {
         savedChatID = id
         savedChatName = preview?.name
         guard (replyInput?.count ?? 0) <= 6_000 else {
-            chat.coachError = "Paste a message up to 6,000 characters."
+            chat.coachError = String(localized: "Paste a message up to 6,000 characters.")
             return
         }
         guard let selected = preview else {
@@ -2050,7 +2050,7 @@ final class KeyboardState: ObservableObject {
     func chooseReply(_ value: String, captureID: UUID?) {
         guard placement == nil, isCurrentReply(value, captureID: captureID) else { return }
         guard let current = capture(), current == anchor else {
-            chat.error = "The draft changed. Go back to the keyboard and choose a reply again."
+            chat.error = String(localized: "The draft changed. Go back to the keyboard and choose a reply again.")
             return
         }
         let occupied = !(current.before ?? "").isEmpty || !(current.after ?? "").isEmpty ||
@@ -2216,7 +2216,7 @@ final class KeyboardState: ObservableObject {
             wordingError = nil
         } catch let issue as TranslateIssue {
             wordingError = issue.localizedDescription
-        } catch { wordingError = "Couldn’t save wording" }
+        } catch { wordingError = String(localized: "Couldn’t save wording") }
     }
 
     func forgetRemembered() {
@@ -2231,7 +2231,7 @@ final class KeyboardState: ObservableObject {
             guard expected == updated else {
                 clearAssist()
                 close()
-                clipboardNotice = "Saved chat changed. Choose it again."
+                clipboardNotice = String(localized: "Saved chat changed. Choose it again.")
                 return
             }
             confirmedChat = updated
@@ -2239,7 +2239,7 @@ final class KeyboardState: ObservableObject {
             self.remembered = nil
             wordingError = nil
             sync()
-        } catch { wordingError = "Couldn’t undo save" }
+        } catch { wordingError = String(localized: "Couldn’t undo save") }
     }
 
     // A replacement may be refused even after the host accepted every
@@ -2447,7 +2447,20 @@ final class KeyboardState: ObservableObject {
         guard isVisible, profileIsCurrent() else { return }
         refreshStyleGrant()
         let current = (try? Vault.load()) ?? Preferences()
-        if current != preferences { preferences = current }
+        if current.primary != preferences.primary || current.partner != preferences.partner {
+            // Invalidate the old language's work, including any result still
+            // streaming or waiting behind a paste prompt. Leave the host text
+            // and any unconsumed shared screenshot untouched.
+            profileRevision &+= 1
+            close()
+            clearAssist()
+            correction = .init()
+            clipboardNotice = nil
+            preferences = current
+            sync()
+        } else if current != preferences {
+            preferences = current
+        }
         if !current.suggestsRepliesAutomatically {
             clipboardNotice = nil
             automaticPastePaused = false
@@ -2489,7 +2502,7 @@ final class KeyboardState: ObservableObject {
               version != baseline else { return }
         // A group draft copied from the companion is outgoing text, never a new message.
         if board.contains(pasteboardTypes: [KeyboardPracticeSample.draftMarker]) {
-            skipCopy(version, notice: "Group draft copied. Paste it in your chat.")
+            skipCopy(version, notice: String(localized: "Group draft copied. Paste it in your chat."))
             return
         }
         let practice = board.contains(pasteboardTypes: [KeyboardPracticeSample.marker])
@@ -2510,18 +2523,18 @@ final class KeyboardState: ObservableObject {
               practice || preferences.liveRepliesAvailable, copyStillCurrent(version) else { return }
         guard let value else {
             if practice { KeyboardSetupCheck.invalidateAutomaticSample() }
-            skipCopy(version, notice: "Can’t read this copy. Tap Paste or allow paste in Settings.")
+            skipCopy(version, notice: String(localized: "Can’t read this copy. Tap Paste or allow paste in Settings."))
             automaticPastePaused = true
             return
         }
         guard ClipboardFilter.allows(value) else {
-            skipCopy(version, notice: "Skipped for privacy. Check the text before pasting.")
+            skipCopy(version, notice: String(localized: "Skipped for privacy. Check the text before pasting."))
             return
         }
         // The user can also open review or select text during the paste prompt.
         guard !reviewing, !manualDraftPreview, capture()?.hasSelection != true else { return }
         guard !editing, capture()?.document == field.document else {
-            skipCopy(version, notice: "Text field changed. Tap Paste to use this copy.")
+            skipCopy(version, notice: String(localized: "Text field changed. Tap Paste to use this copy."))
             return
         }
         receiveIncoming(value, automaticVersion: version, copyObserved: observed)

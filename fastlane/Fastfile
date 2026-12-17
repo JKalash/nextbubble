@@ -58,21 +58,12 @@ platform :ios do
     end
   end
 
-  desc "Archive the personal/BYOK app locally: archive build_number:278"
+  desc "Archive the free hosted pilot locally: archive build_number:278"
   lane :archive do |options|
     number = options[:build_number].to_s
     UI.user_error!("Supply build_number: with an integer from 1 to 9999") unless number.match?(/\A[1-9][0-9]{0,3}\z/)
     Dir.chdir(project_root) do
       sh("bash", "scripts/testflight.sh", "archive", number)
-    end
-  end
-
-  desc "Upload an existing personal/BYOK archive to TestFlight: upload build_number:278"
-  lane :upload do |options|
-    number = options[:build_number].to_s
-    UI.user_error!("Supply build_number: with an integer from 1 to 9999") unless number.match?(/\A[1-9][0-9]{0,3}\z/)
-    Dir.chdir(project_root) do
-      sh("bash", "scripts/testflight.sh", "upload", number)
     end
   end
 end

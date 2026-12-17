@@ -6,7 +6,7 @@ struct TypingCorrection {
     static let preferenceKey = "correctCommonTypos"
 
     // Short, multi-error and otherwise ambiguous spellings need individual review.
-    static let replacements = [
+    private static let english = [
         "teh": "the", "hte": "the", "tge": "the", "tje": "the", "thw": "the",
         "thier": "their", "taht": "that", "thta": "that", "tihs": "this", "htis": "this",
         "thsi": "this", "thsoe": "those", "hwo": "how", "whne": "when", "waht": "what",
@@ -20,13 +20,15 @@ struct TypingCorrection {
         "tommorow": "tomorrow", "tommorrow": "tomorrow", "tomorow": "tomorrow",
         "tonihgt": "tonight", "rigth": "right", "soem": "some", "tiem": "time",
         "beleive": "believe", "recieve": "receive", "mesage": "message", "meesage": "message",
-        "adn": "and", "jsut": "just", "juat": "just", "cna": "can", "cxan": "can",
+        "jsut": "just", "juat": "just", "cna": "can", "cxan": "can",
         "wnat": "want", "wamt": "want", "hvae": "have", "ahve": "have", "havw": "have",
         "liek": "like", "lieke": "like", "knoe": "know", "knwo": "know",
         "sory": "sorry", "lvoe": "love", "loev": "love", "thikn": "think", "thibk": "think", "helo": "hello", "cofee": "coffee",
         "goign": "going", "goinh": "going", "wrok": "work",
         "definately": "definitely", "definetely": "definitely", "seperate": "separate",
         "beter": "better", "agian": "again", "tomorroe": "tomorrow",
+    ]
+    private static let spanish = [
         "qeu": "que", "qie": "que", "qur": "que", "uqe": "que", "hloa": "hola", "hpla": "hola",
         "poruqe": "porque", "prque": "porque", "puedp": "puedo", "pueds": "puedes",
         "peudo": "puedo", "estiy": "estoy", "etsoy": "estoy",
@@ -35,36 +37,51 @@ struct TypingCorrection {
         "vamso": "vamos", "dodne": "donde",
     ]
 
+    // A bilingual English profile historically accepted common Spanish slips.
+    // Keep these curated pairs but never guess an unfamiliar language by distance.
+    static let replacements = english.merging(spanish) { english, _ in english }
+    private static let transpositions: [ChatLanguage: [String: String]] = [
+        .fr: ["bonjoru": "bonjour", "meric": "merci", "dmeain": "demain", "toujorus": "toujours"],
+        .it: ["garzie": "grazie", "domnai": "domani", "buongirono": "buongiorno", "stasear": "stasera"],
+        .pt: ["obrigdao": "obrigado", "obrigdaa": "obrigada", "amanãh": "amanhã", "deposi": "depois"],
+        .de: ["dnake": "danke", "morgne": "morgen", "vielliecht": "vielleicht", "glecih": "gleich"]
+    ]
+
     // Keep casual unaccented spellings unaccented. Never infer a different
     // word from an existing dictionary entry or a common near neighbour.
-    private static let words = Set("""
-        about above actually acuerdo address after afternoon again agreed ahora alguien almost already
-        always amazing amiga amigo amigos another answer antes anything anywhere apartment appointment aqui
-        around arrive arrived attention available avisa awesome ayuda ayudar basically bastante beautiful
-        because before believe better bien birthday breakfast bring buenas buenos building busy calle
-        calling cambio cerca change changed charger check checking choose claro coffee comer comfortable
-        comida coming completely complicated comprar concert confirm congratulations conmigo contigo
-        conversation correct cosas could course cuando cuanto cuenta decir definitely dejar despues después
-        different difficult dinero dinner doing donde dormir download drinks driving earlier early either
-        empezar encanta encontrar english enough entiendo entonces escuela esperando esperar estamos estar
-        estoy evening eventually every everyone everything exactly excited exercise family favorite
-        favourite feature feeling finally finish finished first flight forget forgot forward found friday
-        friend friends genial getting going gracias great hablamos hablar hacer haciendo happen happy hasta
-        hello helps hermana hermano honestly house important instead interested interesting invite juntos
-        keyboard language later leave leaving library little living llamar llegar llevar location longer
-        looking lovely luego lunch lunes maybe mañana meeting mejor mensaje mensajes message messages minute
-        minutes minutos missed missing misspelled misspelling mistake mobile moment momento monday money
-        morning moving muchas mucho necesitan necesito never night noche nosotros nothing novio nueva number
-        nunca obviously office originally other outside parece people perfecto persona phone picture
-        pictures place plans please podemos porque possible probably problem problema pronto puedes puedo
-        quedamos quedar question quieres quiero rato ready really reason receive remember remembered reply
-        responder restaurant restaurante right running saber salir saturday schedule school second seguro
-        semana separate shopping should siempre siento siguiente sobre someone something sometimes sorry
-        sounds spanish station staying still straight sunday sábado talking también tarde tardes teléfono
-        tenemos tengo terminado thank thanks their there these thing things think thinking thirsty those
-        through thursday tiempo tiene tienes todavía today together tomorrow tonight trabajar trabajo trying
-        tuesday understand until vamos verdad viaje viernes volver vuelta waiting wanted weather wednesday
-        weekend welcome whatever where which without wondering working world worried would writing yesterday
+    private static let englishWords = Set("""
+        about above actually address after afternoon again agreed almost already always amazing
+        another answer anything anywhere apartment appointment around arrive arrived attention
+        available awesome basically beautiful because before believe better birthday breakfast bring
+        building busy calling change changed charger check checking choose coffee comfortable coming
+        completely complicated concert confirm congratulations conversation correct could course
+        definitely different difficult dinner doing download drinks driving earlier early either
+        english enough evening eventually every everyone everything exactly excited exercise family
+        favorite favourite feature feeling finally finish finished first flight forget forgot forward
+        found friday friend friends getting going great happen happy hello helps honestly house
+        important instead interested interesting invite keyboard language later leave leaving library
+        little living location longer looking lovely lunch maybe meeting message messages minute
+        minutes missed missing misspelled misspelling mistake mobile moment momento monday money
+        morning moving never night nothing number obviously office originally other outside people
+        phone picture pictures place plans please possible probably problem question ready really
+        reason receive remember remembered reply restaurant right running saturday schedule school
+        second separate shopping should someone something sometimes sorry sounds spanish station
+        staying still straight sunday talking thank thanks their there these thing things think
+        thinking thirsty those through thursday today together tomorrow tonight trying tuesday
+        understand until waiting wanted weather wednesday weekend welcome whatever where which without
+        wondering working world worried would writing yesterday
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
+    private static let spanishWords = Set("""
+        acuerdo ahora alguien amiga amigo amigos antes aqui avisa ayuda ayudar bastante bien buenas
+        buenos calle cambio cerca claro comer comida comprar conmigo contigo cosas cuando cuanto
+        cuenta decir dejar despues después dinero donde dormir empezar encanta encontrar entiendo
+        entonces escuela esperando esperar estamos estar estoy genial gracias hablamos hablar hacer
+        haciendo hasta hermana hermano juntos llamar llegar llevar luego lunes mañana mejor mensaje
+        mensajes minutos muchas mucho necesitan necesito noche nosotros novio nueva nunca parece
+        perfecto persona podemos porque problema pronto puedes puedo quedamos quedar quieres quiero
+        rato responder restaurante saber salir seguro semana siempre siento siguiente sobre sábado
+        también tarde tardes teléfono tenemos tengo terminado tiempo tiene tienes todavía trabajar
+        trabajo vamos verdad viaje viernes volver vuelta
         """.split(whereSeparator: \.isWhitespace).map(String.init))
 
     private static let protected = Set("""
@@ -79,7 +96,8 @@ struct TypingCorrection {
         tarse temps their there thirty thong though thought three through tienes tired toady toujours trade
         trail trial tried trough tying veery wanna wether whats worming woulda yalla
         """.split(whereSeparator: \.isWhitespace).map(String.init))
-    private static let byLength = Dictionary(grouping: words.map(Array.init), by: \.count)
+    private static let englishByLength = Dictionary(grouping: englishWords.map(Array.init), by: \.count)
+    private static let spanishByLength = Dictionary(grouping: spanishWords.map(Array.init), by: \.count)
     private static let nearby: [Character: String] = [
         "q":"wa", "w":"qeas", "e":"wrsd", "r":"etdf", "t":"ryfg", "y":"tugh", "u":"yihj",
         "i":"uojk", "o":"ipkl", "p":"ol", "a":"qwsz", "s":"awedzx", "d":"serfxc", "f":"drtgcv",
@@ -89,9 +107,11 @@ struct TypingCorrection {
 
     /// Reject competing targets. Adjacent substitutions and dropped letters
     /// are limited to the inside of longer words to spare names and endings.
-    static func correction(for word: String) -> String? {
-        if let match = replacements[word] { return match }
-        guard !words.contains(word), !protected.contains(word) else { return nil }
+    static func correction(for word: String, language: ChatLanguage) -> String? {
+        guard language == .en || language == .es else { return transpositions[language]?[word] }
+        if let match = (language == .es ? spanish : replacements)[word] { return match }
+        guard !englishWords.contains(word), !spanishWords.contains(word), !protected.contains(word) else { return nil }
+        let byLength = language == .es ? spanishByLength : englishByLength
         let typed = Array(word)
         let n = typed.count
         guard n >= 5, n <= 18, typed[n-1] != typed[n-2] else { return nil }
@@ -194,7 +214,7 @@ struct TypingCorrection {
 
     /// Only finish a word typed here, at the end of the same unselected draft.
     /// A period might start a domain, so wait for the following space.
-    mutating func key(_ key: String, at draft: DraftExcerpt?) -> Change? {
+    mutating func key(_ key: String, at draft: DraftExcerpt?, language: ChatLanguage = .en) -> Change? {
         receipt = nil
         let previous = word
         word = nil
@@ -210,12 +230,12 @@ struct TypingCorrection {
             guard !period || key == " " else { return nil }
             let original = String(before.suffix(count))
             let spelling = period ? String(original.dropLast()) : original
-            guard let corrected = Self.correction(for: spelling) else { return nil }
+            guard let corrected = Self.correction(for: spelling, language: language) else { return nil }
             return replacement(for: original, with: corrected + (period ? "." : ""), separator: key,
                                before: before, document: draft.document)
         }
         guard count < 18, !before.hasSuffix("."),
-              "abcdefghijklmnopqrstuvwxyzáéíóúüñ".contains(key) || (count > 0 && key == ".") else { return nil }
+              "abcdefghijklmnopqrstuvwxyzáàâäãåæçéèêëíìîïñóòôöõøœúùûüßÿ".contains(key) || (count > 0 && key == ".") else { return nil }
         word = Word(document: draft.document, count: count + 1, expected: ExpectedText(before + key, growth:1))
         return nil
     }
@@ -618,7 +638,7 @@ struct TypingKeys<SwitchKey: View>: View {
             actionKey("Shift", symbol: symbol, atLeftEdge: true, fill: shift.mode == .off ? Style.keyAlt : Style.accentWash) {
                 shift.tap()
             }
-            .accessibilityValue(shift.mode == .locked ? "Caps lock" : (shift.mode == .once ? "On" : "Off"))
+            .accessibilityValue(shift.mode == .locked ? String(localized: "Caps lock") : (shift.mode == .once ? String(localized: "On") : String(localized: "Off")))
             .accessibilityAction(named: "Toggle caps lock") {
                 shift.toggleCapsLock()
             }
@@ -650,7 +670,7 @@ struct TypingKeys<SwitchKey: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(TypingKeyStyle())
-        .accessibilityLabel(label ?? title)
+        .accessibilityLabel(NSLocalizedString(label ?? title, comment: "Keyboard action"))
     }
 }
 
@@ -683,7 +703,7 @@ private struct EmojiPalette: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(TypingKeyStyle())
-                        .accessibilityLabel(category.rawValue)
+                        .accessibilityLabel(NSLocalizedString(category.rawValue, comment: "Emoji category"))
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
@@ -1021,7 +1041,7 @@ struct DeleteKey: UIViewRepresentable {
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15)
         let button = Button(configuration: config)
         button.tintColor = .label
-        button.accessibilityLabel = "Delete"
+        button.accessibilityLabel = String(localized: "Delete")
         button.addTarget(context.coordinator, action: #selector(Coordinator.startRepeating), for: .touchDown)
         button.addTarget(context.coordinator, action: #selector(Coordinator.finishPress), for: .touchUpInside)
         button.addTarget(context.coordinator, action: #selector(Coordinator.cancel), for: [.touchCancel, .touchUpOutside, .touchDragExit])
@@ -1167,8 +1187,8 @@ struct ReplyPager: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(opensPanel ? "Review the full reply before inserting"
-                                      : "Insert reply \(index + 1) of \(replies.count) in the draft")
+        .accessibilityHint(opensPanel ? String(localized: "Review the full reply before inserting")
+                                      : String(localized: "Insert reply \(index + 1) of \(replies.count) in the draft"))
     }
 }
 #endif

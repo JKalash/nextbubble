@@ -378,6 +378,15 @@ extension Vault {
         } else if status == errSecItemNotFound {
             throw TranslateIssue("Your session changed. Sign in again.")
         } else if status != errSecSuccess { throw issue(status) }
+
+        // A guest may already have chosen the language to read explanations in.
+        // Never overwrite an existing account's preference or interrupt sign-in.
+        if previous == nil, value.host == host,
+           let guest = try? load(Preferences.self, account: settingsAccount, service: offlineScope + defaultService),
+           let initial = guest.newProfileLanguage {
+            let service = scope(host: value.host, id: value.account.accountID) + defaultService
+            _ = try? insertRevisioned(initial, account: settingsAccount, service: service)
+        }
     }
 
     static func removeSession(token: String) throws {

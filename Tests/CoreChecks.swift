@@ -98,6 +98,22 @@ struct CoreChecks {
               "No supported language falls back to English")
         check(Preferences().pair == Preferences(preferredLanguages: Locale.preferredLanguages).pair,
               "New settings follow device preferences")
+        var chosen = Preferences()
+        chosen.setExplanationLanguage(.en, preferredLanguages: ["es-MX", "en-US"])
+        check(chosen.pair == [.en, .es], "An English override on a Spanish phone keeps Spanish available")
+        chosen.setExplanationLanguage(.es, preferredLanguages: ["en-US", "es-MX"])
+        chosen.myTexts = "fictional wording"
+        chosen.setAutomaticReplies(true, pasteboardVersion: 17)
+        let manual = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen))
+        check(manual.pair == [.es, .en] && manual.followsDeviceLanguage == false, "Saved Spanish override survives reload")
+        let fresh = manual.newProfileLanguage
+        check(fresh?.primary == .es && fresh?.automaticReplies == nil && fresh?.myTexts == "",
+              "Choosing Spanish before sign-in transfers only the language")
+        chosen.setExplanationLanguage(nil, preferredLanguages: ["fr-FR", "it-IT"])
+        check(chosen.pair == [.fr, .it] && chosen.newProfileLanguage == nil, "Automatic restores the preferred order")
+        let automatic = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen))
+        check(automatic.pair == Preferences().pair && automatic.followsDeviceLanguage == true,
+              "Automatic follows later changes to iPhone languages")
         let persisted = try JSONDecoder().decode(Preferences.self,
             from: Data(#"{"primary":"pt","partner":"it","automaticScreenshotsSince":"invalid"}"#.utf8))
         check(persisted.pair == [.pt, .it] && persisted.automaticScreenshotsSince == nil,
@@ -213,6 +229,23 @@ struct CoreChecks {
         check(prefs.direction(for: "¿Te apetece?", origin: .incoming) == Direction(from: .es, to: .en),
               "Translate to my language from a detected incoming message")
         let french = "Est-ce que tu veux prendre un café avec moi demain ?"
+        let english = "I can make it after work tomorrow"
+        check(spanish.direction(for: english, origin: .writing, theirs: .fr) == Direction(from: .en, to: .fr)
+              && spanish.automaticDraftDirection(for: english, chatLanguage: .fr) == Direction(from: .en, to: .fr),
+              "An English draft in a French chat goes to French even for a Spanish speaker")
+        check(spanish.direction(for: french, origin: .writing, theirs: .en) == Direction(from: .fr, to: .en)
+              && spanish.automaticDraftDirection(for: french, chatLanguage: .en) == Direction(from: .fr, to: .en),
+              "Switching back to an English chat updates the target for a French draft")
+        check(spanish.automaticDraftDirection(for: french, chatLanguage: .fr) == nil
+              && spanish.direction(for: french, origin: .writing, theirs: .fr) == Direction(from: .fr, to: .es),
+              "Already French stays untouched unless the user asks for a translation back into Spanish")
+        check(spanish.direction(for: english, origin: .incoming, theirs: .fr) == Direction(from: .en, to: .es)
+              && spanish.direction(for: english, origin: .writing, theirs: nil) == Direction(from: .en, to: .es)
+              && spanish.direction(for: english, origin: .writing, theirs: .es) == Direction(from: .en, to: .es),
+              "Incoming messages and drafts without a foreign chat retain their original routing")
+        check(["OK", "wyd", english + ". Nos vemos mañana en la estación", "habibi ❤️"].allSatisfy {
+            spanish.automaticDraftDirection(for: $0, chatLanguage: .fr) == nil
+        }, "Uncertain or mixed drafts require an explicit action")
         check(prefs.direction(for: french, origin: .incoming) == Direction(from: .fr, to: .en),
               "A clear message can identify a supported language outside the saved pair")
         check(prefs.direction(for: "Where would you like to meet tomorrow?", origin: .writing, theirs: .fr)
@@ -883,6 +916,47 @@ struct CoreChecks {
                                 row("123", 0.04, 0.88, width: 0.08), row("return", 0.78, 0.88, width: 0.17)])
         check(numbers.lines.map(\.text) == good.lines.map(\.text) && !numbers.canSuggestAutomatically,
               "Bottom-row keyboard markers also exclude draft text")
+        // A screenshot's language can differ from both the app and the user's primary language.
+        for (placeholder, status, day, delivered, space, enter) in [
+            ("Type a message…", "Typing…", "Yesterday", "Read", "space", "return"),
+            ("Escribí un mensaje…", "En línea", "Ayer", "Leído", "espacio", "intro"),
+            ("Écrire un message…", "En train d’écrire…", "Aujourd'hui", "Distribué", "espace", "retour"),
+            ("Scrivi un messaggio…", "Sta scrivendo…", "Ieri", "Consegnato", "spazio", "invio"),
+            ("Nachricht schreiben…", "Schreibt…", "Gestern", "Zugestellt", "Leerzeichen", "Eingabe"),
+            ("Escreve uma mensagem…", "A escrever…", "Ontem", "Entregue", "espaço", "retorno"),
+            ("Digite uma mensagem…", "Digitando…", "Hoje", "Visualizado", "espaço", "enter")
+        ] {
+            var receipt = stamp
+            receipt.text = delivered
+            let screen = try read([title, row(status, 0.4, 0.115, width: 0.2), mine, receipt, theirs,
+                                   row(day, 0.4, 0.19, width: 0.2), row(placeholder, 0.15, 0.9)])
+            check(screen.title == "Sam" && screen.lines.map(\.text) == good.lines.map(\.text)
+                  && screen.canSuggestAutomatically, "Localized chat controls: \(placeholder)")
+            let withKeys = try read([title, mine, theirs, row("unsent", 0.1, 0.575),
+                                     row(space, 0.35, 0.88, width: 0.25), row(enter, 0.78, 0.88, width: 0.17)])
+            check(withKeys.lines.map(\.text) == good.lines.map(\.text) && !withKeys.canSuggestAutomatically,
+                  "Localized bottom row excludes unsent content: \(space)")
+            let ambiguous = try read(clear + [row(day, 0.09, 0.55), row(delivered, 0.09, 0.61),
+                                              row(placeholder, 0.09, 0.70), row("No", 0.09, 0.77)])
+            check(ambiguous.lines.suffix(4).map(\.text) == [day, delivered, placeholder, "No"]
+                  && !ambiguous.canSuggestAutomatically, "Labels inside a chat cannot hide later messages")
+        }
+        for keys in ["QWERTZUIOPÜ", "QWERTZUIOP", "AZERTYUIOP"] {
+            let localized = try read([title, mine, theirs, row("unsent", 0.1, 0.575),
+                                      row(keys, 0.1, 0.70, width: 0.7)])
+            check(localized.lines.map(\.text) == good.lines.map(\.text), "Exclude drafts above \(keys)")
+        }
+        let edge = try read([title, mine, theirs, row("Nachricht", 0.07, 0.89)])
+        check(edge.lines.last?.text == "Nachricht" && !edge.canSuggestAutomatically,
+              "Keep ambiguous one-word replies near the left edge")
+        let question = try read([title, mine, theirs, row("Messaggio?", 0.09, 0.89)])
+        check(question.lines.last?.text == "Messaggio?" && !question.canSuggestAutomatically,
+              "A question about a message is not a placeholder")
+        for label in ["Posteingang", "Unbekannte Nummer", "Messaggi", "Mittente sconosciuto",
+                      "4 membri", "Boîte de réception", "Número desconhecido", "Caixa de entrada"] {
+            let unidentified = try read([row(label, 0.14, 0.08), mine, theirs, composer])
+            check(unidentified.title == nil && !unidentified.canSuggestAutomatically, "Unsafe header: \(label)")
+        }
         let withStatus = try read(clear + [row("En línea", 0.40, 0.115, width: 0.20)])
         check(withStatus.title == "Sam" && withStatus.canSuggestAutomatically, "A presence label is not a second contact")
         let group = try read(clear + [row("3 participantes", 0.34, 0.115)])
@@ -1223,7 +1297,9 @@ struct CoreChecks {
     }
 
     static func checkErrors(_ api: AIClient, session: URLSession) async {
-        for (code, hint) in [(400, "model"), (401, "key"), (403, "model"), (404, "model"), (429, "Wait"), (503, "503")] {
+        for (code, hint) in [(400, "process this message"), (401, "temporarily unavailable"), (402, "temporarily unavailable"),
+                             (403, "temporarily unavailable"), (404, "temporarily unavailable"),
+                             (429, "NextBubble is busy"), (503, "temporarily unavailable")] {
             StubHTTP.respond = { _ in (code, Data()) }
             await rejected("Handle HTTP \(code)", contains: hint) {
                 _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
@@ -1232,7 +1308,7 @@ struct CoreChecks {
         // OpenAI's own error code decides the message: no credit and too many requests are both 429.
         let noCredit = Data(#"{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","code":"insufficient_quota"}}"#.utf8)
         StubHTTP.respond = { _ in (429, noCredit) }
-        await rejected("No API credit explained while streaming", contains: "no API credit") {
+        await rejected("No API credit explained while streaming", contains: "AI help is temporarily unavailable") {
             _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
         }
         do {
@@ -1241,25 +1317,25 @@ struct CoreChecks {
         } catch {
             check(!error.localizedDescription.contains("You exceeded"), "Never echo provider text that may include private input")
         }
-        await rejected("No API credit explained for reply ideas", contains: "no API credit") {
+        await rejected("No API credit explained for reply ideas", contains: "AI help is temporarily unavailable") {
             _ = try await api.coaching(for: ChatThread(), language: .es, latest: "hola")
         }
         let noCreditsWording = Data(#"{"error":{"message":"You have no credits remaining. Add credits to continue using the API.","type":"requests","code":"rate_limit_exceeded"}}"#.utf8)
         StubHTTP.respond = { _ in (429, noCreditsWording) }
-        await rejected("Empty balance recognized from OpenAI's wording", contains: "no API credit") {
+        await rejected("Empty balance recognized from OpenAI's wording", contains: "AI help is temporarily unavailable") {
             _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
         }
         let tooFast = Data(#"{"error":{"message":"Rate limit reached for requests","type":"requests","code":"rate_limit_exceeded"}}"#.utf8)
         StubHTTP.respond = { _ in (429, tooFast) }
-        await rejected("Rate limit is not called a billing problem", contains: "limiting requests") {
+        await rejected("Rate limit is not called a billing problem", contains: "NextBubble is busy") {
             _ = try await api.translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
         }
         StubHTTP.respond = { _ in preconditionFailure("Validation should happen before any request") }
-        await rejected("Missing key caught locally", contains: "key") {
+        await rejected("Missing key caught locally", contains: "set up AI help") {
             _ = try await AIClient(settings: Preferences(), session: session)
                 .translate("hi", direction: Direction(from: .en, to: .es)) { _ in }
         }
-        await rejected("Missing key caught before reply ideas", contains: "key") {
+        await rejected("Missing key caught before reply ideas", contains: "set up AI help") {
             _ = try await AIClient(settings: Preferences(), session: session).coaching(for: ChatThread(), language: .es)
         }
         await rejected("Empty input caught locally", contains: "text") {

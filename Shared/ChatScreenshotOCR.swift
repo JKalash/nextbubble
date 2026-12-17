@@ -178,28 +178,39 @@ enum ChatScreenshotOCR {
         // Leave the same words alone when they appear in a message.
         let appLabels: Set<String> = [
             "messages", "inbox", "chats", "whatsapp", "instagram", "grindr", "telegram", "signal", "messenger",
-            "imessage", "discord", "snapchat", "mensajes", "bandeja de entrada"
+            "imessage", "discord", "snapchat", "mensajes", "bandeja de entrada", "discussions",
+            "boite de reception", "messaggi", "posta in arrivo", "nachrichten", "posteingang",
+            "mensagens", "conversas", "caixa de entrada"
         ]
         guard !header.contains(where: { appLabels.contains($0.normalized) }) else { return nil }
         let unknown: Set<String> = [
             "unknown", "unknown sender", "unknown number", "unknown contact", "private number",
             "desconocido", "remitente desconocido", "numero desconocido", "contacto desconocido",
-            "inconnu", "expediteur inconnu", "sconosciuto", "desconhecido", "unbekannt"
+            "inconnu", "expediteur inconnu", "numero inconnu", "contact inconnu", "numero prive",
+            "sconosciuto", "mittente sconosciuto", "numero sconosciuto", "contatto sconosciuto", "numero privato",
+            "desconhecido", "remetente desconhecido", "numero desconhecido", "contato desconhecido",
+            "contacto desconhecido", "numero privado", "unbekannt", "unbekannter absender",
+            "unbekannte nummer", "unbekannter kontakt", "private nummer"
         ]
         for row in header {
             let text = row.normalized
             if unknown.contains(text) ||
-                text.range(of: #"[,;&+]|\b(?:group|grupo|groupe|gruppo|gruppe)\b|\b\d+\s*(?:members|participants|participantes|miembros|personas|membres|partecipanti|membros|mitglieder|teilnehmer)\b"#,
+                text.range(of: #"[,;&+]|\b(?:group|grupo|groupe|gruppo|gruppe)\b|\b\d+\s*(?:members|participants|participantes|miembros|personas|membres|personnes|partecipanti|membri|persone|membros|pessoas|mitglieder|teilnehmer|personen)\b"#,
                            options: .regularExpression) != nil { return nil }
         }
         let names = header.filter { row in
             row.bounds.minX > 0.10 && row.bounds.maxX < 0.84 &&
-                !["online", "en linea", "typing", "escribiendo"].contains(row.normalized) &&
-                row.normalized.range(of: #"^\d.*\b(?:km|mi|ft|m|meters|metres|feet|away|metros)\b"#,
+                !presenceLabels.contains(row.normalized) &&
+                row.normalized.range(of: #"^\d.*\b(?:km|mi|ft|m|meters|metres|feet|away|metros|meter|metri)\b"#,
                                      options: .regularExpression) == nil
         }
         return names.count == 1 ? names[0] : nil
     }
+
+    private static let presenceLabels: Set<String> = [
+        "online", "typing", "en linea", "escribiendo", "en ligne", "ecrit", "en train d'ecrire",
+        "en train d’ecrire", "sta scrivendo", "schreibt", "tippt", "digitando", "a escrever"
+    ]
 
     /// Require an empty composer and a conventional exchange on both sides.
     /// Crops, notices, one-sided chats and visible keyboards stay review-only.
@@ -207,7 +218,7 @@ enum ChatScreenshotOCR {
     private static func hasClearLayout(_ rows: [TextRow], visible: [TextRow], bodyBottom: CGFloat) -> Bool {
         guard bodyBottom > 0.77, rows.contains(where: {
             abs($0.bounds.minY - 0.008 - bodyBottom) < 0.001 && $0.confidence >= 0.9 &&
-                (composerLabels.contains($0.normalized) || $0.normalized == "message")
+                isComposerLabel($0)
         }) else { return false }
         var previousBottom: CGFloat = 0
         for row in visible {
@@ -238,15 +249,28 @@ enum ChatScreenshotOCR {
         return .unknown
     }
 
+    private static let bottomKeys: Set<String> = [
+        "123", "abc", "space", "return", "espacio", "intro", "retorno", "espace", "retour",
+        "entree", "spazio", "invio", "leerzeichen", "leertaste", "eingabe", "espaco", "enter"
+    ]
+    private static let keyboardLabels: Set<String> = bottomKeys.union([
+        "context", "suggest reply", "screenshot ready", "paste",
+        "contexto", "sugerir respuesta", "captura lista", "pegar",
+        "contexte", "proposer une reponse", "capture prete", "coller",
+        "contesto", "suggerisci risposta", "screenshot pronto", "incolla",
+        "kontext", "antwort vorschlagen", "screenshot bereit", "einfugen",
+        "sugerir resposta", "captura pronta", "colar"
+    ])
+
     private static func composerTop(in rows: [TextRow], fullScreen: Bool, aspect: Double) -> CGFloat {
         let lowerRows = rows.filter { $0.bounds.midY > 0.49 }
-        let keyboardLabels: Set<String> = ["context", "suggest reply", "screenshot ready", "paste", "space", "return", "123", "abc"]
         let bottom: CGFloat = fullScreen ? 0.955 : 1
         var limit = bottom
         // At portrait phone scale the first row is ~0.17 screen widths
         // below the keyboard top. Leave another 0.15 for the composer.
         // Vision can miss the first row, so work back from any known row.
-        let rowPatterns = [["qwertyuiop", "azertyuiop", "qwertzuiop"], ["asdfghjkl", "qsdfghjkl"],
+        let rowPatterns = [["qwertyuiop", "azertyuiop", "qwertzuiopu"],
+                           ["asdfghjkln", "asdfghjkloa", "asdfghjklc", "qsdfghjklm"],
                            ["zxcvbnm", "yxcvbnm", "wxcvbn"]]
         func cutAtKeyboard(_ center: CGFloat, row: Int) {
             let distance = 0.32 + 0.127 * CGFloat(row)
@@ -273,7 +297,7 @@ enum ChatScreenshotOCR {
             if keyboardLabels.contains(label),
                lowerRows.contains(where: { abs($0.bounds.midY - y) < 0.012 && label != $0.normalized &&
                    keyboardLabels.contains($0.normalized) }) {
-                if fullScreen && y > 0.76 && ["123", "abc", "space", "return"].contains(label) {
+                if fullScreen && y > 0.76 && bottomKeys.contains(label) {
                     cutAtKeyboard(y, row: 3)
                 } else {
                     limit = min(limit, row.bounds.minY - 0.045)
@@ -285,6 +309,8 @@ enum ChatScreenshotOCR {
         let hasKeyboard = limit < bottom
         if let last = lowerRows.last(where: { $0.bounds.maxY <= limit && !isChrome($0) }),
            isComposerLabel(last), last.bounds.minX < 0.35,
+           // A short label flush with the chat edge might be a one-word answer.
+           last.bounds.minX >= 0.12 || last.normalized.contains(" ") || last.normalized == "imessage",
            hasKeyboard || (fullScreen && last.bounds.midY > 0.83) {
             limit = min(limit, last.bounds.minY - 0.008)
         }
@@ -292,28 +318,53 @@ enum ChatScreenshotOCR {
     }
 
     private static func isComposerLabel(_ row: TextRow) -> Bool {
-        composerLabels.contains(row.normalized) || row.normalized == "message"
+        // OCR often adds an ellipsis to the placeholder. A question or
+        // exclamation instead suggests a real message, even near the bottom.
+        let text = row.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.rangeOfCharacter(from: CharacterSet(charactersIn: "?!¿¡")) == nil else { return false }
+        return composerLabels.contains(row.normalized)
     }
 
     private static let composerLabels: Set<String> = [
         "type a message", "send a message", "enter a message", "write a message", "imessage", "text message",
-        "escribe un mensaje", "enviar mensaje", "ecrire un message", "digite uma mensagem"
+        "message", "mensaje", "escribe un mensaje", "escribi un mensaje", "escribir un mensaje",
+        "enviar mensaje", "enviar un mensaje", "mensaje de texto",
+        "ecrire un message", "ecrivez un message", "envoyer un message", "saisir un message",
+        "messaggio", "scrivi un messaggio", "invia un messaggio", "messaggio di testo",
+        "nachricht", "nachricht schreiben", "schreibe eine nachricht", "schreib eine nachricht",
+        "nachricht eingeben", "nachricht senden", "textnachricht",
+        "mensagem", "digite uma mensagem", "escreva uma mensagem", "escreve uma mensagem",
+        "escrever uma mensagem", "enviar mensagem", "mensagem de texto"
     ]
 
     private static func isTime(_ row: TextRow) -> Bool {
         row.normalized.range(of: #"^\d{1,2}:\d{2}\s*(?:am|pm)?$"#, options: .regularExpression) != nil
     }
 
+    private static let deliveryLabels: Set<String> = [
+        "delivered", "read", "sent", "entregado", "enviado", "leido", "visto",
+        "distribue", "remis", "envoye", "lu", "vu", "consegnato", "inviato", "letto", "visualizzato",
+        "zugestellt", "gesendet", "gelesen", "entregue", "visualizado"
+    ]
+    private static let dayLabels: Set<String> = [
+        "today", "yesterday", "hoy", "ayer", "aujourd’hui", "aujourd'hui", "hier",
+        "oggi", "ieri", "heute", "gestern", "hoje", "ontem"
+    ]
+
     private static func isChrome(_ row: TextRow) -> Bool {
         let text = row.normalized
         // A normal-sized, side-aligned time can itself be the answer.
         if isTime(row) { return row.bounds.height < 0.014 || (0.38...0.62).contains(row.bounds.midX) }
-        if row.bounds.height < 0.014 && ["delivered", "read", "sent", "entregado", "enviado"].contains(text) {
+        if row.bounds.height < 0.014 && deliveryLabels.contains(text) {
             return true
         }
         guard (0.38...0.62).contains(row.bounds.midX) else { return false }
-        return ["today", "yesterday", "hoy", "ayer", "aujourd’hui", "hier"]
-            .contains(text) || text.range(of: #"^\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?$"#,
+        // Preserve side-aligned day answers, including wide message bubbles.
+        if dayLabels.contains(text) {
+            return abs(row.bounds.midX - 0.5) <= 0.05 && row.bounds.width <= 0.4 &&
+                !row.text.contains("?") && !row.text.contains("!")
+        }
+        return text.range(of: #"^\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?$"#,
                                          options: .regularExpression) != nil
     }
 }

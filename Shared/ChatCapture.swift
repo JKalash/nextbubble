@@ -115,11 +115,11 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
               !incoming.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let run = thread.incomingText else { return nil }
         let preview = run.split(whereSeparator: \.isNewline).joined(separator: " ")
-        if needsQuestion { return "What were they answering when they said “\(preview)”?" }
+        if needsQuestion { return String(localized: "What were they answering when they said “\(preview)”?", table: "Shared") }
         if lines.last(where: { $0.speaker != .unknown })?.speaker == .me {
-            return "You wrote last. They said “\(preview)”"
+            return String(localized: "You wrote last. They said “\(preview)”", table: "Shared")
         }
-        return "Reply to “\(preview)”"
+        return String(localized: "Reply to “\(preview)”", table: "Shared")
     }
 
     /// Eligibility only. The keyboard must independently check permission, context and freshness.

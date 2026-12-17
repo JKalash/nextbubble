@@ -42,10 +42,10 @@ enum Rehearsal {
 
         var disclosure: String {
             switch self {
-            case .offline: return "You can write both sides without AI. Offline practice stays on this iPhone."
-            case .direct: return "Practice uses API credit from your OpenAI connection."
-            case .sponsored: return "NextBubble covers up to 12 requests in 30 days, subject to daily limits. Apple verifies this installation. You can finish offline."
-            case .account: return "Each practice request uses one reply from your allowance."
+            case .offline: return String(localized: "You can write both sides without AI. Offline practice stays on this iPhone.")
+            case .direct: return String(localized: "You can finish offline at any time.")
+            case .sponsored: return String(localized: "Practice is included. Apple verifies this installation.")
+            case .account: return String(localized: "Practice counts toward your daily replies.")
             }
         }
     }
@@ -189,9 +189,87 @@ enum Rehearsal {
             #if NEXTBUBBLE_HOSTED
             if route == .account { try client.verifySession() }
             #else
-            guard try Vault.load().apiKey == client.settings.apiKey else { throw TranslateIssue("OpenAI connection changed.") }
+            guard try Vault.load().apiKey == client.settings.apiKey else { throw TranslateIssue("AI help changed. Please try again.") }
             #endif
             return try decode(data, action: action, language: language, base: base, draft: draft)
         }
+    }
+}
+
+/// Fictional practice content follows the person's reading language, independently of the interface.
+struct PracticeDialogue {
+    let language: ChatLanguage
+    let lines: [String]
+    let scene: String
+    let question: String
+    let positive: [String]
+    let suggested: String
+    let excited: String
+    let acknowledged: String
+    let copyQuestion: String
+    let copyReply: String
+
+    static func current() -> Self {
+        lesson((try? Vault.load().primary) ?? Preferences().primary)
+    }
+
+    static func lesson(_ language: ChatLanguage) -> Self {
+        switch language {
+        case .en:
+            return Self(language: language,
+                lines: ["ok don’t be mad", "i kind of told sam about your birthday thing 🙈",
+                        "he wants to come. is that weird??", "ok ok 😂 i’ll tell him"],
+                scene: "You’re Maya. You told Sam about my birthday. He wants to come. Follow my lead, then wrap up after my third reply.",
+                question: "wait are you still free saturday?", positive: ["ye", "y", "yes", "yeah", "yep", "sure", "yup"],
+                suggested: "Yeah, still on for Saturday. What time?", excited: "yesss 8 🎉", acknowledged: "ok got it!",
+                copyQuestion: "Does Saturday at 8 work for you?", copyReply: "Yes, perfect. See you!")
+        case .es:
+            return Self(language: language,
+                lines: ["vale no te enfades", "se me escapó lo de tu cumple con sam 🙈",
+                        "quiere venir. te parece raro??", "vale vale 😂 se lo digo"],
+                scene: "Eres Maya. Le contaste a Sam lo de mi cumple y él quiere venir. Sigue mi hilo y cierra la conversación tras mi tercera respuesta.",
+                question: "oye sigues libre el sábado?", positive: ["sí", "si", "sii", "síí", "claro", "vale"],
+                suggested: "Sí, el sábado me va bien. A qué hora?", excited: "siii a las 8 🎉", acknowledged: "vale, entendido!",
+                copyQuestion: "¿Te viene bien el sábado a las 8?", copyReply: "Sí, perfecto. ¡Nos vemos!")
+        case .fr:
+            return Self(language: language,
+                lines: ["ok m’en veux pas", "j’ai lâché le truc pour ton anniv à sam 🙈",
+                        "il veut venir. ça te ferait bizarre ??", "ok ok 😂 je lui dis"],
+                scene: "Tu es Maya. Tu as parlé de mon anniv à Sam. Il veut venir. Suis mon fil et termine après ma troisième réponse.",
+                question: "au fait t’es toujours libre samedi ?", positive: ["oui", "ouais", "ouii", "carrément"],
+                suggested: "Oui, toujours dispo samedi. À quelle heure ?", excited: "ouiii à 8 h 🎉", acknowledged: "ok ça marche !",
+                copyQuestion: "Samedi à 8 h, ça te va ?", copyReply: "Oui, parfait. À bientôt !")
+        case .it:
+            return Self(language: language,
+                lines: ["ok non ti arrabbiare", "mi è scappata la cosa del tuo compleanno con sam 🙈",
+                        "vuole venire. ti sembra strano??", "ok ok 😂 glielo dico"],
+                scene: "Sei Maya. Hai parlato a Sam del mio compleanno e lui vuole venire. Seguimi e chiudi dopo la mia terza risposta.",
+                question: "ehi sabato ci sei ancora?", positive: ["sì", "si", "sii", "certo"],
+                suggested: "Sì, per sabato ci sono. A che ora?", excited: "siii alle 8 🎉", acknowledged: "ok capito!",
+                copyQuestion: "Sabato alle 8 ti va bene?", copyReply: "Sì, perfetto. Ci vediamo!")
+        case .pt:
+            return Self(language: language,
+                lines: ["não fica com raiva", "acabei contando pro sam do seu aniversário 🙈",
+                        "ele quer ir. acha estranho??", "tá bom 😂 vou avisar ele"],
+                scene: "Você é a Maya. Contou pro Sam do meu aniversário e ele quer ir. Siga a conversa e encerre depois da minha terceira resposta.",
+                question: "ei ainda tá livre sábado?", positive: ["sim", "simm", "claro", "tô", "to"],
+                suggested: "Sim, sábado tá de pé. Que horas?", excited: "aeee às 8 🎉", acknowledged: "ok entendi!",
+                copyQuestion: "Sábado às 8 tá bom pra você?", copyReply: "Sim, perfeito. Até lá!")
+        case .de:
+            return Self(language: language,
+                lines: ["ok sei mir nicht böse", "ich hab sam von deinem geburtstag erzählt 🙈",
+                        "er will kommen. wär das komisch??", "ok ok 😂 ich sag’s ihm"],
+                scene: "Du bist Maya. Du hast Sam von meinem Geburtstag erzählt. Er will kommen. Geh auf mich ein und schließ nach meiner dritten Antwort ab.",
+                question: "sag mal hast du samstag noch zeit?", positive: ["ja", "jaa", "klar", "jap"],
+                suggested: "Ja, Samstag passt noch. Um wie viel Uhr?", excited: "jaa um 8 🎉", acknowledged: "ok alles klar!",
+                copyQuestion: "Passt dir Samstag um 8?", copyReply: "Ja, perfekt. Bis dann!")
+        }
+    }
+
+    var foreign: Self { Self.lesson(language == .en ? .es : .en) }
+
+    func affirmative(_ draft: String) -> Bool {
+        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return positive.contains(value) || value == suggested.lowercased()
     }
 }

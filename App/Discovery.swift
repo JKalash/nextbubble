@@ -1,5 +1,27 @@
 import SwiftUI
 
+private func discoveryLabel(_ key: String) -> String {
+    NSLocalizedString(key, tableName: "Discovery", comment: "")
+}
+
+// Interface labels follow iOS. The fictional chat and its meanings follow the
+// same reading language as practice, even when it differs from the interface.
+private struct DiscoveryChat {
+    let practice: PracticeDialogue
+    private let bundle: Bundle?
+
+    init() {
+        let lesson = PracticeDialogue.current()
+        practice = lesson
+        bundle = lesson.language == .en ? nil : Bundle.main.url(forResource: lesson.language.rawValue, withExtension: "lproj")
+            .flatMap { Bundle(url: $0) }
+    }
+
+    func callAsFunction(_ key: String) -> String {
+        bundle?.localizedString(forKey: key, value: key, table: "Discovery") ?? key
+    }
+}
+
 /// The demonstrations never use the pasteboard, photo library, or live requests.
 private struct DiscoveryPage<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
@@ -11,7 +33,7 @@ private struct DiscoveryPage<Content: View>: View {
                 Button { dismiss() } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 18)
-                        Text("Home").font(Quiet.action)
+                        Text(discoveryLabel("Home")).font(Quiet.action)
                     }
                     .foregroundStyle(Quiet.muted).padding(.horizontal, 10).frame(minHeight: 44)
                 }
@@ -60,7 +82,7 @@ private func incoming(_ text: String) -> some View {
 }
 
 private var copied: some View {
-    Text("Copied").font(Tour.body(11.5, .semibold)).foregroundStyle(Quiet.paper)
+    Text(discoveryLabel("Copied")).font(Tour.body(11.5, .semibold)).foregroundStyle(Quiet.paper)
         .padding(.vertical, 2).padding(.horizontal, 8).background(Quiet.ink, in: RoundedRectangle(cornerRadius: 9))
 }
 
@@ -99,14 +121,14 @@ private struct DemoWindow<Chat: View, Strip: View>: View {
 }
 
 /// Only aggregate preferences can change these fixed examples. Never display learned text.
-private func styledDemo(_ original: String) -> String {
+private func styledDemo(_ original: String, language: ChatLanguage) -> String {
     do {
         let owner = try Vault.captureContext()
         return try owner.withCurrent {
             let typing = try TypingStyle.load()
             let edits = try EditMemory.load()
             let typingCues = typing.enabled ? typing.cues : []
-            let cues = edits.hints(language: .en, mixed: false, typing: typingCues)
+            let cues = edits.hints(language: language, mixed: false, typing: typingCues)
             let lower = cues.contains(.lowercase) || (!cues.contains(.sentenceCase) && typingCues.contains(.lowercase))
             let noStop = cues.contains(.noPeriod) || (!cues.contains(.periods) && typingCues.contains(.noPeriod))
             let line = lower ? original.lowercased() : original
@@ -118,9 +140,10 @@ private func styledDemo(_ original: String) -> String {
 struct DiscoveryDeck: View {
     @Environment(\.dismiss) private var dismiss
     @State private var index = 0
-    @State private var liveText = "Yeah, still on for Saturday. What time?"
-    private let headlines = ["Help as you type.", "Copy a message.", "Write yours.\nSend theirs.",
-                             "Not sure what to say?", "Select it. Fix it."]
+    private let chat = DiscoveryChat()
+    @State private var liveText: String?
+    private let headlines = [discoveryLabel("Help as you type."), discoveryLabel("Copy a message."), discoveryLabel("Write yours.\nSend theirs."),
+                             discoveryLabel("Not sure what to say?"), discoveryLabel("Select it. Fix it.")]
 
     var body: some View {
         DiscoveryPage {
@@ -128,11 +151,11 @@ struct DiscoveryDeck: View {
                 if index == headlines.count {
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 12) {
-                        heading("That’s the keyboard.", size: 34)
-                        Text("It shows up when it can help.").font(Tour.meaning(20)).foregroundStyle(Quiet.muted).firstArrival(0.4)
+                        heading(discoveryLabel("That’s the keyboard."), size: 34)
+                        Text(discoveryLabel("It shows up when it can help.")).font(Tour.meaning(20)).foregroundStyle(Quiet.muted).firstArrival(0.4)
                     }
                     Spacer(minLength: 0)
-                    advance("Done") { dismiss() }
+                    advance(discoveryLabel("Done")) { dismiss() }
                 } else {
                     VStack(alignment: .leading, spacing: 22) {
                         heading(headlines[index])
@@ -143,18 +166,18 @@ struct DiscoveryDeck: View {
                         }.firstArrival(0.3)
                     }.id(index)
                     Spacer(minLength: 0)
-                    HStack(spacing: 6) {
+                    HStack(spacing: 0) {
                         ForEach(headlines.indices, id: \.self) { i in
                             Button { index = i } label: {
                                 Capsule().fill(index == i ? Quiet.ink : Quiet.line)
                                     .frame(width: index == i ? 22 : 6, height: 6)
-                                    .frame(height: 28).contentShape(Rectangle())
+                                    .frame(width: 44, height: 44).contentShape(Rectangle())
                             }
-                            .accessibilityLabel(headlines[i]).accessibilityValue("\(i + 1) of \(headlines.count)")
+                            .accessibilityLabel(headlines[i]).accessibilityValue(String(format: discoveryLabel("%lld of %lld"), i + 1, headlines.count))
                             .accessibilityAddTraits(index == i ? .isSelected : [])
                         }
                     }.frame(maxWidth: .infinity)
-                    advance("Next") { index += 1 }
+                    advance(discoveryLabel("Next")) { index += 1 }
                 }
             }
             .background { Color.clear.contentShape(Rectangle())
@@ -164,38 +187,38 @@ struct DiscoveryDeck: View {
                 index = min(headlines.count, max(0, index + (t.width < 0 ? 1 : -1)))
             }) }
         }
-        .onAppear { liveText = styledDemo("Yeah, still on for Saturday. What time?") }
+        .onAppear { liveText = styledDemo(chat.practice.suggested, language: chat.practice.language) }
     }
 
     @ViewBuilder private var thread: some View {
         switch index {
         case 0:
-            incoming("wait are you still free saturday?")
-            HStack(spacing: 1) { Text("ye"); Caret() }.draftField()
+            incoming(chat.practice.question)
+            HStack(spacing: 1) { Text(chat.practice.positive.first ?? ""); Caret() }.draftField()
         case 1:
-            incoming("we should talk later")
+            incoming(chat("we should talk later"))
             copied.firstArrival(0.9)
         case 2:
-            incoming("¿Nos vemos mañana?")
-            Text("yes! around 7?").draftField()
-        case 3: incoming("any chance you could cover my saturday shift? 🙏")
-        default: HighlightedDraft()
+            incoming(chat("¿Nos vemos mañana?"))
+            Text(chat("yes! around 7?")).draftField()
+        case 3: incoming(chat("any chance you could cover my saturday shift? 🙏"))
+        default: HighlightedDraft(chat: chat)
         }
     }
 
     @ViewBuilder private var keyboard: some View {
         switch index {
-        case 0: suggestion(liveText).firstArrival(1.3)
+        case 0: suggestion(liveText ?? chat.practice.suggested).firstArrival(1.3)
         case 1:
-            interpretation("Something’s on their mind. Not urgent.", vertical: 8).firstArrival(1.5)
-            suggestion("sure, everything ok?").firstArrival(2.2)
-        case 2: suggestion("¡sí! ¿sobre las 7?", meaning: "yes! around 7?").firstArrival(1.3)
+            interpretation(chat("Something’s on their mind. Not urgent."), vertical: 8).firstArrival(1.5)
+            suggestion(chat("sure, everything ok?")).firstArrival(2.2)
+        case 2: suggestion(chat("¡sí! ¿sobre las 7?"), meaning: chat("yes! around 7?")).firstArrival(1.3)
         case 3:
-            pills(["Yes", "Maybe", "No"], selected: "No").firstArrival(1)
-            suggestion("can’t this saturday, sorry!").firstArrival(1.8)
+            pills([discoveryLabel("Yes"), discoveryLabel("Maybe"), discoveryLabel("No")], selected: discoveryLabel("No")).firstArrival(1)
+            suggestion(chat("can’t this saturday, sorry!")).firstArrival(1.8)
         default:
-            pills(["Shorter", "Warmer", "Clearer"], selected: "Shorter").firstArrival(1.5)
-            suggestion("want to meet up next week?").firstArrival(2.2)
+            pills([discoveryLabel("Shorter"), discoveryLabel("Warmer"), discoveryLabel("Clearer")], selected: discoveryLabel("Shorter")).firstArrival(1.5)
+            suggestion(chat("want to meet up next week?")).firstArrival(2.2)
         }
     }
 
@@ -228,13 +251,14 @@ private struct Caret: View {
 }
 
 private struct HighlightedDraft: View {
+    let chat: DiscoveryChat
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var shown = false
     var body: some View {
-        var tail = AttributedString("i was thinking maybe we could possibly meet up at some point next week if you want")
+        var tail = AttributedString(chat("i was thinking maybe we could possibly meet up at some point next week if you want"))
         tail.backgroundColor = Tour.color(0x0A5FD0).opacity(0.22)
         if !shown && !reduce { tail.foregroundColor = Color.clear; tail.backgroundColor = Color.clear }
-        return Text(AttributedString("ok so ") + tail).lineSpacing(3.5).draftField()
+        return Text(AttributedString(chat("ok so ")) + tail).lineSpacing(3.5).draftField()
             .task {
                 do { try await Task.sleep(for: .seconds(0.9)) } catch { return }
                 withAnimation(.easeInOut(duration: 0.6)) { shown = true }
@@ -246,7 +270,8 @@ struct DiscoveryShare: View {
     private enum Stage { case intro, preview, sheet, context }
     @Environment(\.dismiss) private var dismiss
     @State private var stage = Stage.intro
-    @State private var reply = "Yes, Sunday works. Let’s do it."
+    private let chat = DiscoveryChat()
+    @State private var reply: String?
 
     var body: some View {
         DiscoveryPage {
@@ -254,50 +279,50 @@ struct DiscoveryShare: View {
                 switch stage {
                 case .intro:
                     VStack(alignment: .leading, spacing: 22) {
-                        heading("One message isn’t always enough.")
+                        heading(discoveryLabel("One message isn’t always enough."))
                         DemoWindow {
-                            incoming("yeah 😅")
+                            incoming(chat("yeah 😅"))
                             copied
                         } strip: {
-                            interpretation("“Yeah” to what?", size: 17).firstArrival(1.3)
+                            interpretation(chat("“Yeah” to what?"), size: 17).firstArrival(1.3)
                         }.firstArrival(0.4)
                     }
                     Spacer(minLength: 0)
-                    advance("Take a screenshot") { stage = .preview }.firstArrival(1.8)
+                    advance(discoveryLabel("Take a screenshot")) { stage = .preview }.firstArrival(1.8)
                 case .preview:
                     VStack(alignment: .leading, spacing: 22) {
-                        heading("Tap it. Share it.")
+                        heading(discoveryLabel("Tap it. Share it."))
                         ScreenshotThumbnail { stage = .sheet }
                     }
                 case .sheet:
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: 16) {
-                        heading("Pick NextBubble.")
+                        heading(discoveryLabel("Pick NextBubble."))
                         ShareSheetSample { stage = .context }.firstArrival(0.3, rise: 60)
-                        Text("iOS share sheet · simulated").font(Tour.body(12))
+                        Text(discoveryLabel("iOS share sheet · simulated")).font(Tour.body(12))
                             .foregroundStyle(Quiet.muted).frame(maxWidth: .infinity)
                     }
                 case .context:
                     VStack(alignment: .leading, spacing: 16) {
-                        heading("Now it sees the chat.")
+                        heading(discoveryLabel("Now it sees the chat."))
                         DemoWindow(vertical: 14) {
-                            line("Sam", "picnic sunday?").firstArrival(0.4)
-                            line("You", "only if it’s not raining").firstArrival(0.7)
-                            line("Sam", "forecast says sun. so you’re in?").firstArrival(1)
-                            line("Sam", "yeah 😅").firstArrival(1.3)
+                            line("Sam", chat("picnic sunday?")).firstArrival(0.4)
+                            line(chat("You"), chat("only if it’s not raining")).firstArrival(0.7)
+                            line("Sam", chat("forecast says sun. so you’re in?")).firstArrival(1)
+                            line("Sam", chat("yeah 😅")).firstArrival(1.3)
                         } strip: {
-                            interpretation("Sam’s nervous you’ll say no to Sunday.").firstArrival(1.9)
-                            suggestion(reply).firstArrival(2.6)
+                            interpretation(chat("Sam’s nervous you’ll say no to Sunday.")).firstArrival(1.9)
+                            suggestion(reply ?? chat("Yes, Sunday works. Let’s do it.")).firstArrival(2.6)
                         }
-                        Text("Not sure who said what? It asks you.").font(Tour.body(14))
+                        Text(discoveryLabel("Not sure who said what? It asks you.")).font(Tour.body(14))
                             .foregroundStyle(Quiet.muted).firstArrival(3.1)
                     }
                     Spacer(minLength: 0)
-                    advance("Done") { dismiss() }.firstArrival(3.3)
+                    advance(discoveryLabel("Done")) { dismiss() }.firstArrival(3.3)
                 }
             }.id(stage)
         }
-        .onAppear { reply = styledDemo("Yes, Sunday works. Let’s do it.") }
+        .onAppear { reply = styledDemo(chat("Yes, Sunday works. Let’s do it."), language: chat.practice.language) }
     }
 
     private func line(_ name: String, _ text: String) -> some View {
@@ -357,7 +382,7 @@ private struct ScreenshotThumbnail: View {
                 .modifier(Pulse())
                 .shadow(color: .black.opacity(0.25), radius: 15, y: 10)
             }
-            .accessibilityLabel("Screenshot preview").firstArrival(0.6)
+            .accessibilityLabel(discoveryLabel("Screenshot preview")).firstArrival(0.6)
         }.frame(minHeight: 220)
     }
 
@@ -379,10 +404,10 @@ private struct ShareSheetSample: View {
     }
 
     @ViewBuilder private var icons: some View {
-        icon("Messages", 0x34C759).accessibilityHidden(true)
+        icon(discoveryLabel("Messages"), 0x34C759).accessibilityHidden(true)
         icon("Mail", 0x4C9BF0).accessibilityHidden(true)
         Button(action: pick) { icon("NextBubble", 0x1C1B20, target: true) }
-        icon("Notes", 0xF5C84B).accessibilityHidden(true)
+        icon(discoveryLabel("Notes"), 0xF5C84B).accessibilityHidden(true)
     }
 
     private func icon(_ name: String, _ color: UInt32, target: Bool = false) -> some View {

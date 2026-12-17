@@ -150,7 +150,7 @@ final class Conversation: ObservableObject {
         }
     }
 
-    static let missingQuestion = "What were they answering? Add the earlier exchange."
+    static let missingQuestion = String(localized: "What were they answering? Add the earlier exchange.", table: "Shared")
 
     /// Use the latest pasted message, a deliberately selected history, or both.
     func reply(to incoming: String?, using history: ChatThread? = nil, with prefs: Preferences,
@@ -170,7 +170,7 @@ final class Conversation: ObservableObject {
         }
         let thread = history ?? ChatThread()
         guard !thread.isEmpty || !trimmed.isEmpty else {
-            coachError = AIClient.missingContext
+            coachError = NSLocalizedString(AIClient.missingContext, tableName: "Shared", comment: "")
             return
         }
         let theirs = thread.languageForReply
@@ -186,7 +186,7 @@ final class Conversation: ObservableObject {
             return
         }
         if target != nil && !context.turns.contains(where: { $0.speaker == .them }) {
-            coachError = "Their message didn’t fit. Copy it or share a shorter exchange."
+            coachError = String(localized: "Their message didn’t fit. Copy it or share a shorter exchange.", table: "Shared")
             retryBlocked = true
             return
         }
@@ -225,7 +225,7 @@ final class Conversation: ObservableObject {
         replyLanguage = language
         let context = AIClient.ReplyContext(facts, language: language)
         guard context.omitted == 0 else {
-            coachError = "Choose fewer details so every selected message fits."
+            coachError = String(localized: "Choose fewer details so every selected message fits.", table: "Shared")
             return
         }
         replyContext = context

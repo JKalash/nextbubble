@@ -3,32 +3,32 @@ import SwiftUI
 extension WritingCue {
     var title: String {
         switch self {
-        case .lowercase: "lowercase"
-        case .sentenceCase: "Capitals"
-        case .noPeriod: "no full stops"
-        case .periods: "full stops"
-        case .brief: "short"
-        case .shorthand: "abbreviations"
-        case .emphatic: "expressive punctuation"
-        case .emoji: "emoji"
-        case .noEmoji: "few emoji"
-        case .arabizi: "Arabizi"
+        case .lowercase: String(localized: "lowercase")
+        case .sentenceCase: String(localized: "Capitals")
+        case .noPeriod: String(localized: "no full stops")
+        case .periods: String(localized: "full stops")
+        case .brief: String(localized: "short")
+        case .shorthand: String(localized: "abbreviations")
+        case .emphatic: String(localized: "expressive punctuation")
+        case .emoji: String(localized: "emoji")
+        case .noEmoji: String(localized: "few emoji")
+        case .arabizi: String(localized: "Arabizi")
         }
     }
 
     // Ordinary typing is reduced to counters. Do not retain or reconstruct a user's text.
     fileprivate var illustration: String {
         switch self {
-        case .lowercase: "hey, are you still coming?"
-        case .sentenceCase: "Hey, are you still coming?"
-        case .noPeriod: "i’ll be there"
-        case .periods: "I’ll be there."
-        case .brief: "works for me"
-        case .shorthand: "omw rn"
-        case .emphatic: "really??"
-        case .emoji: "oops 😅"
-        case .noEmoji: "sounds good"
-        case .arabizi: "kifak?"
+        case .lowercase: String(localized: "hey, are you still coming?")
+        case .sentenceCase: String(localized: "Hey, are you still coming?")
+        case .noPeriod: String(localized: "i’ll be there")
+        case .periods: String(localized: "I’ll be there.")
+        case .brief: String(localized: "works for me")
+        case .shorthand: String(localized: "omw rn")
+        case .emphatic: String(localized: "really??")
+        case .emoji: String(localized: "oops 😅")
+        case .noEmoji: String(localized: "sounds good")
+        case .arabizi: String(localized: "kifak?")
         }
     }
 }
@@ -73,7 +73,7 @@ struct CompanionStyle: View {
         CompanionInner {
             Text("How you text").companionTitle()
             if count > 0 {
-                Text("From \(count) \(count == 1 ? "message" : "messages")").font(Quiet.text)
+                Text(count == 1 ? String(localized: "From 1 message") : String(localized: "From \(count) messages")).font(Quiet.text)
                     .foregroundStyle(Quiet.muted).padding(.top, -6)
             }
             VStack(spacing: 8) {
@@ -94,7 +94,7 @@ struct CompanionStyle: View {
                             }
                                 .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                                 .contentShape(Rectangle())
-                        }.accessibilityValue(expanded == cue ? "Expanded" : "Collapsed")
+                        }.accessibilityValue(Text(expanded == cue ? String(localized: "Expanded") : String(localized: "Collapsed")))
                         if expanded == cue {
                             HStack(spacing: 10) {
                                 Text("Example · “\(cue.illustration)”").font(Quiet.text).foregroundStyle(Quiet.muted)
@@ -185,7 +185,7 @@ struct CompanionStyle: View {
                 let oldTyping = try TypingStyle.load()
                 let oldEdits = try EditMemory.load()
                 var preferences = try Vault.load()
-                let backup = Undo(title: cue.map { "Forgot " + $0.title + "." } ?? "Forgotten.",
+                let backup = Undo(title: cue.map { String(localized: "Forgot \($0.title).") } ?? String(localized: "Forgotten."),
                                   typing: oldTyping, edits: oldEdits, examples: cue == nil ? preferences.myTexts : nil)
                 try TypingStyle.update(owner: owner) { value in
                     if let cue { value.forgetPattern(cue) }

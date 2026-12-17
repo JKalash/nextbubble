@@ -376,6 +376,41 @@ extension TypingTests {
         XCTAssertEqual(try ChatCaptureInbox.latest(), fresh)
     }
 
+    @MainActor func testChangingReadingLanguageInvalidatesOpenQuestionWithoutEditingDraft() throws {
+        let user = profile()
+        try user.save()
+        let field = TypingHost()
+        field.access = true
+        let board = UIPasteboard.withUniqueName()
+        let state = KeyboardState(pasteboard:board)
+        state.owner = field
+        defer {
+            state.disappear()
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? user.remove()
+            UIPasteboard.remove(withName:board.name)
+        }
+        var settings = Preferences(preferredLanguages:["en","es"])
+        try Vault.save(settings)
+        field.field.insertText("draft to keep")
+        state.appear()
+        state.pasteAndSuggest("yeah")
+        XCTAssertEqual(state.replyInput, "yeah")
+        XCTAssertEqual(state.chat.coachError, KeyboardState.missingQuestion)
+        state.refreshPreferences()
+        XCTAssertEqual(state.replyInput, "yeah")
+        settings.setExplanationLanguage(.es)
+        try Vault.save(settings)
+        state.refreshPreferences()
+        XCTAssertEqual(state.preferences.primary, .es)
+        XCTAssertFalse(state.showsInlineReplies || state.reviewing)
+        XCTAssertNil(state.replyInput)
+        XCTAssertNil(state.chat.replyContext)
+        XCTAssertNil(state.chat.coachError)
+        XCTAssertEqual(field.field.text, "draft to keep")
+        XCTAssertTrue(state.hasEditableDraft)
+    }
+
     @MainActor func testQuestionIsBoundToOneCopyAndOneField() throws {
         let user = profile()
         try user.save()
