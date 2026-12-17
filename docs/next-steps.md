@@ -40,6 +40,8 @@ Personal build **291** from `a735aa449d58` was signed, installed and verified ru
 
 ## Payment priority
 
+The website branch `codex/website-beta-invites` has the proposed combined beta and purchase notice at `aa0be49` in `showcase/privacy.html`. It distinguishes the preview from the separate internal sandbox and explains cleanup while provider deletion is off. Both invitation modes packaged the same page in local tests. Missing, empty and symlinked notices stopped packaging. No invitation or page was published. Review the provider settings, operator details, transfers and retention before approving publication. Check the actual app URL `https://nextbubble.app/privacy` for the reviewed wording before distributing purchase QA. Revisit the notice before enabling sponsored practice, changing provider deletion or launching paid sales.
+
 The [optional subscription-only sandbox](revenuecat-sandbox.md#optional-subscription-only-rehearsal) is for comparison with daily free access. Keep the pilot free. In internal trial-first builds, show the offer after practice. Keep public launch policy open until the rehearsal.
 
 1. Rehearse the [offer](subscriptions.md) with synthetic eligibility and prices. Verify both plan choices, return from dismissal, restore, pending approval, trial expiry and grace. Block checkout while entitlement status is uncertain.
