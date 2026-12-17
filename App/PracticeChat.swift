@@ -34,7 +34,9 @@ enum Rehearsal {
             let intro = Bundle.main.object(forInfoDictionaryKey: "NBSponsoredPractice") as? String == "YES"
             #endif
             if intro && PracticeAttestation.supported { return .sponsored }
-            return LiveSession.approvedToken == nil ? .offline : .account
+            guard LiveSession.approvedToken != nil, let current = LiveSession.current(),
+                  !current.account.requiresPro || current.account.billingVerificationPending == true else { return .offline }
+            return .account
             #else
             return (try? Vault.load().liveRepliesAvailable) == true ? .direct : .offline
             #endif

@@ -528,6 +528,18 @@ struct AIClient {
 }
 
 extension Preferences {
+    // A known inactive subscription must not trigger background checks of
+    // clipboard or draft content. A pending renewal can still be verified.
+    var automaticHelpAvailable: Bool {
+        #if NEXTBUBBLE_HOSTED
+        guard LiveService.ready, let current = LiveSession.current(), current.consent,
+              current.pendingDeletion != true else { return false }
+        return !current.account.requiresPro || current.account.billingVerificationPending == true
+        #else
+        return liveRepliesAvailable
+        #endif
+    }
+
     var liveRepliesAvailable: Bool {
         #if NEXTBUBBLE_HOSTED
         LiveService.ready && LiveSession.current()?.consent == true
