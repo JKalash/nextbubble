@@ -61,3 +61,5 @@
 "Open NextBubble to check AI access. You can still type." = "Abre NextBubble para comprobar el acceso a la IA. Puedes seguir escribiendo.";
 "Check AI access in NextBubble." = "Comprueba el acceso a la IA en NextBubble.";
 "Timed out. Try again shortly." = "Se agotó el tiempo. Inténtalo en un momento.";
+
+"Access check delayed. Retry shortly." = "Acceso pendiente. Reintenta en breve.";

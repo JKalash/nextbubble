@@ -103,7 +103,7 @@ actor SubscriptionCheck {
         let expires: Date
     }
     private var last: (Key, Proof)?
-    private var denied: (Key, ContinuousClock.Instant)?
+    private var denied: (Key, ContinuousClock.Instant, TranslateIssue)?
     private var checking: (Key, UUID, Task<Proof, Error>)?
 
     func refresh(_ session: LiveSession) async throws -> Proof {
@@ -115,15 +115,22 @@ actor SubscriptionCheck {
         if let (prior, proof) = last, prior == key, proof.deadline > Date() { return proof }
         // Match the server cooldown after a missing grant, even when every
         // change to a paused draft would otherwise trigger another lookup.
-        if let (prior, until) = denied, prior == key, until > .now { throw LiveService.unavailableAI }
+        if let (prior, until, issue) = denied, prior == key, until > .now { throw issue }
         if let (prior, _, task) = checking, prior == key { return try await task.value }
         let id = UUID()
         let token = session.token
         let task = Task { [fetch] in
             let current = try await fetch(token)
             guard current.accountID == key.owner, current.billingCustomerID == customer,
-                  current.proRequired == true, current.paid,
-                  let deadline = current.planDeadline, deadline > Date() else {
+                  current.proRequired == true else { throw LiveService.unavailableAI }
+            // An unresolved renewal is not a denial. Share its retry action
+            // across both tools without uploading a draft or polling on edits.
+            if current.billingVerificationPending == true {
+                let issue = LiveService.pendingAccess
+                if checking?.1 == id { denied = (key, .now.advanced(by:.seconds(15)), issue) }
+                throw issue
+            }
+            guard current.paid, let deadline = current.planDeadline, deadline > Date() else {
                 throw LiveService.unavailableAI
             }
             return Proof(owner:key.owner, customer:customer, deadline:min(deadline,key.expires))
@@ -136,7 +143,7 @@ actor SubscriptionCheck {
             return proof
         } catch {
             if checking?.1 == id, (error as? TranslateIssue)?.retryable == false {
-                denied = (key, .now.advanced(by:.seconds(15)))
+                denied = (key, .now.advanced(by:.seconds(15)), LiveService.unavailableAI)
             }
             throw error
         }
@@ -170,6 +177,11 @@ enum LiveService {
     }
 
     private static let allowanceKey = "NextBubble.allowanceKind"
+
+    fileprivate static var pendingAccess: TranslateIssue {
+        TranslateIssue("Couldn’t check your allowance. Try again shortly or open NextBubble.",
+                       compactMessage: "Access check delayed. Retry shortly.")
+    }
 
     fileprivate static var unavailableAI: TranslateIssue {
         TranslateIssue("Open NextBubble to check AI access. You can still type.", retryable: false,
@@ -224,7 +236,7 @@ enum LiveService {
         case (403, "pro_required"):
             throw unavailableAI
         case (503, "allowance_unverified"):
-            throw TranslateIssue("Couldn’t check your allowance. Try again shortly or open NextBubble.")
+            throw pendingAccess
         case (429, "allowance_pending"):
             let pending = kind?.pending ?? "Another request is still in progress"
             throw TranslateIssue("\(pending). Try again shortly.")

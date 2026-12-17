@@ -113,6 +113,62 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertThrowsError(try client.approvedRequest(["kind":"reply"],proof:cached))
     }
 
+    func testPendingRenewalKeepsRetryAndNeverUploadsBeforeVerification() async throws {
+        var current = fixture(consent:true)
+        current.consentID = UUID()
+        current.account.billingCustomerID = UUID()
+        current.account.proRequired = true
+        current.account.billingVerificationPending = true
+        try current.save()
+        defer { try? current.remove() }
+        let pending = current.account
+        var paid = LiveAccount(accountID:pending.accountID, paid:true, productID:nil,
+                               remaining:pending.plus, cap:pending.plus, plus:pending.plus,
+                               expires:pending.expires, reset:pending.reset)
+        paid.billingCustomerID = pending.billingCustomerID
+        paid.proRequired = true
+        paid.revenueCat = LivePlan(plan:.annual,period:.paid,renews:true,
+                                   expiresAt:pending.expires,verifiedUntil:pending.expires)
+        let verified = paid
+        actor Responses {
+            var count = 0
+            func next(_ pending: LiveAccount, _ verified: LiveAccount) -> LiveAccount {
+                count += 1
+                return count == 1 ? pending : verified
+            }
+        }
+        let responses = Responses()
+        let check = SubscriptionCheck { _ in await responses.next(pending, verified) }
+        let client = AIClient(settings:Preferences())
+        let draft = ["kind":"translation", "text":"I can only stay for an hour"]
+        for _ in 0..<3 {
+            do {
+                _ = try await client.renewedAccess(using:check)
+                XCTFail("No proof until access is verified")
+            } catch let issue as TranslateIssue {
+                XCTAssertTrue(issue.retryable)
+                XCTAssertEqual(issue.compactMessage, "Access check delayed. Retry shortly.")
+            }
+            XCTAssertThrowsError(try client.approvedRequest(draft))
+        }
+        let initialReads = await responses.count
+        XCTAssertEqual(initialReads, 1)
+        let response = try XCTUnwrap(HTTPURLResponse(url: URL(string:"https://synthetic.invalid/v1/assist")!,
+                                                 statusCode:503, httpVersion:nil, headerFields:nil))
+        XCTAssertThrowsError(try LiveService.check(response, Data(#"{"error":"allowance_unverified"}"#.utf8))) {
+            XCTAssertEqual(($0 as? TranslateIssue)?.compactMessage, "Access check delayed. Retry shortly.")
+            XCTAssertEqual(($0 as? TranslateIssue)?.retryable, true)
+        }
+        try await Task.sleep(for:.milliseconds(15100))
+        let proof = try await client.renewedAccess(using:check)
+        let retry = try client.approvedRequest(draft,proof:proof)
+        let body = try XCTUnwrap(retry.httpBody)
+        XCTAssertEqual(try JSONDecoder().decode([String:String].self, from:body),draft)
+        let finalReads = await responses.count
+        XCTAssertEqual(finalReads, 2)
+        XCTAssertEqual(LiveSession.current()?.account.billingVerificationPending,true)
+    }
+
     func testSubscriptionOnlyBlocksTextBeforeUploadAndPreservesLogin() throws {
         var current = fixture(consent: true)
         current.account.billingCustomerID = UUID()
