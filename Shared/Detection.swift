@@ -212,7 +212,7 @@ enum LanguageDetector {
 /// on manual paste. Never replace the user's actual text with the scan copy.
 enum ClipboardFilter {
     private static let privateValues = [
-        #"(?i)\b(?:otp|passcode|password|passphrase|contrase[nñ]a|senha|passwort|mot\s+de\s+passe|verification\s+code|security\s+code|one.time\s+code|c[oó]digo\s+de\s+(?:acceso|seguridad|verificaci[oó]n))\b(?:\s*[:=]\s*\S+|\h*\n\s*\S+)?"#,
+        #"(?i)\b(?:otp|passcode|password|passphrase|contrase[nñ]a|senha|passwort|kennwort|best[aä]tigungscode|sicherheitscode|zugangscode|code\s+(?:d[’']acc[eè]s|de\s+(?:v[eé]rification|s[eé]curit[eé]))|codice\s+di\s+(?:accesso|sicurezza|verifica)|mot\s+de\s+passe|verification\s+code|security\s+code|one.time\s+code|c[oó]digo\s+de\s+(?:acceso|acesso|seguran[cç]a|verifica[cç][aã]o|seguridad|verificaci[oó]n))\b(?:\s*[:=]\s*\S+|\h*\n\s*\S+)?"#,
         #"(?i)\b(?:sk-(?:proj-)?[a-z0-9_-]{6,}|(?:code|c[oó]digo|pin|token|secret|api[\s_-]?key|access[\s_-]?token)\s*[:=](?:\s*\S+)?)"#,
         #"(?i)\bbearer\s+[a-z0-9._~+/-]{8,}"#,
         #"\b\d(?:[\s\p{Pd}]*\d){3,}\b"#,

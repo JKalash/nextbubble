@@ -260,7 +260,10 @@ struct CoreChecks {
         for blocked in ["123 456", "mira https://example.com/a", "example.com", "AB12CD", "use code AB12CD", "OTP: Secret"] {
             check(!ClipboardFilter.allows(blocked), "Skip link or code on automatic paste")
         }
-        for secret in ["password: mint canoe", "La contraseña es canela", "le mot de passe : bonjour",
+        check(ClipboardFilter.privateExampleIndices(["code de", "vérification", "soleil", "ok"]) == IndexSet(integersIn: 0...2),
+              "Exclude the split sign-in code but keep the following chat")
+        for secret in ["code d’accès : soleil", "codice di sicurezza: luna", "Bestätigungscode: Rose",
+                       "código de verificação: praia", "password: mint canoe", "La contraseña es canela", "le mot de passe : bonjour",
                        "Use the code 12\n34", "Code 1 2 3 4", "pin: abc", "Here's mine\nABCDEFGHI",
                        "ABCDEF\nwhat do you think?", "Contrase\u{200B}ña: galleta",
                        "here is the token\nexamplelongsyntheticcredential", "API_KEY＝pretend",
