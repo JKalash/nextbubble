@@ -23,6 +23,7 @@
 "Check your account before continuing." = "Prüfe zuerst dein Konto.";
 "Collapsed" = "Eingeklappt";
 "Connect live help." = "Live-Hilfe verbinden.";
+"Connecting…" = "Verbindung wird hergestellt…";
 "Continue" = "Weiter";
 "Copied" = "Kopiert";
 "Copy a word from Notes." = "Kopiere ein Wort aus Notizen.";
@@ -113,6 +114,7 @@
 "Start" = "Starten";
 "Stay offline" = "Offline bleiben";
 "Step %lld of 5" = "Schritt %lld von 5";
+"Still connecting. This can take a minute." = "Die Verbindung kann bis zu einer Minute dauern.";
 "Still getting to know you" = "Ich lerne deinen Stil kennen";
 "Tap Check paste, then Allow Paste if asked. This checks once without saving or sending the text." = "Tippe auf Einfügen prüfen und erlaube es bei Nachfrage. Der Text wird einmal geprüft, weder gespeichert noch gesendet.";
 "Tap the message to copy it." = "Tippe zum Kopieren auf die Nachricht.";

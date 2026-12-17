@@ -190,6 +190,7 @@ final class AccountFixture: URLProtocol {
     private static var reads = 0
     private static var deletionAttempts = 0
     private static var interruptGroup = true
+    private static var slowChallengeStarted = false
     private static var limitedChallenge = true
     private static var limitedExchange = true
 
@@ -359,6 +360,12 @@ final class AccountFixture: URLProtocol {
             send(["choices":[["message":["content":content]]]])
         #endif
         case ("POST", "/v1/challenge"):
+            if ProcessInfo.processInfo.environment["FIXTURE_SLOW_LOGIN"] == "1" {
+                precondition(!Self.slowChallengeStarted, "Sign-in feedback must not request another challenge")
+                Self.slowChallengeStarted = true
+                // Hold only this simulator fixture response, never the main actor.
+                Thread.sleep(forTimeInterval: 8)
+            }
             if Self.host.hasPrefix("limited-"), Self.limitedChallenge {
                 Self.limitedChallenge = false
                 send(["error":"slow_down"], status:429)

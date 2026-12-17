@@ -77,7 +77,7 @@ struct FirstSignIn: View {
             Text(issue).font(Quiet.caption).foregroundStyle(Quiet.muted).padding(.bottom, 12)
         }
         if working {
-            ProgressView().frame(maxWidth: .infinity, minHeight: 56)
+            SignInProgress().frame(maxWidth: .infinity, minHeight: 56)
         } else if checks.pendingDeletion {
             connection
         } else if checks.signedIn || LiveSession.current() != nil {
@@ -160,3 +160,21 @@ struct FirstSignIn: View {
     }
     #endif
 }
+
+#if NEXTBUBBLE_HOSTED
+// Feedback follows the existing request. The view never starts or retries a sign-in.
+private struct SignInProgress: View {
+    @State private var slow = false
+
+    var body: some View {
+        ProgressView {
+            Text(slow ? LocalizedStringKey("Still connecting. This can take a minute.") : "Connecting…")
+                .font(Quiet.text).multilineTextAlignment(.center)
+        }
+        .task {
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            slow = true
+        }
+    }
+}
+#endif

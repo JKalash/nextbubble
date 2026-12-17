@@ -125,6 +125,20 @@ import XCTest
         tap("first.signIn.apple")
     }
 
+    func testSlowChallengeKeepsOneRequestAndRecovers() {
+        app.launchEnvironment["FIXTURE_SLOW_LOGIN"] = "1"
+        launchPractice()
+        tap("who else is coming?")
+        tap("Write it in Spanish")
+        tap("See Pro plans")
+        let slow = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "Still connecting")).firstMatch
+        XCTAssertTrue(slow.waitForExistence(timeout: 7))
+        XCTAssertTrue(app.buttons["first.signIn.later"].isHittable)
+        XCTAssertTrue(app.buttons["first.signIn.apple"].waitForExistence(timeout: 7))
+        XCTAssertFalse(slow.exists)
+    }
+
     func testCheckoutRelaunchRequiresNewRequest() {
         startPractice()
         XCTAssertTrue(app.buttons["plan.year"].waitForExistence(timeout: 8))

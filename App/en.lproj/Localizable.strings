@@ -23,6 +23,7 @@
 "Check your account before continuing." = "Check your account before continuing.";
 "Collapsed" = "Collapsed";
 "Connect live help." = "Connect live help.";
+"Connecting…" = "Connecting…";
 "Continue" = "Continue";
 "Copied" = "Copied";
 "Copy a word from Notes." = "Copy a word from Notes.";
@@ -113,6 +114,7 @@
 "Start" = "Start";
 "Stay offline" = "Stay offline";
 "Step %lld of 5" = "Step %lld of 5";
+"Still connecting. This can take a minute." = "Still connecting. This can take a minute.";
 "Still getting to know you" = "Still getting to know you";
 "Tap Check paste, then Allow Paste if asked. This checks once without saving or sending the text." = "Tap Check paste, then Allow Paste if asked. This checks once without saving or sending the text.";
 "Tap the message to copy it." = "Tap the message to copy it.";
