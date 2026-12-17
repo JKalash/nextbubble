@@ -1,5 +1,6 @@
 """Simulate git, Xcode, extraction and inspection. Never sign or contact a service."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -32,6 +33,7 @@ class ArchiveChecks(unittest.TestCase):
         self.calls = []
         self.failure = None
         self.free = False
+        self.external = False
 
     def fake(self, args, *, cwd, env, **kwargs):
         self.assertFalse(set(self.overrides) & set(env))
@@ -45,6 +47,10 @@ class ArchiveChecks(unittest.TestCase):
         elif args[0] == "tar":
             (cwd / "Config").mkdir()
             (cwd / "Config/PurchaseQA.resolved").write_bytes(b"pins")
+            if self.external:
+                pin = cwd / "NextBubble.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+                pin.parent.mkdir(parents=True)
+                pin.write_bytes(b"hosted pins")
             if self.failure == "local":
                 (cwd / "Config/LocalSigning.xcconfig").touch()
         elif "--print-allowance" in args:
@@ -53,6 +59,12 @@ class ArchiveChecks(unittest.TestCase):
             self.assertEqual(args[-1], "hosted.yml" if self.free else "revenuecat-sandbox.yml")
         elif args[-1] == "archive" and self.free:
             self.assertIn("NextBubbleHosted.xcodeproj", args)
+            if self.external:
+                self.assertIn("-onlyUsePackageVersionsFromResolvedFile", args)
+                lock = cwd / "NextBubbleHosted.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+                self.assertEqual(lock.read_bytes(), b"hosted pins")
+                if self.failure == "pin":
+                    lock.write_bytes(b"changed")
             self.assertIn("TRANSLATE_BUNDLE_BASE=com.jkalash.nextbubble", args)
             self.assertIn("NEXTBUBBLE_SPONSORED_PRACTICE=NO", args)
             self.assertFalse(any("NEXTBUBBLE_RC_" in arg or key in arg for arg in args))
@@ -61,6 +73,10 @@ class ArchiveChecks(unittest.TestCase):
             self.assertIn("com.jkalash.nextbubble", args)
             self.assertIn(sha, args)
             self.assertNotIn("--fixture", args)
+            if self.failure == "signature":
+                raise subprocess.CalledProcessError(1, args)
+            if self.failure == "changed":
+                (self.out / "Export/Qa.ipa").write_bytes(b"modified")
         elif args[-1] == "archive":
             self.assertIn("-onlyUsePackageVersionsFromResolvedFile", args)
             self.assertIn("NextBubblePurchaseQA.xcodeproj", args)
@@ -75,7 +91,7 @@ class ArchiveChecks(unittest.TestCase):
         elif "-exportArchive" in args:
             options = plistlib.loads(Path(args[args.index("-exportOptionsPlist")+1]).read_bytes())
             self.assertEqual(options["destination"], "export")
-            self.assertTrue(options["testFlightInternalTestingOnly"])
+            self.assertEqual(options["testFlightInternalTestingOnly"], not self.external)
             self.assertFalse(options["uploadSymbols"] or options["manageAppVersionAndBuildNumber"])
             (self.out / "Export").mkdir()
             (self.out / "Export/Qa.ipa").touch()
@@ -110,6 +126,45 @@ class ArchiveChecks(unittest.TestCase):
             main(args)
         self.assertIn("scripts/check-release.py", self.calls[-1])
         self.assertFalse(any("NextBubble.xcodeproj" in call for call in self.calls))
+        self.assertFalse((self.out / "verified.json").exists())
+
+    def beta_args(self):
+        self.free = self.external = True
+        self.flags.update(service_host="api.nextbubble.app", privacy_url="https://nextbubble.app/privacy")
+        return ["--external-beta", "--free-pilot"] + [
+            part for name, value in self.flags.items() if not name.endswith("_sku")
+            for part in ("--" + name.replace("_", "-"), value)
+        ]
+
+    def test_external_beta_records_verified_free_export_only(self):
+        with patch("builtins.print"):
+            main(self.beta_args())
+        self.assertIn("scripts/check-release.py", self.calls[-1])
+        self.assertEqual(json.loads((self.out / "verified.json").read_text()), {
+            "channel": "external-beta", "team": self.flags["team"], "bundle_id": "com.jkalash.nextbubble",
+            "build": self.flags["build"], "revision": sha, "service_host": self.flags["service_host"],
+            "privacy_url": self.flags["privacy_url"], "ipa": "Export/Qa.ipa",
+            "sha256": hashlib.sha256((self.out / "Export/Qa.ipa").read_bytes()).hexdigest()
+        })
+
+    def test_external_beta_rejects_billing_sponsorship_and_placeholder_endpoints(self):
+        args = self.beta_args()
+        for bad in [args[:1] + args[2:], args + ["--monthly-sku", "app.month"],
+                    args + ["--sponsored-practice"], args + ["--service-host", "api.example.com"],
+                    args + ["--privacy-url", "https://example.com/privacy"]]:
+            with self.assertRaises(SystemExit):
+                main(bad)
+        self.assertFalse(self.calls)
+
+    def test_failed_external_beta_never_writes_receipt(self):
+        for failure, error in [("pin", SystemExit), ("signature", subprocess.CalledProcessError),
+                               ("changed", SystemExit)]:
+            self.failure = failure
+            self.out = self.out.with_name(failure)
+            self.flags["output"] = str(self.out)
+            with self.assertRaises(error):
+                main(self.beta_args())
+            self.assertFalse((self.out / "verified.json").exists())
 
     def test_free_build_rejects_products(self):
         with self.assertRaisesRegex(SystemExit, "cannot include products"):
