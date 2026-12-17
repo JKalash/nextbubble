@@ -11,13 +11,13 @@ extension StoreAccess {
 
         var errorDescription: String? {
             switch self {
-            case .differentOwner: return "Use the NextBubble account you purchased with, then restore purchases."
-            case .invalid: return "The App Store couldn’t verify this purchase. Try restoring it later."
-            case .unavailable: return "Can’t load the subscription right now. Check your connection and try again."
-            case .restricted: return "Purchases are restricted on this device. You can still restore purchases."
-            case .pending: return "Your purchase is awaiting approval. Plus will activate after approval and verification."
-            case .retry: return "We couldn’t check your purchase right now. Don’t buy again. Check your connection, then restore purchases."
-            case .rejected: return "This purchase couldn’t be verified. Check your Apple Account and the NextBubble account you purchased with."
+            case .differentOwner: return NSLocalizedString("Use the NextBubble account you purchased with, then restore purchases.", tableName: "Account", comment: "")
+            case .invalid: return NSLocalizedString("The App Store couldn’t verify this purchase. Try restoring it later.", tableName: "Account", comment: "")
+            case .unavailable: return NSLocalizedString("Can’t load the subscription right now. Check your connection and try again.", tableName: "Account", comment: "")
+            case .restricted: return NSLocalizedString("Purchases are restricted on this device. You can still restore purchases.", tableName: "Account", comment: "")
+            case .pending: return NSLocalizedString("Your purchase is awaiting approval. Plus will activate after approval and verification.", tableName: "Account", comment: "")
+            case .retry: return NSLocalizedString("We couldn’t check your purchase right now. Don’t buy again. Check your connection, then restore purchases.", tableName: "Account", comment: "")
+            case .rejected: return NSLocalizedString("This purchase couldn’t be verified. Check your Apple Account and the NextBubble account you purchased with.", tableName: "Account", comment: "")
             }
         }
     }

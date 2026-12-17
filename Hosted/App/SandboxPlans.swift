@@ -31,41 +31,41 @@ struct SandboxPlans: View {
     }
 
     var body: some View {
-        Section("Subscription testing · Sandbox") {
+        Section(accountText("Subscription testing · Sandbox")) {
             if stale {
-                Text("Check purchase status to confirm your current subscription.")
+                Text(accountText("Check purchase status to confirm your current subscription."))
             } else if let plan = current.account.revenueCat {
-                Text(plan.plan == .annual ? "Annual Pro" : "Monthly Pro")
+                Text(plan.plan == .annual ? accountText("Annual Pro") : accountText("Monthly Pro"))
                 let end = plan.expiresAt.formatted(date:.abbreviated, time:.shortened)
                 switch plan.period {
-                case .trial: Text("Trial ends \(end)")
-                case .grace: Text("Payment issue. Grace period ends \(end).")
-                case .paid: Text(plan.renews == true ? "Renews \(end)" : "Current period ends \(end)")
+                case .trial: Text(accountText("Trial ends %@", end))
+                case .grace: Text(accountText("Payment issue. Grace period ends %@.", end))
+                case .paid: Text(plan.renews == true ? accountText("Renews %@", end) : accountText("Current period ends %@", end))
                 }
-                if plan.renews == false { Text("Automatic renewal is off.") }
+                if plan.renews == false { Text(accountText("Automatic renewal is off.")) }
             }
             if !current.account.paid, checkout == .approval || checkout == .verifying {
-                Text(checkout == .approval ? "Waiting for Apple approval" : "Checking a previous purchase").bold()
-                Text("If Apple approved the purchase, check its status or restore it. You can keep using free replies while you wait.")
-                Button("Apple declined or cancelled the request") { confirmDecline = true }
-                    .confirmationDialog("Did Apple confirm the request was declined or cancelled?",
+                Text(checkout == .approval ? accountText("Waiting for Apple approval") : accountText("Checking a previous purchase")).bold()
+                Text(accountText("If Apple approved the purchase, check its status or restore it. You can keep using free replies while you wait."))
+                Button(accountText("Apple declined or cancelled the request")) { confirmDecline = true }
+                    .confirmationDialog(accountText("Did Apple confirm the request was declined or cancelled?"),
                                         isPresented:$confirmDecline, titleVisibility:.visible) {
-                        Button("Yes, check again and clear the reminder") { check(declined:true) }
-                        Button("Keep waiting",role:.cancel) {}
+                        Button(accountText("Yes, check again and clear the reminder")) { check(declined:true) }
+                        Button(accountText("Keep waiting"),role:.cancel) {}
                     } message: {
-                        Text("This only clears the reminder after a fresh check. It won’t cancel an Apple purchase.")
+                        Text(accountText("This only clears the reminder after a fresh check. It won’t cancel an Apple purchase."))
                     }
             } else if current.account.billingVerificationPending == true {
-                Text("We couldn’t verify your subscription. Free limits apply for now. Check purchase status before buying again.")
+                Text(accountText("We couldn’t verify your subscription. Free limits apply for now. Check purchase status before buying again."))
             }
-            Text("RevenueCat links Apple purchases to a random ID for your account to verify access and measure subscription activity. Checking offers or restoring also shares device details, your vendor ID when available, language preferences and storefront. No chat text is included.")
+            Text(accountText("RevenueCat links Apple purchases to a random ID for your account to verify access and measure subscription activity. Checking offers or restoring also shares device details, your vendor ID when available, language preferences and storefront. No chat text is included."))
                 .font(.footnote)
-            Text("Purchase updates can continue after sign-out while this app runs. Deleting your account flags this test ID for separate cleanup. RevenueCat’s records may remain.")
+            Text(accountText("Purchase updates can continue after sign-out while this app runs. Deleting your account flags this test ID for separate cleanup. RevenueCat’s records may remain."))
                 .font(.footnote)
             if let catalog {
                 if !stale && !current.account.paid && checkout == .ready && current.account.billingVerificationPending != true {
                     if offers.isEmpty {
-                        Button("Try Pro") {
+                        Button(accountText("Try Pro")) {
                             perform {
                                 let loaded = try await RevenueCatSandbox.shared.load(for:current, catalog:catalog)
                                 offers = loaded.sorted { $0.plan == .annual && $1.plan != .annual }
@@ -73,25 +73,25 @@ struct SandboxPlans: View {
                             }
                         }
                         .buttonStyle(FirstButton(height: 52, size: 16))
-                        .accessibilityHint("Check sandbox offers. This won’t start a purchase.")
+                        .accessibilityHint(accountText("Check sandbox offers. This won’t start a purchase."))
                     } else {
                         planPicker
                     }
                 }
-                Button("Restore purchases") {
+                Button(accountText("Restore purchases")) {
                     perform {
                         offers = []
                         let restored = try await RevenueCatSandbox.shared.restore(for:current, catalog:catalog, refresh:refresh)
                         session = restored
                         noticeIsSuccess = true
-                        notice = "Access restored."
+                        notice = accountText("Access restored.")
                     }
                 }
             } else {
-                Text("This build is missing sandbox configuration.")
+                Text(accountText("This build is missing sandbox configuration."))
             }
-            Button("Check purchase status") { check() }
-            Button("Manage subscription") { manage = true }
+            Button(accountText("Check purchase status")) { check() }
+            Button(accountText("Manage subscription")) { manage = true }
             if let notice, !noticeIsSuccess || (!stale && current.account.paid) { Text(notice).font(.footnote) }
         }
         .disabled(busy)
@@ -110,12 +110,12 @@ struct SandboxPlans: View {
 
     private var planPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("More AI help every day.").font(Quiet.text)
+            Text(accountText("More AI help every day.")).font(Quiet.text)
             ForEach(offers, id: \.sku) { offer in
                 let selected = offer.sku == selectedSKU
                 Button { selectedSKU = offer.sku } label: {
                     HStack {
-                        Text(offer.plan == .annual ? "Yearly" : "Monthly").font(Quiet.sans(15, .bold))
+                        Text(offer.plan == .annual ? accountText("Yearly") : accountText("Monthly")).font(Quiet.sans(15, .bold))
                         Spacer()
                         Text(offer.localizedPrice).font(Quiet.text).foregroundStyle(Quiet.muted)
                     }
@@ -130,26 +130,26 @@ struct SandboxPlans: View {
             }
             if let offer = offers.first(where: { $0.sku == selectedSKU }) {
                 let daily = offer.daily
-                Text("\(daily.reply) reply requests, \(daily.guidance) second opinions and \(daily.translation) translations or Polish requests per day. Today’s usage counts toward them.")
+                Text(accountText("%@ reply requests, %@ second opinions and %@ translations or Polish requests per day. Today’s usage counts toward them.", daily.reply.formatted(), daily.guidance.formatted(), daily.translation.formatted()))
                     .font(Quiet.caption).foregroundStyle(Quiet.muted)
                 VStack(alignment: .leading, spacing: 2) {
-                    if let trial = offer.trialDuration { Text("Free for \(trial), then").font(Quiet.text) }
-                    Text("\(offer.localizedPrice) every \(offer.localizedPeriod)").font(Quiet.headline)
+                    if let trial = offer.trialDuration { Text(accountText("Free for %@, then", trial)).font(Quiet.text) }
+                    Text(accountText("%@ every %@", offer.localizedPrice, offer.localizedPeriod)).font(Quiet.headline)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("plan.terms")
-                Text("Renews automatically unless cancelled in the App Store. Sandbox transactions use simulated charges.").font(Quiet.caption)
-                Button(offer.trialDuration == nil ? "Test subscription" : "Test free trial") {
+                Text(accountText("Renews automatically unless cancelled in the App Store. Sandbox transactions use simulated charges.")).font(Quiet.caption)
+                Button(offer.trialDuration == nil ? accountText("Test subscription") : accountText("Test free trial")) {
                     purchase(offer)
                 }.buttonStyle(FirstButton(height: 52, size: 16))
                 if let privacy = LiveService.privacy {
                     HStack(spacing: 16) {
-                        Link("Terms of use", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
-                        Link("Privacy policy", destination: privacy)
+                        Link(accountText("Terms of use"), destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
+                        Link(accountText("Privacy policy"), destination: privacy)
                     }.font(Quiet.caption).foregroundStyle(Quiet.teal).frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
-            Button("Not now") {
+            Button(accountText("Not now")) {
                 offers = []
                 selectedSKU = nil
             }.font(Quiet.sans(14, .semibold)).foregroundStyle(Quiet.muted)
@@ -176,7 +176,7 @@ struct SandboxPlans: View {
             if checkout != .ready { check() }
         } catch {
             checkout = nil
-            notice = "Couldn’t read the purchase status. Unlock this iPhone and check again."
+            notice = accountText("Couldn’t read the purchase status. Unlock this iPhone and check again.")
         }
     }
 
@@ -189,15 +189,15 @@ struct SandboxPlans: View {
             checkout = try RevenueCatSandbox.Checkout.afterRefresh(updated, declined:declined)
             if updated.account.paid {
                 noticeIsSuccess = true
-                notice = "Access verified."
+                notice = accountText("Access verified.")
             } else if updated.account.billingVerificationPending == true {
                 // The unverified banner is authoritative. A failed check
                 // cannot establish inactivity or imply an approval reminder.
                 notice = nil
             } else if checkout == .ready {
-                notice = "No active purchase found."
+                notice = accountText("No active purchase found.")
             } else {
-                notice = "No active subscription yet. We’ll keep the reminder."
+                notice = accountText("No active subscription yet. We’ll keep the reminder.")
             }
         }
     }
@@ -208,9 +208,9 @@ struct SandboxPlans: View {
             if let result = try await RevenueCatSandbox.shared.purchase(offer, for:current, refresh:refresh) {
                 session = result
                 noticeIsSuccess = true
-                notice = "Access verified."
+                notice = accountText("Access verified.")
             } else {
-                notice = "Purchase cancelled."
+                notice = accountText("Purchase cancelled.")
             }
         }
     }
