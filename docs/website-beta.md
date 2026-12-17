@@ -36,8 +36,8 @@ The archive uses an exact committed source snapshot, so other contributors' unco
 ## Current state
 
 - The public page opens a prefilled email request while enrollment is closed. Requests require a reply when the link opens. Package this state with `python3 scripts/website-beta.py --pending` and upload `build/website-pending.zip`.
-- Website Beta exists with no builds/testers.
-- Render serves https://nextbubble-api.onrender.com using Neon PostgreSQL. At initial provisioning the launcher verified the restricted database role. It serves /health with 200 and all other routes with 503 until keys are configured. The Apple sign-in variables are staged. Supply OPENAI_API_KEY before redeploying, then verify /ready and exercise sign-in on an iPhone.
+- Hosted build 295 from d9cacb9 uploaded through Xcode on 17 December 2026. The privacy and help page is live at https://nextbubble.app/privacy.html. Verify live sign-in on an iPhone before opening the Website Beta group.
+- Render serves https://nextbubble-api.onrender.com using Neon PostgreSQL. The service is active. Health, readiness, challenge issuance and rejection of an empty login passed. Both models separately returned success to synthetic requests. These checks do not establish end-to-end Apple login or keyboard functionality.
 - The Render service and Neon project are on free plans. No paid resources have been created.
 - Public beta deployment preparation is in `Deployment/public-beta.md`.
 
