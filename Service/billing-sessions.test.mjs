@@ -31,15 +31,18 @@ if (process.env.BILLING_SESSIONS==='1') test('repeated paid sessions across mult
     return client.query({name:prepared.get(text),text,values:text===sql?values:[...values,new Date(time)]})
   }}
   const elevated=process.env.BILLING_CONFIRMED_BENCH==='1'
+  const daily=process.env.BILLING_DAILY_BENCH==='1'
+  assert.ok(!(daily && elevated),'Run the daily workload with the default quota')
   const rpm=elevated ? 2400 : 480
   const spacing=Math.ceil(72000/rpm)
-  for (const minutes of elevated ? [15] : [180,60,15]) {
+  for (const minutes of daily ? [1440] : elevated ? [15] : [180,60,15]) {
     const expiresAt=new Date(start+86400000)
     await client.query("UPDATE rc_limits SET scheduled_until='-infinity'")
     await client.query(`UPDATE rc_access SET subscription=customer::text,plan='annual',period='paid',
       renews=true,checked_at=$1,attempted_at=$1,expires_at=$2`,[new Date(start-3600000),expiresAt])
     const budget=providerBudget(db,rpm,()=>time)
-    const reads={required:0,background:0}, refused={required:0,background:0}
+    const counts=()=>({required:0,background:0,interactive:0})
+    const reads=counts(), refused=counts()
     const billing=sandboxBilling(db,{webhookKey:'fictional'},async(id,signal,priority)=>{
       // Omit the optional brief queue. Simulated time cannot advance
       // while a waiter sleeps. A refused slot stays refused this turn.
@@ -57,21 +60,45 @@ if (process.env.BILLING_SESSIONS==='1') test('repeated paid sessions across mult
     })
     let seed=827
     const events=[]
-    for (const {profile} of rows) {
+    function offset(minutes) {
       seed=(Math.imul(seed,1664525)+1013904223)>>>0
-      const first=start+Math.floor(seed/2**32*minutes*60000)
+      return Math.floor(seed/2**32*minutes*60000)
+    }
+    function session(profile,first) {
       for (let visit=0;visit<visits;visit++) events.push({profile,visit,at:first+visit*90000})
+    }
+    for (const [i,{profile}] of rows.entries()) {
+      if (!daily) {
+        session(profile,start+offset(minutes))
+        continue
+      }
+      // Three sessions per account. Stress an evening peak while normal
+      // traffic continues and explicit status checks share the same key.
+      session(profile,start+offset(480))
+      session(profile,start+480*60000+offset(480))
+      session(profile,start+(i<n/4 ? 1140*60000+offset(15) : 960*60000+offset(460)))
+      if (i%10===0) events.push({profile,at:start+1140*60000+offset(15),interactive:true})
     }
     const affected=new Set()
     const missed=Array(visits).fill(0)
-    for (const {at,profile,visit} of events.sort((a,b)=>a.at-b.at)) {
+    let peakVisits=0, peakMisses=0
+    for (const {at,profile,visit,interactive} of events.sort((a,b)=>a.at-b.at)) {
       time=at
+      if (interactive) {
+        const before=refused.interactive
+        try { await billing.refresh(profile,true) }
+        catch (error) { if (before===refused.interactive) throw error }
+        continue
+      }
+      const peak=daily && time>=start+1140*60000 && time<start+1155*60000
+      if (peak) peakVisits++
       const before=refused.required+refused.background
       try { await billing.refresh(profile) }
       catch (error) { if (before===refused.required+refused.background) throw error }
       const result=await billing.access(db,profile)
       if (!result.revenueCat) {
         assert.equal(result.billingVerificationPending,true)
+        if (peak) peakMisses++
         missed[visit]++
         affected.add(profile)
       } else {
@@ -81,7 +108,13 @@ if (process.env.BILLING_SESSIONS==='1') test('repeated paid sessions across mult
     }
     assert.equal(missed.reduce((a,b)=>a+b),refused.required)
     assert.ok(reads.required>=n-missed[0])
-    assert.ok(reads.required+reads.background<=Math.floor(3600/spacing)+Math.floor((time-start)/spacing))
+    if (daily) {
+      assert.equal(events.length,n*visits*3+n/10)
+      assert.equal(reads.interactive+refused.interactive,n/10)
+      assert.ok(peakVisits>=n/4)
+      console.log(JSON.stringify({peakVisits,peakMisses}))
+    }
+    assert.ok(reads.required+reads.background+reads.interactive<=Math.floor((daily ? 9000 : 3600)/spacing)+Math.floor((time-start)/spacing))
     if (minutes===180 || elevated) assert.equal(affected.size,0)
     if (minutes===15 && !elevated) assert.ok(affected.size>0)
     console.log(JSON.stringify({minutes,rpm,reads,refused,missed,affected:affected.size}))

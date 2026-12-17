@@ -206,6 +206,28 @@ Check these alongside `subscription_refresh_failed`, which also covers backgroun
 
 ## Repeated paid sessions
 
+### A day with 10,000 paid accounts
+
+Run `BILLING_SESSIONS=1 BILLING_DAILY_BENCH=1 bash Service/check.sh` for this scenario alone alongside the standard suite. Leave `BILLING_CONFIRMED_BENCH` unset. This is a fixed stress assumption. No user behavior was measured.
+
+Each account has an active paid period, with stale verification at midnight. Each makes eight visits 90 seconds apart in each of three sessions. Session starts spread across the first eight hours, the next eight hours and the evening. In the evening, 2,500 starts concentrate between 19:00 and 19:15 while 7,500 spread from 16:00 to 23:40. Every tenth account also requests an explicit status refresh during the peak. Those 1,000 checks compete for the same key and are counted separately.
+
+Local PostgreSQL results using service code at `3d5d3dc`, a synthetic 480 RPM limit and the existing five-minute verification deadline
+
+| Metric | Result |
+| --- | ---: |
+| Visits without verified access | 1,025 / 240,000 (0.43%) |
+| Accounts with at least one miss | 664 / 10,000 (6.64%) |
+| Misses in the 15-minute peak | 923 / 14,976 (6.16%) |
+| Misses outside that interval | 102 / 225,024 (0.045%) |
+| Explicit refreshes completed | 1,000 / 1,000 |
+| Required reads completed | 32,119 |
+| Background reads completed / deferred | 84,217 / 6,866 |
+
+The 198 checks passing establishes correct accounting, including denied requests. The workload still missed access checks. A deferred background read leaves valid proof usable. A missed visit lacks proof at that moment. The model omits the optional brief wait for a refill and assumes immediate single-page provider responses, no vendor outages and no webhook traffic. It measures neither user-visible latency nor failures of actual AI requests. Validate peak demand and manual refresh frequency in the pilot before choosing a quota. Do not extrapolate availability from the daily average.
+
+### Single-session verification windows
+
 Run `BILLING_SESSIONS=1 bash Service/check.sh` for the default scenarios. Add `BILLING_CONFIRMED_BENCH=1` for the separate 15-minute scenario with a synthetic 2,400 RPM header. This test never contacts RevenueCat. The setting does not raise a project quota.
 
 Each local scenario starts 10,000 fictional paid accounts with expired verification but a paid period lasting another day. A fixed seed spreads first visits uniformly across the stated window. Each person returns seven more times, every 90 seconds. A miss means the database could not confirm access at that visit. The person still returns on schedule. “Affected” counts distinct accounts with any miss.
