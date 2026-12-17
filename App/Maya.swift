@@ -117,6 +117,10 @@ struct MayaChat: View {
     private let onTeal = Quiet.pair(0xFFFFFF, 0x0B2A22)
     private var answers: [String] { history.filter(\.mine).map(\.text) }
     private var text: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    // Match the server’s Unicode-scalar bound without editing the user's
+    // draft. Truncation can split an emoji or reverse the last clause.
+    private var tooLong: Bool { draft.unicodeScalars.prefix(401).count > 400 }
+    private var canSend: Bool { ready && !tooLong && text.hasVisibleText }
     private var ready: Bool { history.last?.mine == false && answers.count < 3 }
     private var online: Bool { route != .offline }
 
@@ -225,15 +229,17 @@ struct MayaChat: View {
                     .background(Quiet.card, in: Capsule())
                     .overlay(Capsule().strokeBorder(divider, lineWidth: 1))
                     .accessibilityIdentifier("maya.message")
-                    .onChange(of: draft) { _, value in
-                        if value.unicodeScalars.count > 400 { draft = String(value.unicodeScalars.prefix(400)) }
-                    }
                 Button(action: prepareSend) {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
                         .frame(width: 44, height: 44).foregroundStyle(onTeal)
                         .background(Quiet.teal, in: Circle())
-                }.disabled(!ready || !text.hasVisibleText)
+                }.disabled(!canSend)
                     .accessibilityLabel("Send").accessibilityIdentifier("maya.send")
+            }
+            if tooLong {
+                Text("Shorten your reply to 400 characters.")
+                    .font(Quiet.caption).foregroundStyle(Quiet.clay)
+                    .padding(.leading, 6).accessibilityIdentifier("maya.lengthWarning")
             }
             Text(online ? String(localized: "Use fictional details here.") : String(localized: "Offline. Maya’s lines are pre-written."))
                 .font(Quiet.sans(11.5, relativeTo: .caption)).foregroundStyle(Quiet.muted)
@@ -243,12 +249,12 @@ struct MayaChat: View {
     }
 
     private func prepareSend() {
-        guard ready, text.hasVisibleText else { return }
+        guard canSend else { return }
         if online && answers.isEmpty { ask = true } else { send() }
     }
 
     private func send() {
-        guard ready, text.hasVisibleText else { return }
+        guard canSend else { return }
         if DraftStyle.practice(text) == nil || !ClipboardFilter.privateExampleIndices(answers + [text]).isEmpty { route = .offline }
         history.append(.init(mine: true, text: text))
         draft = ""

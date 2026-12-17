@@ -96,6 +96,30 @@ final class OpeningTests: FirstRunCase {
 }
 
 extension OpeningTests {
+    func testLongReplyStaysEditableBeforeConsent() {
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        start()
+        tap("maya.start")
+        see("Maya, ok don’t be mad")
+        let prefix = String(repeating: "maybe later ", count: 33) + "okay"
+        let suffix = " actually no"
+        type(prefix + suffix, into: "maya.message")
+        let field = app.textFields["maya.message"]
+        XCTAssertEqual(field.value as? String, prefix + suffix)
+        let warning = app.staticTexts["maya.lengthWarning"]
+        XCTAssertTrue(warning.waitForExistence(timeout: 3))
+        XCTAssertFalse(button("maya.send").isEnabled)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: suffix.count))
+        XCTAssertEqual(field.value as? String, prefix)
+        XCTAssertTrue(button("maya.send").isEnabled)
+        XCTAssertFalse(warning.exists)
+        field.typeText(suffix)
+        XCTAssertTrue(warning.waitForExistence(timeout: 3))
+        field.typeText(XCUIKeyboardKey.return.rawValue)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(field.value as? String, prefix + suffix)
+    }
+
     func testSponsoredMayaReceivesOnlyThisThreadInSpeakerOrder() {
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
         start()

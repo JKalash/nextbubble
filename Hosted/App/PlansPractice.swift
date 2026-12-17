@@ -208,9 +208,7 @@ struct PlansPractice: View {
     private var draftWarning: String? {
         guard sponsored else { return nil }
         if draft.unicodeScalars.prefix(401).count > 400 {
-            return t("Shorten your reply to 400 characters.", "Acorta tu respuesta a 400 caracteres.",
-                     "Kürze deine Antwort auf 400 Zeichen.", "Limite ta réponse à 400 caractères.",
-                     "Riduci la risposta a 400 caratteri.", "Encurte a resposta para 400 caracteres.")
+            return String(localized: "Shorten your reply to 400 characters.")
         }
         let plain = draft.precomposedStringWithCompatibilityMapping
         let scan = String(plain.unicodeScalars.filter { $0.properties.generalCategory != .format })
