@@ -34,6 +34,8 @@ enum ChatLanguage: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    // Keep name stable in provider instructions. UI labels follow the current locale.
+    var displayName: String { Locale.current.localizedString(forLanguageCode: rawValue) ?? name }
     var code: String { rawValue.uppercased() }
 
     var nl: NLLanguage {
@@ -98,7 +100,11 @@ struct ChatMode: Codable, Equatable {
 }
 
 struct Preferences: Codable, Equatable {
-    var primary: ChatLanguage
+    var primary: ChatLanguage {
+        didSet { followsDeviceLanguage = false }
+    }
+    // nil denotes a legacy saved pair, which might have been customized.
+    private(set) var followsDeviceLanguage: Bool?
     var partner: ChatLanguage
     var apiKey = ""
     /// Clipboard version at opt-in. Previously copied text is skipped.
@@ -127,7 +133,12 @@ struct Preferences: Codable, Equatable {
 
     /// Respect the user's ordered language preferences, independent of region or keyboard layout.
     /// The second language is only a fallback for older direction-selection code.
-    init(preferredLanguages: [String] = Locale.preferredLanguages) {
+    init() {
+        self.init(preferredLanguages: Locale.preferredLanguages)
+        followsDeviceLanguage = true
+    }
+
+    init(preferredLanguages: [String]) {
         let supported = preferredLanguages.compactMap { identifier -> ChatLanguage? in
             guard let code = Locale.Language(identifier: identifier).languageCode?.identifier else { return nil }
             return ChatLanguage(rawValue: code.lowercased())
@@ -137,12 +148,30 @@ struct Preferences: Codable, Equatable {
         partner = supported.first { $0 != base } ?? (base == .en ? .es : .en)
     }
 
+    mutating func setExplanationLanguage(_ choice: ChatLanguage?, preferredLanguages: [String] = Locale.preferredLanguages) {
+        let defaults = Preferences(preferredLanguages: preferredLanguages)
+        primary = choice ?? defaults.primary
+        partner = defaults.primary == primary ? defaults.partner : defaults.primary
+        followsDeviceLanguage = choice == nil
+    }
+
+    // Only the explicit choice survives entering a new profile. No text, key or consent is copied.
+    var newProfileLanguage: Preferences? {
+        guard followsDeviceLanguage == false else { return nil }
+        var result = Preferences()
+        result.setExplanationLanguage(primary)
+        return result
+    }
+
     // Settings saved by older versions lack newer keys. Missing or unreadable values fall back to defaults.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let base = Preferences()
-        primary = (try? c.decodeIfPresent(ChatLanguage.self, forKey: .primary)) ?? base.primary
-        partner = (try? c.decodeIfPresent(ChatLanguage.self, forKey: .partner)) ?? base.partner
+        let savedPrimary = try? c.decode(ChatLanguage.self, forKey: .primary)
+        let follows = try? c.decode(Bool.self, forKey: .followsDeviceLanguage)
+        followsDeviceLanguage = savedPrimary == nil ? true : follows
+        primary = follows == true ? base.primary : savedPrimary ?? base.primary
+        partner = follows == true ? base.partner : (try? c.decode(ChatLanguage.self, forKey: .partner)) ?? base.partner
         apiKey = (try? c.decodeIfPresent(String.self, forKey: .apiKey)) ?? base.apiKey
         clipboardOptInChangeCount = (try? c.decodeIfPresent(Int.self, forKey: .clipboardOptInChangeCount)) ?? nil
         automaticTranslation = (try? c.decodeIfPresent(Bool.self, forKey: .automaticTranslation)) ?? nil
@@ -303,8 +332,8 @@ struct TranslateIssue: LocalizedError {
     let retryable: Bool
     let compactMessage: String?
     init(_ message: String, retryable: Bool = true, compactMessage: String? = nil) {
-        self.compactMessage = compactMessage
-        self.message = message
+        self.compactMessage = compactMessage.map { NSLocalizedString($0, tableName: "Shared", comment: "") }
+        self.message = NSLocalizedString(message, tableName: "Shared", comment: "")
         self.retryable = retryable
     }
     var errorDescription: String? { message }

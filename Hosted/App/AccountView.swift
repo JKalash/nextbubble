@@ -234,6 +234,9 @@ struct AccountView: View {
                         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Quiet.stone, in: RoundedRectangle(cornerRadius: 16))
                 }
+                if session?.pendingDeletion != true {
+                    ExplanationLanguagePicker().id(session?.consentID ?? session?.account.accountID).disabled(busy)
+                }
                 if let current = session { accountActions(current) }
                 NavigationLink("How you text", value: CompanionRoute.style)
                     .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)

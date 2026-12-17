@@ -25,6 +25,7 @@ struct CompanionAccount: View {
             .font(Quiet.sans(16)).padding(.horizontal, 18).frame(minHeight: 60).tint(Quiet.teal)
             .background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
             if let issue { Text(issue).font(Quiet.text) }
+            ExplanationLanguagePicker()
             CompanionAccountLinks()
         }
         .onAppear { reload() }
@@ -71,5 +72,64 @@ struct CompanionAccountLinks: View {
         NavigationLink(value: route) {
             Text(title).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain)
+    }
+}
+
+/// Sets the language for meanings and advice. Outgoing text follows the conversation.
+struct ExplanationLanguagePicker: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var owner: Vault.CaptureContext?
+    @State private var selected: ChatLanguage?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Menu {
+                Picker("Explain messages in", selection: Binding(get: { selected }, set: choose)) {
+                    Text("Automatic").tag(nil as ChatLanguage?)
+                    ForEach(ChatLanguage.allCases) { language in
+                        Text(verbatim: autonym(language)).tag(Optional(language))
+                    }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Text("Explain messages in")
+                    Spacer(minLength: 0)
+                    Text(verbatim: autonym(selected ?? Preferences().primary)).foregroundStyle(Quiet.teal)
+                    Image(systemName: "chevron.up.chevron.down").font(Quiet.caption).foregroundStyle(Quiet.muted)
+                }
+                .font(Quiet.sans(16)).padding(.horizontal, 18).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
+                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
+            }
+            .disabled(owner == nil)
+            .accessibilityIdentifier("account.explanationLanguage")
+            if failed { Text("Couldn’t save your language. Try again.").font(Quiet.caption) }
+        }
+        .onAppear { reload() }
+        .onChange(of: phase) { _, value in if value == .active { reload() } }
+    }
+
+    private func autonym(_ language: ChatLanguage) -> String {
+        let locale = Locale(identifier: language.rawValue)
+        return locale.localizedString(forLanguageCode: language.rawValue)?.capitalized(with: locale) ?? language.name
+    }
+
+    private func reload() {
+        do {
+            let current = try Vault.captureContext()
+            let preferences = try current.withCurrent { try Vault.load() }
+            owner = current
+            selected = preferences.followsDeviceLanguage == true ? nil : preferences.primary
+        } catch { owner = nil; selected = nil; failed = true }
+    }
+
+    private func choose(_ language: ChatLanguage?) {
+        guard let owner else { return }
+        do {
+            _ = try owner.updateSuggestions { $0.setExplanationLanguage(language) }
+            selected = language
+            failed = false
+        } catch { failed = true; reload() }
     }
 }

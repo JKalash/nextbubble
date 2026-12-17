@@ -98,6 +98,22 @@ struct CoreChecks {
               "No supported language falls back to English")
         check(Preferences().pair == Preferences(preferredLanguages: Locale.preferredLanguages).pair,
               "New settings follow device preferences")
+        var chosen = Preferences()
+        chosen.setExplanationLanguage(.en, preferredLanguages: ["es-MX", "en-US"])
+        check(chosen.pair == [.en, .es], "An English override on a Spanish phone keeps Spanish available")
+        chosen.setExplanationLanguage(.es, preferredLanguages: ["en-US", "es-MX"])
+        chosen.myTexts = "fictional wording"
+        chosen.setAutomaticReplies(true, pasteboardVersion: 17)
+        let manual = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen))
+        check(manual.pair == [.es, .en] && manual.followsDeviceLanguage == false, "Saved Spanish override survives reload")
+        let fresh = manual.newProfileLanguage
+        check(fresh?.primary == .es && fresh?.automaticReplies == nil && fresh?.myTexts == "",
+              "Choosing Spanish before sign-in transfers only the language")
+        chosen.setExplanationLanguage(nil, preferredLanguages: ["fr-FR", "it-IT"])
+        check(chosen.pair == [.fr, .it] && chosen.newProfileLanguage == nil, "Automatic restores the preferred order")
+        let automatic = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(chosen))
+        check(automatic.pair == Preferences().pair && automatic.followsDeviceLanguage == true,
+              "Automatic follows later changes to iPhone languages")
         let persisted = try JSONDecoder().decode(Preferences.self,
             from: Data(#"{"primary":"pt","partner":"it","automaticScreenshotsSince":"invalid"}"#.utf8))
         check(persisted.pair == [.pt, .it] && persisted.automaticScreenshotsSince == nil,
