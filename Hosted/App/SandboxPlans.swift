@@ -121,22 +121,33 @@ struct SandboxPlans: View {
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 44)
                     .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(
-                        selected ? Quiet.teal : Quiet.line, lineWidth: selected ? 1.5 : 1))
+                        selected ? Quiet.teal : Quiet.divider, lineWidth: selected ? 1.5 : 1))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier(offer.plan == .annual ? "plan.year" : "plan.month")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
             if let offer = offers.first(where: { $0.sku == selectedSKU }) {
                 let daily = offer.daily
                 Text("\(daily.reply) reply requests, \(daily.guidance) second opinions and \(daily.translation) translations or Polish requests per day. Today’s usage counts toward them.")
                     .font(Quiet.caption).foregroundStyle(Quiet.muted)
-                if let trial = offer.trialDuration { Text("Free for \(trial), then").font(Quiet.text) }
-                Text("\(offer.localizedPrice) every \(offer.localizedPeriod)").font(Quiet.headline)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let trial = offer.trialDuration { Text("Free for \(trial), then").font(Quiet.text) }
+                    Text("\(offer.localizedPrice) every \(offer.localizedPeriod)").font(Quiet.headline)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("plan.terms")
                 Text("Renews automatically unless cancelled in the App Store. Sandbox transactions use simulated charges.").font(Quiet.caption)
                 Button(offer.trialDuration == nil ? "Test subscription" : "Test free trial") {
                     purchase(offer)
                 }.buttonStyle(FirstButton(height: 52, size: 16))
+                if let privacy = LiveService.privacy {
+                    HStack(spacing: 16) {
+                        Link("Terms of use", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
+                        Link("Privacy policy", destination: privacy)
+                    }.font(Quiet.caption).foregroundStyle(Quiet.teal).frame(maxWidth: .infinity, minHeight: 44)
+                }
             }
             Button("Not now") {
                 offers = []
