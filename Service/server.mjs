@@ -8,7 +8,7 @@ import { decodeSecret, serviceConfig, freeAllowance } from './config.mjs'
 
 const env = process.env
 if (env.NB_QA_ERASURE_KEY_FILE!==undefined) throw Error('Remove the erasure credential from the web service')
-const {stage, ssl, privateALB, productID} = serviceConfig(env)
+const {stage, ssl, privateALB, productID, proRequired} = serviceConfig(env)
 function required(key) {
   if (!env[key]?.trim()) throw new Error('Missing '+key)
   return env[key]
@@ -19,6 +19,7 @@ function integer(name, fallback) {
   return value
 }
 const limits = {
+  proRequired,
   salesEnabled:Boolean(productID),
   privatePilot:stage==='eu-staging' && privateALB && !productID,
   free:freeAllowance(env),

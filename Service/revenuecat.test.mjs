@@ -41,6 +41,19 @@ test('Only the dedicated sandbox service can load RevenueCat',()=>{
   assert.throws(()=>api({productID:'direct',revenueCat:{}}),/Conflicting/)
 })
 
+test('Pro-only access is an explicit QA flag restricted to the global RevenueCat sandbox',()=>{
+  assert.equal(serviceConfig(env).proRequired,undefined)
+  const qa={...env,NB_QA_PRO_REQUIRED:'1'}
+  assert.equal(serviceConfig(qa).proRequired,true)
+  for(const flags of [{NB_STAGE:'eu-staging'},{NB_STAGE:undefined},{NB_BILLING:undefined},
+    {NB_BILLING:'production'},{APPLE_PRODUCT_ID:'direct'},{NB_QA_PRO_REQUIRED:'0'},
+    {NB_QA_PRO_REQUIRED:'true'},{NB_QA_PRO_REQUIRED:''}]) {
+    assert.throws(()=>serviceConfig({...qa,...flags}),/NB_QA_PRO_REQUIRED|RevenueCat/)
+  }
+  assert.throws(()=>serviceConfig({NB_QA_PRO_REQUIRED:'1'}),/NB_QA_PRO_REQUIRED/)
+  assert.throws(()=>store({},randomBytes(32),{proRequired:true}),/Pro-only QA/)
+})
+
 test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},async t=>{
   assert.match(socket,/^\/tmp\/nextbubble-check\.[a-zA-Z0-9]+$/)
   const pool=new pg.Pool({host:socket,database:'postgres',options:'-c search_path=revenuecat_tests,pg_catalog'})
@@ -66,14 +79,15 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
   await assert.rejects(store(pool,master,{...limits,revenueCat:different}).bind(binding),/binding mismatch/)
   const login=subject=>db.signIn({subject,refreshToken:'fictional'})
   const identity={revoke:async()=>{}}
-  const start=async billing=>{
-    const server=api({db:store(pool,master,{...limits,revenueCat:billing}),identity,plus,revenueCat:billing})
+  const start=async (billing,overrides={})=>{
+    const server=api({db:store(pool,master,{...limits,...overrides,revenueCat:billing}),identity,plus,revenueCat:billing})
     server.listen(0,'127.0.0.1')
     await once(server,'listening')
     t.after(()=>{server.close();server.closeAllConnections()})
     return async (path,key,body,expected=200)=>{
       const response=await fetch('http://127.0.0.1:'+server.address().port+'/v1/'+path,{
-        method:body?'POST':'GET',headers:{authorization:'Bearer '+key,'content-type':'application/json'},
+        method:body?'POST':'GET',headers:{authorization:'Bearer '+key,'content-type':'application/json',
+          ...(path==='assist' && {'idempotency-key':randomUUID()})},
         body:body ? JSON.stringify(body):undefined,signal:AbortSignal.timeout(6000)
       })
       const json=await response.json()
@@ -590,5 +604,48 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     await b.pause('catalogue',null)
     await assert.rejects(a.reserve('catalogue','interactive'))
     await reset()
+  })
+
+  await t.test('Pro-only QA gates requests before charging and honors trial, grace, expiry and refund',async()=>{
+    const qa=await start(revenueCat,{proRequired:true})
+    const required=store(pool,master,{...limits,proRequired:true})
+    const session=await login('pro-only')
+    const owner=await db.account(session)
+    const snapshot=await qa('account',session)
+    assert.equal(snapshot.proRequired,true)
+    assert.equal((await first('account',session)).proRequired,undefined)
+    for (const key of ['cap','remaining','held']) assert.deepEqual(snapshot[key],{reply:0,translation:0,guidance:0})
+    const body={kind:'translation',primary:'es',language:'en',text:'¿Quedamos mañana?'}
+    const blocked=async()=>assert.deepEqual(await qa('assist',session,body,403),{error:'pro_required'})
+    await blocked()
+    for(const kind of Object.keys(plus)) {
+      await assert.rejects(required.reserve(session,randomUUID(),kind),{status:403,message:'pro_required'})
+    }
+    assert.equal((await pool.query('SELECT 1 FROM usage WHERE account=$1',[owner.id])).rowCount,0)
+    const id=snapshot.billingCustomerID
+    const refresh=()=>qa('billing/refresh',session,{})
+    const active=async period=>{
+      answers.set(id,()=>({...grant,period,subscriptionID:'qa-only',renews:period==='grace'?null:true}))
+      const report=await refresh()
+      assert.equal(report.proRequired,true)
+      assert.equal(report.revenueCat.period,period)
+      assert.deepEqual(report.cap,plus)
+      const key=randomUUID()
+      assert.equal((await required.reserve(session,key,'reply')).paid,true)
+      await required.complete(owner,key)
+    }
+    await active('trial')
+    await pool.query("UPDATE rc_access SET checked_at=now()-interval '6 minutes',attempted_at=now()-interval '6 minutes' WHERE customer=$1",[id])
+    answers.set(id,()=>{throw Error('offline')})
+    assert.deepEqual(await qa('assist',session,body,503),{error:'allowance_unverified'})
+    await active('grace')
+    await pool.query("UPDATE rc_access SET expires_at=now()-interval '30 seconds',checked_at=now()-interval '1 minute',attempted_at=now()-interval '1 minute' WHERE customer=$1",[id])
+    answers.delete(id)
+    await blocked()
+    await active('paid')
+    answers.delete(id)
+    await hook(event({app_user_id:id,type:'CANCELLATION'}))
+    await blocked()
+    assert.equal((await pool.query('SELECT 1 FROM usage WHERE account=$1',[owner.id])).rowCount,3)
   })
 })

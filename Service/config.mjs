@@ -41,6 +41,11 @@ function databaseCA(encoded) {
 export function serviceConfig(env) {
   const stage = env.NB_STAGE ?? (env.NODE_ENV === 'production' ? undefined : 'global')
   if (stage !== 'global' && stage !== 'eu-staging') throw new Error('Set NB_STAGE to global or eu-staging')
+  const proRequired = env.NB_QA_PRO_REQUIRED === '1'
+  if (env.NB_QA_PRO_REQUIRED !== undefined &&
+      (!proRequired || env.NB_BILLING !== 'revenuecat-sandbox' || env.NB_STAGE !== 'global')) {
+    throw Error('NB_QA_PRO_REQUIRED must be 1 and requires the global RevenueCat sandbox')
+  }
   if (env.NB_BILLING !== undefined || Object.keys(env).some(k=>k.startsWith('REVENUECAT_'))) {
     if (env.NB_BILLING!=='revenuecat-sandbox' || env.NB_STAGE!=='global' ||
         env.APPLE_PRODUCT_ID!==undefined || Object.keys(env).some(k=>k.startsWith('APPLE_STORE_'))) {
@@ -66,5 +71,5 @@ export function serviceConfig(env) {
   }
   const ssl = {rejectUnauthorized:true}
   if (env.PG_CA_BASE64 !== undefined) ssl.ca = databaseCA(env.PG_CA_BASE64)
-  return {stage, ssl, privateALB, productID:env.APPLE_PRODUCT_ID || undefined}
+  return {stage, ssl, privateALB, productID:env.APPLE_PRODUCT_ID || undefined, ...(proRequired && {proRequired})}
 }

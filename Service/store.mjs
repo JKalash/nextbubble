@@ -125,6 +125,8 @@ export function store(pool, master, limits) {
   const pilot = limits.privatePilot === true && limits.salesEnabled === false
   const billing = limits.revenueCat
   if (billing && (limits.salesEnabled !== false || limits.privatePilot)) throw Error('Conflicting billing modes')
+  const proRequired = limits.proRequired === true
+  if (proRequired && !billing) throw Error('Pro-only QA requires RevenueCat sandbox billing')
   const pilotColumn = pilot
     ? '(SELECT expires_at FROM pilot_access WHERE profile=$2 AND expires_at>statement_timestamp()) AS tester_until,'
     : ''
@@ -150,7 +152,15 @@ export function store(pool, master, limits) {
     const paid = billing ? Boolean(verified.revenueCat)
       : limits.salesEnabled === true && user.paid_until > now && user.checked_at > now-86400000
     const testerUntil = counts.tester_until ?? undefined
-    const cap = paid || testerUntil ? limits.plus : limits.free
+    // A missing grant is not an exhausted daily allowance. Resolve stale
+    // grants before rejecting a request, without spending a request ID or budget.
+    const locked = proRequired && !paid
+    if (locked && requested) {
+      if (!verified.billingVerificationPending) throw new Failure(403,'pro_required')
+      if (canRefresh) return null
+      throw new Failure(503,'allowance_unverified')
+    }
+    const cap = locked ? {reply:0,guidance:0,translation:0} : paid || testerUntil ? limits.plus : limits.free
     const remaining = Object.fromEntries(Object.keys(cap).map(k=>[k,Math.max(0,cap[k]-counts[k])]))
     // Count only slots that a refund could actually restore at the current
     // cap. After a downgrade, settled usage alone may exhaust the free tier.
@@ -169,7 +179,7 @@ export function store(pool, master, limits) {
     // The device profile survives repeat sign-ins but ends at deletion.
     // Only the purchase token may link a new account to an old transaction.
     return {observed:counts.observed,accountID:user.incarnation,appAccountToken:limits.salesEnabled === true ? user.id : undefined,
-      ...verified, ...(pilot ? {pilotEligible:true, testerUntil} : {}),
+      ...verified, ...(proRequired && {proRequired}), ...(pilot ? {pilotEligible:true, testerUntil} : {}),
       paid,remaining,held,cap,burst:counts.burst,expires:user.expires,
       reset:new Date((Math.floor(now/86400000)+1)*86400000)}
   }
