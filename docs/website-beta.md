@@ -14,7 +14,7 @@ The **Website Beta** external group has been created:
 - Group: `7cca4c06-6651-45c8-aae4-1b82b767cd8c`
 - [Manage group](https://appstoreconnect.apple.com/apps/6846670555/testflight/groups/7cca4c06-6651-45c8-aae4-1b82b767cd8c)
 
-Add the validated hosted build, complete Beta App Review, then enable a public link with an initial limit of 20 and iPhone/iOS 17+ criteria. Run `python3 scripts/website-beta.py "$TESTFLIGHT_LINK"` and deploy `build/website-beta.zip` to Cloudflare. Explain that TestFlight is needed and the pilot includes limited AI access with no OpenAI setup. Do not invent a link or enable enrollment before there is an approved hosted build.
+The public link is configured for 20 testers on supported iPhones. Apple declines new testers while the group has no compatible build. Add the validated hosted build, complete Beta App Review and test the public link from Manage group on an eligible iPhone. Run `python3 scripts/website-beta.py "$TESTFLIGHT_LINK"` and deploy `build/website-beta.zip` to Cloudflare. Explain that TestFlight is needed and the pilot includes limited AI access with no OpenAI setup. Do not invent a link or enable enrollment before there is an approved hosted build.
 
 Future approved hosted builds go into this same group with automatic tester notifications. Existing testers get updates without reapplying. Review build expiry and operational alerts as part of releases. Apple review remains a platform requirement.
 
@@ -35,9 +35,9 @@ The archive uses an exact committed source snapshot, so other contributors' unco
 
 ## Current state
 
-- The public page offers TestFlight installation while enrollment is closed. Package this state with `python3 scripts/website-beta.py --pending` and upload `build/website-pending.zip`.
+- The public page opens a prefilled email request while enrollment is closed. Requests require a reply when the link opens. Package this state with `python3 scripts/website-beta.py --pending` and upload `build/website-pending.zip`.
 - Website Beta exists with no builds/testers.
-- Render serves https://nextbubble-api.onrender.com using Neon PostgreSQL. At initial provisioning the launcher verified the restricted database role. It serves /health with 200 and all other routes with 503 until keys are configured. Add all three provider variables together and verify /ready after deployment.
+- Render serves https://nextbubble-api.onrender.com using Neon PostgreSQL. At initial provisioning the launcher verified the restricted database role. It serves /health with 200 and all other routes with 503 until keys are configured. The Apple sign-in variables are staged. Supply OPENAI_API_KEY before redeploying, then verify /ready and exercise sign-in on an iPhone.
 - The Render service and Neon project are on free plans. No paid resources have been created.
 - Public beta deployment preparation is in `Deployment/public-beta.md`.
 
