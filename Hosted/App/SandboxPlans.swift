@@ -14,6 +14,9 @@ struct SandboxPlans: View {
     var restoreOnEntry = false
     var onDecline: (() -> Void)? = nil
     var onPurchased: ((RevenueCatSandbox.Offer) -> Void)? = nil
+    // A purchase seen by billing/connect takes precedence over the free
+    // account snapshot. Only an authoritative billing refresh can clear it.
+    @State private var purchaseDetected = false
     @State private var entered = false
     @State private var unavailable = false
     @State private var cancelled = false
@@ -43,7 +46,7 @@ struct SandboxPlans: View {
 
     private var copy: PlansCopy { PlansCopy(locale: locale) }
     private var canShowOffer: Bool {
-        checkout == .ready && !stale && !current.account.paid && current.account.billingVerificationPending != true
+        !purchaseDetected && checkout == .ready && !stale && !current.account.paid && current.account.billingVerificationPending != true
     }
 
     var body: some View {
@@ -101,7 +104,7 @@ struct SandboxPlans: View {
         .onChange(of: phase) { _, value in
             guard value == .active, !busy else { return }
             if introduction && !entered { resumeCheckout() }
-            else if checkout != .ready { check() }
+            else if purchaseDetected || checkout != .ready { check() }
             else { perform { session = try await StoreAccess.refresh(current) } }
         }
         .onChange(of: manage) { wasPresented, presented in
@@ -148,7 +151,7 @@ struct SandboxPlans: View {
                 if plan.renews == false { Text(accountText("Automatic renewal is off.")) }
             }
             recovery
-            if current.account.requiresPro && !stale && checkout == .ready && current.account.billingVerificationPending != true {
+            if current.account.requiresPro && canShowOffer {
                 Text(accountText("Keep using AI after practice with Pro. You can always type without a subscription."))
                     .font(Quiet.text)
             }
@@ -157,7 +160,7 @@ struct SandboxPlans: View {
             Text(accountText("Purchase updates can continue after sign-out while this app runs. Deleting your account flags this test ID for separate cleanup. RevenueCat’s records may remain."))
                 .font(.footnote)
             if let catalog {
-                if !stale && !current.account.paid && checkout == .ready && current.account.billingVerificationPending != true {
+                if canShowOffer {
                     if offers.isEmpty {
                         Button(accountText("Try Pro")) { load(catalog) }
                         .buttonStyle(FirstButton(height: 52, size: 16))
@@ -333,24 +336,27 @@ struct SandboxPlans: View {
 
     private func check(declined: Bool = false) {
         resumePending = false
-        perform {
-            offers = []
-            unavailable = false
-            let updated = try await Self.refresh(current)
-            session = updated
-            checkout = try RevenueCatSandbox.Checkout.afterRefresh(updated, declined:declined)
-            if updated.account.paid {
-                noticeIsSuccess = true
-                notice = accountText("Access verified.")
-            } else if updated.account.billingVerificationPending == true {
-                // The unverified banner is authoritative. A failed check
-                // cannot establish inactivity or imply an approval reminder.
-                notice = nil
-            } else if checkout == .ready {
-                notice = accountText("No active purchase found.")
-            } else {
-                notice = accountText("No active subscription yet. We’ll keep the reminder.")
-            }
+        perform { try await reconcilePurchase(declined: declined) }
+    }
+
+    private func reconcilePurchase(declined: Bool = false) async throws {
+        offers = []
+        unavailable = false
+        let updated = try await Self.refresh(current)
+        session = updated
+        purchaseDetected = updated.account.billingVerificationPending == true
+        checkout = try RevenueCatSandbox.Checkout.afterRefresh(updated, declined:declined)
+        if updated.account.paid {
+            noticeIsSuccess = true
+            notice = accountText("Access verified.")
+        } else if updated.account.billingVerificationPending == true {
+            // The unverified banner is authoritative. A failed check
+            // cannot establish inactivity or imply an approval reminder.
+            notice = nil
+        } else if checkout == .ready {
+            notice = accountText("No active purchase found.")
+        } else {
+            notice = accountText("No active subscription yet. We’ll keep the reminder.")
         }
     }
 
@@ -383,7 +389,14 @@ struct SandboxPlans: View {
         noticeIsSuccess = false
         Task { @MainActor in
             defer { busy = false }
-            do { try await action() }
+            do {
+                do { try await action() }
+                catch RevenueCatSandbox.Issue.existingPurchase {
+                    purchaseDetected = true
+                    // Never start StoreKit, restore or replay the intent here.
+                    try await reconcilePurchase()
+                }
+            }
             catch {
                 guard session?.token == current.token else { return }
                 session = LiveSession.current()

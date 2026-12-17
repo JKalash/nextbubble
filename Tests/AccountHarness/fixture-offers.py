@@ -8,8 +8,14 @@ assert not (root / ".git").exists()
 source = root / "Hosted/App/RevenueCatSandbox.swift"
 body = source.read_text()
 for method, response in (
-    ("load", "return fixtureOffers(session)"),
-    ("purchase", "return nil"),
+    ("load", """if let state = ProcessInfo.processInfo.environment["FIXTURE_OTHER_DEVICE"], state != "late" {
+            throw Issue.existingPurchase
+        }
+        return fixtureOffers(session)"""),
+    ("purchase", """if ProcessInfo.processInfo.environment["FIXTURE_OTHER_DEVICE"] == "late" {
+            throw Issue.existingPurchase
+        }
+        return nil"""),
     ("restore", "throw Issue.unavailable"),
 ):
     start = body.index("    func " + method + "(")

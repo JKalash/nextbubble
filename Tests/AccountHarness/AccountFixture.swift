@@ -188,6 +188,7 @@ final class AccountFixture: URLProtocol {
     static let host = ProcessInfo.processInfo.environment["ACCOUNT_FIXTURE_HOST"] ?? ""
     private static let token = "test-token"
     private static var reads = 0
+    private static var billingChecks = 0
     private static var deletionAttempts = 0
     private static var interruptGroup = true
     private static var slowChallengeStarted = false
@@ -382,6 +383,11 @@ final class AccountFixture: URLProtocol {
             send(["token": Self.token, "account": Self.account(3)])
         case ("POST", "/v1/billing/refresh") where authorized && Self.host.hasPrefix("sandboxui-"):
             Self.reads += 1
+            Self.billingChecks += 1
+            if ProcessInfo.processInfo.environment["FIXTURE_OTHER_DEVICE"] == "retry", Self.billingChecks == 1 {
+                send(["error":"unavailable"], status:503)
+                return
+            }
             var result = Self.account(3)
             if ProcessInfo.processInfo.environment["FIXTURE_CANCEL_RENEWAL"] == "1",
                var plan = result["revenueCat"] as? [String:Any] {
@@ -521,7 +527,8 @@ final class AccountFixture: URLProtocol {
                 account["cap"] = ["reply":0, "guidance":0, "translation":0]
                 account["remaining"] = account["cap"]
             }
-            if ProcessInfo.processInfo.environment["FIXTURE_ACTIVE_TRIAL"] == "1" {
+            if ProcessInfo.processInfo.environment["FIXTURE_ACTIVE_TRIAL"] == "1" ||
+                (ProcessInfo.processInfo.environment["FIXTURE_OTHER_DEVICE"] != nil && billingChecks > 0) {
                 account["paid"] = true
                 account["cap"] = account["plus"]
                 account["remaining"] = account["plus"]

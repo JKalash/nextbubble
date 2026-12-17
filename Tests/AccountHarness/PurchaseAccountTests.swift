@@ -239,6 +239,32 @@ import XCTest
         verifyLearningOnRelaunch("authored")
     }
 
+    func testExistingPurchaseReconcilesWithoutAnotherCheckout() {
+        app.launchEnvironment["FIXTURE_OTHER_DEVICE"] = "active"
+        startPractice()
+        XCTAssertTrue(app.switches["plans.learn"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["subscription.offer.buy"].exists)
+    }
+
+    func testPurchaseOnAnotherDeviceWhileOfferIsOpen() {
+        app.launchEnvironment["FIXTURE_OTHER_DEVICE"] = "late"
+        startPractice()
+        tap("subscription.offer.buy")
+        XCTAssertTrue(app.switches["plans.learn"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["subscription.offer.buy"].exists)
+    }
+
+    func testExistingPurchaseKeepsOffersHiddenUntilRetry() {
+        app.launchEnvironment["FIXTURE_OTHER_DEVICE"] = "retry"
+        startPractice()
+        let retry = app.buttons["Check purchase status"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["See Pro plans"].exists)
+        XCTAssertFalse(app.buttons["subscription.offer.buy"].exists)
+        retry.tap()
+        XCTAssertTrue(app.switches["plans.learn"].firstMatch.waitForExistence(timeout: 8))
+    }
+
     func testLearningIsOptionalAndPresetIsExcluded() {
         startPractice(active: true)
         let learning = app.switches["plans.learn"].firstMatch
