@@ -382,7 +382,13 @@ final class AccountFixture: URLProtocol {
             send(["token": Self.token, "account": Self.account(3)])
         case ("POST", "/v1/billing/refresh") where authorized && Self.host.hasPrefix("sandboxui-"):
             Self.reads += 1
-            send(Self.account(3))
+            var result = Self.account(3)
+            if ProcessInfo.processInfo.environment["FIXTURE_CANCEL_RENEWAL"] == "1",
+               var plan = result["revenueCat"] as? [String:Any] {
+                plan["renews"] = false
+                result["revenueCat"] = plan
+            }
+            send(result)
         case ("GET", "/v1/account") where authorized:
             if Self.host.hasPrefix("group-"), LiveSession.current()?.consent == false, try! ChatCaptureInbox.latest() == nil {
                 var prefs = try! Vault.load()

@@ -180,6 +180,18 @@ import XCTest
         XCTAssertTrue(label("Try the keyboard.").waitForExistence(timeout: 6))
     }
 
+    func testManageTrialRefreshesRenewalDuringSetup() {
+        app.launchEnvironment["FIXTURE_CANCEL_RENEWAL"] = "1"
+        startPractice(active: true)
+        XCTAssertTrue(label("Trial ends").waitForExistence(timeout: 8))
+        tap("Manage subscription")
+        XCTAssertTrue(label("Ends ").waitForExistence(timeout: 5))
+        XCTAssertFalse(label("Trial ends").exists)
+        tap("Next: add the keyboard")
+        XCTAssertTrue(label("Add the keyboard.").waitForExistence(timeout: 5))
+        XCTAssertTrue(label("Ends ").exists)
+    }
+
     func testDecliningLearningDoesNotStorePractice() {
         writePracticeReply()
         XCTAssertTrue(label("igual luego").waitForExistence(timeout: 8))

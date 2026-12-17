@@ -25,6 +25,7 @@ struct SandboxPlans: View {
     @State private var noticeIsSuccess = false
     @State private var checkout: RevenueCatSandbox.Checkout?
     @State private var resumePending = true
+    @State private var managementPending = false
     @State private var confirmDecline = false
     @Environment(\.scenePhase) private var phase
 
@@ -104,7 +105,9 @@ struct SandboxPlans: View {
             else { perform { session = try await StoreAccess.refresh(current) } }
         }
         .onChange(of: manage) { wasPresented, presented in
-            if wasPresented && !presented && !busy { check() }
+            guard wasPresented && !presented else { return }
+            if busy { managementPending = true }
+            else { check() }
         }
     }
 
@@ -194,7 +197,7 @@ struct SandboxPlans: View {
         perform {
             offers = []
             unavailable = false
-            session = try await RevenueCatSandbox.shared.restore(for:current, catalog:catalog, refresh:refresh)
+            session = try await RevenueCatSandbox.shared.restore(for:current, catalog:catalog, refresh:Self.refresh)
             noticeIsSuccess = true
             notice = accountText("Access restored.")
         }
@@ -294,9 +297,9 @@ struct SandboxPlans: View {
 
     }
 
-    private func refresh(_ expected: LiveSession) async throws -> LiveSession {
+    static func refresh(_ expected: LiveSession) async throws -> LiveSession {
         let active = try StoreAccess.current(expected)
-        guard active.pendingDeletion != true else { throw RevenueCatSandbox.Issue.accountChanged }
+        guard active.pendingDeletion != true, active.account.billingCustomerID != nil else { throw RevenueCatSandbox.Issue.accountChanged }
         let account: LiveAccount = try await LiveService.call("billing/refresh",data:[:],token:active.token)
         guard account.billingCustomerID == active.account.billingCustomerID,
               (account.revenueCat != nil) == account.paid, !account.needsPlanRefresh(),
@@ -306,6 +309,11 @@ struct SandboxPlans: View {
 
     private func resumeCheckout() {
         guard !busy, let active = try? StoreAccess.current(current) else { return }
+        if managementPending {
+            managementPending = false
+            check()
+            return
+        }
         do {
             checkout = try RevenueCatSandbox.Checkout.afterRefresh(active)
             guard phase == .active else { return }
@@ -328,7 +336,7 @@ struct SandboxPlans: View {
         perform {
             offers = []
             unavailable = false
-            let updated = try await refresh(current)
+            let updated = try await Self.refresh(current)
             session = updated
             checkout = try RevenueCatSandbox.Checkout.afterRefresh(updated, declined:declined)
             if updated.account.paid {
@@ -351,7 +359,7 @@ struct SandboxPlans: View {
             confirming = true
             cancelled = false
             defer { confirming = false }
-            if let result = try await RevenueCatSandbox.shared.purchase(offer, for:current, refresh:refresh) {
+            if let result = try await RevenueCatSandbox.shared.purchase(offer, for:current, refresh:Self.refresh) {
                 offers = []
                 onPurchased?(offer)
                 session = result

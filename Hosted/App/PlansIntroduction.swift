@@ -50,6 +50,8 @@ struct PlansIntroduction: View {
     @State private var explainRestore = false
     @State private var busy = false
     @State private var manage = false
+    private enum Management { case checking, retry, inactive }
+    @State private var managementState: Management?
     @State private var successOffer: RevenueCatSandbox.Offer?
     @State private var checks = SetupDetection.current()
     @State private var opened: Date?
@@ -88,6 +90,7 @@ struct PlansIntroduction: View {
         busy = false
         checked = false
         restore = false
+        managementState = nil
         manage = false
         explainRestore = false
         session = LiveSession.current()
@@ -111,6 +114,7 @@ struct PlansIntroduction: View {
         issue = nil
         checkoutID = UUID()
         busy = false
+        managementState = nil
         fromWelcome = stage == .welcome
         restore = restoring
         checked = false
@@ -147,6 +151,9 @@ struct PlansIntroduction: View {
         .font(Quiet.text).foregroundStyle(Quiet.ink).background(Quiet.paper.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .manageSubscriptionsSheet(isPresented: $manage)
+        .onChange(of: manage) { wasOpen, open in
+            if wasOpen && !open { refreshAfterManagement() }
+        }
         .task(id: phase) {
             guard phase == .active else { return }
             while !Task.isCancelled {
@@ -204,7 +211,15 @@ struct PlansIntroduction: View {
 
     @ViewBuilder private var plans: some View {
         if let current = session, current.pendingDeletion != true {
-            if !checked {
+            if managementState != nil {
+                VStack(spacing: 20) {
+                    managementStatus
+                    Button(t("Set up the keyboard", "Configurar teclado", "Tastatur einrichten",
+                             "Configurer le clavier", "Configura tastiera", "Configurar o teclado")) {
+                        stage = .keyboard
+                    }.buttonStyle(FirstButton())
+                }.padding(24)
+            } else if !checked {
                 ProgressView().task { await refresh(current) }
             } else if current.account.paid && !current.account.needsPlanRefresh() {
                 success(current.account)
@@ -346,8 +361,47 @@ struct PlansIntroduction: View {
         HStack { Text(title); Spacer(); Text(value.formatted()).bold().foregroundStyle(Quiet.deep) }
     }
 
+    // The paid success and setup screens have no mounted SandboxPlans.
+    // Reverify explicitly. A cached Account read can predate cancellation.
+    private func refreshAfterManagement() {
+        guard stage == .plans || stage == .keyboard || stage == .verify,
+              let expected = session, let owner = checks.owner, owner.hasLogin,
+              owner == (try? Vault.captureContext()) else { return }
+        let id = checkoutID
+        managementState = .checking
+        successOffer = nil
+        Task { @MainActor in
+            let updated = try? await SandboxPlans.refresh(expected)
+            guard id == checkoutID, session?.token == expected.token,
+                  owner == (try? Vault.captureContext()) else { return }
+            guard let updated, updated.account.billingVerificationPending != true else {
+                managementState = .retry
+                return
+            }
+            session = updated
+            managementState = updated.account.paid ? nil : .inactive
+        }
+    }
+
+    @ViewBuilder private var managementStatus: some View {
+        switch managementState {
+        case .checking: ProgressView(accountText("Check purchase status"))
+        case .retry: Button(accountText("Check purchase status"), action: refreshAfterManagement)
+        case .inactive: Text(accountText("No active purchase found."))
+        case nil: EmptyView()
+        }
+    }
+
     private var management: some View {
-        Button(accountText("Manage subscription")) { manage = true }
+        Button(accountText("Manage subscription")) {
+            #if ONBOARDING_TESTS && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["FIXTURE_CANCEL_RENEWAL"] == "1" {
+                refreshAfterManagement()
+                return
+            }
+            #endif
+            manage = true
+        }
             .font(Quiet.label).frame(maxWidth: .infinity, minHeight: 44)
     }
 
@@ -416,7 +470,8 @@ struct PlansIntroduction: View {
                         SwitchExample(label: "Allow Full Access", delay: 0.4)
                     }
                 }
-                if let account = session?.account, let plan = account.revenueCat, !account.needsPlanRefresh() {
+                if managementState != nil { managementStatus }
+                else if let account = session?.account, let plan = account.revenueCat, !account.needsPlanRefresh() {
                     VStack(alignment: .leading) { Text(terms(plan)); management }
                         .padding(14).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
                 }
