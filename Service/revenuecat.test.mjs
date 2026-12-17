@@ -205,6 +205,39 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     assert.equal((await db.status(token)).revenueCat.period,'grace')
     assert.equal((await db.status(token)).billingVerificationPending,undefined)
   })
+  await t.test('Account keeps the original deadline during a stalled check and applies a late refund',async()=>{
+    const session=await login('slow-account')
+    const {incarnation}=await db.account(session)
+    const stall=Promise.withResolvers(), started=Promise.withResolvers()
+    let checks=0
+    const billing=sandboxBilling(pool,config,async(id,signal,priority)=>{
+      if (priority==='interactive') return {...grant,subscriptionID:'slow-account'}
+      checks++
+      started.resolve(priority)
+      return stall.promise
+    })
+    await billing.refresh(incarnation,true)
+    await pool.query(`UPDATE rc_access SET checked_at=now()-interval '3 minutes',
+      attempted_at=now()-interval '3 minutes' WHERE profile=$1`,[incarnation])
+    const deadline=(await db.status(session)).revenueCat.verifiedUntil.toISOString()
+    const server=api({db:store(pool,master,{...limits,revenueCat:billing}),identity,plus,revenueCat:billing})
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    try {
+      const response=await fetch('http://127.0.0.1:'+server.address().port+'/v1/account',{
+        headers:{authorization:'Bearer '+session},signal:AbortSignal.timeout(2000)})
+      const report=await response.json()
+      assert.equal(report.paid,true)
+      assert.equal(report.revenueCat.verifiedUntil,deadline)
+      assert.equal(await Promise.race([started.promise,delay(1500,'timeout',{ref:false})]),'background')
+      assert.equal((await second('account',session)).revenueCat.verifiedUntil,deadline)
+      assert.equal(checks,1)
+    } finally {
+      stall.resolve(null)
+      await server.shutdown()
+    }
+    assert.equal((await db.status(session)).paid,false)
+  })
   await t.test('a valid grant delivers a reply before a stalled recheck and drains the late refund',async()=>{
     const stall=Promise.withResolvers(), checking=Promise.withResolvers()
     const content=JSON.stringify({read:'Invitation',next_move:'Decide',

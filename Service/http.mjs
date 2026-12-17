@@ -266,9 +266,17 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       return json(res,await status(token))
     }
     if (revenueCat && path==='GET /v1/account') {
-      // Keep free help available during an outage. A failed refresh never
-      // extends the previous subscription or its verification deadline.
+      // A current grant already carries its original verification deadline.
+      // Let Account load while a discretionary check runs, as for /assist.
+      // Free accounts without a pending purchase need no provider work.
+      const current = await status(token)
+      if (!current.billingVerificationPending) {
+        if (current.paid) trackBilling(revenueCat.refresh(user.incarnation))
+        return json(res,current)
+      }
+      // Never show a stale grant while waiting for renewal or verification.
       await revenueCat.refresh(user.incarnation).catch(()=>count('subscription_refresh_failed'))
+      return json(res,await status(token))
     }
     await recheckPurchase(user)
     if (path === 'GET /v1/account') return json(res,await status(token))
