@@ -38,14 +38,41 @@ jobs:
         run: |
           brew install xcodegen webp
           bash scripts/refresh-gallery.sh
-      - name: Serve the gallery at both legacy screenshot URLs
-        run: cp showcase/screens.html showcase/index.html
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-gallery
+          path: showcase/
+          retention-days: 7
+
+  redirects:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Forward legacy links to the product site
+        run: |
+          mkdir redirects
+          for page in index screens; do
+            target=https://nextbubble.app/
+            if [ "$page" = screens ]; then target=https://nextbubble.app/screens; fi
+            cat > "redirects/$page.html" <<EOF
+          <!doctype html>
+          <html lang="en"><meta charset="utf-8"><title>NextBubble</title>
+          <link rel="canonical" href="$target">
+          <script>
+            const hash = location.hash;
+            const gallery = hash && hash !== '#join' && hash !== '#privacy';
+            location.replace((gallery ? 'https://nextbubble.app/screens' : '$target') + hash);
+          </script>
+          <meta http-equiv="refresh" content="0;url=$target">
+          <a href="$target">Continue to NextBubble</a></html>
+          EOF
+          done
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
-          path: showcase
+          path: redirects
 
   publish:
-    needs: build
+    needs: redirects
     runs-on: ubuntu-latest
     permissions:
       pages: write
