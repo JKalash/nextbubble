@@ -49,11 +49,12 @@ struct FirstCopy: View {
                 }.padding(.horizontal, 14).padding(.vertical, 12)
             }.defaultScrollAnchor(.bottom)
             if stage > 0 {
-                Text(stage == 1 ? "Message" : reply).foregroundStyle(stage == 1 ? Quiet.muted : Quiet.ink)
+                Text(stage == 1 ? "Message" : reply).font(Quiet.sans(16)).foregroundStyle(stage == 1 ? Quiet.muted : Quiet.ink)
                     .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
-                    .overlay { RoundedRectangle(cornerRadius: 20).stroke(Quiet.line.opacity(0.5)) }
+                    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Quiet.divider) }
                     .padding(.horizontal, 10).padding(.vertical, 8).background(Quiet.paper)
+                    .overlay(alignment: .top) { Quiet.divider.frame(height: 1) }
                 keypad.firstArrival(rise: 60)
             }
         }.background(Quiet.chat)
@@ -72,7 +73,7 @@ struct FirstCopy: View {
                     }.padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 14))
                         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Quiet.teal, lineWidth: 1.5) }
-                }.buttonStyle(.plain).accessibilityIdentifier("paste.insert").firstArrival(1.4)
+                }.buttonStyle(.plain).accessibilityIdentifier("paste.insert").modifier(Pulse()).firstArrival(1.4)
             } else {
                 HStack(spacing: 10) {
                     Text("In the box. Nothing sent.").font(Quiet.sans(13)).foregroundStyle(Quiet.muted)

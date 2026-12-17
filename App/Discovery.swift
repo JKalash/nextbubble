@@ -35,7 +35,7 @@ private extension View {
         self.frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 10).padding(.horizontal, 15)
             .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Quiet.pair(0xECE5D9, 0x302D35)))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Quiet.divider))
     }
 }
 
@@ -307,15 +307,16 @@ struct DiscoveryShare: View {
     }
 }
 
-private struct Pulse: ViewModifier {
+struct Pulse: ViewModifier {
+    var radius: CGFloat = 14
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var radiating = false
 
     func body(content: Content) -> some View {
         content.background {
             if !reduce {
-                RoundedRectangle(cornerRadius: radiating ? 22 : 14)
-                    .fill(Quiet.teal.opacity(radiating ? 0 : 0.32))
+                RoundedRectangle(cornerRadius: radiating ? radius + 8 : radius)
+                    .fill(Quiet.ring.opacity(radiating ? 0 : 1))
                     .padding(radiating ? -8 : 0)
                     .onAppear {
                         withAnimation(.easeOut(duration: 1.08).delay(0.72).repeatForever(autoreverses: false)) {

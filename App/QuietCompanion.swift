@@ -34,6 +34,13 @@ enum Quiet {
     static let card = pair(0xFFFFFF, 0x222026)
     static let ink = pair(0x1C1B20, 0xF2EEE7)
     static let muted = pair(0x55515C, 0xB8B2BD)
+    static let divider = pair(0xECE5D9, 0x302D35)
+    static let onTeal = pair(0xFFFFFF, 0x0B2A22)
+    static let ring = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 95/255, green: 195/255, blue: 168/255, alpha: 0.4)
+            : UIColor(red: 13/255, green: 107/255, blue: 88/255, alpha: 0.32)
+    })
     static let line = pair(0xCFC8BC, 0x56525C)
     static let bubble = pair(0xEFEAE2, 0x2E2B33)
     static let chat = pair(0xFAFAFA, 0x0C0C0E)

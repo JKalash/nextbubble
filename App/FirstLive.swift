@@ -12,7 +12,7 @@ struct FirstContact: View {
             Spacer()
         }.padding(.horizontal, 18).padding(.bottom, 10).padding(.top, lucia ? 10 : 0)
             .background(Quiet.paper).overlay(alignment: .bottom) {
-                Quiet.pair(0xECE5D9, 0x302D35).frame(height: 1)
+                Quiet.divider.frame(height: 1)
             }
     }
 }
@@ -22,7 +22,7 @@ struct FirstBubble: View {
     var mine = false
     var body: some View {
         Text(verbatim: text).font(Quiet.sans(16)).lineSpacing(2)
-            .foregroundStyle(mine ? Quiet.pair(0xFFFFFF, 0x0B2A22) : Quiet.ink)
+            .foregroundStyle(mine ? Quiet.onTeal : Quiet.ink)
             .padding(.horizontal, 13).padding(.vertical, 9)
             .background(mine ? Quiet.teal : Quiet.bubble, in: UnevenRoundedRectangle(
                 topLeadingRadius: 18, bottomLeadingRadius: mine ? 18 : 4,
@@ -143,21 +143,27 @@ struct FirstLive: View {
 
     private var composer: some View {
         HStack(spacing: 8) {
-            TextField("Message", text: $draft, axis: .vertical)
+            TextField("Message", text: $draft, prompt: Text("Message").foregroundStyle(Quiet.muted), axis: .vertical)
+                .font(Quiet.sans(16))
                 .lineLimit(1...3).focused($focused)
                 .accessibilityIdentifier("live.field")
                 .background(SetupKeyboardAccess())
                 .padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay { RoundedRectangle(cornerRadius: 20).stroke(activated ? Quiet.line.opacity(0.4) : Quiet.teal.opacity(0.32), lineWidth: activated ? 1 : 3) }
+                .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Quiet.divider) }
+                .background {
+                    if !activated { RoundedRectangle(cornerRadius: 23).fill(Quiet.ring).padding(-3) }
+                }
                 .disabled(needsPermission)
             if allowed && draft.hasVisibleText {
                 Button { sent = draft; focused = false } label: {
                     Image(systemName: "arrow.up").font(.system(size: 20, weight: .semibold))
-                        .frame(width: 44, height: 44).foregroundStyle(Quiet.paper).background(Quiet.teal, in: Circle())
+                        .frame(width: 44, height: 44).foregroundStyle(Quiet.onTeal).background(Quiet.teal, in: Circle())
+                        .modifier(Pulse(radius: 22))
                 }.accessibilityLabel("Send").accessibilityIdentifier("live.send")
             }
         }.padding(.horizontal, 10).padding(.vertical, 8).background(Quiet.paper)
+            .overlay(alignment: .top) { Quiet.divider.frame(height: 1) }
     }
 
     private var strip: some View {
@@ -175,7 +181,7 @@ struct FirstLive: View {
                         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                         .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 14))
                         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Quiet.teal, lineWidth: 1.5) }
-                }.buttonStyle(.plain).accessibilityIdentifier("live.suggestion").firstArrival()
+                }.buttonStyle(.plain).accessibilityIdentifier("live.suggestion").modifier(Pulse()).firstArrival()
             } else {
                 Text(inserted ? "In the box. Nothing sent." : "Ready when you are")
                     .font(Quiet.caption).foregroundStyle(Quiet.muted)
