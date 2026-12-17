@@ -13,6 +13,9 @@ mode.add_argument('link', nargs='?')
 args = parser.parse_args()
 if not args.pending and not re.fullmatch(r'https://testflight[.]apple[.]com/join/[A-Za-z0-9]+', args.link):
     parser.error('Expected an HTTPS invitation from TestFlight')
+notice = site/'privacy.html'
+if not notice.is_file() or notice.is_symlink() or not notice.read_text(encoding='utf-8').strip():
+    parser.error('Include the reviewed beta privacy notice before packaging')
 html = (site/'index.html').read_text()
 old = 'mailto:hello@pinklinkservices.uk?subject=NextBubble%20beta%20invite&body=Please%20email%20me%20the%20NextBubble%20TestFlight%20link%20when%20testing%20opens.'
 copy = 'The free iPhone beta opens soon. Send us an email to request the NextBubble invitation, or come back here when testing opens. You’ll need the invitation to install NextBubble through TestFlight.'
@@ -29,6 +32,5 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
         archive.write(site/name, name)
     for path in sorted((site/'screens').rglob('*.webp')):
         archive.write(path, path.relative_to(site).as_posix())
-    if (site/'privacy.html').is_file():
-        archive.write(site/'privacy.html','privacy.html')
+    archive.write(notice, 'privacy.html')
 print(out)
