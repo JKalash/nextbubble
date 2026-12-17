@@ -25,7 +25,7 @@ import XCTest
         app.openAccountRow()
         tap("Simulate sign-in")
         XCTAssertTrue(app.switches["AI help"].firstMatch.waitForExistence(timeout: 5))
-        app.swipeUp()
+        if !app.buttons["Try Pro"].firstMatch.isHittable { app.swipeUp() }
         tap("Try Pro")
         XCTAssertTrue(app.buttons["plan.month"].waitForExistence(timeout: 6))
     }
@@ -57,6 +57,24 @@ import XCTest
         tap("Not now")
         XCTAssertTrue(app.buttons["Try Pro"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["plan.year"].exists)
+    }
+
+    func testSubscriptionOnlyOfferHasNoFreeQuotaPromise() {
+        app.launchEnvironment["FIXTURE_PRO_REQUIRED"] = "1"
+        showOffers("eligible")
+        verifyPlan("plan.year", price: "39,99 € every 1 year", trial: true)
+        XCTAssertTrue(label("Keep using AI after practice").exists)
+        XCTAssertFalse(label("Every feature stays on Free").exists)
+        XCTAssertFalse(app.staticTexts["Free"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(
+            format: "label == %@", "Language previews, Pro 300")).firstMatch.exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "NextBubbleTrialOnly"
+        shot.lifetime = .keepAlways
+        add(shot)
+        tap("Not now")
+        XCTAssertTrue(app.buttons["Try Pro"].waitForExistence(timeout: 4))
+        XCTAssertFalse(label("Free limits apply").exists)
     }
 
     func testReturningCustomerSeesFullAnnualPrice() {

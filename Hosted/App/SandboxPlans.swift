@@ -46,7 +46,8 @@ struct SandboxPlans: View {
             }
             if !current.account.paid, checkout == .approval || checkout == .verifying {
                 Text(checkout == .approval ? accountText("Waiting for Apple approval") : accountText("Checking a previous purchase")).bold()
-                Text(accountText("If Apple approved the purchase, check its status or restore it. You can keep using free replies while you wait."))
+                Text(current.account.requiresPro ? accountText("You can keep typing while you wait.") :
+                     accountText("If Apple approved the purchase, check its status or restore it. You can keep using free replies while you wait."))
                 Button(accountText("Apple declined or cancelled the request")) { confirmDecline = true }
                     .confirmationDialog(accountText("Did Apple confirm the request was declined or cancelled?"),
                                         isPresented:$confirmDecline, titleVisibility:.visible) {
@@ -56,7 +57,12 @@ struct SandboxPlans: View {
                         Text(accountText("This only clears the reminder after a fresh check. It won’t cancel an Apple purchase."))
                     }
             } else if current.account.billingVerificationPending == true {
-                Text(accountText("We couldn’t verify your subscription. Free limits apply for now. Check purchase status before buying again."))
+                Text(current.account.requiresPro ? accountText("Check your subscription before trying again.") :
+                     accountText("We couldn’t verify your subscription. Free limits apply for now. Check purchase status before buying again."))
+            }
+            if current.account.requiresPro && !stale && checkout == .ready && current.account.billingVerificationPending != true {
+                Text(accountText("Keep using AI after practice with Pro. You can always type without a subscription."))
+                    .font(Quiet.text)
             }
             Text(accountText("RevenueCat links Apple purchases to a random ID for your account to verify access and measure subscription activity. Checking offers or restoring also shares device details, your vendor ID when available, language preferences and storefront. No chat text is included."))
                 .font(.footnote)
@@ -124,19 +130,22 @@ struct SandboxPlans: View {
     private func comparison(_ title: String, _ free: Int, _ pro: Int) -> some View {
         GridRow {
             Text(title)
-            Text(free.formatted())
+            if !current.account.requiresPro { Text(free.formatted()) }
             Text(pro.formatted()).foregroundStyle(Quiet.deep).bold()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(accountText("Free")) \(free), Pro \(pro)")
+        .accessibilityLabel(current.account.requiresPro ? "\(title), Pro \(pro)" :
+                            "\(title), \(accountText("Free")) \(free), Pro \(pro)")
     }
 
     private var planPicker: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: "NextBubble Pro").font(Quiet.headline).foregroundStyle(Quiet.teal)
-            Text(accountText("More room on busy days."))
+            Text(current.account.requiresPro ? accountText("Try NextBubble Pro") : accountText("More room on busy days."))
                 .font(Quiet.sans(30, .semibold, relativeTo: .title)).accessibilityAddTraits(.isHeader)
-            Text(accountText("Every feature stays on Free. Pro raises your daily limits."))
+            Text(current.account.requiresPro ?
+                 accountText("Keep using AI after practice with Pro. You can always type without a subscription.") :
+                 accountText("Every feature stays on Free. Pro raises your daily limits."))
                 .font(Quiet.text).foregroundStyle(Quiet.muted)
             if let daily = offers.first(where: { $0.sku == selectedSKU })?.daily {
                 let free = current.account.cap
@@ -144,7 +153,7 @@ struct SandboxPlans: View {
                     GridRow {
                         Text(accountText("Each day")).gridColumnAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(accountText("Free"))
+                        if !current.account.requiresPro { Text(accountText("Free")) }
                         Text(verbatim: "Pro").foregroundStyle(Quiet.deep)
                     }.font(Quiet.sans(14, .bold))
                     Divider().gridCellUnsizedAxes(.horizontal)

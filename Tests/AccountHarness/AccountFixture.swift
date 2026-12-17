@@ -450,6 +450,11 @@ final class AccountFixture: URLProtocol {
         if host.hasPrefix("sandboxui-") {
             account.removeValue(forKey:"productID")
             account["billingCustomerID"] = "08934567-1234-4567-89ab-cdef12345678"
+            if ProcessInfo.processInfo.environment["FIXTURE_PRO_REQUIRED"] == "1" {
+                account["proRequired"] = true
+                account["cap"] = ["reply":0, "guidance":0, "translation":0]
+                account["remaining"] = account["cap"]
+            }
             if reads == 2 || reads == 3 {
                 account["paid"] = true
                 account["cap"] = account["plus"]

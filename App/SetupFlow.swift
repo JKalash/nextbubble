@@ -706,7 +706,9 @@ struct SetupFlow: View {
                 bullet("This build sends your requests directly to OpenAI.")
                 #endif
                 bullet("Saved chats and your wording live on this iPhone. A request can include the context you choose and relevant examples of how you write.")
-                #if NEXTBUBBLE_HOSTED
+                #if NEXTBUBBLE_REVENUECAT
+                bullet("Sign in to check your plan.", color: Tour.gold)
+                #elseif NEXTBUBBLE_HOSTED
                 bullet("Free every day: \(allowance). Delete your account any time.", color: Tour.gold)
                 #endif
             }.padding(18).tourCard()

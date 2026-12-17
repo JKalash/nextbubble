@@ -92,7 +92,11 @@ struct QuietHome<Capture: View, Balance: View>: View {
         if !checks.added { return ("Add the keyboard.", "Open Settings", nil) }
         if !checks.access { return ("Full Access is off, so it can only type.", "Open Settings", nil) }
         #if NEXTBUBBLE_HOSTED
+        #if NEXTBUBBLE_REVENUECAT
+        if !checks.signedIn { return ("Sign in to check your plan.", "Sign in", .account) }
+        #else
         if !checks.signedIn { return ("Sign in to keep your daily AI help.", "Sign in", .account) }
+        #endif
         #else
         if !checks.live { return ("Connect live help.", "AI connection", .connection) }
         #endif
@@ -274,7 +278,7 @@ struct ProInvitation: View {
     }
 
     static func eligible(_ account: LiveAccount, practiced: Bool, now: Date) -> Bool {
-        guard !account.paid, account.billingCustomerID != nil, account.billingVerificationPending != true,
+        guard !account.requiresPro, !account.paid, account.billingCustomerID != nil, account.billingVerificationPending != true,
               account.revenueCat == nil, account.pilotEligible != true, account.testerUntil == nil,
               account.expires > now, account.reset > now, let held = account.held,
               held.reply == 0, held.translation == 0, held.guidance == 0,

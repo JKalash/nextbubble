@@ -20,7 +20,11 @@ struct FirstSignIn: View {
         #if NEXTBUBBLE_HOSTED
         if checks.pendingDeletion { return "Check your account before continuing." }
         if checks.signedIn { return "You’re signed in." }
+        #if NEXTBUBBLE_REVENUECAT
+        return LiveService.ready ? "Sign in to check your plan." : "You can keep practising offline."
+        #else
         return LiveService.ready ? "Sign in to keep your free daily AI help." : "You can keep practising offline."
+        #endif
         #else
         return checks.live ? "Live help is ready." : "You can keep practising offline."
         #endif
