@@ -2,6 +2,14 @@
 
 Local development only. Sales remain disabled. The [offer proposal](subscriptions.md) is a hypothesis. The companion controls are temporary for testing. Claude Design owns the visual exploration.
 
+## Optional subscription-only rehearsal
+
+In an isolated QA deployment only, `NB_QA_PRO_REQUIRED=1` requires `NB_BILLING=revenuecat-sandbox` and `NB_STAGE=global`. Unset it for the ordinary free allowance. Keep all replicas consistent. Use a separate QA database and app session for each comparison. A previously cached account needs a refresh to see a changed policy.
+
+An account snapshot includes `proRequired: true` in this mode. An inactive account gets zero caps and no daily reset promise. An unverified purchase can be rechecked or restored. A missing grant returns `403 pro_required` and a verification outage returns `503 allowance_unverified` before an AI reservation. Verified trials, grace and paid periods use Pro limits. Subscription cancellation keeps access to the verified period end. The keyboard blocks known inactive and expired requests locally and leaves typing available. After a renewal on another device or a period expiry, reopen Account to refresh the session. The service remains the authority for revocations between device refreshes.
+
+The local simulator checks use invented prices and accounts. This setting does not configure introductory offers in Apple, enable production transactions, activate sponsored practice or change the public beta. No production rollout is approved.
+
 ## First dashboard check
 
 Create a separate **NextBubble QA** project. In [API keys](https://www.revenuecat.com/docs/projects/authentication), create a project secret V2 key with only [Products read](https://www.revenuecat.com/docs/api-v2/product) and [Subscriptions read](https://www.revenuecat.com/docs/api-v2/customer/resources). The permission identifiers are `project_configuration:products:read` and `customer_information:subscriptions:read`. Keep the key in a password manager. Skip developer keys and all write permissions. A public iOS SDK key serves a different purpose.

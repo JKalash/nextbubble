@@ -36,6 +36,8 @@ Personal build **291** from `a735aa449d58` was signed, installed and verified ru
 
 ## Payment priority
 
+The [optional subscription-only sandbox](revenuecat-sandbox.md#optional-subscription-only-rehearsal) is for comparison with daily free access. Keep the pilot free. The first-run offer placement and launch policy are still open.
+
 1. Rehearse the [offer](subscriptions.md) with synthetic eligibility and prices. Verify both plan choices, return from dismissal, restore, pending approval, trial expiry and grace. Block checkout while entitlement status is uncertain.
 2. Check both Apple subscription records in [App Store Connect](https://appstoreconnect.apple.com/apps/6846670555). Resolve the reported missing metadata. Confirm the Apple monthly and annual products are attached to `nextbubble_pro` and the matching packages of `default`. The Test Store entries do not prove this.
 3. Rehearse [sandbox verification](revenuecat-sandbox.md) against private staging, including Apple sign-in, webhook replay, access limits, revocation and account deletion. Validate capacity without simultaneous simulator builds.

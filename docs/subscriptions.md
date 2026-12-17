@@ -6,7 +6,13 @@
 
 Use RevenueCat for offerings, purchasing, restoring and subscription events. Keep the existing server as authority for verified access, quotas and time-limited tester grants. Keep the companion’s SwiftUI offer for the first comparison so real account limits, checkout recovery and service verification remain visible. Apple controls the payment sheet and subscription management. The [Plans design brief](claude-design-paywall.md) describes the next design pass. If a hosted RevenueCat paywall is evaluated later, require the same verified offer, cancellation, restore and delayed-access behavior before replacing this screen.
 
-## How someone gets started
+## Trial-only hypothesis · 17 December
+
+Compare requiring Pro for ongoing AI against a daily free allowance. Give both groups the same practice opportunity and the same verified offer terms. The proposed annual trial is 14 days for eligible users. Monthly starts paid. Returning users can have neither trial nor introductory price. Preserve ordinary typing, setup help, sign-out, deletion and restore even without an entitlement. The [design brief](claude-design-paywall.md) proposes testing the offer after one useful result, before asking for keyboard permissions. The current [QA switch](revenuecat-sandbox.md#optional-subscription-only-rehearsal) tests access and the Account offer only. It does not change the order of onboarding or activate a trial.
+
+Decide using day-60 net proceeds less variable service costs per install. Keep a day-35 paid conversion read and compare setup completion, week-one repeat use, refunds, and support complaints about unintended charges. Include people who leave before checkout in the denominator. A high trial conversion rate among a small self-selected group can disguise lower overall revenue. Use comparable cohorts and storefronts. No text collection, new analytics opt-ins, or pricing changes are part of this rehearsal. Keep the free pilot intact while deciding.
+
+## Daily free allowance comparison
 
 1. Let the person try a fictional chat before installing the keyboard. Explain what live practice shares before the first request. Use the capped sponsored route only when proof and budget are configured. Keep offline practice and skipping available.
 2. Finish keyboard setup and one useful action. Show the sign-in explanation when the person wants ongoing live help. Suggested copy — “Sign in with Apple to use live replies and translations. Your account keeps your daily allowance and purchases in sync. Your saved conversations stay on this iPhone.” Keep the permission to send selected text a separate choice. No subscription for typing.

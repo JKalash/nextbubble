@@ -4,6 +4,8 @@
 
 ## Purchase and free beta separation · 17 December
 
+- [Subscription-only QA](revenuecat-sandbox.md#optional-subscription-only-rehearsal) is off by default. Local PostgreSQL with simulated provider responses passed 29 focused checks. The hosted keyboard passed 34 account checks including local denial before upload and retained login. Two simulator comparisons passed for the subscription-only and daily-free offers, including dismissal. These were synthetic purchases. No decision to remove free access for customers has been made. The payment step before keyboard setup remains a design proposal.
+
 - The hosted pilot has no checkout. Internal export remains the default. Only the free pilot can use `--free-pilot --external-beta`, which produces a local artifact and digest receipt. No automatic upload or distribution. Keep the public link closed until hosted readiness and a dedicated privacy notice are verified.
 - Purchase QA has a one-time, dismissible invitation after a useful result. No purchase contact from the invitation. In Account, checking the offers loads the comparison with the service’s Free and Pro limits, localized Apple prices and verified trial eligibility. Keep the SDK and purchase controls out of the keyboard.
 - All four synthetic purchase UI cases passed using the isolated offers fixture. They exercised annual trial eligibility, monthly switching, dismissal, returning customer cancellation, unknown eligibility, grace and verification recovery. The initial local runner omitted the fixture and failed three offer lookups with a synthetic SDK key. No real Apple product, payment, restore or webhook has been verified.
