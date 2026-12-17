@@ -78,7 +78,7 @@ def inspect(app, signed=None):
             else:
                 require(settings == fixture, "Expected only synthetic QA settings")
             require(all(marker in binary for marker in (b"RevenueCatSandbox", b"api.revenuecat.com",
-                    b"Check sandbox offers", b"Pro daily allowance")), "Missing sandbox adapter or SDK")
+                    b"Check sandbox offers", b"translations or Polish requests per day")), "Missing sandbox adapter or SDK")
             require(b"Use the NextBubble account you purchased with" not in binary,
                     "Unexpected direct StoreKit adapter")
         else:
@@ -86,7 +86,7 @@ def inspect(app, signed=None):
             require(not any("revenuecat" in path.name.lower() for path in bundle.rglob("*")),
                     "RevenueCat resources in an extension")
             require(not any(marker in binary for marker in (b"RevenueCat", b"api.revenuecat.com",
-                    b"StoreKit.framework/StoreKit", b"Check sandbox offers", b"Pro daily allowance", b"appl_synthetic")),
+                    b"StoreKit.framework/StoreKit", b"Check sandbox offers", b"translations or Polish requests per day", b"appl_synthetic")),
                     "Billing code in an extension")
 
     check_privacy(app)
