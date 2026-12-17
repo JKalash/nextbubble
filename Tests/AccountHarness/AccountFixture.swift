@@ -455,6 +455,7 @@ final class AccountFixture: URLProtocol {
                 account["cap"] = ["reply":0, "guidance":0, "translation":0]
                 account["remaining"] = account["cap"]
             }
+            if ProcessInfo.processInfo.environment["FIXTURE_TRIAL_FIRST"] == "1" { return account }
             if reads == 2 || reads == 3 {
                 account["paid"] = true
                 account["cap"] = account["plus"]

@@ -2,12 +2,21 @@
 import SwiftUI
 
 struct PlansPractice: View {
+    // Owned by the introduction, never serialized. Returning from checkout
+    // must not replace the writer’s reply with the first sample.
+    struct Result {
+        let draft: String
+        let option: Rehearsal.Option
+        let example: Bool
+        let spanish: Bool
+    }
+    @Binding var previous: Result?
     let plans: () -> Void
     let setup: () -> Void
     let restore: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @AppStorage("qa.plans.practiceUsed") private var used = false
+    @AppStorage(FirstRun.key("qa.plans.practiceUsed")) private var used = false
     @State private var spanish = ((try? Vault.load().primary) ?? Preferences().primary) == .es
     @State private var sponsored = Rehearsal.Route.current() == .sponsored
     @State private var draft = ""
@@ -57,7 +66,14 @@ struct PlansPractice: View {
         .background(Quiet.chat.ignoresSafeArea())
         .font(Quiet.sans(16)).foregroundStyle(Quiet.ink).buttonStyle(.plain)
         .onAppear {
-            if used && result == nil && !waiting { showExample() }
+            guard result == nil, !waiting else { return }
+            if let previous {
+                spanish = previous.spanish
+                draft = previous.draft
+                sample = previous.example
+                result = previous.option
+                showingOffer = true
+            } else if used { showExample() }
         }
         .task(id: waiting) { if waiting { await translate() } }
         .task(id: result != nil) {
@@ -165,12 +181,14 @@ struct PlansPractice: View {
             waiting = false
             sample = true
             draft = pair.0
-            result = .init(text: pair.1, meaning: pair.0)
+            let option = Rehearsal.Option(text: pair.1, meaning: pair.0)
+            result = option
+            previous = Result(draft: draft, option: option, example: true, spanish: spanish)
         }
     }
 
     private func translate() async {
-        guard !started else { showExample(); return }
+        guard !started else { return }
         started = true
         guard sponsored, Rehearsal.Route.current() == .sponsored else { showExample(); return }
         let options = try? await Rehearsal.generate(.translate, scene: "Dinner invitation from a friend",
@@ -179,6 +197,7 @@ struct PlansPractice: View {
             route: .sponsored, owner: try Vault.captureContext())
         guard !Task.isCancelled else { waiting = false; return }
         guard let first = options?.first else { showExample(); return }
+        previous = Result(draft: draft, option: first, example: false, spanish: spanish)
         withAnimation(animation) { result = first; waiting = false }
     }
 

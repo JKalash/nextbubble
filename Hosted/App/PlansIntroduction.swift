@@ -5,14 +5,21 @@ import StoreKit
 /// Only exposed by an explicit internal archive. The service decides access.
 struct PlansIntroduction: View {
     static var enabled: Bool {
-        Bundle.main.object(forInfoDictionaryKey: "NBTrialFirst") as? String == "YES"
+        #if ONBOARDING_TESTS && targetEnvironment(simulator)
+        return ProcessInfo.processInfo.environment["FIXTURE_TRIAL_FIRST"] == "1"
+        #else
+        return Bundle.main.object(forInfoDictionaryKey: "NBTrialFirst") as? String == "YES"
+        #endif
     }
 
     let finish: () -> Void
     private enum Stage: String { case welcome, practice, signIn, plans, keyboard, verify, consent }
-    @AppStorage("qa.plans.stage") private var stage = Stage.welcome
+    @AppStorage(FirstRun.key("qa.plans.stage")) private var stage = Stage.welcome
     @State private var session = LiveSession.current()
+    @State private var previous: PlansPractice.Result?
     @State private var restore = false
+    @State private var fromWelcome = false
+    @State private var explainRestore = false
     @State private var busy = false
     @State private var manage = false
     @State private var successOffer: RevenueCatSandbox.Offer?
@@ -35,6 +42,7 @@ struct PlansIntroduction: View {
     }
 
     private func enter(_ restoring: Bool) {
+        fromWelcome = stage == .welcome
         restore = restoring
         checked = false
         session = LiveSession.current()
@@ -46,11 +54,11 @@ struct PlansIntroduction: View {
             switch stage {
             case .welcome: welcome
             case .practice:
-                PlansPractice(plans: { enter(false) }, setup: { stage = .keyboard }, restore: { enter(true) })
+                PlansPractice(previous: $previous, plans: { enter(false) }, setup: { stage = .keyboard }, restore: { enter(true) })
             case .signIn:
                 FirstSignIn(checks: checks, agreement: nil) {
                     session = LiveSession.current()
-                    stage = session == nil ? .practice : .plans
+                    stage = session == nil ? (fromWelcome ? .welcome : .practice) : .plans
                 }
             case .plans: plans
             case .keyboard, .verify: keyboard
@@ -97,7 +105,13 @@ struct PlansIntroduction: View {
             Spacer(minLength: 30)
             Button(t("Try a reply", "Probar una respuesta")) { stage = .practice }.buttonStyle(FirstButton()).firstArrival(1.1)
             HStack {
-                Button(accountText("Restore purchases")) { enter(true) }.frame(minHeight: 44)
+                Button(accountText("Restore purchases")) { explainRestore = true }.frame(minHeight: 44)
+                    .alert(accountText("Restore purchases"), isPresented: $explainRestore) {
+                        Button(accountText("Restore purchases")) { enter(true) }
+                        Button(accountText("Not now"), role: .cancel) {}
+                    } message: {
+                        Text(accountText("RevenueCat links Apple purchases to a random ID for your account to verify access and measure subscription activity. Checking offers or restoring also shares device details, your vendor ID when available, language preferences and storefront. No chat text is included."))
+                    }
                 Spacer()
                 Button(t("Set up instead", "Configurar teclado")) { stage = .keyboard }.frame(minHeight: 44)
             }.font(Quiet.sans(14)).foregroundStyle(Quiet.muted).buttonStyle(.plain)
@@ -114,7 +128,7 @@ struct PlansIntroduction: View {
                 ScrollView {
                     SandboxPlans(current: current, session: $session, busy: $busy, manage: $manage,
                                  stale: current.account.needsPlanRefresh(), introduction: true,
-                                 restoreOnEntry: restore, onDecline: { stage = .practice },
+                                 restoreOnEntry: restore, onDecline: { stage = fromWelcome ? .welcome : .practice },
                                  onPurchased: { successOffer = $0 })
                 }.padding(22)
             } else {
@@ -222,6 +236,7 @@ struct PlansIntroduction: View {
                 Button("Open Settings") {
                     guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
                     example = ""
+                    previous = nil
                     stage = .verify
                     UIApplication.shared.open(url)
                 }.buttonStyle(FirstButton())

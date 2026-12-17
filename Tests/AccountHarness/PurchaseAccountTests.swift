@@ -83,6 +83,30 @@ import XCTest
         XCTAssertFalse(label("Free limits apply").exists)
     }
 
+    func testPracticeSurvivesSignInAndDecliningTheOffer() {
+        continueAfterFailure = false
+        app.launchArguments = ["-firstRun.v2.done", "NO", "-onboardingSetupActive", "NO",
+                               "-AppleLanguages", "(en)"]
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "sandboxui-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchEnvironment["FIXTURE_TRIAL_FIRST"] = "1"
+        app.launchEnvironment["SETUP_TRIAL"] = UUID().uuidString
+        app.launchEnvironment["FIXTURE_PRO_REQUIRED"] = "1"
+        app.launchEnvironment["FIXTURE_ELIGIBILITY"] = "both"
+        app.launch()
+        tap("Try a reply")
+        tap("who else is coming?")
+        tap("Write it in Spanish")
+        XCTAssertTrue(label("¿Quién más viene?").waitForExistence(timeout: 4))
+        tap("See Pro plans")
+        tap("first.signIn.apple")
+        XCTAssertTrue(app.buttons["plan.year"].waitForExistence(timeout: 8))
+        tap("subscription.offer.decline")
+        XCTAssertTrue(label("¿Quién más viene?").waitForExistence(timeout: 5))
+        tap("Set up without Pro")
+        XCTAssertTrue(label("Add the keyboard.").waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["subscription.offer.buy"].exists)
+    }
+
     func testBothPlansOfferOneIntroductoryTrial() {
         app.launchEnvironment["FIXTURE_PRO_REQUIRED"] = "1"
         showOffers("both")
