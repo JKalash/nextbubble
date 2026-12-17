@@ -138,6 +138,24 @@ import XCTest
         XCTAssertFalse(label("maybe later").exists)
     }
 
+    private func verifyLearningOnRelaunch(_ expected: String) {
+        tap("Next: add the keyboard")
+        XCTAssertTrue(label("Add the keyboard.").waitForExistence(timeout: 5))
+        app.terminate()
+        app.launchEnvironment["VERIFY_TRIAL_LEARNING"] = expected
+        app.launch()
+        XCTAssertTrue(label("Try the keyboard.").waitForExistence(timeout: 6))
+    }
+
+    func testDecliningLearningDoesNotStorePractice() {
+        writePracticeReply()
+        XCTAssertTrue(label("igual luego").waitForExistence(timeout: 8))
+        tap("See Pro plans")
+        tap("first.signIn.apple")
+        XCTAssertTrue(app.switches["plans.learn"].firstMatch.waitForExistence(timeout: 8))
+        verifyLearningOnRelaunch("off")
+    }
+
     func testPracticeLearningAfterVerifiedLogin() {
         writePracticeReply()
         XCTAssertTrue(label("igual luego").waitForExistence(timeout: 8))
@@ -148,6 +166,7 @@ import XCTest
         XCTAssertFalse(label("Includes the style").exists)
         learning.tap()
         XCTAssertTrue(label("Includes the style").waitForExistence(timeout: 4))
+        verifyLearningOnRelaunch("authored")
     }
 
     func testLearningIsOptionalAndPresetIsExcluded() {
@@ -158,8 +177,7 @@ import XCTest
         learning.tap()
         XCTAssertEqual(learning.value as? String, "1")
         XCTAssertFalse(label("Includes the style").exists)
-        tap("Next: add the keyboard")
-        XCTAssertTrue(label("Add the keyboard.").waitForExistence(timeout: 5))
+        verifyLearningOnRelaunch("preset")
     }
 
     func testPracticeSurvivesSignInAndDecliningTheOffer() {

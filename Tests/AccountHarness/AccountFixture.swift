@@ -19,7 +19,55 @@ final class AccountFixture: URLProtocol {
         return String(repeating:"team notes ",count:544) + "Meet Friday 8pm!!"
     }
 
+    #if NEXTBUBBLE_REVENUECAT && ONBOARDING_TESTS
+    // Run after a real process restart. Only the simulator’s isolated fake
+    // account is used. Neither drafts nor persisted records go to test logs.
+    private static func checkPracticeStorage(_ expected: String) throws {
+        precondition(host.hasPrefix("sandboxui-") && host.hasSuffix(".invalid"))
+        precondition(["authored", "preset", "off"].contains(expected))
+        let original = try Vault.activeSession()!
+        let owner = try Vault.captureContext()
+        func check(enabled: Bool, samples: Int) throws {
+            let typing = try TypingStyle.load()
+            let edits = try EditMemory.load()
+            precondition(typing.enabled == enabled && edits.enabled == enabled)
+            precondition(typing.samples == 0 && edits.pairs.isEmpty)
+            precondition(edits.practice.samples == samples && !edits.hasPracticePreference)
+            if samples == 1 {
+                var expectedStyle = TypingStyle()
+                expectedStyle.record(DraftStyle.practice("maybe later")!)
+                precondition(edits.practice == expectedStyle)
+            }
+        }
+        try check(enabled: expected != "off", samples: expected == "authored" ? 1 : 0)
+        try original.remove()
+        try check(enabled: false, samples: 0)
+        let limits = Allowance(reply:3, guidance:1, translation:2)
+        let account = LiveAccount(accountID:UUID(), paid:false, productID:nil,
+                                  remaining:limits, cap:limits, plus:limits,
+                                  expires:Date().addingTimeInterval(3600), reset:Date().addingTimeInterval(900))
+        let other = LiveSession(token:UUID().uuidString, account:account, host:host)
+        try other.save()
+        do {
+            try ActivityLearning.set(true, for: owner, samples: [DraftStyle.practice("maybe later")!])
+            preconditionFailure("An expired practice grant was accepted")
+        } catch {}
+        try check(enabled: false, samples: 0)
+        try other.remove()
+        try original.save()
+        try check(enabled: expected != "off", samples: expected == "authored" ? 1 : 0)
+    }
+    #endif
+
     static func prepareFirstShare() {
+        #if NEXTBUBBLE_REVENUECAT && ONBOARDING_TESTS
+        if let expected = ProcessInfo.processInfo.environment["VERIFY_TRIAL_LEARNING"],
+           let trial = ProcessInfo.processInfo.environment["SETUP_TRIAL"], UUID(uuidString: trial) != nil {
+            try! checkPracticeStorage(expected)
+            // Reach this checkpoint only if the isolated storage checks ran.
+            UserDefaults.standard.set("verify", forKey: "firstRun.v2." + trial + ".qa.plans.stage")
+        }
+        #endif
         #if ONBOARDING_TESTS
         if let trial = ProcessInfo.processInfo.environment["SETUP_TRIAL"], UUID(uuidString: trial) != nil,
            let chapter = ProcessInfo.processInfo.environment["SEED_FIRST_RUN"].flatMap(Int.init),
