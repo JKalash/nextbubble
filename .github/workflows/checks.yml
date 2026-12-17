@@ -22,14 +22,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: SWIFT_LCOV="$RUNNER_TEMP/swift.info" ./scripts/check.sh
-      - run: python3 scripts/coverage.py "$RUNNER_TEMP/swift.info"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-swift
-          path: ${{ runner.temp }}/swift.info
-          retention-days: 7
-          if-no-files-found: error
       - run: bash scripts/check-account-privacy.sh
       - run: ./scripts/check-screenshots.sh
       - run: python3 scripts/test-release.py
@@ -135,14 +127,6 @@ jobs:
           node --test Evaluation/*.test.mjs Evaluation/promptfoo/*.test.mjs
           npm ci --prefix Evaluation --ignore-scripts --no-fund
           npm run eval:smoke --prefix Evaluation
-          SERVICE_LCOV="$RUNNER_TEMP/service.info" bash Service/check.sh
-      - run: python3 scripts/coverage.py "$RUNNER_TEMP/service.info"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-service
-          path: ${{ runner.temp }}/service.info
-          retention-days: 7
-          if-no-files-found: error
       - name: Exercise load, recovery and archive paths
         run: |
           export PATH="$(pg_config --bindir):$PATH"
@@ -189,8 +173,47 @@ jobs:
       - run: brew install xcodegen
       - run: bash scripts/check-critical-ui.sh "$(bash scripts/boot-ci-phone.sh)"
 
+  swift-coverage:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: SWIFT_LCOV="$RUNNER_TEMP/swift.info" ./scripts/check.sh
+      - run: python3 scripts/coverage.py "$RUNNER_TEMP/swift.info"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-swift
+          path: ${{ runner.temp }}/swift.info
+          retention-days: 7
+          if-no-files-found: error
+
+  service-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          npm ci --prefix Service --include=optional --ignore-scripts --no-fund
+          SERVICE_LCOV="$RUNNER_TEMP/service.info" bash Service/check.sh
+      - run: python3 scripts/coverage.py "$RUNNER_TEMP/service.info"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-service
+          path: ${{ runner.temp }}/service.info
+          retention-days: 7
+          if-no-files-found: error
+
   codecov:
-    needs: [verify, service]
+    needs: [swift-coverage, service-coverage]
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
