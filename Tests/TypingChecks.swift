@@ -66,21 +66,50 @@ import CoreGraphics
         }
 
         // Exercise the broader rules apart from the hand-reviewed exceptions.
-        let ordinary = [
+        let english = [
             "wrold":"world", "freind":"friend", "chekc":"check", "beuatiful":"beautiful",
             "mornign":"morning", "happne":"happen", "pleawe":"please",
             "thabks":"thanks", "messafe":"message", "grwat":"great", "workimg":"working",
             "messagge":"message", "thannks":"thanks", "abbout":"about",
             "langauge":"language", "keybaord":"keyboard", "conversaton":"conversation", "impotant":"important",
+        ]
+        let spanish = [
             "mañaan":"mañana", "porqeu":"porque", "vmaos":"vamos", "encatna":"encanta",
             "gracuas":"gracias", "puwdo":"puedo", "quedamks":"quedamos", "quieor":"quiero",
             "esttamos":"estamos", "grracias":"gracias", "trabaar":"trabajar", "quedmos":"quedamos"
         ]
-        for (misspelled, expected) in ordinary {
-            check(TypingCorrection.correction(for: misspelled) == expected, "fix \(misspelled)")
-            var input = typeWord(misspelled)
-            guard let edit = input.key(" ", at: field(misspelled)) else { fatalError("missed \(misspelled)") }
-            check(misspelled.dropLast(edit.remove.count) + edit.insert == expected + " ", "apply \(misspelled)")
+        for (language, examples) in [(ChatLanguage.en, english), (.es, spanish)] {
+            for (misspelled, expected) in examples {
+                check(TypingCorrection.correction(for: misspelled, language: language) == expected, "fix \(misspelled)")
+                var input = typeWord(misspelled)
+                guard let edit = input.key(" ", at: field(misspelled), language: language) else { fatalError("missed \(misspelled)") }
+                check(misspelled.dropLast(edit.remove.count) + edit.insert == expected + " ", "apply \(misspelled)")
+            }
+        }
+        let localized: [(ChatLanguage, String, String)] = [
+            (.en, "messagge", "message"), (.es, "grracias", "gracias"),
+            (.fr, "bonjoru", "bonjour"), (.it, "garzie", "grazie"),
+            (.pt, "amanãh", "amanhã"), (.de, "dnake", "danke")
+        ]
+        for language in ChatLanguage.allCases {
+            for (target, typed, expected) in localized {
+                var input = typeWord(typed)
+                let edit = input.key(" ", at: field(typed), language: language)
+                if target != language {
+                    check(edit == nil, "leave foreign typo \(typed) alone in \(language)")
+                } else if let edit {
+                    let result = String(typed.dropLast(edit.remove.count)) + edit.insert
+                    check(result == expected + " ", "correct \(typed) in \(language)")
+                    let undo = input.backspace(at: field(result))
+                    check(undo.map { String(result.dropLast($0.remove.count)) + $0.insert } == typed, "undo \(typed)")
+                } else { fatalError("missed \(typed) in \(language)") }
+            }
+            var protected = ["adn", "ça", "là", "mañana", "açúcar", "grüße", "perché"]
+            if language != .en { protected.append("teh") }
+            for word in protected {
+                var input = typeWord(word)
+                check(input.key(" ", at: field(word), language: language) == nil, "preserve \(word) for \(language)")
+            }
         }
         let untouched = [
             "being", "saying", "taking", "shipping", "latter", "honesty", "loving", "lively", "layer", "diner",
