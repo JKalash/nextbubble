@@ -134,6 +134,26 @@ test('All staging operations stay on the European provider and disallow redirect
   assert.equal(urls.at(-1), 'https://api.openai.com/v1/chat/completions')
 })
 
+test('only the operator pays and provider credit failures never become customer billing prompts', async t => {
+  for (const field of ['apiKey','api_key','openaiKey','authorization','billingAccount']) {
+    assert.throws(() => completion({...input, [field]:'client-supplied'}), /invalid_input/)
+  }
+  let status
+  const send = t.mock.method(globalThis, 'fetch', async (_, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer operator-only')
+    assert.doesNotMatch(options.body, /operator-only/)
+    return Response.json({error:{code:'insufficient_quota', message:'private billing detail'}}, {status})
+  })
+  for (const stage of ['eu-staging','global']) {
+    for (status of [401,402,403,429]) {
+      await assert.rejects(provider('operator-only',stage)(completion(input)), {
+        status:503, message:'provider_unavailable'
+      })
+    }
+  }
+  assert.equal(send.mock.callCount(),8)
+})
+
 test('An unavailable regional endpoint never retries on a different host', async t => {
   const calls = t.mock.method(globalThis, 'fetch', async () => Response.json({error:'private'}, {status:503}))
   await assert.rejects(provider('test', 'eu-staging')(completion(input)), /provider_unavailable/)
