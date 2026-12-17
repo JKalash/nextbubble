@@ -77,7 +77,12 @@ struct FirstCopy: View {
                 .padding(.vertical, 9).padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Quiet.card, in: RoundedRectangle(cornerRadius: 14)).firstArrival(0.5)
             if stage == 1 {
-                Button { stage = 2 } label: {
+                Button {
+                    #if NEXTBUBBLE_REVENUECAT
+                    ProInvitation.recordPracticeInsert()
+                    #endif
+                    stage = 2
+                } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(reply)
                         Text(verbatim: lesson.copyReply).font(Tour.meaning(14)).foregroundStyle(Quiet.clay)

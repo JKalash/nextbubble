@@ -214,7 +214,13 @@ struct HomeView: View {
         } balance: {
             #if NEXTBUBBLE_HOSTED
             if !setupActive && path.isEmpty && checks.signedIn && !checks.pendingDeletion {
+                #if NEXTBUBBLE_REVENUECAT
+                let ready = checks.added && checks.access && checks.live && checks.automatic == true
+                    && !sessionEnded && pendingUntil == nil
+                AllowanceNotice(invitationOwner: ready ? checks.owner : nil).id(ready)
+                #else
                 AllowanceNotice()
+                #endif
             }
             #endif
         }

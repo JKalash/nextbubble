@@ -124,6 +124,9 @@ struct QuietHome<Capture: View, Balance: View>: View {
                         Text("Offline. Typing still works.").font(Quiet.sans(14)).foregroundStyle(Quiet.muted)
                     }
                     if let error { Text(error).font(Quiet.text) }
+                    #if NEXTBUBBLE_REVENUECAT
+                    balance
+                    #endif
                     style.firstArrival(0.15)
                     let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) :
                         AnyLayout(HStackLayout(alignment: .top, spacing: 12))
@@ -142,7 +145,9 @@ struct QuietHome<Capture: View, Balance: View>: View {
                             }.foregroundStyle(Quiet.muted).padding(.horizontal, 6).frame(minHeight: 52).contentShape(Rectangle())
                         }.firstArrival(0.45)
                     }
+                    #if !NEXTBUBBLE_REVENUECAT
                     balance
+                    #endif
                 }
                 .padding(.horizontal, 20).padding(.top, max(0, 50 - geo.safeAreaInsets.top)).padding(.bottom, 30)
                 .frame(maxWidth: 570).frame(maxWidth: .infinity)
@@ -253,3 +258,73 @@ struct QuietHome<Capture: View, Balance: View>: View {
         .simultaneousGesture(TapGesture().onEnded { if shot { seenShare = true } })
     }
 }
+
+#if NEXTBUBBLE_REVENUECAT
+/// An invitation only. The existing account screen owns offer checks and checkout.
+/// The two local flags contain no conversation text or account identifiers.
+struct ProInvitation: View {
+    let account: LiveAccount
+    let later: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
+
+    private static let practiceKey = "pro.practiceInsert"
+    static func recordPracticeInsert() {
+        guard let owner = try? Vault.captureContext(), owner.hasLogin, owner.consent else { return }
+        try? owner.withCurrent { try Vault.save(true, account: practiceKey) }
+    }
+
+    static func eligible(_ account: LiveAccount, practiced: Bool, now: Date) -> Bool {
+        guard !account.paid, account.billingCustomerID != nil, account.billingVerificationPending != true,
+              account.revenueCat == nil, account.pilotEligible != true, account.testerUntil == nil,
+              account.expires > now, account.reset > now, let held = account.held,
+              held.reply == 0, held.translation == 0, held.guidance == 0,
+              account.plus.reply > account.cap.reply else { return false }
+        // Only a settled use counts. In-flight reservations can still be refunded.
+        return practiced || account.remaining.reply < account.cap.reply
+            || account.remaining.translation < account.cap.translation
+            || account.remaining.guidance < account.cap.guidance
+    }
+
+    /// Called only with the fresh Home allowance response. A failed check
+    /// leaves the ordinary allowance notice in place and never opens an offer.
+    static func claim(_ session: LiveSession, owner: Vault.CaptureContext) -> Bool {
+        guard owner.hasLogin, owner.consent, session.consent, session.pendingDeletion != true else { return false }
+        return (try? owner.withCurrent {
+            guard try RevenueCatSandbox.Checkout.status(session) == .ready else { return false }
+            let practiced = try Vault.load(Bool.self, account: practiceKey) == true
+            guard eligible(session.account, practiced: practiced, now: Date()) else { return false }
+            return try Vault.insertRevisioned(true, account: "pro.invited", service: Vault.checkoutService)
+        }) == true
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if account.remaining.reply < account.cap.reply {
+                Text("You used \(account.cap.reply - account.remaining.reply) of today’s \(account.cap.reply) sets of replies")
+                    .font(Quiet.sans(13, .semibold)).foregroundStyle(Quiet.teal)
+            }
+            Text("Need more room for replies?")
+                .font(Quiet.sans(20, .semibold)).accessibilityAddTraits(.isHeader)
+            Text("NextBubble Pro raises your daily limits. You keep every feature on Free.")
+                .font(Quiet.sans(14.5)).foregroundStyle(Quiet.muted)
+            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                                 : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                NavigationLink(value: CompanionRoute.account) {
+                    Text("See Pro").font(Quiet.action).foregroundStyle(Quiet.paper)
+                        .padding(.horizontal, 18).frame(minHeight: 44).background(Quiet.ink, in: Capsule())
+                }.accessibilityIdentifier("pro.see")
+                Button(action: later) {
+                    Text("Later").font(Quiet.text).padding(.horizontal, 16)
+                        .frame(minHeight: 44).background(Quiet.stone, in: Capsule())
+                }.accessibilityIdentifier("pro.later")
+            }
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
+        .shadow(color: Quiet.line.opacity(0.35), radius: 0, y: 1)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("pro.invitation")
+    }
+}
+#endif

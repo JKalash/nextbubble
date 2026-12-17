@@ -85,17 +85,31 @@ private extension LiveAccount {
 }
 
 struct AllowanceNotice: View {
+    #if NEXTBUBBLE_REVENUECAT
+    let invitationOwner: Vault.CaptureContext?
+    @State private var invited: Vault.CaptureContext?
+    #endif
     @State private var balance: LiveAccount?
     @Environment(\.scenePhase) private var phase
 
+    @ViewBuilder private var standardNotice: some View {
+        if let notice = balance?.allowanceNotice {
+            NavigationLink(value: CompanionRoute.connection) {
+                CompanionRow(notice.title, icon:"clock", detail:notice.detail)
+            }.buttonStyle(.plain)
+                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+        } else { Color.clear.frame(height: 0).accessibilityHidden(true) }
+    }
+
     var body: some View {
         Group {
-            if let notice = balance?.allowanceNotice {
-                NavigationLink(value: CompanionRoute.connection) {
-                    CompanionRow(notice.title, icon:"clock", detail:notice.detail)
-                }.buttonStyle(.plain)
-                    .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
-            } else { Color.clear.frame(height: 0).accessibilityHidden(true) }
+            #if NEXTBUBBLE_REVENUECAT
+            if let balance, let invited, invited == invitationOwner, phase == .active {
+                ProInvitation(account: balance, later: { self.invited = nil })
+            } else { standardNotice }
+            #else
+            standardNotice
+            #endif
         }
         #if NEXTBUBBLE_SALES
         .onReceive(NotificationCenter.default.publisher(for: StoreAccess.changed)) { _ in
@@ -117,6 +131,9 @@ struct AllowanceNotice: View {
             balance = nil
         }
         .task(id: phase) {
+            #if NEXTBUBBLE_REVENUECAT
+            invited = nil
+            #endif
             balance = nil
             guard phase == .active, let current = LiveSession.current(), current.consent else { return }
             // Only recheck a temporarily empty allowance. Stop on dismissal,
@@ -133,6 +150,11 @@ struct AllowanceNotice: View {
                     return
                 }
                 balance = refreshed.account
+                #if NEXTBUBBLE_REVENUECAT
+                if let invitationOwner, ProInvitation.claim(refreshed, owner: invitationOwner) {
+                    invited = invitationOwner
+                }
+                #endif
                 guard refreshed.account.pendingAllowance != nil else { return }
             }
             balance = nil
