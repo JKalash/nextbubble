@@ -7,7 +7,7 @@
 
 [![Swift checks](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml/badge.svg)](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml)
 
-[Website](https://nextbubble.app/) · [Join the iPhone beta](https://nextbubble.app/#join) · [Interactive tour](https://nextbubble.app/screens) · [Privacy and help](https://nextbubble.app/privacy)
+[Website](https://nextbubble.app/) · [Join the iPhone beta](https://testflight.apple.com/join/SfjNaedV) · [Interactive tour](https://nextbubble.app/screens) · [Privacy and help](https://nextbubble.app/privacy)
 
 ## What the app looks like
 
@@ -36,7 +36,7 @@ The [interactive tour](https://nextbubble.app/screens) uses fictional conversati
 
 ## Try it first
 
-Check [TestFlight availability](https://nextbubble.app/#join) or [try the demo](https://nextbubble.app/screens) in your browser. The public beta is free and includes AI access.
+Check [TestFlight availability](https://testflight.apple.com/join/SfjNaedV) or [try the demo](https://nextbubble.app/screens) in your browser. The public beta is free and includes AI access.
 
 Tap **Start** and reply to Maya three times. Use fictional details. Choose whether NextBubble should keep learning. Enable the keyboard and Full Access together in Settings. Return to Maya, tap the message box and switch with the globe. Choose whether to allow automatic AI help.
 
@@ -118,7 +118,7 @@ Run `python3 scripts/ship.py plan` to see the version, commit and next local bui
 | --- | --- |
 | Free beta API on Render | `python3 scripts/deploy.py status beta` |
 | Purchase sandbox on Render | `python3 scripts/deploy.py status qa` |
-| [Website](https://nextbubble.app/) on Cloudflare | `python3 scripts/deploy.py site codex/website-beta-invites` prepares a ZIP with enrollment closed. See the website guide before opening TestFlight enrollment. |
+| [Website](https://nextbubble.app/) on Cloudflare | `python3 scripts/deploy.py site codex/website-beta-invites` prepares a ZIP with the Website Beta link. Add `--pending` to hide it. |
 
 Run `python3 scripts/deploy.py promote qa` or `promote beta` to review the diff and confirm the target. Each API deploy pins a reviewed commit. Publishing the website and uploading an iOS build are separate operations.
 

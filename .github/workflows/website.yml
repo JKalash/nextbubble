@@ -7,8 +7,12 @@ on:
         required: true
         type: string
       approved_link:
-        description: Verified joinable TestFlight URL (empty keeps enrollment closed)
+        description: Optional replacement TestFlight URL (empty uses Website Beta)
         type: string
+      pending:
+        description: Hide the public invitation on the website
+        type: boolean
+        default: false
       publish:
         description: Publish to nextbubble.app after packaging
         type: boolean
@@ -39,7 +43,8 @@ jobs:
           test "$(git rev-parse "refs/remotes/origin/$branch")" = "$SITE_SHA"
           git branch "$branch" "$SITE_SHA"
           args=()
-          if [[ -n "$LINK" ]]; then args=(--approved-link "$LINK"); fi
+          if [[ "${{ inputs.pending }}" = true ]]; then args=(--pending); fi
+          if [[ -n "$LINK" ]]; then args+=(--approved-link "$LINK"); fi
           python3 scripts/deploy.py site "$SITE_SHA" "${args[@]}"
           sha256sum build/website-*.zip >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

@@ -148,7 +148,9 @@ def service(action, name, ref, expected):
     print("Verified live", sha, url)
 
 
-def site(ref, link):
+DEFAULT_INVITE = "https://testflight.apple.com/join/SfjNaedV"
+
+def site(ref, link=DEFAULT_INVITE):
     # Package a committed snapshot only. The site uses Cloudflare direct upload.
     sha = revision(ref)
     require(sha == revision(LIVE_SITE), "Use the reviewed local website branch tip")
@@ -171,7 +173,7 @@ def site(ref, link):
                     home.count("https://testflight.apple.com/join/") == (3 if link else 0)
                     and (not link or home.count('href="'+link+'"') == 3), "Unexpected enrollment links")
         out.write_bytes(package.read_bytes())
-    print("Local only. Verify Apple availability before Cloudflare upload:", out)
+    print("Website package:", out)
 
 
 def main():
@@ -184,12 +186,14 @@ def main():
             p.add_argument("ref")
         if action == "apply":
             p.add_argument("--from", dest="expected", required=True)
-    web = sub.add_parser("site", help="Package only. Defaults to closed enrollment.")
+    web = sub.add_parser("site", help="Package the Website Beta invitation unless --pending is specified.")
     web.add_argument("ref")
-    web.add_argument("--approved-link")
+    mode = web.add_mutually_exclusive_group()
+    mode.add_argument("--approved-link", default=DEFAULT_INVITE)
+    mode.add_argument("--pending", action="store_true")
     args = parser.parse_args()
     if args.action == "site":
-        site(args.ref, args.approved_link)
+        site(args.ref, None if args.pending else args.approved_link)
     else:
         ref = TARGETS[args.name][2] if args.action == "promote" else getattr(args, "ref", None)
         service(args.action, args.name, ref, getattr(args, "expected", None))

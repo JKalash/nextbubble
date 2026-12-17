@@ -237,7 +237,7 @@ def deliver(action, channel, number):
     require(read("git", "ls-remote", remote, ref+"^{}").split()[:1] == [sha], "Publish the matching annotated tag first")
     run("gh", "release", "create", tag, "-R", REPO, "--verify-tag", "--draft", "--prerelease",
         "--title", f"NextBubble {tag.split('-')[0][5:]} · TestFlight {number}",
-        "--notes", f"Try the [iPhone beta](https://nextbubble.app/#join) when enrollment is open. "
+        "--notes", f"Try the [iPhone beta](https://testflight.apple.com/join/SfjNaedV) when enrollment is open. "
         f"This is the free preview. Purchases are disabled.\n\n"
         f"Build {number} · [Source](https://github.com/{REPO}/commit/{sha})\n\n"
         f"IPA SHA-256 `{checksum}`")
