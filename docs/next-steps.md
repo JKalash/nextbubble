@@ -30,7 +30,11 @@ Use the first supported iOS language for a new reader. Keep “Explain messages 
 - [ ] Verify on the [single device pass](onboarding-device-check.md#bilingual-first-run) that an actual sign-in keeps the chosen language, app and keyboard agree, language changes preserve drafts, and switches between real chats discard stale suggestions.
 - [ ] Have bilingual testers check the meaning in both directions. Check accent input, pronouns, dates, slang and corrections. Keep the existing translation approval gate.
 
-## Development candidate
+## Latest external beta candidate
+
+Build **297** from `e3d59f1` is the free hosted TestFlight candidate. The signed export and verification receipt are under `build/TestFlight/297`. The development build from that revision was installed and launched. No upload from this session. Keep the optional preview separate from checkout. The later preview fix and the purchase-only learning switch need a later build. See the [release review](release-readiness.md) for measured results and service blockers.
+
+## Earlier development candidate
 
 Personal build **291** from `a735aa449d58` was signed, installed and verified running on the paired iPhone. The local tag is `iphone-build-291`. It supersedes 289 and includes both Settings return and first paste fixes. It predates multilingual first run and does not contain RevenueCat. Use a newer hosted candidate for the consolidated device session.
 

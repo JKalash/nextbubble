@@ -2,7 +2,13 @@
 
 Start with the short pass below. Run the longer checks during the same session if you are signing off a release. Record the build number, commit, iPhone model, iOS version and any step that needed outside instructions. Use an install without previous app preferences. Removing an existing copy can delete local data, and iOS can retain Keychain entries. Use a separate test device or identifier if the current data matters.
 
+## External beta 297 and later
+
+During the same phone session, reach Home after setup or upgrade. Confirm the preview says Spain, shows both seven-day examples, and switches between €39.99 yearly with 33% savings and €4.99 monthly. Continue free in TestFlight must dismiss without a payment prompt or any change to AI access. Relaunch and reopen NextBubble Pro from Account. In the next candidate, share a screenshot before first Home, confirm review takes priority, and check a manual visit to the preview prevents a second automatic presentation.
+
 ## Internal trial-first variant only
+
+After 297, use a fictional eligible author-written reply with sponsored practice enabled. On verified access inspect Learn how I text. Confirm it starts off on a fresh profile. Enabling it and continuing should keep a pattern on this device. A sample or offline fallback must never contribute. Verify the opt-in survives a relaunch, and remove the data in How you text. Confirm switching accounts cannot carry over the answer.
 
 Keep the free beta separate. For a signed purchase rehearsal, confirm the build and revision first. Choose a distinctive practice reply. Open plans and sign in. Verify the reply survives dismissal. With an eligible Spanish storefront, both choices offer seven days, show zero due today, and show €4.99 monthly or €39.99 yearly afterward. Annual savings should be 33%. A returning account must see only verified terms. Cancel once, then use an approved sandbox account to purchase and restore. Leave Settings unfinished once and verify subscription management is reachable. Return, enable both switches and open NextBubble in the verification field. Check that declining live AI leaves typing available. Test an expired account without a second purchase. Do not use a production payment account.
 

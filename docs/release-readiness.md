@@ -2,6 +2,18 @@
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
 
+## External beta 297 · e3d59f1
+
+The external beta export enables NEXTBUBBLE_BETA_PREVIEW. Testers see the Spain price preview once on reaching Home, or on returning to Home from a previous build. Reopen it from Account → NextBubble Pro. Choose either plan, dismiss with Continue free in TestFlight, and check that relaunch leaves the preview closed. The selected plan is ephemeral. Both plans illustrate one week free, €4.99 monthly or €39.99 yearly, with 33% off twelve monthly payments. Neither the preview nor dismissal changes the beta allowance, starts a subscription or communicates with RevenueCat. The public beta still uses the original hosted sign-in and free limits. Keep this flag out of App Store releases.
+
+Signed IPA SHA-256 `d999e68bffbc1382ec0c503cab14071d371e2f9160224f74887d4f2faf426d49` matched the local receipt. Device install and launch reported 1.0 (297). Both simulator billing isolation checks passed after setting synthetic product IDs and the HTTPS privacy URL on the paired fixtures. The free app and the purchase app each rejected the opposite configuration. Twelve archive checks passed. These checks do not prove Apple sign-in, a storefront transaction, or distribution.
+
+### Local changes after 297
+
+The preview now waits for pending captures and counts an Account visit as a viewing. The simulator showed the sheet on first Home and Home alone after relaunch. Check pending-capture expiry on a real phone. The sandbox confirmation offers optional learning for verified Pro access. Two fictional account journeys passed, covering default-off learning with preset exclusion and retaining a reply after declining the offer. Sponsored authored-text transfer and real checkout remain unverified. The catalogue checker now emits only validated public product mapping settings after its full Apple check. Five catalogue tests passed.
+
+A separate free Render service and empty Neon database were created in Frankfurt. Schema and restricted runtime grants applied. Automatic deploys are off. The initial service deployment failed during configuration. To complete sandbox testing, set Apple sign-in credentials and OpenAI access privately on the QA service, bind the RevenueCat Apple app and product IDs with a fresh read-only secret, and verify readiness, sandbox webhook, eligibility, purchase, restoration and expiry. See [purchase QA](revenuecat-sandbox.md). Keep this service separate from the public beta. No paid release or upload approved.
+
 ## Purchase candidate 296 · local only
 
 Apple TestFlight showed 1.0 (295) waiting for review for Website Beta. No upload of 296. On 17 December the owner approved €4.99 monthly and €39.99 yearly using Spain as the reference storefront. Both prices and one-week free introductory offers were saved across 175 storefronts from that date with no offer end date. Apple showed one month and one year respectively. English (U.S.) and Spanish (Spain) group and product localizations are saved. Availability and review submission remain off. Check the two subscription levels before submission, since Apple displayed separate levels for the same Pro service. Add actual review screenshots.
