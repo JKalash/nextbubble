@@ -187,6 +187,25 @@ import Foundation
         chat.refine("please try again")
         precondition(chat.coaching?.replies.isEmpty == true && chat.coaching?.read.contains("escribirle") == true)
         precondition(!chat.isBusy && !chat.canRetry && chat.replyContext == nil)
+        // A complete boundary can span multiple adjacent messages. A quotation,
+        // temporary limit or question still needs the wider conversation.
+        for (reader, parts, cue, report) in [
+            (ChatLanguage.fr, ["ne m’écris", "plus"], "ne plus", "elle m’a dit"),
+            (.it, ["non scrivermi", "più"], "non scrivere", "mi ha detto"),
+            (.pt, ["não me mande", "mensagens mais"], "mensagens", "ela me disse"),
+            (.de, ["bitte schreib", "mir nicht mehr"], "Nachrichten", "er hat gesagt")
+        ] {
+            let context = request(shot(parts).thread)
+            let advice = context.localAdvice(primary: reader)
+            precondition(advice?.replies.isEmpty == true && advice?.read.contains(cue) == true)
+            precondition(!request(shot([report] + parts).thread).explicitStop)
+            precondition(!LanguageDetector.explicitStop(parts.joined(separator: " ") + "?"))
+            precondition(!LanguageDetector.explicitStop(parts.joined(separator: " ") + " 18:00"))
+        }
+        precondition(!LanguageDetector.explicitStop("non scrivermi più tardi"))
+        precondition(!LanguageDetector.explicitStop("ne m’écris plus ce soir"))
+        precondition(!LanguageDetector.explicitStop("schreib mir nicht mehr heute"))
+        precondition(!LanguageDetector.explicitStop("não me mande mensagens mais tarde"))
         let saved = try JSONDecoder().decode(ChatThread.self,from:JSONEncoder().encode(split.thread))
         precondition(request(saved).explicitStop)
         chat.draftGroupRequest(from:saved,with:prefs)

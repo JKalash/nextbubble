@@ -312,9 +312,16 @@ struct AIClient {
 
         func localAdvice(primary: ChatLanguage) -> Coaching? {
             guard explicitStop else { return nil }
-            return primary == .es
-                ? Coaching(read: "Te pide que dejes de escribirle.", nextMove: "Respeta su petición. No hace falta responder.", replies: [])
-                : Coaching(read: "They asked you to stop messaging.", nextMove: "Respect their request and leave it here.", replies: [])
+            // The chosen reading language can differ from the interface language.
+            let text: (String, String) = switch primary {
+            case .en: ("They asked you to stop messaging.", "Respect their request and leave it here.")
+            case .es: ("Te pide que dejes de escribirle.", "Respeta su petición. No hace falta responder.")
+            case .fr: ("Cette personne te demande de ne plus lui écrire.", "Respecte sa demande et laisse la conversation ici.")
+            case .it: ("Ti chiede di non scrivere più.", "Rispetta la richiesta e non rispondere.")
+            case .pt: ("Essa pessoa pediu que você pare de mandar mensagens.", "Respeite o pedido e não responda.")
+            case .de: ("Die Person möchte keine weiteren Nachrichten.", "Respektiere das und antworte nicht mehr.")
+            }
+            return Coaching(read: text.0, nextMove: text.1, replies: [])
         }
 
         func validate(for client: AIClient) throws {

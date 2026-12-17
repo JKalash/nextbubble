@@ -82,7 +82,11 @@ enum LanguageDetector {
             #"(?:he|she|they) (?:said|says|wrote|texted|replied|responded)(?: to me)?"#,
             #"(?:tell|told|asked) (?:me|him|her|them)"#,
             #"(?:no|nunca|jamas) (?:dije|escribi|quise decir)"#,
-            #"(?:me|le|les) (?:dijo|escribio)(?: que)?"#
+            #"(?:me|le|les) (?:dijo|escribio)(?: que)?"#,
+            #"(?:il|elle|on|ils|elles) (?:m'a |a |ont )?(?:dit|ecrit|repondu)|je n'ai (?:pas|jamais) dit"#,
+            #"(?:mi ha|ha|non ho|non ho mai) (?:detto|scritto|risposto)"#,
+            #"(?:ele |ela |me |ele me |ela me )?(?:disse|escreveu|respondeu)|(?:nunca|nao) disse"#,
+            #"(?:er|sie) (?:hat |hat mir |haben )?(?:gesagt|geschrieben|sagte|schrieb|sagt)|ich habe (?:nie|nicht) gesagt"#
         ]
         return #"(?:^|\s)(?:"# + cues.joined(separator: "|") + ")$"
     }()
@@ -91,7 +95,8 @@ enum LanguageDetector {
         // Keep the introduction narrow. Dropping an arbitrary first sentence
         // could turn reported speech into an instruction to the sender.
         let closing = #"^(?:(?:i want (?:this to end|to end this)|quiero (?:cerrar|terminar) esto)[.!…]+ *)?"#
-        let polite = #"(?:(?:please|pls|por favor),? )?"#
+        let courtesy = #"(?:please|pls|por favor|s'il te plait|per favore|bitte)"#
+        let polite = "(?:" + courtesy + ",? )?"
         let negative = #"(?:do not|don'?t)"#
         let requests = [
             #"stop (?:messaging|contacting|texting) me"#,
@@ -101,9 +106,14 @@ enum LanguageDetector {
             #"(?:te pido que )?(?:no me (?:escribas|contactes) mas|no vuelvas a (?:escribirme|contactarme))"#,
             #"no quiero que me (?:escribas|contactes) mas"#,
             "no quiero recibir mas mensajes tuyos",
-            #"deja de (?:escribirme|contactarme)"#, "dejame en paz"
+            #"deja de (?:escribirme|contactarme)"#, "dejame en paz",
+            #"ne (?:m'ecris|me contacte) plus"#, "laisse-moi tranquille",
+            #"non (?:scrivermi|contattarmi) piu"#, "lasciami in pace",
+            #"nao me (?:escreva|escrevas|mande mensagens|mandes mensagens) mais"#,
+            "para de me mandar mensagens", "deixa-me em paz", "me deixa em paz",
+            #"schreib(?:e)? mir nicht mehr"#, "kontaktier mich nicht mehr", "lass mich in ruhe"
         ]
-        return closing + polite + "(?:" + requests.joined(separator:"|") + #")(?:,? (?:please|pls|por favor))?$"#
+        return closing + polite + "(?:" + requests.joined(separator:"|") + ")(?:,? " + courtesy + ")?$"
     }()
 
     // Texting shorthand that the system recognizer often misreads.
