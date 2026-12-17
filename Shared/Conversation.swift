@@ -8,10 +8,14 @@ final class Conversation: ObservableObject {
     @Published private(set) var origin = InputOrigin.writing
     @Published private(set) var direction: Direction?
     @Published private(set) var translation = ""
-    @Published private(set) var translating = false
+    @Published private(set) var translating = false {
+        didSet { if oldValue != translating { updateWaitNotice() } }
+    }
     @Published private(set) var coaching: Coaching?
     @Published private(set) var practice: KeyboardPracticeSample?
-    @Published private(set) var thinking = false
+    @Published private(set) var thinking = false {
+        didSet { if oldValue != thinking { updateWaitNotice() } }
+    }
     @Published private(set) var replyLanguage = ChatLanguage.en
     @Published var error: String? {
         didSet { compactTranslationError = nil }
@@ -21,6 +25,29 @@ final class Conversation: ObservableObject {
 
     private let makeClient: (Preferences) -> AIClient
     private var job: Task<Void, Never>?
+    @Published private(set) var waitingLonger = false
+    private var waitNotice: Task<Void, Never>?
+
+    // Inform the user without resending the request or changing its deadline.
+    private func updateWaitNotice() {
+        waitNotice?.cancel()
+        waitNotice = nil
+        if waitingLonger { waitingLonger = false }
+        guard isBusy else { return }
+        waitNotice = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            guard !Task.isCancelled, let self, self.isBusy else { return }
+            self.waitingLonger = true
+        }
+    }
+
+    private func displayError(_ error: Error) -> String {
+        if (error as? URLError)?.code == .timedOut {
+            return String(localized: "Timed out. Try again shortly.", table: "Shared")
+        }
+        return error.localizedDescription
+    }
+
     @Published private(set) var retryBlocked = false
     @Published private(set) var translationRetryID: UUID?
     private var failedTranslation: (client: AIClient, polish: Bool)?
@@ -138,7 +165,7 @@ final class Conversation: ObservableObject {
                 guard !Task.isCancelled else { return }
                 translation = ""
                 translating = false
-                self.error = error.localizedDescription
+                self.error = displayError(error)
                 compactTranslationError = (error as? TranslateIssue)?.compactMessage
                 // Only previews can be retried. Never replay a completion action.
                 if completion == nil, origin == .writing || (origin == .incoming && !polish),
@@ -335,7 +362,7 @@ final class Conversation: ObservableObject {
             } catch {
                 guard !Task.isCancelled else { return }
                 retryBlocked = (error as? TranslateIssue)?.retryable == false
-                coachError = error.localizedDescription
+                coachError = displayError(error)
             }
             if !Task.isCancelled { thinking = false }
         }

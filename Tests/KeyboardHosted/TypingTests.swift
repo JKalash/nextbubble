@@ -304,6 +304,30 @@ final class TypingTests: XCTestCase {
 }
 
 #if NEXTBUBBLE_HOSTED
+private final class SlowService: URLProtocol {
+    static let lock = NSLock()
+    static var attempts = 0
+    static var pending: [SlowService] = []
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {
+        Self.lock.withLock { Self.pending.removeAll { $0 === self } }
+    }
+    override func startLoading() {
+        Self.lock.withLock {
+            Self.attempts += 1
+            Self.pending.append(self)
+        }
+    }
+    static func timeOut() {
+        let requests = lock.withLock {
+            defer { pending.removeAll() }
+            return pending
+        }
+        for item in requests { item.client?.urlProtocol(item, didFailWithError: URLError(.timedOut)) }
+    }
+}
+
 private final class BusyService: URLProtocol {
     static let lock = NSLock()
     static var attempts = 0
@@ -589,6 +613,62 @@ extension TypingTests {
         XCTAssertEqual(waiting.capturedAt,item.capturedAt)
         XCTAssertFalse(state.chat.isBusy)
         XCTAssertFalse(state.showsInlineReplies)
+    }
+
+    @MainActor func testSlowPreviewAndReplyDoNotReplayOrReplaceTheDraft() async throws {
+        let user = profile()
+        try user.save()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SlowService.self]
+        let session = URLSession(configuration: config)
+        let host = TypingHost()
+        host.access = true
+        let board = UIPasteboard.withUniqueName()
+        let makeClient: (Preferences) -> AIClient = { AIClient(settings:$0, session:session, voice:nil) }
+        let state = KeyboardState(pasteboard:board, makeClient:makeClient)
+        state.owner = host
+        let reply = Conversation(makeClient: makeClient)
+        defer {
+            reply.reset()
+            state.disappear()
+            session.invalidateAndCancel()
+            UIPasteboard.remove(withName:board.name)
+            try? Vault.eraseAccountData(host:user.host, id:user.account.accountID)
+            try? LiveSession.current()?.remove()
+        }
+        let prefs = Preferences(preferredLanguages:["en","es"])
+        try Vault.save(prefs)
+        SlowService.lock.withLock { SlowService.attempts = 0 }
+        let draft = "I can stay for the first half"
+        host.field.insertText(draft)
+        state.appear()
+        state.sync()
+        state.prepareDraft(polish:false, to:.fr)
+        reply.reply(to:"Can you make it on Saturday?", with:prefs)
+        XCTAssertFalse(state.outgoing.waitingLonger)
+        for _ in 0..<120 where !state.outgoing.waitingLonger || !reply.waitingLonger {
+            try await Task.sleep(for:.milliseconds(50))
+        }
+        XCTAssertTrue(state.outgoing.waitingLonger)
+        XCTAssertTrue(reply.waitingLonger)
+        XCTAssertEqual(SlowService.lock.withLock { SlowService.attempts }, 2)
+        SlowService.timeOut()
+        for _ in 0..<100 where state.outgoing.isBusy || reply.isBusy {
+            try await Task.sleep(for:.milliseconds(20))
+        }
+        XCTAssertEqual(state.outgoing.error, "Timed out. Try again shortly.")
+        XCTAssertEqual(reply.coachError, state.outgoing.error)
+        XCTAssertTrue(reply.canRetry)
+        XCTAssertFalse(reply.waitingLonger)
+        XCTAssertFalse(state.outgoing.waitingLonger)
+        XCTAssertEqual(host.field.text, draft)
+        XCTAssertEqual(SlowService.lock.withLock { SlowService.attempts }, 2)
+        let retry = try XCTUnwrap(state.outgoing.translationRetryID)
+        state.retryDraft(retry)
+        XCTAssertTrue(state.outgoing.translating)
+        XCTAssertFalse(state.outgoing.waitingLonger)
+        state.outgoing.reset()
+        XCTAssertEqual(host.field.text, draft)
     }
 
     @MainActor func testDraftRetryRequiresTheSameFieldSelectionAndApprovalAndConsumesOneTap() async throws {

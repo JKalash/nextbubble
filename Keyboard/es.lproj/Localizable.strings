@@ -276,3 +276,4 @@
 "%lld of %lld" = "%lld de %lld";
 "Review the full reply before inserting" = "Revisa la respuesta completa antes de insertarla";
 "Insert reply %lld of %lld in the draft" = "Insertar la respuesta %lld de %lld en el borrador";
+"Still waiting…" = "Seguimos esperando…";

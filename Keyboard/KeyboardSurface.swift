@@ -226,7 +226,7 @@ struct KeyboardSurface: View {
             }
         } else if outgoing.translating {
             ProgressView().controlSize(.mini)
-            Text(outgoing.translation.isEmpty ? (state.polishing ? String(localized: "Polishing…") : String(localized: "Translating…")) : outgoing.translation)
+            Text(outgoing.translation.isEmpty ? (state.polishing && !outgoing.waitingLonger ? String(localized: "Polishing…") : outgoing.translationStatus) : outgoing.translation)
                 .font(.footnote).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if state.manualDraftPreview {
@@ -442,6 +442,17 @@ private struct GlobeButton: UIViewRepresentable {
     func updateUIView(_ uiView: UIButton, context: Context) {}
 }
 
+private extension Conversation {
+    var translationStatus: String {
+        waitingLonger ? String(localized: "Still waiting…") : String(localized: "Translating…")
+    }
+
+    func replyStatus(guidance: Bool) -> String {
+        if waitingLonger { return String(localized: "Still waiting…") }
+        return guidance ? String(localized: "Thinking it through…") : String(localized: "Thinking of replies…")
+    }
+}
+
 private struct InlineReplyStrip: View {
     @ObservedObject var state: KeyboardState
     @ObservedObject var chat: Conversation
@@ -452,7 +463,7 @@ private struct InlineReplyStrip: View {
         HStack(spacing: 5) {
             if chat.thinking {
                 ProgressView().controlSize(.small)
-                Text(state.guidanceRequested ? String(localized: "Thinking it through…") : String(localized: "Thinking of replies…")).font(.caption).foregroundStyle(.secondary)
+                Text(chat.replyStatus(guidance: state.guidanceRequested)).font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             } else if let problem = chat.error ?? chat.coachError, chat.coaching == nil {
                 Text(problem).font(.caption).lineLimit(2).foregroundStyle(Style.ink)
@@ -513,7 +524,7 @@ private struct ReplyContextStrip: View {
         if incoming.source == original {
             if incoming.error != nil { return incoming.compactTranslationError ?? String(localized: "Translation unavailable") }
             if !incoming.translation.isEmpty { return incoming.translation }
-            if incoming.translating { return String(localized: "Translating…") }
+            if incoming.translating { return incoming.translationStatus }
             return nil
         }
         guard chat.practice == .spanish || chat.replyLanguage != state.preferences.primary, !LanguageDetector.containsArabizi(original),
@@ -584,7 +595,7 @@ private struct ReplyContextStrip: View {
                 Button(action: state.openReply) {
                     VStack(alignment: .leading, spacing: 1) {
                         if incoming.translating && incoming.translation.isEmpty {
-                            Text("Translating…").font(.caption2).foregroundStyle(.secondary)
+                            Text(incoming.translationStatus).font(.caption2).foregroundStyle(.secondary)
                         } else if let error = incoming.error {
                             Text(incoming.compactTranslationError ?? error).font(.caption2).foregroundStyle(Style.ink).lineLimit(1)
                         }
@@ -1007,7 +1018,7 @@ private struct ReplyPanel: View {
                         } else if !incoming.translation.isEmpty {
                             Text(incoming.translation).foregroundStyle(Style.insight)
                         } else if incoming.translating {
-                            Text("Translating…").foregroundStyle(.secondary)
+                            Text(incoming.translationStatus).foregroundStyle(.secondary)
                         }
                     } else if !state.guidanceRequested, let coaching = chat.coaching, !coaching.replies.isEmpty {
                         if LanguageDetector.containsArabizi(input) {
@@ -1214,7 +1225,7 @@ private struct ReplyPanel: View {
 
     @ViewBuilder private var replyResults: some View {
         if chat.thinking {
-            HStack { ProgressView(); Text(state.guidanceRequested ? String(localized: "Thinking it through…") : String(localized: "Thinking of replies…")).font(.subheadline) }
+            HStack { ProgressView(); Text(chat.replyStatus(guidance: state.guidanceRequested)).font(.subheadline) }
         }
         if let problem = chat.error ?? chat.coachError {
             Text(problem).font(.callout)
