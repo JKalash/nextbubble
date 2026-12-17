@@ -66,17 +66,17 @@ def main(argv=None):
     require(re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,63}", a.service_host)
             and re.fullmatch(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~/-]*)?", a.privacy_url)
             and urlsplit(a.privacy_url).hostname, "Expected a service hostname and HTTPS privacy URL")
-    if a.external_beta or a.practice_host is not None:
-        # Isolated Python (-I) does not add the script directory to sys.path.
-        sys.path.insert(0, str(ROOT / "scripts"))
-        try:
-            from archive_review import valid_host, valid_practice_host
-        finally:
-            sys.path.pop(0)
-        if a.practice_host is not None:
-            require(valid_practice_host(a.practice_host, a.service_host), "Expected a distinct reviewed EU practice host")
-        require(valid_host(a.service_host, False) and valid_host(urlsplit(a.privacy_url).hostname, False),
-                "Expected a valid service host and public privacy URL")
+    # Isolated Python (-I) does not add the script directory to sys.path.
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        from archive_review import valid_host, valid_practice_host, valid_service_host
+    finally:
+        sys.path.pop(0)
+    require(valid_service_host(a.service_host, purchase=not a.free_pilot, sponsored=a.sponsored_practice),
+            "Service host conflicts with the selected billing or practice mode")
+    require(valid_host(urlsplit(a.privacy_url).hostname, False), "Expected a public privacy URL")
+    if a.practice_host is not None:
+        require(valid_practice_host(a.practice_host, a.service_host), "Expected a distinct reviewed EU practice host")
     require(re.fullmatch("[a-f0-9]{40}", a.revision)
             and run(ROOT, "git", "rev-parse", "HEAD", read=True) == a.revision,
             "Pass the reviewed full HEAD revision")

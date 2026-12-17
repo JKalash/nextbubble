@@ -146,6 +146,22 @@ class ArchiveChecks(unittest.TestCase):
             for part in ("--" + name.replace("_", "-"), value)
         ]
 
+    def test_crossed_deployments_rejected_before_archive(self):
+        paid = [part for k,v in self.flags.items() for part in ("--"+k.replace("_","-"), v)]
+        free = self.beta_args()
+        for flags in [
+            paid + ["--service-host", "NEXTBUBBLE-API.onrender.com"],
+            paid + ["--service-host", "qa.invalid"],
+            paid + ["--sponsored-practice", "--practice-host", "nextbubble-api.onrender.com"],
+            free + ["--service-host", "NextBubble-Purchase-QA.onrender.com"],
+            free[1:] + ["--service-host", "nextbubble-purchase-qa.onrender.com"],
+            free[1:] + ["--service-host", "nextbubble-api.onrender.com", "--sponsored-practice"],
+        ]:
+            with self.subTest(flags=flags), self.assertRaises(SystemExit):
+                main(flags)
+        self.assertFalse(self.calls)
+        self.assertFalse(self.out.exists())
+
     def test_external_beta_records_verified_free_export_only(self):
         with patch("builtins.print"):
             main(self.beta_args())

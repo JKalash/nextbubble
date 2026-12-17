@@ -33,10 +33,26 @@ def valid_host(host, fixture):
             and (fixture or not any(host.lower() == d or host.lower().endswith("." + d) for d in blocked)))
 
 
+# Known shared deployments must never be used in the other channel. A
+# separately reviewed private endpoint is still supported for either mode.
+FREE_BETA_HOST = "nextbubble-api.onrender.com"
+PURCHASE_QA_HOST = "nextbubble-purchase-qa.onrender.com"
+
+
+def valid_service_host(host, *, purchase, sponsored):
+    if not valid_host(host, False):
+        return False
+    if host.lower() == FREE_BETA_HOST:
+        return not purchase and not sponsored
+    if host.lower() == PURCHASE_QA_HOST:
+        return purchase
+    return True
+
+
 def valid_practice_host(host, service_host):
     # The reviewed deployment must establish EU residency independently of DNS.
     return (valid_host(host, False) and valid_host(service_host, False)
-            and host.lower() != service_host.lower())
+            and host.lower() not in (FREE_BETA_HOST, PURCHASE_QA_HOST, service_host.lower()))
 
 
 def signed_entitlements(bundle):
@@ -65,6 +81,9 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
 
     require(not external_beta or not (purchase or sponsored_practice),
             "External beta requires the free unsponsored pilot")
+    if not fixture:
+        require(valid_service_host(service_host, purchase=purchase, sponsored=sponsored_practice),
+                "Service host conflicts with the selected billing or practice mode")
     if purchase:
         require(not fixture, "Purchase export requires separate signing checks")
         require(sponsored_practice == (practice_host is not None),

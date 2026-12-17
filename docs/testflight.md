@@ -10,6 +10,12 @@ App Store Connect: [NextBubble](https://appstoreconnect.apple.com/teams/69a6de7a
 
 Every new beta and paid release uses the hosted service. The operator funds model calls. No tester should need a provider key, provider account or separate credits. Previous personal TestFlight builds used a different configuration. Do not assign those builds to testers.
 
+## Service separation
+
+Before signing, check the selected channel and service together. The archive helper and signed inspector both reject a purchase build on `nextbubble-api.onrender.com` and a free build on `nextbubble-purchase-qa.onrender.com`. Neither deployment can handle sponsored practice. Use the separate reviewed practice host for that traffic. These checks cover known endpoint mix-ups only. Verify the actual service revision and policy independently.
+
+If a local purchase export fails this check, inspect the service host inherited by the shell. Exported values take precedence over `Config/PurchaseQA.local.xcconfig`. Unset a stale `NEXTBUBBLE_SERVICE_HOST` before running the purchase lane.
+
 ## Hosted upgrade rehearsal
 
 Launch uses the existing record above. A hosted TestFlight update would replace the personal TestFlight app on that device. Both builds can access the same shared Keychain group. The separately installed personal development app has a different identity.

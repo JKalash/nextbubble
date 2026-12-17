@@ -62,6 +62,17 @@ class ArchiveTests(unittest.TestCase):
             options.setdefault("build", "3")
             return validate(self.app, team=team, service_host=endpoint, bundle_id=bundle, privacy_url=notice, **options)
 
+    def test_signed_review_rejects_crossed_deployments_even_if_host_matches(self):
+        issue = "Service host conflicts with the selected billing or practice mode"
+        for endpoint, purchase in [("NextBubble-API.onrender.com", True),
+                                   ("nextbubble-purchase-qa.onrender.com", False)]:
+            for bundle in (self.app, self.keyboard, self.share):
+                info = bundle / "Info.plist"
+                fields = plistlib.loads(info.read_bytes())
+                fields["NBSERVICE_HOST"] = endpoint
+                info.write_bytes(plistlib.dumps(fields))
+            self.assertIn(issue, self.check(endpoint=endpoint, purchase=purchase))
+
     def test_purchase_history_disclosure_is_linked_and_companion_only(self):
         check = runpy.run_path(str(Path(__file__).with_name("check-purchase-qa.py")))["check_privacy"]
         sdk = self.app / "RevenueCat_RevenueCat.bundle" / "PrivacyInfo.xcprivacy"
