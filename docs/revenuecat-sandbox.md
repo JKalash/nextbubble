@@ -2,11 +2,15 @@
 
 Local development only. Sales remain disabled. The [offer proposal](subscriptions.md) is a hypothesis. The companion controls are temporary for testing. Claude Design owns the visual exploration.
 
+## Upgrading an existing sandbox
+
+Reapply the idempotent [sandbox schema](../Service/revenuecat.sql) before starting service revisions from `230d1f2`. Startup checks for the new nullable `rc_access.renewal_retry_until` column. An auto-renewing period missing from the provider immediately after expiry loses access. For the first minute after that expiry, new status requests can recheck at 15-second intervals and simultaneous requests share verification. This window never extends the original grant. A webhook or explicit status check supersedes it.
+
 ## Optional subscription-only rehearsal
 
 In an isolated QA deployment only, `NB_QA_PRO_REQUIRED=1` requires `NB_BILLING=revenuecat-sandbox` and `NB_STAGE=global`. Unset it for the ordinary free allowance. Keep all replicas consistent. Use a separate QA database and app session for each comparison. A previously cached account needs a refresh to see a changed policy.
 
-An account snapshot includes `proRequired: true` in this mode. An inactive account gets zero caps and no daily reset promise. An unverified purchase can be rechecked or restored. A missing grant returns `403 pro_required` and a verification outage returns `503 allowance_unverified` before an AI reservation. Verified trials, grace and paid periods use Pro limits. Subscription cancellation keeps access to the verified period end. The keyboard blocks known inactive and expired requests locally and leaves typing available. After a renewal on another device or a period expiry, reopen Account to refresh the session. The service remains the authority for revocations between device refreshes.
+An account snapshot includes `proRequired: true` in this mode. An inactive account gets zero caps and no daily reset promise. An unverified purchase can be rechecked or restored. A missing grant returns `403 pro_required` and a verification outage returns `503 allowance_unverified` before an AI reservation. Verified trials, grace and paid periods use Pro limits. Subscription cancellation keeps access to the verified period end. The keyboard blocks known inactive and expired requests locally and leaves typing available. When the stored proof of a subscription goes stale, the keyboard makes a bodyless account check before uploading a draft, a conversation or examples. Concurrent translation and reply requests share the lookup. New proof stays in process memory until the server deadline. It cannot replace credentials or overwrite the companion’s account. A negative result throttles automatic status checks for 15 seconds. If the device has never seen an active subscription or the service has already confirmed a lapse, use Check purchase status in Account to recover purchases made elsewhere. The service remains the authority for revocations between device refreshes.
 
 The local simulator checks use invented prices and accounts. This setting does not configure introductory offers in Apple, enable production transactions, activate sponsored practice or change the public beta. No production rollout is approved.
 

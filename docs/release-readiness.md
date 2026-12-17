@@ -4,6 +4,8 @@
 
 ## Purchase and free beta separation · 17 December
 
+- Renewal follow-up at `230d1f2` and `602fe97` passed 30 focused PostgreSQL and service checks, 35 hosted account checks and the combined simulator build. Verified concurrent lookup sharing, inactive-account cooldown, wrong customer rejection and consent withdrawal with synthetic data. Apply the [sandbox schema update](revenuecat-sandbox.md#upgrading-an-existing-sandbox) before starting an existing QA deployment. Live accelerated Apple renewal and physical keyboard behavior remain open.
+
 - [Subscription-only QA](revenuecat-sandbox.md#optional-subscription-only-rehearsal) is off by default. Local PostgreSQL with simulated provider responses passed 29 focused checks. The hosted keyboard passed 34 account checks including local denial before upload and retained login. Two simulator comparisons passed for the subscription-only and daily-free offers, including dismissal. These were synthetic purchases. No decision to remove free access for customers has been made. The payment step before keyboard setup remains a design proposal.
 
 - The hosted pilot has no checkout. Internal export remains the default. Only the free pilot can use `--free-pilot --external-beta`, which produces a local artifact and digest receipt. No automatic upload or distribution. Keep the public link closed until hosted readiness and a dedicated privacy notice are verified.
