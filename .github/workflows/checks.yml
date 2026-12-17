@@ -3,6 +3,8 @@ on:
   push:
     branches: ['**'] # annotated build tags reuse the verified source run
   pull_request:
+  schedule:
+    - cron: '37 2 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -14,13 +16,20 @@ permissions:
 jobs:
   verify:
     runs-on: macos-latest
-    # A full manual run includes both serial UI suites on one simulator.
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 100 || 35 }}
+    # A full nightly or manual run includes both serial UI suites on one simulator.
+    timeout-minutes: ${{ contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name) && 100 || 35 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: ./scripts/check.sh
+      - run: SWIFT_LCOV="$RUNNER_TEMP/swift.info" ./scripts/check.sh
+      - run: python3 scripts/coverage.py "$RUNNER_TEMP/swift.info"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-swift
+          path: ${{ runner.temp }}/swift.info
+          retention-days: 7
+          if-no-files-found: error
       - run: bash scripts/check-account-privacy.sh
       - run: ./scripts/check-screenshots.sh
       - run: python3 scripts/test-release.py
@@ -85,33 +94,17 @@ jobs:
             "$RUNNER_TEMP/PurchaseQA/Build/Products/Release-iphonesimulator/NextBubble.app"
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        if: github.event_name == 'workflow_dispatch'
+        if: contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name)
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Run the on-demand iOS integration suite with synthetic data
-        if: github.event_name == 'workflow_dispatch'
+      - name: Run the full iOS integration suite with synthetic data
+        if: contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name)
         run: |
           brew install postgresql@17
           export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
           npm ci --prefix Service --include=optional --ignore-scripts --no-fund
-          device=$(xcrun simctl list devices available --json | python3 -c '
-          import json,sys
-          devices = json.load(sys.stdin)["devices"]
-          available = []
-          for runtime, phones in devices.items():
-              if ".iOS-" not in runtime:
-                  continue
-              version = tuple(int(part) for part in runtime.split(".iOS-")[-1].split("-"))
-              for phone in phones:
-                  name = phone.get("name", "")
-                  if version[0] >= 17 and name.startswith("iPhone ") and phone.get("isAvailable"):
-                      available.append((version, "Pro Max" in name, name, phone["udid"]))
-          if not available:
-              raise SystemExit("Install an iPhone Simulator runtime for iOS 17 or later")
-          print(max(available)[-1])
-          ')
-          xcrun simctl bootstatus "$device" -b
+          device=$(bash scripts/boot-ci-phone.sh)
           ./scripts/check-keyboard.sh "$device"
           bash Service/check.sh "$device"
           bash scripts/check-companion.sh "$device"
@@ -121,7 +114,7 @@ jobs:
 
   service:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 20 || 10 }}
+    timeout-minutes: ${{ contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name) && 20 || 10 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -142,6 +135,17 @@ jobs:
           node --test Evaluation/*.test.mjs Evaluation/promptfoo/*.test.mjs
           npm ci --prefix Evaluation --ignore-scripts --no-fund
           npm run eval:smoke --prefix Evaluation
+          SERVICE_LCOV="$RUNNER_TEMP/service.info" bash Service/check.sh
+      - run: python3 scripts/coverage.py "$RUNNER_TEMP/service.info"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-service
+          path: ${{ runner.temp }}/service.info
+          retention-days: 7
+          if-no-files-found: error
+      - name: Exercise load, recovery and archive paths
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
           # Check 10,000 synthetic accounts and reconcile each accepted reply.
           BENCH=1 bash Service/check.sh
           # Exercise the actual sign-in endpoints separately from inference.
@@ -150,13 +154,13 @@ jobs:
           bash Deployment/rehearse-recovery.sh
           bash Deployment/rehearse-archive.sh
       - name: Check timed arrivals, rollover and bilingual delivery during a rollout
-        if: github.event_name == 'workflow_dispatch'
+        if: contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name)
         run: |
           export PATH="$(pg_config --bindir):$PATH"
           NB_TEST_LOGIN_ROLLOVER=1 BENCH=1 PACED=1 bash Service/check.sh
           PAIRED=1 bash Service/check.sh
       - name: Check paired billing recovery with synthetic customers and no store credentials
-        if: github.event_name == 'workflow_dispatch'
+        if: contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name)
         run: |
           export PATH="$(pg_config --bindir):$PATH"
           BILLING_PAIRED_BENCH=1 bash Service/check.sh
@@ -173,3 +177,41 @@ jobs:
         run: |
           docker build --platform linux/amd64 --tag nextbubble-check Service
           bash Deployment/check-image.sh nextbubble-check
+
+  critical-ui:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      - run: bash scripts/check-critical-ui.sh "$(bash scripts/boot-ci-phone.sh)"
+
+  codecov:
+    needs: [verify, service]
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    strategy:
+      matrix:
+        flag: [swift, service]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-${{ matrix.flag }}
+          path: reports
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: reports/${{ matrix.flag }}.info
+          flags: ${{ matrix.flag }}
+          disable_search: true
+          fail_ci_if_error: true

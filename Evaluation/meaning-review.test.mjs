@@ -119,3 +119,25 @@ test('the same translation in both arms is neither a recovery nor a regression',
     assert.deepEqual(paired[lang].regressed,[])
   }
 })
+
+import {benchmark} from './bilingual-benchmark.mjs'
+
+test('both translation directions require complete ratings, preserved meaning and no loss in ready drafts',()=>{
+  const {deck,lookup}=prepare(records,'es',first,'luna')
+  const votes=Object.fromEntries([...lookup.keys()].map(id=>[id,'send']))
+  const ballot={run:deck.run,votes}
+  assert.equal(benchmark(records,ballot).passed,true)
+  for(const lang of ['en','es']) {
+    const [key]=[...lookup].find(([,items])=>items.some(i=>i.arm==='meaning'&&i.lang===lang))
+    for(const rating of ['skip','unsure','speaker','edit']) {
+      votes[key]=rating
+      const result=benchmark(records,ballot)
+      assert.equal(result.passed,false)
+      assert.equal(result.directions[lang].ok,false)
+    }
+    delete votes[key]
+    assert.equal(benchmark(records,ballot).passed,false)
+    votes[key]='send'
+  }
+  assert.throws(()=>benchmark(records,{...ballot,run:'wrong'}))
+})

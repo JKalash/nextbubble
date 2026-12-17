@@ -119,6 +119,11 @@ if [[ "${PURCHASE_QA_ONLY:-}" == 1 ]]; then
   cp PurchaseQA.resolved "$lock"
   set -- -onlyUsePackageVersionsFromResolvedFile -only-testing:CompanionUITests/PurchaseAccountTests
 fi
+if [[ "${CRITICAL_UI:-}" == 1 ]]; then
+  set -- -only-testing:CompanionUITests/FirstRunTests/testOnePathFromFirstReplyToHome \
+    -only-testing:CompanionUITests/SetupTests/testAddedWithoutAccessCanDeferButDoesNotPass \
+    -only-testing:CompanionUITests/AccountTests/testPersistedConsentAndSignOut
+fi
 xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=$device" \
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
     "$@" test > "$out/ui.log" 2>&1 || result=$?

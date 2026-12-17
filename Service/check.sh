@@ -32,7 +32,14 @@ start_contract() {
   return 1
 }
 if [[ "${2:-}" != --billing-only ]]; then
-  npm test
+  if [[ -n "${SERVICE_LCOV:-}" ]]; then
+    node --experimental-test-coverage --test-coverage-include='*.mjs' \
+      --test-coverage-exclude='*.test.mjs' --test-reporter=spec --test-reporter-destination=stdout \
+      --test-reporter=lcov --test-reporter-destination="$SERVICE_LCOV" --test *.test.mjs
+    grep -q '^SF:' "$SERVICE_LCOV"
+  else
+    npm test
+  fi
   if [[ -n "${1:-}" ]]; then
     start_contract ios_contract
     ../scripts/check-keyboard.sh "$1" hosted "$(cat "$work/ios_contract.port")"
