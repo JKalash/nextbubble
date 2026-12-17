@@ -10,15 +10,17 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 }
 
 struct AIClient {
-    static let defaultSession: URLSession = {
+    static let defaultSession = makeSession()
+
+    static func makeSession(timeout: TimeInterval = 25, deadline: TimeInterval = 40) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
-        config.timeoutIntervalForRequest = 25
-        config.timeoutIntervalForResource = 40
+        config.timeoutIntervalForRequest = timeout
+        config.timeoutIntervalForResource = deadline
         return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
-    }()
+    }
 
     #if NEXTBUBBLE_HOSTED
     // A refinement or retry can outlive the account that approved the original exchange.

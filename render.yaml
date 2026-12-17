@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: nextbubble-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Service/Dockerfile
+    dockerContext: ./Service
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    envVars:
+      - key: NB_STAGE
+        value: global
+      - key: MAX_DAILY_REQUESTS
+        value: "100"
+      - key: MAX_IN_FLIGHT
+        value: "6"
+      - key: DB_POOL
+        value: "4"
+      - key: APPLE_BUNDLE_ID
+        value: com.jkalash.nextbubble
+      - key: APPLE_TEAM_ID
+        value: 43S54AHEMG
+      - key: APPLE_SIGN_IN_KEY_ID
+        sync: false
+      - key: APPLE_SIGN_IN_KEY_BASE64
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: MASTER_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false

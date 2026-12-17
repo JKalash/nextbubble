@@ -33,7 +33,7 @@ if (!url.hostname || url.search || url.hash || !['postgresql:','postgres:'].incl
   throw new Error('Expected a Postgres host URL without query parameters or fragments')
 }
 const pool = new pg.Pool({connectionString:url.href,ssl,
-  max:integer('DB_POOL',12),connectionTimeoutMillis:3000,statement_timeout:5000,idle_in_transaction_session_timeout:20000})
+  max:integer('DB_POOL',12),connectionTimeoutMillis:stage === 'global' ? 10000 : 3000,statement_timeout:5000,idle_in_transaction_session_timeout:20000})
 pool.on('error',()=>console.error('Database connection interrupted'))
 if(limits.practice && (stage!=='eu-staging'||!privateALB||limits.practice>limits.global)){
   throw new Error('Sponsored practice requires private EU staging and a cap within the global budget')

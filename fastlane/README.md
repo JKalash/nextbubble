@@ -1,5 +1,7 @@
 # Fastlane
 
+For the owner-funded website beta, use the [hosted archive/upload lanes](../docs/website-beta.md). The personal lanes below require each tester's own OpenAI key and must not be used for website enrollment.
+
 Use Ruby 3.3 or newer and Bundler, following the [Fastlane setup guide](https://docs.fastlane.tools/getting-started/ios/setup/). On macOS:
 
 ```sh
