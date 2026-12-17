@@ -32,7 +32,7 @@ Use the first supported iOS language for a new reader. Keep “Explain messages 
 
 ## Latest external beta candidate
 
-Build **297** from `e3d59f1` is the free hosted TestFlight candidate. The signed export and verification receipt are under `build/TestFlight/297`. The development build from that revision was installed and launched. No upload from this session. Keep the optional preview separate from checkout. The later preview fix and the purchase-only learning switch need a later build. See the [release review](release-readiness.md) for measured results and service blockers.
+Build **297** from `e3d59f1` is the free hosted TestFlight candidate. The signed export and verification receipt are under `build/TestFlight/297`. The development build from that revision was installed and launched. On 17 December Apple showed 297 waiting for review for Website Beta. Keep the optional preview separate from checkout. The later preview fix and the purchase-only learning switch need a later build. See the [release review](release-readiness.md) for measured results and service blockers.
 
 ## Earlier development candidate
 
@@ -40,11 +40,11 @@ Personal build **291** from `a735aa449d58` was signed, installed and verified ru
 
 ## Payment priority
 
-The [optional subscription-only sandbox](revenuecat-sandbox.md#optional-subscription-only-rehearsal) is for comparison with daily free access. Keep the pilot free. The first-run offer placement and launch policy are still open.
+The [optional subscription-only sandbox](revenuecat-sandbox.md#optional-subscription-only-rehearsal) is for comparison with daily free access. Keep the pilot free. In internal trial-first builds, show the offer after practice. Keep public launch policy open until the rehearsal.
 
 1. Rehearse the [offer](subscriptions.md) with synthetic eligibility and prices. Verify both plan choices, return from dismissal, restore, pending approval, trial expiry and grace. Block checkout while entitlement status is uncertain.
-2. Check both Apple subscription records in [App Store Connect](https://appstoreconnect.apple.com/apps/6846670555). Resolve the reported missing metadata. Confirm the Apple monthly and annual products are attached to `nextbubble_pro` and the matching packages of `default`. The Test Store entries do not prove this.
-3. Rehearse [sandbox verification](revenuecat-sandbox.md) against private staging, including Apple sign-in, webhook replay, access limits, revocation and account deletion. Validate capacity without simultaneous simulator builds.
+2. Check both Apple subscription records in [App Store Connect](https://appstoreconnect.apple.com/apps/6846670555). Resolve the reported missing metadata. Both Apple products matched `nextbubble_pro` and the monthly and annual packages of `default`. Verify durations and trial eligibility on device because the RevenueCat catalogue returned null durations.
+3. Rehearse [sandbox verification](revenuecat-sandbox.md) on the separate Frankfurt QA service, including Apple sign-in, webhook replay, access limits, revocation and account deletion. Validate capacity without simultaneous simulator builds.
 4. Sign a separate internal purchase candidate for `com.jkalash.nextbubble` and run the [phone checklist](onboarding-device-check.md) with eligible and returning accounts. Require explicit approval for external distribution, price changes, trial activation and live billing. Sales stay off.
 
 
@@ -78,8 +78,8 @@ Start with the [short phone pass](onboarding-device-check.md#short-acceptance-pa
 
 - **Paid capacity remains open.** The [paired recovery workload](revenuecat-sandbox.md#paired-translation-and-reply-recovery) improved from 9,501 to 10,000 complete pairs with 500 accounts needing verification. The [competing background check](revenuecat-sandbox.md#background-checks-competing-with-replies) improved from 9,502 to 10,000 complete pairs with the same simulated budget. In the [synchronized recovery test](revenuecat-sandbox.md#synchronized-subscription-stress-test), 56 of 10,000 forced rechecks succeeded with the default budget. All 10,000 completed with a simulated higher limit. Verify the actual quota and peak demand, agree sufficient capacity or validate an alternate entitlement strategy and retest before enabling sales.
 
-- [RevenueCat sandbox](revenuecat-sandbox.md) has local simulator and synthetic service coverage. A separate [erasure worker](revenuecat-sandbox.md#sandbox-account-erasure) has passed a synthetic rehearsal and remains off. The owner completed the [local catalogue check](revenuecat-sandbox.md#first-dashboard-check) and verified the NextBubble Pro Test Store entitlement. The owner confirmed the Test Store packages in `default`, showed both Apple products in RevenueCat and reported missing metadata after the key setup. Verify the [Apple mapping and current offering](revenuecat-sandbox.md#test-store-and-apple-products) and rehearse the [existing record upgrade](testflight.md#hosted-upgrade-rehearsal). Isolated credentials and ingress approval, provider privacy review, signed purchase and restore checks and the companion design remain open. Keep sales disabled.
-- [Subscription proposal](subscriptions.md) covers the launch offer, testing access, the account flow and the separation between RevenueCat and the current StoreKit implementation. Prices are hypotheses only. Keep the existing free pilot unchanged.
+- [RevenueCat sandbox](revenuecat-sandbox.md) has local simulator and synthetic service coverage. A separate [erasure worker](revenuecat-sandbox.md#sandbox-account-erasure) has passed a synthetic rehearsal and remains off. Frankfurt purchase QA has separate credentials and passed direct synthetic webhook checks. Verify RevenueCat delivery, the purchase privacy notice and the [existing record upgrade](testflight.md#hosted-upgrade-rehearsal) before expanding access. Keep sales disabled.
+- [Subscription proposal](subscriptions.md) covers the launch offer, testing access, the account flow and the separation between RevenueCat and the current StoreKit implementation. Apple has Spain reference prices of €4.99 per month and €39.99 per year with one week free on both. Availability is off. Keep the existing free pilot unchanged.
 
 - [Build 284 evidence](release-readiness.md#local-build-284) covers **Meaning in context** in screenshot replies. The [one-turn comparison](../Evaluation/profile-study.md#when-the-same-words-mean-different-things) found a speaker reversal when a preceding message was added to translation. Keep translation unchanged and show the existing interpretation separately.
 
