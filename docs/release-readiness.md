@@ -1,6 +1,17 @@
-# NextBubble release review · 13 December 2026
+# NextBubble release review · 17 December 2026
 
 **Decision: ready for a private staging rehearsal once accounts are configured. Public distribution and charging remain blocked.** The private deployment is prepared locally. No AWS resources were created, no Apple products were published and no subscriptions are offered in this environment.
+
+## V2 local verification · 17 December
+
+Build 288 predates the new first run. Use the [V2 device checklist](onboarding-device-check.md) with one configured hosted candidate. Historical screenshots, published CI and build 288 cannot verify V2.
+
+- At `e7923c6` the local PostgreSQL suite passed 187 tests without skips. The offline evaluation suite passed 61 checks. The TLS rehearsal rejected missing grants and the wrong master key. The restore drill reproduced stale sessions and a replayable challenge in quarantine, then rejected both after cleanup and enforced the reconciled cap.
+- Node 24.15.0 and local synthetic providers served 10,000 account replies at 344 requests per second with p95 293 ms. Deliveries, settlements, charges and model calls each totalled 10,000. Sign-in overlap reached 906 per second with p95 38 ms. These measurements exclude real provider response time.
+- The competing refresh workload completed all 10,000 pairs and settled 20,000 calls. The synchronized stale-grant workload deferred 9,926 out of 10,000 at the simulated provider limit. The fully valid grant case completed 10,000.
+- **Failed capacity check.** The paired refresh run completed 9,907 of 10,000. It recorded 135 deferrals, 51 incomplete pairs, 407 of 500 required provider reads and 19,865 matched settlements and model calls. Dispatch lag reached 37,288 ms at p95 during concurrent simulator jobs. Repeat `BILLING_PAIRED_BENCH=1 bash Service/check.sh` in isolation before attributing the result to contention. Keep the 10,000 target.
+- The Swift checks including changes through `1462a91` passed core, voice, 1,241 typing checks, 61 local diagnostics checks, hosted inputs and analytics. Fault injection covered partial opt-in, failed withdrawal of either setting and retaining an already-enabled grant. The Vision suite passed 27 synthetic screenshots. Separate simulator suites passed 156 keyboard, 67 hosted and 9 StoreKit tests.
+- Sentry payload scrubbing, account privacy and 112 simulated purchase adapter checks passed. The archive, release and RevenueCat Python suites passed 5, 20 and 4 tests respectively. Apple product availability, sandbox purchases and deployed reconciliation still require external evidence.
 
 ## Private pilot service at build 288
 
@@ -867,7 +878,7 @@ The [Swift checks workflow](../.github/workflows/checks.yml) includes an optiona
 
 Chats and voice examples live in the device Keychain. Signed-out users of the same phone share one offline profile. Each signed-in profile has separate content. Old unassigned records stay hidden and can be erased. Signing out hides that account’s local records. Confirming account deletion erases that profile on the current phone before the service request. A second device can show its local copy while it is offline and the session is valid. Invalidation hides those records without physically erasing them. A recreated account cannot reopen them. The free service omits the separate purchase token from responses.
 
-Automatic help with highlighted text is off until enabled separately. With Full Access and a working AI connection, this choice can send a selection from the editable message box to the model provider before a tap. It does not grant clipboard access or automatically attach saved chat history. A reply can include personal writing examples. Switching automatic suggestions off also resets the highlighted-text preference.
+The V2 AI help choice covers eligible copies, paused drafts, highlighted text and text from shared screenshots. With Full Access and a working AI connection, the selection can reach the model provider before a tap. This choice does not grant iOS clipboard access or automatically attach saved chat history. A reply can include personal writing examples. Withdrawing AI help blocks further automatic requests.
 
 The Share preview removes unchecked text before writing to the keyboard inbox. Hiding the title only removes the detected header. Names inside messages remain. Excluding a line or hiding the title requires review. The handoff expires ten minutes after capture. Expiry is enforced on access, so the record can remain in Keychain until the next read. Keyboard detection estimates the composer boundary from recognized key rows. Tall drafts, unusual layouts and recognition errors can still include private text or omit a message. Check the preview and test this on real devices.
 
