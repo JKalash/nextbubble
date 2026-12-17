@@ -1,0 +1,173 @@
+"""Simulate local exports, Apple upload, GitHub releases and Render writes. No vendor access."""
+import json
+from pathlib import Path
+import plistlib
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import deploy
+import ship
+
+SHA = "a"*40
+OLD = "b"*40
+
+
+class Shipping(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.stub(ship, "ROOT", self.root)
+        self.stub(deploy, "ROOT", self.root)
+
+    def stub(self, obj, name, *args, **kw):
+        p = patch.object(obj, name, *args, **kw)
+        self.addCleanup(p.stop)
+        return p.start()
+
+    def test_version_bumps_both_or_stops_on_drift(self):
+        spec = self.root / "project.yml"
+        project = self.root / "NextBubble.xcodeproj/project.pbxproj"
+        project.parent.mkdir()
+        spec.write_text("    MARKETING_VERSION: 1.0\n")
+        project.write_text("MARKETING_VERSION = 1.0;\n"*2)
+        self.stub(ship, "read", return_value="")
+        ship.bump("1.0.1")
+        self.assertEqual(ship.versions()[2], "1.0.1")
+        for bad in ["1.0", "1.0.1", "2.0-beta", "2.00"]:
+            with self.assertRaises(SystemExit):
+                ship.bump(bad)
+        spec.write_text("    MARKETING_VERSION: 1.1\n")
+        with self.assertRaises(SystemExit):
+            ship.bump("2.0")
+
+    def test_number_shared_across_exports_and_tags(self):
+        self.stub(ship, "read", side_effect=lambda *cmd: "ios/v1.0-beta.296\niphone-build-291" if cmd[1]=="tag" else "")
+        ship.folder("qa", "300").mkdir(parents=True)
+        self.assertEqual(ship.inventory(), {291,296,300})
+        for n in ("299", "300", "../301", "0", "10000"):
+            with self.assertRaises(SystemExit):
+                ship.build("beta", n)
+
+    def test_exact_push_ci_requires_both_jobs(self):
+        base = dict(databaseId=42, headSha=SHA, status="completed", conclusion="success")
+        jobs = [dict(name=name, conclusion="success") for name in ("verify","service")]
+        for row, steps in [(dict(base,headSha=OLD),jobs),(dict(base,status="in_progress"),jobs),
+                            (dict(base,conclusion="failure"),jobs),(base,jobs[:1])]:
+            with patch.object(ship, "read", side_effect=[json.dumps([row]),json.dumps(dict(jobs=steps))]):
+                with self.assertRaises(SystemExit):
+                    ship.green(SHA)
+
+    def test_wrong_channel_changed_ipa_or_internal_export_cannot_ship(self):
+        base = ship.folder("beta","297")
+        (base/"Export").mkdir(parents=True)
+        ipa = base / "Export/NextBubble.ipa"
+        ipa.write_bytes(b"fixture")
+        meta = dict(channel="external-beta", build="297", team=ship.TEAM, bundle_id=ship.APP,
+                    service_host=ship.CHANNELS["beta"][3], privacy_url="https://nextbubble.app/privacy",
+                    ipa="Export/NextBubble.ipa", sha256=ship.digest(ipa), revision=SHA)
+        self.stub(ship, "revision", return_value=SHA)
+        invoke = self.stub(ship, "run")
+        for changes, internal in [({"channel":"internal-purchase-qa"},False),({"sha256":"bad"},False),
+                                  ({"service_host":ship.CHANNELS["qa"][3]},False),({},True)]:
+            (base/"verified.json").write_text(json.dumps(dict(meta,**changes)))
+            (ipa.parent/"ExportOptions.plist").write_bytes(plistlib.dumps(
+                dict(teamID=ship.TEAM, testFlightInternalTestingOnly=internal, method="app-store-connect")))
+            with self.assertRaises(SystemExit):
+                ship.deliver("upload","beta","297")
+        invoke.assert_not_called()
+
+    def test_upload_does_not_distribute_or_repeat(self):
+        ipa = self.root/"Export/test.ipa"
+        ipa.parent.mkdir()
+        ipa.write_bytes(b"example")
+        self.stub(ship, "verify", return_value=(ipa,SHA,"ios/v1.0-qa.300",ship.digest(ipa)))
+        self.stub(ship, "green")
+        invoke = self.stub(ship, "run")
+        ship.deliver("upload","qa","300")
+        args = invoke.call_args.args
+        self.assertIn("--skip_submission",args)
+        self.assertEqual(args[args.index("--distribute_external")+1],"false")
+        with self.assertRaises(SystemExit):
+            ship.deliver("upload","qa","300")
+        with self.assertRaises(SystemExit):
+            ship.deliver("draft","qa","300")
+        self.assertEqual(invoke.call_count,1)
+
+    def test_annotated_tag_uses_verified_commit_and_pushes_one_ref(self):
+        tag = "ios/v1.0-beta.297"
+        self.stub(ship,"verify",return_value=(None,SHA,tag,"example"))
+        self.stub(ship,"green")
+        self.stub(ship,"read",side_effect=["","","existing"])
+        invoke = self.stub(ship,"run")
+        ship.deliver("tag","beta","297")
+        self.assertEqual(invoke.call_args_list[0].args[0:5],("git","tag","-a",tag,SHA))
+        self.assertEqual(invoke.call_args.args[-1],"refs/tags/"+tag+":refs/tags/"+tag)
+        with self.assertRaises(SystemExit):
+            ship.deliver("tag","beta","297")
+        self.assertEqual(invoke.call_count,2)
+
+    def test_draft_only_for_correct_published_tag(self):
+        tag = "ios/v1.0-beta.297"
+        self.stub(ship,"verify",return_value=(None,SHA,tag,"example"))
+        self.stub(ship,"green")
+        self.stub(ship,"read",side_effect=[OLD+" ref",SHA+" ref"])
+        invoke = self.stub(ship,"run")
+        with self.assertRaises(SystemExit):
+            ship.deliver("draft","beta","297")
+        invoke.assert_not_called()
+        ship.deliver("draft","beta","297")
+        args = invoke.call_args.args
+        for flag in ["--verify-tag","--draft","--prerelease"]:
+            self.assertIn(flag,args)
+        self.assertFalse(any(".ipa" in arg for arg in args))
+
+    def test_wrong_service_or_automatic_deployment_rejected(self):
+        sid, app, branch, root, health = deploy.TARGETS["qa"]
+        service = dict(id=sid,name=app,branch=branch,rootDir=root,autoDeploy="no",
+                       suspended="not_suspended",repo="https://github.com/"+ship.REPO,
+                       serviceDetails=dict(url="https://"+app+".onrender.com", healthCheckPath=health,
+                                           region="frankfurt",plan="free"))
+        for changes in [dict(autoDeploy="yes"),dict(branch="other"),dict(name="nextbubble-api")]:
+            with patch.object(deploy,"read",return_value=json.dumps([dict(service=dict(service,**changes))])):
+                with self.assertRaises(SystemExit):
+                    deploy.target("qa")
+
+    def test_deploy_pins_both_revisions_and_checks_health_before_success(self):
+        current = dict(id="old",status="live",commit=dict(id=OLD))
+        job = dict(id="new",status="live",commit=dict(id=SHA))
+        self.stub(deploy,"target",return_value=("id","app","main","https://example.org"))
+        self.stub(deploy,"revision",return_value=SHA)
+        rows = self.stub(deploy,"deployments",return_value=[current])
+        self.stub(deploy,"run")
+        self.stub(deploy,"green")
+        def respond(*cmd):
+            if cmd[:2]==("git","ls-remote"):
+                return SHA+" refs/heads/main"
+            if cmd[0]=="gh":
+                self.assertIn("auto_merge=false",cmd)
+                return json.dumps(dict(sha=SHA,id=77,environment="app"))
+            if cmd[0]=="render":
+                self.assertEqual(cmd[cmd.index("--commit")+1],SHA)
+                rows.return_value=[job]
+                return json.dumps(job)
+            return ""
+        calls=self.stub(deploy,"read",side_effect=respond)
+        report=self.stub(deploy,"report")
+        ready=self.stub(deploy,"ready",side_effect=[SystemExit("503"),None])
+        deploy.service("plan","qa",SHA,None)
+        with self.assertRaises(SystemExit):
+            deploy.service("apply","qa",SHA,"wrong")
+        self.assertFalse(any(c.args[0] in ("gh","render") for c in calls.call_args_list))
+        with self.assertRaises(SystemExit):
+            deploy.service("apply","qa",SHA,OLD)
+        self.assertEqual(report.call_args.args[1],"error")
+        rows.return_value=[current]
+        deploy.service("apply","qa",SHA,OLD)
+        self.assertEqual(report.call_args.args[1],"success")
+        self.assertEqual(ready.call_count,2)
+
+
+if __name__ == "__main__":
+    unittest.main()

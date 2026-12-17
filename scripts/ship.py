@@ -1,0 +1,230 @@
+"""Plan releases locally. Each external effect needs its own explicit command."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = "JKalash/nextbubble"
+TEAM = "43S54AHEMG"
+APP = "com.jkalash.nextbubble"
+CHANNELS = {
+    "beta": ("TestFlight", "verified.json", "external-beta", "nextbubble-api.onrender.com"),
+    "qa": ("PurchaseQA", "purchase-qa.json", "internal-purchase-qa", "nextbubble-purchase-qa.onrender.com"),
+}
+
+
+def require(condition, reason):
+    if not condition:
+        raise SystemExit(reason)
+
+
+def read(*cmd):
+    return subprocess.check_output(cmd, cwd=ROOT, text=True).strip()
+
+
+def run(*cmd, env=None):
+    subprocess.run(cmd, check=True, cwd=ROOT, env=env)
+
+
+def revision(ref="HEAD"):
+    return read("git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
+
+
+def green(sha, branch="main"):
+    runs = json.loads(read("gh", "run", "list", "-R", REPO, "--workflow", "checks.yml",
+                           "--branch", branch, "--event", "push", "--commit", sha,
+                           "--limit", "1", "--json", "databaseId,headSha,conclusion,status"))
+    require(runs and runs[0]["headSha"] == sha, f"No push CI for {sha} on {branch}. Push and check Actions first.")
+    check = runs[0]
+    rid = str(check["databaseId"])
+    url = f"https://github.com/{REPO}/actions/runs/{rid}"
+    require(check["status"] == "completed" and check["conclusion"] == "success", "CI not green: " + url)
+    jobs = json.loads(read("gh", "run", "view", rid, "-R", REPO, "--json", "jobs"))["jobs"]
+    passed = {j["name"] for j in jobs if j["conclusion"] == "success"}
+    require({"verify", "service"} <= passed, "Missing successful iOS or service check: " + url)
+    print("CI passed", url)
+
+
+def versions():
+    spec = ROOT / "project.yml"
+    project = ROOT / "NextBubble.xcodeproj/project.pbxproj"
+    values = re.findall(r"^ +MARKETING_VERSION: ([0-9.]+)$", spec.read_text(), re.M)
+    actual = re.findall(r"MARKETING_VERSION = ([0-9.]+);", project.read_text())
+    require(len(values) == 1 and actual and set(actual) == set(values), "Synchronize marketing versions first")
+    return spec, project, values[0]
+
+
+def bump(new):
+    spec, project, old = versions()
+    require(re.fullmatch(r"[1-9]\d*(?:\.(?:0|[1-9]\d*)){1,2}", new), "Use a version like 1.1 or 1.0.1")
+    def parts(v):
+        return tuple(map(int, (v + ".0").split(".")[:3]))
+    require(parts(new) > parts(old), "Version must increase")
+    require(not read("git", "status", "--porcelain", "--", spec, project), "Version files have local edits")
+    spec.write_text(spec.read_text().replace("MARKETING_VERSION: " + old, "MARKETING_VERSION: " + new))
+    project.write_text(project.read_text().replace(f"MARKETING_VERSION = {old};", f"MARKETING_VERSION = {new};"))
+    print("Updated", versions()[2], "locally. Review and commit before building.")
+
+
+def folder(channel, number):
+    require(re.fullmatch("[1-9][0-9]{0,3}", number), "Build must be 1–9999")
+    return ROOT / "build" / CHANNELS[channel][0] / number
+
+
+def inventory():
+    used = {int(p.name) for base, *_ in CHANNELS.values() for p in (ROOT / "build" / base).glob("*")
+            if re.fullmatch("[1-9][0-9]{0,3}", p.name)}
+    for t in read("git", "tag", "--list", "ios/v*", "iphone-build-*").splitlines():
+        m = re.search(r"(?:-build-|\.)([1-9][0-9]{0,3})$", t)
+        if m:
+            used.add(int(m[1]))
+    return used
+
+
+def build(channel, number):
+    folder(channel, number)
+    require(int(number) > max(inventory(), default=0), "Choose a new higher build across both channels")
+    require(not read("git", "status", "--porcelain"), "Commit changes first. Archives use the exact committed tree.")
+    sha = revision()
+    print("Signing", channel, versions()[2], number, sha, flush=True)
+    env = dict(os.environ, DEVELOPMENT_TEAM=TEAM, NEXTBUBBLE_SOURCE_REVISION=sha)
+    for k in ("NEXTBUBBLE_SERVICE_HOST", "NEXTBUBBLE_PRIVACY_URL", "NEXTBUBBLE_PRACTICE_HOST",
+              "NEXTBUBBLE_SPONSORED_PRACTICE", "NEXTBUBBLE_RC_PUBLIC_KEY"):
+        env.pop(k, None)
+    if channel == "qa":
+        env.update(NEXTBUBBLE_SERVICE_HOST=CHANNELS[channel][3], NEXTBUBBLE_PRIVACY_URL="https://nextbubble.app/privacy")
+        run("bash", "scripts/purchase-qa.sh", number, env=env)
+    else:
+        run("bash", "scripts/testflight.sh", "external-beta", number, env=env)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify(channel, number):
+    base = folder(channel, number)
+    _, name, kind, host = CHANNELS[channel]
+    ipa = base / "Export/NextBubble.ipa"
+    report = base / name
+    options = ipa.parent / "ExportOptions.plist"
+    for path in (ipa, report, options):
+        require(path.resolve() == path and path.is_file(), f"Missing or redirected file: {path}")
+    meta = json.loads(report.read_bytes())
+    export = plistlib.loads(options.read_bytes())
+    sha = meta["revision"]
+    require(re.fullmatch("[a-f0-9]{40}", sha) and revision(sha) == sha, "Unknown source revision")
+    require(meta["channel"] == kind and meta["build"] == number and meta["team"] == TEAM
+            and meta["bundle_id"] == APP and meta["service_host"] == host
+            and meta["privacy_url"] == "https://nextbubble.app/privacy"
+            and meta["ipa"] == "Export/NextBubble.ipa" and digest(ipa) == meta["sha256"],
+            "Mismatched receipt or changed IPA")
+    require(export.get("teamID") == TEAM and export.get("testFlightInternalTestingOnly") is (channel == "qa")
+            and export.get("method") == "app-store-connect", "Wrong distribution settings")
+    with tempfile.TemporaryDirectory() as tmp:
+        run("ditto", "-x", "-k", ipa, tmp)
+        apps = list(Path(tmp, "Payload").glob("*.app"))
+        require(len(apps) == 1, "Expected one app")
+        app = apps[0]
+        flags = ["--team", TEAM, "--build", number, "--service-host", host,
+                 "--privacy-url", meta["privacy_url"], "--revision", sha]
+        if channel == "beta":
+            run(sys.executable, "-EBs", "scripts/check-release.py", app, "--external-beta", "--bundle-id", APP, *flags)
+        else:
+            require(meta["trial_first"] is True and meta["practice_host"] is None, "Unexpected QA mode")
+            run(sys.executable, "-EBs", "scripts/check-purchase-qa.py", app, "--signed", "--trial-first",
+                "--monthly-sku", APP+".pro.monthly", "--annual-sku", APP+".pro.yearly",
+                "--sdk-key-sha256", meta["sdk_key_sha256"], *flags)
+        values = {plistlib.loads((bundle/"Info.plist").read_bytes())["CFBundleShortVersionString"]
+                  for bundle in [app, *app.glob("PlugIns/*.appex")]}
+        require(len(values) == 1, "Mixed app and extension versions")
+        version = values.pop()
+        spec = read("git", "show", sha+":project.yml")
+        require(re.fullmatch(r"\d+(?:\.\d+){1,2}", version) and
+                re.findall(r"^ +MARKETING_VERSION: ([0-9.]+)$", spec, re.M) == [version], "Wrong marketing version")
+    require(digest(ipa) == meta["sha256"], "IPA changed during verification")
+    tag = f"ios/v{version}-{channel}.{number}"
+    print(tag, sha, host, meta["sha256"], sep="  ")
+    return ipa, sha, tag, meta["sha256"]
+
+
+def deliver(action, channel, number):
+    ipa, sha, tag, checksum = verify(channel, number)
+    if action in ("build", "verify"):
+        return
+    green(sha)
+    if action == "check":
+        return
+    if action == "upload":
+        require(not (ipa.parent.parent / "uploaded.json").exists(), "Already uploaded from this export")
+        env = dict(os.environ, BUNDLE_FROZEN="true", FASTLANE_SKIP_UPDATE_CHECK="1",
+                   FASTLANE_OPT_OUT_USAGE="1")
+        brew_ruby = Path("/opt/homebrew/opt/ruby/bin")
+        if (brew_ruby / "bundle").is_file():
+            env["PATH"] = str(brew_ruby) + os.pathsep + env["PATH"]
+        cmd = ["bundle", "exec", "fastlane", "pilot", "upload", "--ipa", str(ipa), "--app_identifier", APP,
+               "--skip_submission", "--skip_waiting_for_build_processing", "--distribute_external", "false"]
+        if env.get("ASC_API_KEY_PATH"):
+            cmd.extend(["--api_key_path", env["ASC_API_KEY_PATH"]])
+        require(digest(ipa) == checksum, "IPA changed before upload")
+        run(*cmd, env=env)
+        with (ipa.parent.parent / "uploaded.json").open("x") as file:
+            json.dump(dict(tag=tag, revision=sha, sha256=checksum), file)
+        print("Upload returned successfully. Confirm processing in App Store Connect before tagging.")
+        return
+    # Tagging is a separate operator confirmation, including for Xcode uploads.
+    ref = "refs/tags/" + tag
+    remote = "https://github.com/" + REPO + ".git"
+    if action == "tag":
+        require(not read("git", "ls-remote", remote, ref), "Tag already published")
+        message = f"NextBubble {tag}\n\nIPA SHA-256 {checksum}"
+        if read("git", "tag", "--list", tag):
+            require(revision(ref) == sha and read("git", "tag", "-l", tag, "--format=%(contents)") == message,
+                    "Existing local tag differs")
+        else:
+            run("git", "tag", "-a", tag, sha, "-m", message)
+        run("git", "push", remote, ref+":"+ref)
+        return
+    require(channel == "beta", "QA builds stay internal")
+    require(read("git", "ls-remote", remote, ref+"^{}").split()[:1] == [sha], "Publish the matching annotated tag first")
+    run("gh", "release", "create", tag, "-R", REPO, "--verify-tag", "--draft", "--prerelease",
+        "--title", f"NextBubble {tag}", "--notes", "iPhone beta via https://nextbubble.app/#join\n\nReview changes before publishing.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("plan")
+    sub.add_parser("version").add_argument("new")
+    for action in ("build", "verify", "check", "upload", "tag", "draft"):
+        p = sub.add_parser(action)
+        p.add_argument("channel", choices=["beta"] if action == "draft" else CHANNELS)
+        p.add_argument("number")
+        if action == "tag":
+            p.add_argument("--processed", action="store_true", required=True, help="Confirm Apple processed this build")
+    args = parser.parse_args()
+    if args.action == "plan":
+        print("Version", versions()[2], "at", revision())
+        if not os.environ.get("GITHUB_ACTIONS"):
+            print("Next local build suggestion", max(inventory(), default=0)+1)
+        print("Confirm in App Store Connect before signing. beta = external free, qa = internal purchases.")
+    elif args.action == "version":
+        bump(args.new)
+    else:
+        if args.action == "build":
+            build(args.channel, args.number)
+        deliver(args.action, args.channel, args.number)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, plistlib.InvalidFileException) as error:
+        sys.exit(f"Release stopped: {error}")

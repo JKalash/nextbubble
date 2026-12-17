@@ -1,5 +1,14 @@
 name: Swift checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**'] # annotated build tags reuse the verified source run
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 jobs:
@@ -121,6 +130,11 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Check release and deployment guards without credentials
+        run: |
+          python3 -B scripts/test-shipping.py
+          python3 -B scripts/ship.py plan
+          ruby -c fastlane/Fastfile
       - name: Verify the API with isolated PostgreSQL and synthetic fixtures
         run: |
           export PATH="$(pg_config --bindir):$PATH"
