@@ -1,5 +1,6 @@
 """Simulate local exports, Apple upload, GitHub releases and Render writes. No vendor access."""
 import json
+import runpy
 from pathlib import Path
 import plistlib
 import tempfile
@@ -49,6 +50,37 @@ class Shipping(unittest.TestCase):
         for n in ("299", "300", "../301", "0", "10000"):
             with self.assertRaises(SystemExit):
                 ship.build("beta", n)
+
+    def test_status_keeps_readme_and_separates_channels(self):
+        status = runpy.run_path(str(Path(__file__).with_name("build-status.py")))
+        def tag(name):
+            return dict(name="ios/v"+name, commit=dict(sha=SHA))
+        tags = [tag(x) for x in ("1.0-beta.99", "1.0-qa.300", "1.0-beta.297", "1.0.0")]
+        live = {env: OLD for env in status["SERVICES"].values()}
+        published = [dict(tag_name="ios/v1.0-beta.297", draft=False, prerelease=True)]
+        table = status["table"](tags, published, live)
+        self.assertIn("releases/tag/ios/v1.0-beta.297", table)
+        self.assertIn("tree/ios/v1.0-qa.300", table)
+        self.assertIn("No stable release yet", table)
+        self.assertNotIn("beta.99", table)
+        published.append(dict(tag_name="ios/v1.0.0", draft=False, prerelease=False))
+        self.assertIn("releases/tag/ios/v1.0.0", status["table"](tags, published, live))
+        body = "guide"+status["START"]+"old"+status["END"]+"privacy"
+        result = status["update"](body, table)
+        self.assertTrue(result.startswith("guide") and result.endswith("privacy"))
+        self.assertEqual(status["update"](result, table), result)
+        with self.assertRaises(ValueError):
+            status["update"](body+body, table)
+
+    def test_readme_dispatch_still_requires_exact_ci(self):
+        row = dict(databaseId=42, headSha=SHA, status="completed", conclusion="success")
+        jobs = [dict(name=name, conclusion="success") for name in ("verify","service")]
+        prefix = ["[]", "Refresh NextBubble build status"]
+        with patch.object(ship, "read", side_effect=prefix+["README.md", json.dumps([row]), json.dumps(dict(jobs=jobs))]):
+            ship.green(SHA)
+        with patch.object(ship, "read", side_effect=prefix+["README.md\nService/server.mjs"]):
+            with self.assertRaises(SystemExit):
+                ship.green(SHA)
 
     def test_exact_push_ci_requires_both_jobs(self):
         base = dict(databaseId=42, headSha=SHA, status="completed", conclusion="success")

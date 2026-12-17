@@ -9,6 +9,24 @@
 
 [Website](https://nextbubble.app/) · [Join the iPhone beta](https://testflight.apple.com/join/SfjNaedV) · [Interactive tour](https://nextbubble.app/screens) · [Privacy and help](https://nextbubble.app/privacy)
 
+## Build status
+
+<!-- nextbubble-builds:start -->
+
+| Channel | Latest record | Source |
+| --- | --- | --- |
+| TestFlight beta | [1.0 (297)](https://github.com/JKalash/nextbubble/releases/tag/ios/v1.0-beta.297) | [`e3d59f1`](https://github.com/JKalash/nextbubble/tree/e3d59f1022059393d7ec40a32c278c45dcd14e41) |
+| Internal purchase QA | [1.0 (300)](https://github.com/JKalash/nextbubble/tree/ios/v1.0-qa.300) | [`c90998f`](https://github.com/JKalash/nextbubble/tree/c90998f2e2b1bc2eb32dc21c9c82ce6020344ec0) |
+| Production release | No stable release yet | — |
+| Beta API | [Last verified deployment](https://github.com/JKalash/nextbubble/deployments/nextbubble-api) | [`ab87994`](https://github.com/JKalash/nextbubble/tree/ab87994feedbfc11c2b46ac0a0971bc294e0b5a6) |
+| Purchase QA API | [Last verified deployment](https://github.com/JKalash/nextbubble/deployments/nextbubble-purchase-qa) | [`55ab219`](https://github.com/JKalash/nextbubble/tree/55ab219979cf258c65eccf0c6111a03cb48384ec) |
+
+<!-- nextbubble-builds:end -->
+
+[All releases](https://github.com/JKalash/nextbubble/releases) · [Tags](https://github.com/JKalash/nextbubble/tags) · [Deployments](https://github.com/JKalash/nextbubble/deployments) · [Build history](docs/shipping.md#build-history)
+
+Each source link opens the exact code for that record. Apple controls [TestFlight availability](https://testflight.apple.com/join/SfjNaedV). Internal purchase testing is separate.
+
 ## What the app looks like
 
 <p align="center">

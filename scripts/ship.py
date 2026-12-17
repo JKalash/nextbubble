@@ -38,10 +38,17 @@ def revision(ref="HEAD"):
 
 
 def green(sha, branch="main"):
-    runs = json.loads(read("gh", "run", "list", "-R", REPO, "--workflow", "checks.yml",
-                           "--branch", branch, "--event", "push", "--commit", sha,
-                           "--limit", "1", "--json", "databaseId,headSha,conclusion,status"))
-    require(runs and runs[0]["headSha"] == sha, f"No push CI for {sha} on {branch}. Push and check Actions first.")
+    def checks(event):
+        return json.loads(read("gh", "run", "list", "-R", REPO, "--workflow", "checks.yml",
+                               "--branch", branch, "--event", event, "--commit", sha,
+                               "--limit", "1", "--json", "databaseId,headSha,conclusion,status"))
+    runs = checks("push")
+    # The status workflow's README commit gets an explicit CI dispatch.
+    # A failed or pending push run always takes precedence.
+    if not runs and branch == "main" and read("git", "show", "-s", "--format=%s", sha) == "Refresh NextBubble build status":
+        if read("git", "diff", "--name-only", sha+"^", sha) == "README.md":
+            runs = checks("workflow_dispatch")
+    require(runs and runs[0]["headSha"] == sha, f"No eligible CI for {sha} on {branch}. Push and check Actions first.")
     check = runs[0]
     rid = str(check["databaseId"])
     url = f"https://github.com/{REPO}/actions/runs/{rid}"

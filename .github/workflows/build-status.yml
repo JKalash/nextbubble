@@ -1,0 +1,54 @@
+name: Refresh build status
+on:
+  create:
+  release:
+    types: [published, edited, deleted, unpublished]
+  deployment_status:
+  workflow_dispatch:
+  schedule:
+    - cron: '21 5 * * *'
+
+concurrency:
+  group: nextbubble-build-status
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  deployments: read
+  actions: write
+
+jobs:
+  refresh:
+    if: >-
+      github.repository == 'JKalash/nextbubble' &&
+      (github.event_name != 'create' || (github.event.ref_type == 'tag' && startsWith(github.event.ref, 'ios/v'))) &&
+      (github.event_name != 'deployment_status' ||
+        (github.event.deployment_status.state == 'success' &&
+         contains(fromJSON('["nextbubble-api","nextbubble-purchase-qa"]'), github.event.deployment.environment)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+      - name: Refresh only the marked table on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            python3 -B scripts/build-status.py
+            git diff --check
+            if git diff --quiet -- README.md; then exit 0; fi
+            git commit -m "Refresh NextBubble build status" -- README.md
+            if git push origin HEAD:main; then
+              # GITHUB_TOKEN pushes do not start a push workflow.
+              gh workflow run checks.yml --ref main
+              exit 0
+            fi
+            git fetch origin main
+            git checkout --detach FETCH_HEAD
+          done
+          exit 1

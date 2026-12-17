@@ -79,3 +79,17 @@ Run `python3 scripts/deploy.py site main` to package the default [TestFlight inv
 [All testers](https://appstoreconnect.apple.com/apps/6846670555/testflight/testers) shows sessions, crashes, devices and feedback. Manage the public link, tester limit and approved builds in [Website Beta](https://appstoreconnect.apple.com/apps/6846670555/testflight/groups/7cca4c06-6651-45c8-aae4-1b82b767cd8c).
 
 Upload the reviewed ZIP to the NextBubble Cloudflare Pages project after publication approval. Verify the homepage, privacy page and enrollment on iPhone. Legacy GitHub Pages links redirect to nextbubble.app. The gallery workflow keeps refreshed simulator captures in its Actions artifact.
+
+## Build history
+
+[Current builds](../README.md#build-status) · [Tags](https://github.com/JKalash/nextbubble/tags) · [TestFlight in App Store Connect](https://appstoreconnect.apple.com/apps/6846670555/testflight/ios)
+
+| Build | Source | Verification at backfill |
+| --- | --- | --- |
+| 1.0 (295) | [d9cacb9](https://github.com/JKalash/nextbubble/tree/d9cacb90db136e521bb2b7cbba104bb0ba5e295e) | Historical upload. Signed bundle and digest verified. [Service CI failed](https://github.com/JKalash/nextbubble/actions/runs/50127388639) because the image check did not expect render.mjs. No release tag. |
+| 1.0 (297) | [e3d59f1](https://github.com/JKalash/nextbubble/tree/e3d59f1022059393d7ec40a32c278c45dcd14e41) | [External prerelease](https://github.com/JKalash/nextbubble/releases/tag/ios/v1.0-beta.297) · [CI](https://github.com/JKalash/nextbubble/actions/runs/50139683518) |
+| 1.0 (300) | [c90998f](https://github.com/JKalash/nextbubble/tree/c90998f2e2b1bc2eb32dc21c9c82ce6020344ec0) | [Internal QA tag](https://github.com/JKalash/nextbubble/tree/ios/v1.0-qa.300) · [CI](https://github.com/JKalash/nextbubble/actions/runs/50178367102) |
+
+[Refresh build status](https://github.com/JKalash/nextbubble/actions/workflows/build-status.yml) reads iOS tags, published releases and successful GitHub deployment records. It updates only the marked README table on main after tag creation, releases and API deployment success. It also runs daily or on demand to catch events on older commits. A change triggers full CI for the new README commit. Pull main before signing.
+
+Beta and QA show the highest tagged build number in each channel. Production requires a published stable release tagged like `ios/v1.0.0`. These records identify source, not Apple approval or real-time uptime. For deployments outside the shipping script, use the record command above after checking readiness.
