@@ -24,9 +24,9 @@ The app and keyboard use `hosted.yml` and the existing signed-in service. The se
 
 ```sh
 bundle exec fastlane ios hosted_archive \
-  build_number:290 revision:FULL_COMMITTED_SHA \
-  service_host:YOUR_RENDER_HOST privacy_url:https://nextbubble.app/privacy.html
-bundle exec fastlane ios hosted_upload build_number:290
+  build_number:BUILD_NUMBER revision:FULL_COMMITTED_SHA \
+  service_host:nextbubble-api.onrender.com privacy_url:https://nextbubble.app/privacy.html
+bundle exec fastlane ios hosted_upload build_number:BUILD_NUMBER
 ```
 
 The hostname and privacy URL above are intended addresses, not proof they are deployed. Use them only after configuration and live checks. Archive exports an App Store IPA and runs the signed hosted bundle gate, which rejects personal OpenAI code, mismatched identities and unconfigured endpoints. `verified.json` is written only after that gate succeeds; upload checks the IPA digest. An App Store Connect API key JSON can be supplied through `ASC_API_KEY_PATH`, or Fastlane's existing Apple login can be used. The Apple API key is distinct from the OpenAI key and Sign in with Apple key.
@@ -35,10 +35,10 @@ The archive uses an exact committed source snapshot, so other contributors' unco
 
 ## Current state
 
-- The site still has its original mailto invitation; no partial deployment was published.
+- The public page offers TestFlight installation while enrollment is closed. Package this state with `python3 scripts/website-beta.py --pending` and upload `build/website-pending.zip`.
 - Website Beta exists with no builds/testers.
-- No live hosted API hostname or installed Sign in with Apple server key has been found.
-- Use a dedicated free Render service and Neon project. No paid resources have been created.
+- Render serves https://nextbubble-api.onrender.com using Neon PostgreSQL. At initial provisioning the launcher verified the restricted database role. It serves /health with 200 and all other routes with 503 until keys are configured. Add all three provider variables together and verify /ready after deployment.
+- The Render service and Neon project are on free plans. No paid resources have been created.
 - Public beta deployment preparation is in `Deployment/public-beta.md`.
 
 References: [Apple external testing](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/), [Cloudflare direct upload](https://developers.cloudflare.com/pages/get-started/direct-upload/).
