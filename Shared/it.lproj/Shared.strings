@@ -52,3 +52,9 @@
 "Language preview in progress. Try again shortly." = "Anteprima in corso. Riprova tra poco.";
 "Think it through request in progress. Try again shortly." = "Secondo parere in corso. Riprova tra poco.";
 "Another request is still in progress. Try again shortly." = "Un’altra richiesta è in corso. Riprova tra poco.";
+"What were they answering? Add the earlier exchange." = "A cosa rispondeva? Aggiungi i messaggi precedenti.";
+"Their message didn’t fit. Copy it or share a shorter exchange." = "Il messaggio non ci sta. Copialo o condividi meno messaggi.";
+"Choose fewer details so every selected message fits." = "Scegli meno dettagli per includere tutti i messaggi.";
+"What were they answering when they said “%@”?" = "A cosa rispondeva con «%@»?";
+"You wrote last. They said “%@”" = "Hai scritto tu per ultimo. L’altra persona ha detto «%@»";
+"Reply to “%@”" = "Rispondi a «%@»";
