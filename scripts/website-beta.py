@@ -17,13 +17,16 @@ notice = site/'privacy.html'
 if not notice.is_file() or notice.is_symlink() or not notice.read_text(encoding='utf-8').strip():
     parser.error('Include the reviewed beta privacy notice before packaging')
 html = (site/'index.html').read_text()
-old = 'mailto:hello@pinklinkservices.uk?subject=NextBubble%20beta%20invite&body=Please%20email%20me%20the%20NextBubble%20TestFlight%20link%20when%20testing%20opens.'
-copy = 'The free iPhone beta opens soon. Send us an email to request the NextBubble invitation, or come back here when testing opens. You’ll need the invitation to install NextBubble through TestFlight.'
-if html.count(old) != 1 or html.count(copy) != 1:
+cta = '<a class="pill large" href="screens.html">See how it works</a>'
+copy = 'The free iPhone beta is waiting for Apple’s approval. Come back here to join through TestFlight.'
+anchor = 'href="#join"'
+if (html.count(cta) != 1 or html.count(copy) != 1 or html.count(anchor) != 2
+        or 'subject=NextBubble%20beta' in html or 'testflight.apple.com/join/' in html):
     parser.error('Review the changed signup section before packaging')
 if not args.pending:
-    html = html.replace(old, args.link).replace('Request an invite', 'Join the iPhone beta')
-    html = html.replace(copy, 'Open this link on an iPhone with iOS 17 or later. Install TestFlight and join while spaces are available. Sign in with Apple for free daily AI requests. No OpenAI account or API key needed.')
+    html = html.replace(anchor, f'href="{args.link}"')
+    html = html.replace(cta, f'<a class="pill large" href="{args.link}">Join the iPhone beta</a>')
+    html = html.replace(copy, 'Open this link on your iPhone, install TestFlight and join the free beta while places are available.')
 out = root/'build'/('website-pending.zip' if args.pending else 'website-beta.zip')
 out.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
