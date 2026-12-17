@@ -271,10 +271,14 @@ enum LiveService {
         return formatter.date(from: raw)
     }
 
+    // A sleeping beta service may take a minute to start. Never replay a model request.
+    private static let signInSession = AIClient.makeSession(timeout: 90, deadline: 100)
+
     static func call<T: Decodable>(_ path: String, method: String = "POST", data: [String:Any]? = nil,
                                    token: String? = nil) async throws -> T {
         let request = try request(path, method: method, data: data, token: token)
-        let (body, response) = try await AIClient.defaultSession.data(for: request)
+        let session = path == "challenge" ? signInSession : AIClient.defaultSession
+        let (body, response) = try await session.data(for: request)
         try check(response,body,request:request)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { input in
