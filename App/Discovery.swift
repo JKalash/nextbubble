@@ -166,12 +166,12 @@ struct DiscoveryDeck: View {
                         }.firstArrival(0.3)
                     }.id(index)
                     Spacer(minLength: 0)
-                    HStack(spacing: 6) {
+                    HStack(spacing: 0) {
                         ForEach(headlines.indices, id: \.self) { i in
                             Button { index = i } label: {
                                 Capsule().fill(index == i ? Quiet.ink : Quiet.line)
                                     .frame(width: index == i ? 22 : 6, height: 6)
-                                    .frame(height: 28).contentShape(Rectangle())
+                                    .frame(width: 44, height: 44).contentShape(Rectangle())
                             }
                             .accessibilityLabel(headlines[i]).accessibilityValue(String(format: discoveryLabel("%lld of %lld"), i + 1, headlines.count))
                             .accessibilityAddTraits(index == i ? .isSelected : [])
