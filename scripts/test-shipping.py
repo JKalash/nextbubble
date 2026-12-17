@@ -123,6 +123,53 @@ class Shipping(unittest.TestCase):
             self.assertIn(flag,args)
         self.assertFalse(any(".ipa" in arg for arg in args))
 
+    def test_submit_checks_ci_before_build_and_does_not_resign_retry(self):
+        self.stub(ship,"read",return_value="")
+        self.stub(ship,"revision",return_value=SHA)
+        self.stub(ship,"verify",return_value=(None,SHA,"tag","sum"))
+        green=self.stub(ship,"green",side_effect=SystemExit("pending"))
+        build=self.stub(ship,"build")
+        deliver=self.stub(ship,"deliver")
+        with self.assertRaises(SystemExit):
+            ship.submit("beta","301")
+        build.assert_not_called()
+        green.side_effect=None
+        ship.submit("beta","301")
+        ship.folder("beta","301").mkdir(parents=True)
+        ship.submit("beta","301")
+        build.assert_called_once_with("beta","301")
+        deliver.assert_called_with("upload","beta","301")
+
+    def test_finish_resumes_draft_without_retagging_or_publishing_qa(self):
+        tag="ios/v1.0-beta.297"
+        self.stub(ship,"verify",return_value=(None,SHA,tag,"sum"))
+        self.stub(ship,"green")
+        deliver=self.stub(ship,"deliver")
+        reads=self.stub(ship,"read",side_effect=["tag",SHA+" ref",
+            json.dumps(dict(object=dict(type="tag",sha=OLD))),
+            json.dumps(dict(object=dict(sha=SHA),message=f"NextBubble {tag}\n\nIPA SHA-256 sum")), "[]"])
+        ship.finish("beta","297")
+        deliver.assert_called_once_with("draft","beta","297")
+        deliver.reset_mock()
+        reads.side_effect=[""]
+        ship.finish("qa","300")
+        deliver.assert_called_once_with("tag","qa","300")
+
+    def test_record_existing_never_creates_a_render_job(self):
+        current=dict(id="existing",status="live",commit=dict(id=SHA))
+        self.stub(deploy,"target",return_value=("id","app","main","https://example.org"))
+        self.stub(deploy,"deployments",return_value=[current])
+        self.stub(deploy,"ready")
+        record=dict(id=4,environment="app",sha=SHA)
+        link="https://dashboard.render.com/web/id/deploys/existing"
+        reads=self.stub(deploy,"read",side_effect=["[]",json.dumps(record),json.dumps([record]),
+            json.dumps([dict(state="success",log_url=link)])])
+        report=self.stub(deploy,"report")
+        for _ in range(2):
+            deploy.service("record","qa",None,None)
+        self.assertTrue(all(c.args[0]=="gh" for c in reads.call_args_list))
+        report.assert_called_once_with("4","success","https://example.org",link)
+
     def test_wrong_service_or_automatic_deployment_rejected(self):
         sid, app, branch, root, health = deploy.TARGETS["qa"]
         service = dict(id=sid,name=app,branch=branch,rootDir=root,autoDeploy="no",

@@ -1,4 +1,4 @@
-"""Plan releases locally. Each external effect needs its own explicit command."""
+"""Prepare, upload and record signed NextBubble builds from a Mac."""
 import argparse
 import hashlib
 import json
@@ -155,6 +155,47 @@ def verify(channel, number):
     return ipa, sha, tag, meta["sha256"]
 
 
+def submit(channel, number):
+    """Reuse a verified export on retry. Never sign a new build on red CI."""
+    sha = revision()
+    require(not read("git", "status", "--porcelain"), "Commit changes first")
+    base = folder(channel, number)
+    if base.exists():
+        require(verify(channel, number)[1] == sha, "Existing build belongs to another commit")
+    else:
+        green(sha)
+        require(revision() == sha, "Checkout moved during preflight")
+        build(channel, number)
+        require(verify(channel, number)[1] == sha, "Source revision changed during build")
+    deliver("upload", channel, number)
+
+
+def finish(channel, number):
+    """Resume after a tag push even if creating the draft previously failed."""
+    _, sha, tag, checksum = verify(channel, number)
+    green(sha)
+    remote = "https://github.com/" + REPO + ".git"
+    ref = "refs/tags/" + tag
+    if not read("git", "ls-remote", remote, ref):
+        deliver("tag", channel, number)
+    else:
+        require(read("git", "ls-remote", remote, ref+"^{}").split()[:1] == [sha],
+                "Remote tag points to another revision or is not annotated")
+        # Verify the actual remote annotation even on a different Mac.
+        obj = json.loads(read("gh", "api", f"repos/{REPO}/git/ref/tags/{tag}"))["object"]
+        require(obj["type"] == "tag", "Expected an annotated tag")
+        annotation = json.loads(read("gh", "api", f"repos/{REPO}/git/tags/{obj['sha']}"))
+        require(annotation["object"]["sha"] == sha and annotation["message"].strip() ==
+                f"NextBubble {tag}\n\nIPA SHA-256 {checksum}", "Published tag has a different receipt")
+    if channel == "beta":
+        releases = json.loads(read("gh", "release", "list", "-R", REPO, "--limit", "100",
+                                   "--json", "tagName,isDraft"))
+        if any(r["tagName"] == tag for r in releases):
+            print("Release already exists:", tag)
+            return
+        deliver("draft", channel, number)
+
+
 def deliver(action, channel, number):
     ipa, sha, tag, checksum = verify(channel, number)
     if action in ("build", "verify"):
@@ -195,7 +236,11 @@ def deliver(action, channel, number):
     require(channel == "beta", "QA builds stay internal")
     require(read("git", "ls-remote", remote, ref+"^{}").split()[:1] == [sha], "Publish the matching annotated tag first")
     run("gh", "release", "create", tag, "-R", REPO, "--verify-tag", "--draft", "--prerelease",
-        "--title", f"NextBubble {tag}", "--notes", "iPhone beta via https://nextbubble.app/#join\n\nReview changes before publishing.")
+        "--title", f"NextBubble {tag.split('-')[0][5:]} · TestFlight {number}",
+        "--notes", f"Try the [iPhone beta](https://nextbubble.app/#join) when enrollment is open. "
+        f"This is the free preview. Purchases are disabled.\n\n"
+        f"Build {number} · [Source](https://github.com/{REPO}/commit/{sha})\n\n"
+        f"IPA SHA-256 `{checksum}`")
 
 
 def main():
@@ -203,11 +248,11 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("plan")
     sub.add_parser("version").add_argument("new")
-    for action in ("build", "verify", "check", "upload", "tag", "draft"):
+    for action in ("build", "verify", "check", "upload", "tag", "draft", "submit", "finish"):
         p = sub.add_parser(action)
         p.add_argument("channel", choices=["beta"] if action == "draft" else CHANNELS)
         p.add_argument("number")
-        if action == "tag":
+        if action in ("tag", "finish"):
             p.add_argument("--processed", action="store_true", required=True, help="Confirm Apple processed this build")
     args = parser.parse_args()
     if args.action == "plan":
@@ -215,6 +260,10 @@ def main():
         if not os.environ.get("GITHUB_ACTIONS"):
             print("Next local build suggestion", max(inventory(), default=0)+1)
         print("Confirm in App Store Connect before signing. beta = external free, qa = internal purchases.")
+    elif args.action == "submit":
+        submit(args.channel, args.number)
+    elif args.action == "finish":
+        finish(args.channel, args.number)
     elif args.action == "version":
         bump(args.new)
     else:

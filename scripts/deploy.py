@@ -62,12 +62,47 @@ def wait_live(sid, deploy, sha, url):
     raise SystemExit("Deployment still unverified. Check the existing Render job before retrying.")
 
 
+def record_live(sid, app, url, current):
+    """Report a previously completed deploy without calling Render create."""
+    sha = current["commit"]["id"]
+    link = f"https://dashboard.render.com/web/{sid}/deploys/{current['id']}"
+    endpoint = f"repos/{REPO}/deployments"
+    ready(url)
+    rows = json.loads(read("gh", "api", endpoint+"?environment="+app+"&per_page=1"))
+    existing = rows and rows[0]["sha"] == sha
+    if existing:
+        record = rows[0]
+        statuses = json.loads(read("gh", "api", f"{endpoint}/{record['id']}/statuses?per_page=1"))
+        if statuses and statuses[0]["state"] == "success" and statuses[0]["log_url"] == link:
+            print("Already recorded", record["id"])
+            return
+        require(record["description"] == "Observed existing Render deployment " + current["id"],
+                "Review the existing deployment record first")
+    require(next(r for r in deployments(sid) if r["status"] == "live")["id"] == current["id"],
+            "Live deploy changed during verification")
+    if not existing:
+        # This reports an existing deployment. No rollout or required-check override
+        # is performed on either Render service.
+        record = json.loads(read("gh", "api", "--method", "POST", endpoint,
+                                 "-f", "ref="+sha, "-f", "environment="+app,
+                                 "-F", "auto_merge=false", "-F", "production_environment=false",
+                                 "-F", "required_contexts[]",
+                                 "-f", "description=Observed existing Render deployment "+current["id"]))
+    require(record["sha"] == sha and record["environment"] == app, "Wrong GitHub deployment")
+    report(str(record["id"]), "success", url, link)
+    print("Recorded verified live deployment", record["id"], link)
+
+
 def service(action, name, ref, expected):
     sid, app, branch, url = target(name)
     rows = deployments(sid)
     current = next(r for r in rows if r["status"] == "live")
     old = current["commit"]["id"]
     print(app, branch, "live", old, "latest", rows[0]["status"])
+    if action == "record":
+        require(rows[0]["status"] in TERMINAL | {"live"}, "Deployment pending")
+        record_live(sid, app, url, current)
+        return
     if action == "status":
         ready(url)
         print(url + "/ready returned 200")
@@ -85,6 +120,10 @@ def service(action, name, ref, expected):
     print("Candidate", sha)
     if action == "plan":
         return
+    if action == "promote":
+        require(sys.stdin.isatty() and input(f"Deploy {sha[:12]} to {app}? Type {app}: ") == app,
+                "Deployment cancelled")
+        return service("apply", name, sha, old)
     require(ref == sha and expected == old, "Pass full candidate and --from live SHAs from plan")
     require(deployments(sid)[0]["id"] == rows[0]["id"], "Deployment changed since preflight")
     record = json.loads(read("gh", "api", "--method", "POST", f"repos/{REPO}/deployments",
@@ -138,10 +177,10 @@ def site(ref, link):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    for action in ("status", "plan", "apply"):
+    for action in ("status", "plan", "apply", "record", "promote"):
         p = sub.add_parser(action)
         p.add_argument("name", choices=TARGETS)
-        if action != "status":
+        if action in ("plan", "apply"):
             p.add_argument("ref")
         if action == "apply":
             p.add_argument("--from", dest="expected", required=True)
@@ -152,7 +191,8 @@ def main():
     if args.action == "site":
         site(args.ref, args.approved_link)
     else:
-        service(args.action, args.name, getattr(args, "ref", None), getattr(args, "expected", None))
+        ref = TARGETS[args.name][2] if args.action == "promote" else getattr(args, "ref", None)
+        service(args.action, args.name, ref, getattr(args, "expected", None))
 
 
 if __name__ == "__main__":

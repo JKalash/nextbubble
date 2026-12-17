@@ -28,7 +28,7 @@ NextBubble can’t browse your chats. Screenshot text is recognised on your iPho
 
 [GitHub releases](https://github.com/JKalash/nextbubble/releases) · [Build tags](https://github.com/JKalash/nextbubble/tags) · [CI runs](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml) · [Release guide](docs/shipping.md)
 
-Run `python3 scripts/ship.py plan` to see the version, commit and next local build number. Confirm the number in App Store Connect. The [release steps](docs/shipping.md#prepare-a-build) cover signing, checking CI against the exact commit, uploading to TestFlight and tagging the processed build. Public beta releases start as drafts. Purchase QA stays internal.
+Run `python3 scripts/ship.py plan` to see the version, commit and next local build number. Confirm the number in App Store Connect. The [release steps](docs/shipping.md#prepare-a-build) cover signing, checking CI against the exact commit, uploading to TestFlight and tagging the processed build. Use [submit and finish](docs/shipping.md#short-path) for the two steps either side of Apple processing. Public beta releases start as drafts. Purchase QA stays internal.
 
 ## Deployments
 
@@ -40,7 +40,7 @@ Run `python3 scripts/ship.py plan` to see the version, commit and next local bui
 | Purchase sandbox on Render | `python3 scripts/deploy.py status qa` |
 | [Website](https://nextbubble.app/) on Cloudflare | `python3 scripts/deploy.py site codex/website-beta-invites` prepares a ZIP with enrollment closed. See the website guide before opening TestFlight enrollment. |
 
-Each API deploy pins a reviewed commit. Publishing the website and uploading an iOS build are separate operations.
+Run `python3 scripts/deploy.py promote qa` or `promote beta` to review the diff and confirm the target. Each API deploy pins a reviewed commit. Publishing the website and uploading an iOS build are separate operations.
 
 ## Development
 

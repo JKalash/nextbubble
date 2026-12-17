@@ -9,6 +9,14 @@ Run from the main checkout on a Mac. Start with `python3 scripts/ship.py plan`. 
 
 Both use the same Apple record. Live sales remain disabled. The personal development project is outside this flow.
 
+## Short path
+
+After installing the prerequisites below and confirming the build number in Apple, run `python3 scripts/ship.py submit beta 301` on your Mac. This checks CI, signs and verifies a clean commit, and uploads with Fastlane. It leaves distribution and review untouched. A retry verifies an existing export against HEAD and refuses a recorded duplicate upload. Check Apple first if an upload was interrupted.
+
+After Apple reports that the exact build processed, run `python3 scripts/ship.py finish beta 301 --processed`. This pushes the annotated tag and prepares a private GitHub prerelease draft with the source and IPA checksum. Rerunning checks the remote tag and skips an existing release. Substitute `qa` for internal testing, which creates only a tag. Neither command publishes a release.
+
+For an API, use `python3 scripts/deploy.py promote qa` or `python3 scripts/deploy.py promote beta`. Review the diff and type the displayed service name to proceed. The script rechecks the exact candidate and live revisions before triggering Render. To register a deployment that already exists, `python3 scripts/deploy.py record qa` or `record beta` confirms readiness and writes a GitHub history entry without modifying Render.
+
 ## Prepare a build
 
 Install Xcode, XcodeGen, GitHub CLI and the [locked Fastlane bundle](../fastlane/README.md). Sign in to the team in Xcode and run `gh auth status`. For QA keep the public Apple SDK key in ignored `Config/PurchaseQA.local.xcconfig` as `NEXTBUBBLE_RC_PUBLIC_KEY=appl_…`. The shortcut pins the two service hosts and the live privacy URL, and leaves sponsored practice off. Use the existing separate [pilot procedure](testflight.md) for other configurations.
