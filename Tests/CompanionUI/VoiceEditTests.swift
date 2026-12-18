@@ -8,6 +8,40 @@ import XCTest
         add(attachment)
     }
 
+    func testBubbleprintQRAndLockSurviveRestart() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "qr-roundtrip-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchArguments = ["-firstRun.v2.done","YES","-onboardingSetupActive","NO"]
+        func open() {
+            app.launch()
+            let entry = app.buttons.matching(NSPredicate(format:"label CONTAINS 'My Bubbleprint'")).firstMatch
+            XCTAssertTrue(entry.waitForExistence(timeout:8))
+            entry.tap()
+            XCTAssertTrue(app.staticTexts["Quietly curious"].waitForExistence(timeout:5))
+            let patterns = app.buttons.matching(NSPredicate(format:"label CONTAINS 'New in your Bubbleprint' OR label CONTAINS 'Explore my patterns'")).firstMatch
+            XCTAssertTrue(patterns.waitForExistence(timeout:5))
+            patterns.tap()
+        }
+        app.launchEnvironment["SEED_PRINT"] = "1"
+        open()
+        let lock = app.buttons["Lock"]
+        XCTAssertTrue(lock.waitForExistence(timeout:4))
+        lock.tap()
+        XCTAssertTrue(app.buttons["Unlock"].waitForExistence(timeout:4))
+        app.terminate()
+        app.launchEnvironment["SEED_PRINT"] = nil
+        open()
+        XCTAssertTrue(app.buttons["Unlock"].waitForExistence(timeout:4))
+        app.buttons["bubbleprint.share"].tap()
+        let qr = app.buttons["Offline QR"]
+        XCTAssertTrue(qr.waitForExistence(timeout:5))
+        if !qr.isHittable { app.swipeUp() }
+        qr.tap()
+        XCTAssertTrue(app.buttons["Share QR"].waitForExistence(timeout:5))
+        XCTAssertFalse(app.buttons["Create link"].exists)
+    }
+
     func testForgetShortcutWithRepeatedEvidence() {
         continueAfterFailure = false
         let app = XCUIApplication()

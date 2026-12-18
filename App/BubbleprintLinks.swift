@@ -86,10 +86,26 @@ enum BubbleprintLinks {
     }
 
     static func scan(_ data: Data) async throws -> String {
+        try decodeImage(data)
+    }
+
+    static func decodeImage(_ data: Data) throws -> String {
         let request = VNDetectBarcodesRequest()
         request.symbologies = [.qr]
-        try VNImageRequestHandler(data: data).perform([request])
-        guard let results = request.results, results.count == 1, let raw = results.first?.payloadStringValue,
+        let messages: [String?]
+        do {
+            try VNImageRequestHandler(data: data).perform([request])
+            messages = (request.results ?? []).map(\.payloadStringValue)
+        } catch {
+            // Vision can fail to initialize even for a valid QR image.
+            // Core Image has a separate CPU reader. Apply the same one-code rule.
+            guard let image = CIImage(data:data),
+                  let detector = CIDetector(ofType:CIDetectorTypeQRCode,
+                      context:CIContext(options:[.useSoftwareRenderer:true]),
+                      options:[CIDetectorAccuracy:CIDetectorAccuracyHigh]) else { throw error }
+            messages = detector.features(in:image).map { ($0 as? CIQRCodeFeature)?.messageString }
+        }
+        guard messages.count == 1, let raw = messages[0],
               raw.utf8.count <= BubbleprintEnvelope.maxCode else { throw BubbleprintEnvelope.Failure.invalid }
         return raw
     }
