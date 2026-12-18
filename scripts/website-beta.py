@@ -21,21 +21,31 @@ if not notice.is_file() or notice.is_symlink() or not notice.read_text(encoding=
     parser.error('Include the reviewed beta privacy notice before packaging')
 html = (site/'index.html').read_text()
 anchor = f'href="{default_link}"'
-copy = 'Open TestFlight on your iPhone. You can join for free once Apple approves a build and while places are available.'
-if html.count(anchor) != 3 or html.count(copy) != 1 or 'subject=NextBubble%20beta' in html:
+copy = 'Open the invite on your iPhone. TestFlight will walk you through installing NextBubble.'
+note = 'Join the beta with Apple’s TestFlight app.'
+screens = (site/'screens.html').read_text()
+if (html.count(anchor) != 3 or html.count(copy) != 1 or html.count(note) != 1
+        or html.count(anchor + '>Try it free') != 2 or screens.count(anchor) != 1
+        or 'subject=NextBubble%20beta' in html):
     parser.error('Review the changed signup section before packaging')
 if args.pending:
-    html = html.replace(anchor, 'href="#join"').replace(copy, 'Beta enrollment is paused. Explore the demo in the meantime.')
-    html = html.replace('href="#join">Join on TestFlight</a>', 'href="screens.html">See how it works</a>')
-    html = html.replace('Free through TestFlight · Subject to Apple approval and availability', 'Beta enrollment is paused.')
+    html = html.replace(anchor + '>Try it free', 'href="#join">Beta status')
+    html = html.replace(anchor + '>Join on TestFlight</a>', 'href="screens.html">See the screens</a>')
+    html = html.replace('Get NextBubble on your iPhone', 'Beta enrollment is paused')
+    html = html.replace(copy, 'Explore the demo while you wait for a spot.').replace(note, 'Beta enrollment is paused.')
+    screens = screens.replace(anchor + '>Try it free', 'href="./#join">Beta status')
+    if default_link in html or default_link in screens:
+        parser.error('A TestFlight link remains while enrollment is paused')
 else:
     html = html.replace(anchor, f'href="{args.link}"')
+    screens = screens.replace(anchor, f'href="{args.link}"')
 out = root/'build'/('website-pending.zip' if args.pending else 'website-beta.zip')
 out.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
     archive.writestr('index.html', html)
+    archive.writestr('screens.html', screens)
     for name in ['_headers','_redirects','print.html','print.js','print.css',
-                 'gallery.js','icon.svg','landing.css','landing.js','screens.html','screens.js','style.css']:
+                 'gallery.js','icon.svg','landing.css','landing.js','screens.js','style.css']:
         archive.write(site/name, name)
     for path in sorted((site/'screens').rglob('*.webp')):
         archive.write(path, path.relative_to(site).as_posix())
