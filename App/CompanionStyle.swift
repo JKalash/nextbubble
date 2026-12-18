@@ -648,7 +648,7 @@ private struct PrintShare: View {
     @State private var words: String
     @State private var picture: UIImage?
     @State private var copied = false
-    @State private var includeEvidence = false
+    @State private var approvedQuotes = Set<String>()
     @State private var exporting = false
     @State private var document: PrintDocument?
     @State private var errorText: String?
@@ -693,11 +693,22 @@ private struct PrintShare: View {
             Divider()
             DisclosureGroup("Private backup") {
                 VStack(alignment: .leading, spacing: 12) {
-                    Toggle("Include original quotes", isOn: $includeEvidence).tint(Quiet.teal)
+                    if portrait.moves.contains(where: { $0.evidence != nil }) {
+                        DisclosureGroup("Include original quotes") {
+                            ForEach(portrait.moves) { move in
+                                if let evidence = move.evidence {
+                                    Toggle(isOn: Binding(get: { approvedQuotes.contains(move.topic) }, set: { include in
+                                        if include { approvedQuotes.insert(move.topic) }
+                                        else { approvedQuotes.remove(move.topic) }
+                                    })) { Text(verbatim: evidence).font(Quiet.text) }.tint(Quiet.teal)
+                                }
+                            }
+                        }
+                    }
                     Text("Anyone with the file can read it. Save it somewhere private.").font(Quiet.caption).foregroundStyle(Quiet.muted)
                     Button {
                         do {
-                            document = try PrintDocument(portrait.exportData(includeEvidence: includeEvidence))
+                            document = try PrintDocument(portrait.exportData(including: approvedQuotes))
                             exporting = true
                         } catch { errorText = error.localizedDescription }
                     } label: { Text("Export my Bubbleprint").companionCapsule() }
@@ -708,6 +719,7 @@ private struct PrintShare: View {
         .fileExporter(isPresented: $exporting, document: document, contentType: .bubbleprint,
                       defaultFilename: "My Bubbleprint") { outcome in
             document = nil
+            approvedQuotes.removeAll()
             if case .failure(let issue) = outcome { errorText = issue.localizedDescription }
         }
         .onChange(of: words) {

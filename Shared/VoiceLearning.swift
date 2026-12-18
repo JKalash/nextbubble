@@ -416,17 +416,18 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         let mark: UUID
         let signature: String?
         let patterns: [Move]
+        let forgotten: [String]?
     }
-    func exportData(includeEvidence: Bool) throws -> Data {
+    func exportData(including approved: Set<String> = []) throws -> Data {
         let entries = moves.map { item -> Move in
             var copy = item
-            if !includeEvidence { copy.evidence = nil }
+            if !approved.contains(item.topic) { copy.evidence = nil }
             return copy
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
         return try encoder.encode(Backup(format: "nextbubble.bubbleprint", version: 1,
-            mark: markID ?? revision, signature: signature, patterns: entries))
+            mark: markID ?? revision, signature: signature, patterns: entries, forgotten: forgotten.sorted()))
     }
 
     static func importData(_ data: Data) throws -> VoicePortrait {
@@ -449,6 +450,11 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         }
         var profile = VoicePortrait()
         profile.enabled = false
+        for topic in backup.forgotten ?? [] {
+            guard valid(topic,64), !seen.contains(topic),
+                  topic.range(of: "^[a-z][a-z0-9_]*$",options: .regularExpression) != nil else { throw invalid }
+            profile.forgotten.insert(topic)
+        }
         profile.moves = backup.patterns
         profile.markID = backup.mark
         profile.signature = backup.signature

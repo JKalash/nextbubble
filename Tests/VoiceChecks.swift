@@ -876,11 +876,12 @@ struct VoiceChecks {
         style.portrait = profile
         check(style.activePatterns.count == 24 && !style.activePatterns.contains("private fictional draft"), "Full profile grows without exposing drafts")
         check(profile.selected(for: "en", text: "hello", mixed: false).count == 12, "Only relevant working set travels")
-        let data = try mature.exportData(includeEvidence: false)
+        mature.change("removed_observation", to: nil)
+        let data = try mature.exportData()
         let imported = try VoicePortrait.importData(data)
         check(!imported.enabled && imported.moves.count == 20 && imported.moves.allSatisfy { $0.evidence == nil } &&
-              imported.pending.isEmpty && imported.seed == mature.seed, "Backups restore paused without drafts, grants or default quotes")
-        let full = try VoicePortrait.importData(mature.exportData(includeEvidence: true))
+              imported.pending.isEmpty && imported.seed == mature.seed && imported.forgotten == mature.forgotten, "Backups restore paused without drafts, grants or default quotes")
+        let full = try VoicePortrait.importData(mature.exportData(including: ["elongation"]))
         check(full.moves == mature.moves, "Opt-in export preserves evidence and manual overrides")
         var scoped = VoicePortrait()
         scoped.moves = [.init(topic: "first", pattern: "English only", language: "en"),

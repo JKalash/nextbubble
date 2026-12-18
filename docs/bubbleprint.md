@@ -14,7 +14,11 @@ A Bubbleprint is an editable writing profile. It does not fine-tune a model. Ope
 
 The readable UTF-8 JSON file uses the extension `.bubbleprint` and type `com.jkalash.nextbubble.bubbleprint`. Version 1 has a `format` of `nextbubble.bubbleprint`, integer `version`, random UUID `mark`, optional `signature` and an array of `patterns`. Each pattern has a unique `topic` and a `pattern` description. Optional fields are `custom`, `language`, `scope` and `evidence`. The graphic is derived from the mark, not a biometric.
 
-Export excludes pending drafts, deleted topics, permissions, chat history and account identifiers. Quotes are off by default. Review text before sharing. A backup is unencrypted. Restore accepts up to 8 MiB, checks the format, previews the file, requires confirmation that the backup is yours, then replaces this profile with learning paused. Ownership is self-declared. Restore does not authenticate the creator. A shared card and the portable writing prompt are summaries, not backups.
+Export excludes pending drafts, permissions, chat history and account identifiers. It preserves suppressed topic identifiers without their original descriptions or evidence. Approve each quote separately to include it. Review text before sharing. A backup is unencrypted. Restore accepts up to 8 MiB, checks the format, previews the file, requires confirmation that the backup is yours, then replaces this profile with learning paused. Ownership is self-declared. Restore does not authenticate the creator. A shared card and the portable writing prompt are summaries, not backups.
+
+## Design proposals
+
+The implemented backup uses the format identifier above. A separate proposal using `format: "bubbleprint"` is not interoperable with this file. Keep the two identifiers distinct until a migration is tested. Evidence archives, automatic rewriting of examples for sharing, QR transfer, encrypted hosted links and verification of authorship are outside this version. Never describe a shared example as anonymous just because a model rewrote it.
 
 ## Before release
 
