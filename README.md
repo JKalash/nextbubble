@@ -84,7 +84,7 @@ NextBubble can’t browse your chats. Screenshot text is recognised on your iPho
 
 **My Bubbleprint** is in development for the hosted beta. In a sponsored practice chat, three eligible replies can give you a first impression, with a quote and a new example to edit. You can try your style on a draft, share an editable card, copy the instructions or restore your own [private backup](docs/bubbleprint.md).
 
-**Learn with OpenAI** is optional. When enabled it can send batches of up to 12 filtered drafts, including unsent text, corrections and relevant patterns to OpenAI through our service when you open the app. Each update uses one guidance request. You can view or clear the pending sample, change or remove observations and pause learning.
+**Learn with OpenAI** is optional. When enabled it keeps a protected history of eligible writing on this iPhone until deleted. Each review can send up to 200 filtered entries, including unsent drafts, both versions of corrections, relevant patterns and forgotten topic identifiers to OpenAI through our service. Each update uses one guidance request. You can view or clear the pending sample, change or remove observations and pause learning.
 
 **Learn from my activity** controls both typing patterns and edits in **My Bubbleprint**. The two sources of learning work differently.
 
@@ -105,7 +105,7 @@ NextBubble covers provider costs for beta, free and paid users. Distributed buil
 
 ## Set up the development build
 
-1. Open **NextBubble.xcodeproj** in Xcode. To set your development team for the app and both extensions, put `NB_TEAM_NextBubble = YOUR_TEAM_ID` in the ignored file `Config/LocalSigning.xcconfig`. All three targets share a Keychain access group. Set `TRANSLATE_BUNDLE_BASE` to a unique identifier if needed. Run the **NextBubble** scheme on an iPhone with iOS 17 or later.
+1. Open **NextBubble.xcodeproj** in Xcode. To set your development team for the app and both extensions, put `NB_TEAM_NextBubble = YOUR_TEAM_ID` in the ignored file `Config/LocalSigning.xcconfig`. All three targets share a Keychain access group and need the App Group `group.$(TRANSLATE_BUNDLE_BASE).bubbleprint` for protected profile storage on devices. Set `TRANSLATE_BUNDLE_BASE` to a unique identifier if needed. Run the **NextBubble** scheme on an iPhone with iOS 17 or later.
 2. Tap **Open Settings → Keyboards**. Enable **NextBubble** and **Allow Full Access** together. Return to Maya and focus the practice field. Hold the globe and choose NextBubble. Opening the keyboard verifies Full Access.
 3. To check a copy from another app, type `popcorn` in Notes, copy the word, return and tap **Check paste**. This tap checks the clipboard locally. Choose **Allow Paste** if prompted. For ongoing access, open Settings and choose **Paste from Other Apps → Allow**, then return and confirm **I chose Allow**. You can skip this and keep asking each time.
 4. This separate owner-only project can connect directly for local development. Keep the provider key out of signing settings and archives. Never distribute this build.

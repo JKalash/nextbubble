@@ -4,6 +4,13 @@ The first win is getting your words across in another language. The second is fi
 
 Start with a conversation the user drives. Keep the five discovery cards optional and require permission for learning. The hosted pilot uses Apple sign-in, a server-owned key and capped practice. Sales remain off.
 
+## Before the next beta archive
+
+- Verify the signed app and extensions have access to `group.$(TRANSLATE_BUNDLE_BASE).bubbleprint`. Simulator tests isolate their storage and cannot verify device provisioning.
+- Apply the reviewed database schema and runtime permissions before enabling hosted links. Ship the matching reader and privacy notice. Verify a real round trip and revocation.
+- Check [sponsored practice](../Service/practice.md) with an allowed build and App Attest. Standard beta introductions remain offline by default. Verify sign-in transfer, recovery and deletion on a device.
+- Complete the [blind comparison](bubbleprint.md#before-release). Synthetic tests do not establish voice fidelity. Update the gallery to match My Bubbleprint before publishing.
+
 ## What to validate first
 
 The first audience is people regularly texting across a language gap. Start with English and Spanish in both directions. Test two distinct needs with the same keyboard.

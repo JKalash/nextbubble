@@ -2,7 +2,7 @@
 
 A Bubbleprint™ describes how one person texts. It is portable, editable and readable by people and by language models. This document defines what a Bubbleprint holds, how it is stored, what each request receives and how it is shared.
 
-**Status.** Proposal, December 2026. The app does not use this format yet. See [current app](#current-app) for what it does today. Nothing here ships until the [fidelity gate](#fidelity-gate) passes. The trademark is unregistered; run a clearance search before using ®.
+**Status.** Design specification, December 2026. See the [implementation notes](bubbleprint.md) for what the current source supports. The [fidelity gate](#fidelity-gate) remains open. The trademark is unregistered.
 
 ## Principles
 
@@ -262,18 +262,7 @@ Ship only if the full Bubbleprint beats no Bubbleprint on preference and sendabi
 
 ## Current app
 
-The app today stores a different, smaller structure, `VoicePortrait` in [VoiceLearning.swift](../Shared/VoiceLearning.swift). It is not compatible with this format.
-
-| Today | This proposal |
-| --- | --- |
-| Up to 20 `moves`: `topic`, `pattern`, one `evidence` string, `custom` flag | Unbounded `traits` with scope, strength, count, dates, source, lock and evidence references |
-| Up to 12 pending samples from the last 7 days, reviewed at most once a day | Evidence store with no fixed limit, reviewed in batches of up to 200 lines |
-| `forgotten` topics | Same idea, `forgotten` |
-| `plain` and `styled` demonstration pair | Not part of the file. Generated for **Try** on demand |
-| No lexicon, corrections, twins, contexts or export | Defined above |
-| Keychain | File in the app group container |
-
-Moving to this format needs a one-way migration: each `move` becomes a trait with `strength: "once"`, `source` set from `custom`, and its evidence string kept on the device as an evidence line. No `.bubbleprint` file should be produced until that migration exists.
+The [Swift model](../Shared/Bubbleprint.swift) reads the earlier `nextbubble.bubbleprint` backup and writes `bubbleprint` version 1. The local model keeps evidence separately from exports. Legacy evidence migration pauses expanded learning until the user opts in. A portable profile is available for preview. Restoring to the keyboard requires a verified personal backup. See [the implementation notes](bubbleprint.md) for transfer limits and differences from the proposal.
 
 ## Versioning
 
