@@ -6,10 +6,14 @@ import {development,arms,request,audit} from './profile-study.mjs'
 import {practiceArms,practiceRequest} from './practice-study.mjs'
 import {rows} from './voice-fidelity.mjs'
 import {cases,routes as meaningRoutes,generate,readMeaning} from './meaning-study.mjs'
+import {sizes,printRequest} from './bubbleprint.mjs'
 
 export function schedule(mode) {
-  if(mode==='meaning') return cases.flatMap((row,i)=>meaningRoutes.map((_,j)=>({row,arm:meaningRoutes[(i+j)%meaningRoutes.length]})))
-  if (!['development','stress','practice'].includes(mode)) throw Error('Choose development, stress, practice or meaning')
+  if(mode==='meaning'||mode==='bubbleprint') {
+    const arms=mode==='meaning'?meaningRoutes:sizes
+    return cases.flatMap((row,i)=>arms.map((_,j)=>({row,arm:arms[(i+j)%arms.length]})))
+  }
+  if (!['development','stress','practice'].includes(mode)) throw Error('Choose development, stress, practice, meaning or bubbleprint')
   const tasks=mode==='stress'?rows:development
   const routes=mode==='practice'?practiceArms:mode==='stress'?['base','worked','lunaWorked']:arms
   return tasks.flatMap((row,i)=>routes.map((_,j)=>({row,arm:routes[(i+j)%routes.length]})))
@@ -25,6 +29,7 @@ export function estimate(model,input,output) {
 
 export async function run(mode,invoke,save) {
   const jobs=schedule(mode)
+  const translate=mode==='bubbleprint'?printRequest:generate
   const answers=new Map()
   // Rotate order, two calls in flight. Freeze all drafts before the judge
   // sees any output. Each call is independent, with no history or retries.
@@ -32,7 +37,7 @@ export async function run(mode,invoke,save) {
     for(let i=0;i<jobs.length;i+=2) {
       const tasks=jobs.slice(i,i+2).map(async({row,arm})=>{
         const key=row.id+'/'+arm
-        const body=mode==='meaning' ? (checking ? readMeaning(row,answers.get(key)) : generate(row,arm))
+        const body=mode==='meaning'||mode==='bubbleprint' ? (checking ? readMeaning(row,answers.get(key)) : translate(row,arm))
           : checking ? audit(row,answers.get(key))
           : mode==='practice' ? practiceRequest(row,arm)
           : request(row,arm)
@@ -64,7 +69,7 @@ async function main([mode,file,...other]) {
   async function invoke(body) {
     const payload=JSON.stringify(body)
     const allowance=estimate(body.model,Buffer.byteLength(payload)+256,body.max_completion_tokens)
-    if(reserved+allowance>(mode==='practice'?0.04:mode==='meaning'?0.14:0.30)) throw Error('Study estimate reached the per-run limit')
+    if(reserved+allowance>(mode==='practice'?0.04:['meaning','bubbleprint'].includes(mode)?0.14:0.30)) throw Error('Study estimate reached the per-run limit')
     reserved+=allowance
     const response=await fetch('https://api.openai.com/v1/chat/completions',{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(60000),

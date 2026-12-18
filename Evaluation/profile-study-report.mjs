@@ -1,4 +1,5 @@
 import {development,arms} from './profile-study.mjs'
+import {sizes} from './bubbleprint.mjs'
 import {summarize} from './meaning-study.mjs'
 import {practiceArms} from './practice-study.mjs'
 import {rows,verdict} from './voice-fidelity.mjs'
@@ -15,9 +16,9 @@ const words = text=>text.toLowerCase().replaceAll(/[’']/gu,'').match(/[\p{L}\p
 // No preference score can be inferred from a changed answer. Separate exact
 // matches, formatting differences and lexical changes in each paired contrast.
 export function report(observations, mode='development', format=null) {
-  if(mode==='meaning') {
+  if(mode==='meaning'||mode==='bubbleprint') {
     if(format) throw Error('The reader must see the exact evaluated output')
-    return summarize(observations)
+    return summarize(observations,mode==='bubbleprint'?sizes:undefined)
   }
   // Older saved-run callers supplied a boolean stress flag.
   if(typeof mode==='boolean') mode=mode?'stress':'development'
@@ -85,7 +86,7 @@ export function report(observations, mode='development', format=null) {
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const [mode,file,formatter]=process.argv.slice(2)
-  if(!['development','stress','practice','meaning'].includes(mode)||!file) throw Error('Expected development|stress|practice|meaning FILE.jsonl [FORMATTER]')
+  if(!['development','stress','practice','meaning','bubbleprint'].includes(mode)||!file) throw Error('Expected development|stress|practice|meaning|bubbleprint FILE.jsonl [FORMATTER]')
   const records=readFileSync(file,'utf8').trim().split('\n').map(s=>JSON.parse(s))
   const format=formatter && (drafts=>{
     const child=spawnSync(formatter,[],{input:JSON.stringify(drafts),encoding:'utf8'})

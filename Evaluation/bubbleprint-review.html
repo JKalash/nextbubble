@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>NextBubble · Blind review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#faf6f0;color:#231f24;font:1rem/1.45 system-ui}
+main{max-width:37rem;margin:auto;padding:1.2rem;overflow-wrap:anywhere}
+h1{font:600 1.8rem/1.1 Georgia,serif}
+h2{font-size:1.1rem}
+article{border-radius:1.1rem;padding:1rem;margin:.75rem 0;background:white}
+p{white-space:pre-wrap;margin:0 0 .75rem}
+label,small{font-size:.9rem;color:#615566}
+button,select{padding:.75rem;border-radius:1rem;border:1px solid #b5c5bf;background:#fff;color:inherit;font:inherit;width:100%;margin:.3rem 0}
+button:enabled,select{cursor:pointer}
+button:disabled{opacity:.5}
+button[aria-pressed=true]{background:#075e50;color:white}
+nav{display:flex;gap:.5rem}nav button:last-child{background:#211d27;color:white}
+#source{background:#d7efe5;padding:1rem;border-radius:1rem 1rem .25rem 1rem}
+</style>
+<main>
+<small id="progress"></small>
+<section id="item">
+<h1 id="heading" tabindex="-1">Would you write it this way?</h1>
+<p id="source" dir="auto"></p>
+<small>Check each version against the intended message, including who acts, when and how sure they are. Then pick your closest match, even if you’d edit it.</small>
+<div id="choices"></div>
+<nav id="other"></nav>
+</section>
+<nav><button id="back">Back</button><button id="next">Next</button></nav>
+<small role="status" id="status"></small>
+<button id="save">Download ratings</button>
+<small>Offline review. Downloads contain only identifiers and votes. Keep this page private.</small>
+</main>
+<script>
+'use strict'
+const {deck,reasons}=/*DATA*/
+const el=id=>document.getElementById(id)
+const storage='NextBubble-bp-'+deck.run
+const votes={}
+try {Object.assign(votes,JSON.parse(localStorage.getItem(storage)))} catch {}
+function firstOpen(){
+  const index=deck.cards.findIndex(c=>!votes[c.id])
+  return index<0?deck.cards.length:index
+}
+let pos=firstOpen()
+function show(){
+  const card=deck.cards[pos]
+  el('back').disabled=pos===0
+  el('item').hidden=el('next').hidden=!card
+  el('save').disabled=!Object.keys(votes).length
+  el('progress').textContent=card?'NextBubble · '+(pos+1)+' of '+deck.cards.length+' · '+card.target:'Review complete. Download your ratings.'
+  if(!card)return
+  el('heading').textContent=deck.personal?'Which sounds like you?':'Which would you use?'
+  el('source').textContent=card.source
+  el('choices').replaceChildren()
+  el('other').replaceChildren()
+  const ratings={...votes[card.id]?.ratings}
+  let pick=votes[card.id]?.pick
+  const buttons=[]
+  function refresh(){
+    buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.value===pick)))
+    el('next').disabled=!pick||!card.choices.every(c=>ratings[c.key])
+  }
+  el('next').onclick=()=>{
+    if(el('next').disabled)return
+    votes[card.id]={ratings,pick}
+    try{
+      localStorage.setItem(storage,JSON.stringify(votes))
+      el('status').textContent='Saved in this browser.'
+    }catch{el('status').textContent='Browser saving unavailable. Keep this page open until you finish.'}
+    if(++pos===deck.cards.length)pos=firstOpen()
+    show()
+  }
+  function button(parent,key,label){
+    const b=document.createElement('button')
+    b.value=key
+    b.textContent=label
+    b.onclick=()=>{
+      pick=key
+      if(key==='skip')card.choices.forEach(c=>{ratings[c.key]='unsure'})
+      refresh()
+      if(key==='skip')el('next').click()
+    }
+    parent.append(b)
+    buttons.push(b)
+  }
+  for(const {key,value} of card.choices){
+    const article=document.createElement('article')
+    const line=document.createElement('p')
+    line.dir='auto'
+    line.textContent=value
+    const label=document.createElement('label')
+    label.textContent='Meaning and wording'
+    const select=document.createElement('select')
+    select.add(new Option('Choose a rating',''))
+    select.add(new Option('Same meaning, good enough to send','send'))
+    select.add(new Option('Same meaning, needs editing','edit'))
+    select.add(new Option('Unsure','unsure'))
+    for(const reason of reasons)select.add(new Option('Meaning changed · '+reason,reason))
+    select.value=ratings[key]||''
+    select.onchange=()=>{ratings[key]=select.value;refresh()}
+    label.append(select)
+    article.append(line,label)
+    button(article,key,'Closest match')
+    el('choices').append(article)
+  }
+  for(const [id,title] of [['tie','Tie'],['neither','None'],['skip','Skip']])button(el('other'),id,title)
+  refresh()
+  el('heading').focus()
+}
+el('back').onclick=()=>{if(pos>0){pos--;show()}}
+el('save').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({run:deck.run,votes})],{type:'application/json'}))
+  a.download='NextBubble-'+deck.run.slice(0,10)+'.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+show()
+</script>
+</html>

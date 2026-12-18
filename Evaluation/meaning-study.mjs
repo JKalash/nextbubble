@@ -88,9 +88,9 @@ export function assessment(row,text,result) {
 
 // Expose collapsed pairs even if the reader chose correctly by chance.
 // Keep script failures distinct from the ability to identify the contrast.
-export function summarize(records) {
+export function summarize(records, arms=routes) {
   const saved=new Map(records.map(r=>[r.key,r]))
-  if(saved.size!==records.length || saved.size!==cases.length*routes.length*2) throw Error('Incomplete or duplicate study')
+  if(saved.size!==records.length || saved.size!==cases.length*arms.length*2) throw Error('Incomplete or duplicate study')
   const med=values=>{
     const sorted=values.sort((a,b)=>a-b)
     return (sorted[Math.floor((values.length-1)/2)]+sorted[Math.floor(values.length/2)])/2
@@ -103,7 +103,7 @@ export function summarize(records) {
   }
   const normalized=s=>s.toLowerCase().replaceAll(/[’']/gu,'').match(/[\p{L}\p{N}]+/gu)?.join(' ')
   const readings=new Map()
-  const metrics=Object.fromEntries(routes.map(arm=>{
+  const metrics=Object.fromEntries(arms.map(arm=>{
     const failures={opposite:[],unclear:[],nonLatin:[],collapsed:[]}
     const seen=new Map(),latency=[],added=[]
     let generation=0,review=0
