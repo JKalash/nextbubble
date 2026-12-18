@@ -1,8 +1,68 @@
 import SwiftUI
 
+// Ephemeral until the user chooses to keep this exercise. Only the user's
+// three replies support the sketch. Neither side of the demonstration is a
+// writing sample. A correction is recorded separately as an explicit edit.
+struct PracticeBubbleprint {
+    let initial = VoicePortrait()
+    let report: VoicePortrait.Report
+    let lines: [String]
+    var correction: EditMemory.Pair?
+
+    func save(for owner: Vault.CaptureContext, cloud: Bool = false) throws {
+        if let correction {
+            try EditMemory.update(owner: owner) { $0.learn(correction) }
+        }
+        try TypingStyle.update(owner: owner) { style in
+            guard style.enabled else { return }
+            var portrait = style.portrait ?? initial
+            portrait.enabled = true
+            portrait.merge(report, lines: lines)
+            if let correction {
+                if portrait.plain == report.plain && portrait.styled == report.styled { portrait.styled = correction.after }
+                if cloud { portrait.collect(correction.after, correctionFrom: correction.before, receipt: correction.id) }
+            }
+            portrait.enabled = cloud
+            if !cloud { portrait.pending = [] }
+            style.portrait = portrait
+        }
+    }
+
+    #if NEXTBUBBLE_HOSTED
+    static func sketch(_ lines: [String], language: ChatLanguage, owner: Vault.CaptureContext) async throws -> Self? {
+        guard lines.count == 3, Set(lines).count == 3, lines.allSatisfy(EditMemory.safe),
+              ClipboardFilter.privateExampleIndices(lines).isEmpty,
+              !ClipboardFilter.containsPrivateValue(lines.joined(separator: "\n")) else { return nil }
+        let payload: AIClient.Object = ["kind":"reply", "practice":"bubbleprint", "language":language.rawValue,
+                                        "primary":language.rawValue, "voiceStudy":lines]
+        let bytes = try JSONSerialization.data(withJSONObject: payload)
+        let data = try await PracticeAttestation.shared.submit(bytes, owner: owner)
+        try Task.checkCancellation()
+        struct Envelope: Decodable {
+            struct Choice: Decodable {
+                struct Message: Decodable { let content: String }
+                let message: Message
+            }
+            let choices: [Choice]
+        }
+        return try owner.withCurrent {
+            guard data.count <= 262144,
+                  let raw = try JSONDecoder().decode(Envelope.self, from: data).choices.first?.message.content else { return nil }
+            let report = try JSONDecoder().decode(VoicePortrait.Report.self, from: Data(raw.utf8))
+            guard !report.moves.isEmpty, report.moves.allSatisfy({ move in
+                guard let quote = move.evidence, quote.hasVisibleText, move.custom == nil else { return false }
+                return lines.contains(where: { $0.contains(quote) })
+            }) else { return nil }
+            return Self(report: report, lines: lines)
+        }
+    }
+    #endif
+}
+
 // This walkthrough alone may cross the sign-in boundary. Never load a
 // guest archive into an account or carry over a signed-in user's practice.
 @MainActor @Observable final class PracticeCarry {
+    var bubbleprint: PracticeBubbleprint?
     var authored: [String] = []
     var sample: String?
     var samples: [DraftStyle] = []
@@ -46,6 +106,7 @@ import SwiftUI
         sample = nil
         samples = []
         authored = []
+        bubbleprint = nil
         edits = []
         feedback = nil
         offered = false

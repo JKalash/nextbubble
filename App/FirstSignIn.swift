@@ -39,8 +39,10 @@ struct FirstSignIn: View {
                     .tracking(-0.68).accessibilityAddTraits(.isHeader).firstArrival()
                 Text(LocalizedStringKey(subtitle)).font(Quiet.sans(17)).lineSpacing(3)
                     .foregroundStyle(Quiet.muted).firstArrival(0.5)
-                Text("How you text stays on this iPhone.")
-                    .font(Quiet.sans(14)).foregroundStyle(Quiet.muted).firstArrival(0.9)
+                if carry.bubbleprint != nil {
+                    Text("Your Bubbleprint is on this iPhone.")
+                        .font(Quiet.sans(14)).foregroundStyle(Quiet.muted).firstArrival(0.9)
+                }
             }
             Spacer(minLength: 24)
             action.firstArrival(1.2)
@@ -61,9 +63,11 @@ struct FirstSignIn: View {
             }
             Button("Keep learning") { copyPractice(owner) }
             Button("Leave separate", role: .cancel, action: leave)
-        } message: { _ in
-            if transfer?.consent == true {
-                Text("Keep learning stays local. Learn with OpenAI also sends samples of your practice and future drafts, even unsent ones, to learn your phrasing. Patterns guide future writing. Turn it off in How you text.")
+        } message: { owner in
+            if owner.consent {
+                Text("Keep learning stores this practice on your iPhone. Learn with OpenAI also sends samples of practice and unsent drafts, both versions of edits and patterns to personalise your writing.")
+            } else if carry.bubbleprint != nil {
+                Text("Keep these patterns, quotes and edits with your account on this iPhone.")
             } else {
                 Text("Copy only this chat’s patterns to your signed-in profile and learn from typing and edits on this iPhone.")
             }
@@ -172,7 +176,9 @@ struct FirstSignIn: View {
         guard carry.guest, carry.owner == owner, owner.hasLogin else { leave(); return }
         do {
             try ActivityLearning.set(true, for: owner, samples: carry.samples)
-            if deeper { try PortraitLearning.enable(owner, practice: carry.authored) }
+            if let sketch = carry.bubbleprint {
+                try sketch.save(for: owner, cloud: deeper && owner.consent)
+            } else if deeper { try PortraitLearning.enable(owner, practice: carry.authored) }
             leave()
         } catch { issue = String(localized: "Couldn’t copy this practice. Your profiles stayed separate.") }
     }

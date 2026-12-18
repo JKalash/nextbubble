@@ -325,6 +325,21 @@ final class AccountFixture: URLProtocol {
             precondition(envelope == expected, "Wrong proof, signed bytes, challenge, or registration state")
             Self.registered = true
             let input = try! JSONSerialization.jsonObject(with: payload) as! [String:Any]
+            if input["practice"] as? String == "bubbleprint" {
+                precondition(Set(input.keys) == ["kind","practice","primary","language","voiceStudy"])
+                precondition(input["kind"] as? String == "reply" && input["language"] as? String == "en" && input["primary"] as? String == "en")
+                precondition(input["voiceStudy"] as? [String] == ["i cancelled it actually", "yes please", "all good thanks"])
+                let report: [String:Any] = [
+                    "signature":"Your short replies end on a warm note.",
+                    "moves":[["topic":"warm_close","pattern":"You soften a quick yes with please.",
+                              "scope":"casual English","evidence":"yes please"]],
+                    "plain":"No problem. Thanks for asking.",
+                    "styled":"no worries thanks for asking"
+                ]
+                let content = String(decoding: try! JSONSerialization.data(withJSONObject: report), as: UTF8.self)
+                send(["choices":[["message":["content":content]]]])
+                return
+            }
             precondition(Set(input.keys) == ["kind","practice","primary","language","history","draft","scene","styleHints"])
             let history = input["history"] as! [[String:String]]
             let action = input["practice"] as! String

@@ -5,7 +5,7 @@ final class OpeningTests: FirstRunCase {
         start("ready")
         tap("tour.skip")
         tap("Account and plan")
-        openFeature("How you text")
+        openFeature("My Bubbleprint")
         let toggle = app.switches["style.learning"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 6))
         if toggle.value as? String == "0" {
@@ -17,7 +17,7 @@ final class OpeningTests: FirstRunCase {
         practice(open: false)
         tap("maya.decline")
         tap("Account and plan")
-        openFeature("How you text")
+        openFeature("My Bubbleprint")
         XCTAssertTrue(toggle.waitForExistence(timeout: 6))
         XCTAssertEqual(toggle.value as? String, "0")
         XCTAssertFalse(app.buttons["Forget all of it"].exists)
@@ -153,8 +153,23 @@ extension OpeningTests {
         type("all good thanks", into: "maya.message")
         tap("maya.send")
         see("Maya, sorted, i told him")
-        button("maya.learn")
+        see("Meet your Bubbleprint.")
+        see("Your short replies end on a warm note.")
+        see("No problem. Thanks for asking.")
+        see("no worries thanks for asking")
+        see("Does that sound like you?")
+        XCTAssertFalse(app.buttons["maya.learn"].exists)
         shot("SponsoredConversation")
+        tap("bubbleprint.edit")
+        let field = app.descendants(matching: .any)["bubbleprint.version"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "no worries thanks for asking")
+        field.tap()
+        field.typeText(" haha")
+        tap("bubbleprint.save")
+        see("Your version")
+        tap("maya.learn")
+        see("Add the keyboard.")
     }
 
     func testChoosingOfflineAvoidsSponsoredConversation() {

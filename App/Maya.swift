@@ -102,6 +102,8 @@ struct MayaChat: View {
     @State private var draft = ""
     @State private var typing = false
     @State private var review = false
+    @State private var sketching = false
+    @State private var sketch: PracticeBubbleprint?
     @State private var route = Rehearsal.Route.offline
     @State private var owner: Vault.CaptureContext?
     @State private var ask = false
@@ -127,29 +129,22 @@ struct MayaChat: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Text("M").font(Quiet.sans(16, .bold)).foregroundStyle(Tour.color(0x1C1B20))
-                    .frame(width: 36, height: 36).background(Tour.color(0xE8B4A0), in: Circle())
-                    .accessibilityHidden(true)
-                Text("Maya").font(Tour.heading(17)).accessibilityAddTraits(.isHeader)
-                Spacer()
-            }.padding(.horizontal, 18).padding(.bottom, 10)
-                .modifier(MayaEntrance(delay: 0, distance: 0, duration: 0.6))
-            divider.frame(height: 1)
-            transcript
-            if review {
-                ViewThatFits(in: .vertical) {
-                    summary.fixedSize(horizontal: false, vertical: true)
-                    ScrollView { summary }
+            if let sketch {
+                MayaReveal(sketch: sketch, language: lesson.language, decline: { decide(false) }) { accepted in
+                    self.sketch = accepted
+                    decide(true)
                 }
-                .background {
-                    UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
-                        .fill(Quiet.paper).ignoresSafeArea(edges: .bottom)
-                        .shadow(color: .black.opacity(0.08), radius: 15, y: -10)
-                }
-                .modifier(MayaEntrance(delay: 0, distance: 60, duration: 0.5))
-            } else if answers.count < 3 {
-                composer
+            } else if sketching {
+                VStack(spacing: 18) {
+                    ProgressView()
+                    Text("Creating your Bubbleprint…").font(Quiet.headline)
+                    Button("Continue") { sketching = false; review = true }
+                        .buttonStyle(FirstButton(secondary: true)).padding(.top, 12)
+                        .modifier(MayaEntrance(delay: 3))
+                }.padding(26).frame(maxHeight: .infinity)
+                .task { await sketchPractice() }
+            } else {
+                conversation
             }
         }
         .background(Quiet.paper).foregroundStyle(Quiet.ink).buttonStyle(.plain)
@@ -178,12 +173,57 @@ struct MayaChat: View {
             Button("Use AI") { send() }
             Button("Stay offline") { route = .offline; send() }
         } message: {
-            Text("NextBubble sends this chat to OpenAI. Use fictional details. \(route.disclosure)")
+            if route == .sponsored {
+                Text("OpenAI will reply and use your three messages to sketch your Bubbleprint. Use fictional details.")
+            } else {
+                Text("NextBubble sends this chat to OpenAI. Use fictional details. \(route.disclosure)")
+            }
         }
         .alert("Couldn’t save your learning settings.", isPresented: $failed) {
             Button("Try again") { decide(requestedLearning) }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    private var conversation: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text("M").font(Quiet.sans(16, .bold)).foregroundStyle(Tour.color(0x1C1B20))
+                    .frame(width: 36, height: 36).background(Tour.color(0xE8B4A0), in: Circle())
+                    .accessibilityHidden(true)
+                Text("Maya").font(Tour.heading(17)).accessibilityAddTraits(.isHeader)
+                Spacer()
+            }.padding(.horizontal, 18).padding(.bottom, 10)
+                .modifier(MayaEntrance(delay: 0, distance: 0, duration: 0.6))
+            divider.frame(height: 1)
+            transcript
+            if review {
+                ViewThatFits(in: .vertical) {
+                    summary.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { summary }
+                }
+                .background {
+                    UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
+                        .fill(Quiet.paper).ignoresSafeArea(edges: .bottom)
+                        .shadow(color: .black.opacity(0.08), radius: 15, y: -10)
+                }
+                .modifier(MayaEntrance(delay: 0, distance: 60, duration: 0.5))
+            } else if answers.count < 3 {
+                composer
+            }
+        }
+    }
+
+    private func sketchPractice() async {
+        #if NEXTBUBBLE_HOSTED
+        if let owner, route == .sponsored {
+            let result = try? await PracticeBubbleprint.sketch(safeAnswers, language: lesson.language, owner: owner)
+            guard !Task.isCancelled, sketching, owner == (try? Vault.captureContext()) else { return }
+            sketch = result
+        }
+        #endif
+        sketching = false
+        review = true
     }
 
     private func reset() {
@@ -195,6 +235,8 @@ struct MayaChat: View {
         offerOffline = false
         typing = false
         review = false
+        sketching = false
+        sketch = nil
         carry.clear()
         session = UUID()
     }
@@ -304,7 +346,8 @@ struct MayaChat: View {
             history.append(.init(mine: false, text: message))
             if turn == 3 {
                 if !reduce { try await Task.sleep(for: .seconds(1)) }
-                review = true
+                if route == .sponsored { sketching = true }
+                else { review = true }
             }
         } catch { return }
     }
@@ -372,7 +415,13 @@ struct MayaChat: View {
             carry.sample = history.last.flatMap { EditMemory.safe($0.text) ? $0.text : nil }
             #if NEXTBUBBLE_HOSTED
             carry.authored = safeAnswers.filter(EditMemory.safe)
-            if owner.hasLogin && owner.consent {
+            if let sketch {
+                let cloud = try owner.withCurrent {
+                    try owner.hasLogin && owner.consent && TypingStyle.load().portrait?.enabled == true
+                }
+                try sketch.save(for: owner, cloud: cloud)
+                carry.bubbleprint = sketch
+            } else if owner.hasLogin && owner.consent {
                 try TypingStyle.update(owner: owner) { style in
                     guard style.portrait?.enabled == true else { return }
                     for answer in carry.authored { style.portrait?.collect(answer) }
@@ -398,5 +447,116 @@ private struct MayaDots: View {
             .background(Quiet.bubble, in: Capsule())
             .accessibilityElement(children: .ignore).accessibilityLabel("Maya is typing")
             .onAppear { active = true }
+    }
+}
+
+private struct MayaReveal: View {
+    let sketch: PracticeBubbleprint
+    let language: ChatLanguage
+    let decline: () -> Void
+    let keep: (PracticeBubbleprint) -> Void
+    @State private var confirmed = false
+    @State private var editing = false
+    @State private var draft = ""
+    @State private var correction: EditMemory.Pair?
+    @Environment(\.dynamicTypeSize) private var size
+
+    private var report: VoicePortrait.Report { sketch.report }
+    private var edit: EditMemory.Pair? {
+        let own = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard own != report.plain else { return nil }
+        return EditMemory.Pair(source: .practice, language: language, before: report.styled, after: own)
+    }
+
+    var body: some View {
+        FirstPage {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 16) {
+                    BubbleprintMark(seed: sketch.initial.seed).frame(width: 72, height: 72)
+                        .accessibilityHidden(true)
+                    Text("Meet your Bubbleprint.").font(Tour.heading(29)).tracking(-0.7)
+                        .accessibilityAddTraits(.isHeader)
+                }.firstArrival()
+                Text("A first impression from three messages.").font(Quiet.caption)
+                    .foregroundStyle(Quiet.muted).firstArrival(0.25)
+                if let first = report.moves.first {
+                    Text(verbatim: report.signature ?? first.pattern)
+                        .font(Tour.meaning(23)).foregroundStyle(Quiet.deep).firstArrival(0.5)
+                    if let evidence = first.evidence {
+                        Text(verbatim: "“" + evidence + "”").font(Quiet.text)
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .background(Quiet.bubble, in: RoundedRectangle(cornerRadius: 16))
+                            .firstArrival(0.8)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    if report.plain != report.styled {
+                        Text("Plain").font(Quiet.caption).foregroundStyle(Quiet.muted)
+                        Text(verbatim: report.plain).font(Quiet.text).padding(.bottom, 8)
+                        Divider().padding(.bottom, 8)
+                    }
+                    Text(correction == nil ? String(localized: "With your Bubbleprint") : String(localized: "Your version"))
+                        .font(Quiet.caption).foregroundStyle(Quiet.deep)
+                    Text(verbatim: correction?.after ?? report.styled).font(Quiet.headline)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(18)
+                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22)).firstArrival(1.05)
+                if confirmed {
+                    Text("Save these patterns, short quotes and your edits on this iPhone. Learn from typing and edits here.")
+                        .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                    Button("Keep my Bubbleprint") {
+                        var result = sketch
+                        result.correction = correction
+                        keep(result)
+                    }.buttonStyle(FirstButton()).accessibilityIdentifier("maya.learn")
+                    editButton
+                } else {
+                    Text("Does that sound like you?").font(Quiet.headline).firstArrival(1.35)
+                    let layout = size > .xLarge ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+                    layout {
+                        editButton
+                        Button("That’s me") { confirmed = true }
+                            .buttonStyle(FirstButton(size: 16)).accessibilityIdentifier("bubbleprint.yes")
+                    }.firstArrival(1.55)
+                }
+                Button("No thanks", action: decline).font(Quiet.text)
+                    .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(Quiet.muted)
+                    .accessibilityIdentifier("maya.decline").firstArrival(1.55)
+            }
+        }
+        .sheet(isPresented: $editing) {
+            NavigationStack {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(verbatim: report.plain).font(Quiet.text).foregroundStyle(Quiet.muted)
+                    TextField("Your version", text: $draft, axis: .vertical)
+                        .lineLimit(2...5).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .font(Quiet.text).padding().background(Quiet.card, in: RoundedRectangle(cornerRadius: 16))
+                        .accessibilityIdentifier("bubbleprint.version")
+                    if draft.hasVisibleText && draft != report.styled && draft != report.plain && edit == nil {
+                        Text("Shorten your edit or remove private details to save it.").font(Quiet.caption)
+                    }
+                    Spacer()
+                }.padding(24).background(Quiet.paper).navigationTitle("Your version")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Save") {
+                                guard let edit else { return }
+                                correction = edit
+                                confirmed = true
+                                editing = false
+                            }.disabled(edit == nil).accessibilityIdentifier("bubbleprint.save")
+                        }
+                    }
+            }.presentationDetents([.medium, .large])
+        }
+    }
+
+    private var editButton: some View {
+        Button("I’d change it") {
+            draft = correction?.after ?? report.styled
+            editing = true
+        }.buttonStyle(FirstButton(secondary: true, size: 16)).accessibilityIdentifier("bubbleprint.edit")
     }
 }
