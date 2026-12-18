@@ -69,7 +69,7 @@ If iOS asks on every copy, go to **Settings → Apps → NextBubble → Paste fr
 | What you need | What to do |
 | --- | --- |
 | Reply to one bubble | Copy it while NextBubble is open or bring up the keyboard after copying. Tap Paste if you chose tap-only mode. |
-| Use several messages | Take a screenshot, tap its preview and choose **Share → NextBubble**. Confirm **Use in keyboard**. Return to the keyboard and review the speakers if asked. Taking a screenshot alone does not hand it to NextBubble. |
+| Use several messages | Take a screenshot, tap its preview and choose **Share → NextBubble**. With automatic help on, clear screenshots go straight to the keyboard. Return to the keyboard and review the speakers if asked. Taking a screenshot alone does not hand it to NextBubble. |
 | Keep a conversation | In a named screenshot review, turn on **Keep** and tap **Keep and reply**. In the app, use **Save for next time** to choose a name. You can also discard a pending screenshot from its keyboard review. |
 | Include earlier context | Choose a saved conversation from the keyboard or add it during screenshot review. A possible match is a suggestion. The keyboard waits for your selection before using its history. |
 | Choose a reply | Swipe or use the chevron to browse the three replies without another request. In the expanded panel, choose **Show interest**, **Keep it open**, **Make plans**, **Wrap it up** or enter a custom direction. The choice applies to this request only. Expand to see the full options. Tap one to insert it. |

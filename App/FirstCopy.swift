@@ -4,118 +4,183 @@ struct FirstCopy: View {
     @AppStorage(FirstRun.key("pasteSettingsOpened")) private var settingsOpened = false
     @Binding var trip: Double
     let finish: () -> Void
-    @State private var stage = 0
+    private enum Stage { case chat, menu, ideas, editing, sent, screenshot, permission }
+    @State private var stage = Stage.chat
     @State private var visited = false
     @State private var external = false
     @State private var failed = false
-    @State private var lowercase = false
-    @State private var lesson = PracticeDialogue.lesson(Preferences().primary)
+    @State private var index = 0
+    @State private var draft = ""
+    @State private var lesson = PracticeDialogue.current()
+    @FocusState private var editing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private var message: String { lesson.foreign.copyQuestion }
-    private var reply: String {
-        let text = lesson.foreign.copyReply
-        return lowercase ? text.lowercased() : text
+    private var chat: DiscoveryChat { DiscoveryChat(lesson) }
+    private func option(_ language: PracticeDialogue) -> String {
+        switch index {
+        case 0: language.copyReply
+        case 1: DiscoveryChat(language)("could we do 8:30 instead?")
+        default: DiscoveryChat(language)("let me check my shift first 🙏")
+        }
     }
 
     var body: some View {
         Group {
-            if stage == 3 { permission } else { conversation }
+            switch stage {
+            case .permission: permission
+            case .screenshot:
+                DiscoveryShare(onComplete: {
+                    trip = Date().timeIntervalSince1970
+                    stage = .permission
+                })
+            default: conversation
+            }
         }
         .onAppear {
-            lesson = .current()
             external = SetupDetection.current().crossAppPaste
             if trip != 0 {
-                stage = 3
+                stage = .permission
                 visited = settingsOpened && external
             } else { settingsOpened = false }
-            if let owner = try? Vault.captureContext(),
-               let cues = try? owner.withCurrent({ try EditMemory.load().hints(language: lesson.foreign.language, mixed: false) }) {
-                lowercase = cues.contains(.lowercase)
-            }
+        }
+    }
+
+    private var instruction: LocalizedStringKey {
+        switch stage {
+        case .chat, .menu: "Hold the last message."
+        case .ideas: "Pick a reply."
+        case .editing: "Change it or send it."
+        default: "That’s copy help."
         }
     }
 
     private var conversation: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text([String(localized: "Oh, and one more thing."), String(localized: "Tap the reply."), String(localized: "That’s copy help.")][min(stage, 2)])
-                    .font(Quiet.sans(26, .semibold)).tracking(-0.52).firstArrival().id(stage)
-                if stage == 0 { Text("Tap the message to copy it.").foregroundStyle(Quiet.muted).firstArrival(1.4) }
-            }.padding(.horizontal, 22).padding(.bottom, 6)
-                .frame(maxWidth: .infinity, alignment: .leading).background(Quiet.paper)
+            Text(instruction).font(Quiet.sans(25, .semibold)).tracking(-0.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 22).padding(.bottom, 8).background(Quiet.paper)
             FirstContact(lucia: true)
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    Button {
-                        guard stage == 0 else { return }
-                        UIPasteboard.general.setItems([["public.utf8-plain-text": message,
-                                                        KeyboardPracticeSample.marker: Data("lucia".utf8)]],
-                            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
-                        stage = 1
-                    } label: { FirstBubble(text: message) }
-                        .buttonStyle(.plain).accessibilityIdentifier("paste.copy")
-                    if stage > 0 {
-                        Text("Copied").font(Quiet.sans(12, .semibold)).foregroundStyle(Quiet.paper)
-                            .padding(.horizontal, 9).padding(.vertical, 3).background(Quiet.ink, in: Capsule()).firstArrival()
+                VStack(spacing: 7) {
+                    FirstBubble(text: chat("guess who just got two tickets 👀")).firstArrival()
+                    FirstBubble(text: chat("wait for the rooftop gig??"), mine: true).firstArrival(0.65)
+                    FirstBubble(text: chat("yesss and we’re on the list 🤭")).firstArrival(1.3)
+                    FirstBubble(text: chat("i thought it was sold out 😭"), mine: true).firstArrival(2)
+                    if stage == .chat || stage == .menu {
+                        Button { stage = .menu } label: { FirstBubble(text: message) }
+                            .buttonStyle(.plain)
+                            .simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in stage = .menu })
+                            .accessibilityIdentifier("paste.message")
+                            .firstArrival(stage == .chat ? 2.8 : 0)
+                        if stage == .menu {
+                            Button(action: copySample) {
+                                Label("Copy", systemImage: "doc.on.doc").font(Quiet.action)
+                                    .padding(.horizontal, 22).frame(minHeight: 46)
+                                    .background(Quiet.card, in: Capsule())
+                            }.buttonStyle(.plain).accessibilityIdentifier("paste.copy")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else {
+                        FirstBubble(text: message)
+                        if stage == .sent {
+                            FirstBubble(text: draft, mine: true).firstArrival()
+                        } else {
+                            Text(verbatim: lesson.copyQuestion).font(Tour.meaning(17)).foregroundStyle(Quiet.clay)
+                                .frame(maxWidth: .infinity, alignment: .leading).firstArrival()
+                        }
                     }
                 }.padding(.horizontal, 14).padding(.vertical, 12)
             }.defaultScrollAnchor(.bottom)
-            if stage > 0 {
-                Text(stage == 1 ? String(localized: "Message") : reply).font(Quiet.sans(16)).foregroundStyle(stage == 1 ? Quiet.muted : Quiet.ink)
-                    .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
-                    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Quiet.divider) }
-                    .padding(.horizontal, 10).padding(.vertical, 8).background(Quiet.paper)
-                    .overlay(alignment: .top) { Quiet.divider.frame(height: 1) }
-                keypad.firstArrival(rise: 60)
+            if stage == .ideas { ideas.firstArrival(0.45, rise: 35) }
+            if stage == .editing { composer }
+            if stage == .sent {
+                Button("Next") { stage = .screenshot }.buttonStyle(FirstButton()).padding(18).firstArrival(0.6)
             }
         }.background(Quiet.chat)
     }
 
-    private var keypad: some View {
-        VStack(spacing: 8) {
-            Text(verbatim: lesson.copyQuestion).font(Tour.meaning(17)).foregroundStyle(Quiet.clay)
-                .padding(.vertical, 9).padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 14)).firstArrival(0.5)
-            if stage == 1 {
+    private func copySample() {
+        UIPasteboard.general.setItems([["public.utf8-plain-text": message,
+                                        KeyboardPracticeSample.marker: Data("lucia".utf8)]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+        stage = .ideas
+    }
+
+    private func move(_ by: Int) {
+        withAnimation(reduce ? nil : .easeInOut(duration: 0.18)) { index = (index + by + 3) % 3 }
+    }
+
+    private var ideas: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 48, height: 44) }
+                    .accessibilityLabel("Previous reply")
+                Text("\(index + 1)/3").font(Quiet.action).monospacedDigit()
+                Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 48, height: 44) }
+                    .accessibilityLabel("Next reply").accessibilityIdentifier("paste.next")
+            }.foregroundStyle(Quiet.deep)
+            Button {
+                draft = option(lesson.foreign)
+                #if NEXTBUBBLE_REVENUECAT
+                ProInvitation.recordPracticeInsert()
+                #endif
+                stage = .editing
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: option(lesson.foreign)).font(Quiet.headline)
+                    Text(verbatim: option(lesson)).font(Tour.meaning(15)).foregroundStyle(Quiet.clay)
+                }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Quiet.teal, lineWidth: 1.5) }
+            }.buttonStyle(.plain).accessibilityIdentifier("paste.insert")
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
+                let d = value.translation
+                if abs(d.width) > abs(d.height) { move(d.width < 0 ? 1 : -1) }
+            })
+            if !typeSize.isAccessibilitySize {
+                ViewThatFits(in: .vertical) {
+                    sampleKeys
+                    Color.clear.frame(height: 0)
+                }.frame(maxHeight: 143)
+            }
+        }.padding(.horizontal, 8).padding(.bottom, 10).background(Quiet.keys.ignoresSafeArea(edges: .bottom))
+    }
+
+    private var composer: some View {
+        VStack(spacing: 6) {
+            Text("Practice chat").font(Quiet.caption).foregroundStyle(Quiet.muted)
+            HStack {
+                Button { editing = false; stage = .ideas } label: {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                }.accessibilityLabel("Pick a reply.")
+                TextField("Message", text: $draft, axis: .vertical)
+                    .lineLimit(1...3).focused($editing).accessibilityIdentifier("paste.draft")
+                    .padding(12).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
                 Button {
-                    #if NEXTBUBBLE_REVENUECAT
-                    ProInvitation.recordPracticeInsert()
-                    #endif
-                    stage = 2
+                    editing = false
+                    stage = .sent
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(reply)
-                        Text(verbatim: lesson.copyReply).font(Tour.meaning(14)).foregroundStyle(Quiet.clay)
-                    }.padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 14))
-                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Quiet.teal, lineWidth: 1.5) }
-                }.buttonStyle(.plain).accessibilityIdentifier("paste.insert").modifier(Pulse()).firstArrival(1.4)
-            } else {
-                HStack(spacing: 10) {
-                    Text("In the box. Nothing sent.").font(Quiet.sans(13)).foregroundStyle(Quiet.muted)
-                    Spacer()
-                    Button("Next") {
-                        trip = Date().timeIntervalSince1970
-                        stage = 3
-                    }.buttonStyle(FirstButton(height: 46, size: 15))
-                        .fixedSize().firstArrival(0.6)
-                }.padding(.horizontal, 4)
+                    Image(systemName: "arrow.up").frame(width: 44, height: 44)
+                        .foregroundStyle(Quiet.onTeal).background(Quiet.teal, in: Circle())
+                }.disabled(!draft.hasVisibleText).accessibilityLabel("Send in practice").accessibilityIdentifier("paste.send")
             }
-            ViewThatFits(in: .vertical) {
-                VStack(spacing: 8) {
-                    ForEach(["qwertyuiop", "asdfghjkl", "zxcvbnm"], id: \.self) { row in
-                        HStack(spacing: 5) {
-                            ForEach(Array(row), id: \.self) { letter in
-                                Text(String(letter)).font(Quiet.sans(18)).frame(maxWidth: 33).frame(height: 42)
-                                    .background(Quiet.key, in: RoundedRectangle(cornerRadius: 6))
-                                    .shadow(color: Quiet.pair(0xABA396, 0x18171A), radius: 0, y: 1)
-                            }
-                        }
+        }.padding(10).background(Quiet.paper)
+    }
+
+    private var sampleKeys: some View {
+        VStack(spacing: 8) {
+            ForEach(["qwertyuiop", "asdfghjkl", "zxcvbnm"], id: \.self) { row in
+                HStack(spacing: 5) {
+                    ForEach(Array(row), id: \.self) { letter in
+                        Text(String(letter)).font(Quiet.sans(18)).frame(maxWidth: 33).frame(height: 42)
+                            .background(Quiet.key, in: RoundedRectangle(cornerRadius: 6))
+                            .shadow(color: Quiet.pair(0xABA396, 0x18171A), radius: 0, y: 1)
                     }
-                }.accessibilityHidden(true)
-                Color.clear.frame(height: 0)
+                }
             }
-        }.padding(.horizontal, 6).padding(.top, 8).padding(.bottom, 10).background(Quiet.keys.ignoresSafeArea(edges: .bottom))
+        }.accessibilityHidden(true)
     }
 
     private var permission: some View {

@@ -63,6 +63,7 @@ struct CompanionAccountLinks: View {
             Divider()
             row("How your data is used", .privacy)
             Divider()
+            if #available(iOS 18.0, *) { row("Capture with Back Tap", .shortcut); Divider() }
             row("Replay setup", .demo)
         }
         .font(Quiet.sans(16)).padding(.horizontal, 18)

@@ -23,11 +23,11 @@ For the most help, leave **Automatic help & learning** selected during setup. Af
 
 Choose **Only when I tap**, copy their message and tap **Paste**. With **When I copy**, new copies and paused foreign-language drafts can go to OpenAI while the keyboard is open. To switch to manual help later, open **What it does**. Turn off **Help when I copy or pause a draft** and check that **Help with highlighted text** is off too. Tap a suggestion to insert it. You press send.
 
-Need more context? Tap a screenshot’s preview → Share → NextBubble. If missing, try More → Edit. No Photos permission is needed. The image stays on your iPhone. Uncheck private lines or tap **Hide name**.
+Need more context? Tap a screenshot’s preview → Share → NextBubble. If missing, try More → Edit. No Photos permission is needed. The image stays on your iPhone. Crop out private lines before sharing.
 
 If a translated screenshot includes both sides of the conversation, open the reply ideas and look for **Meaning in context**. Tap it to see one possible interpretation alongside the messages. This uses the explanation already returned with the ideas. It leaves the translation and your draft alone. You may only see the messages, for example if you excluded a line between them.
 
-**Use in keyboard** can send recognized text automatically. Choose **Review first** or **Review in keyboard** to check speakers before **Suggest reply**. If you see **Keep for review**, open NextBubble. The latest temporary capture lasts up to 10 minutes. Share again if it expired. Saved history requires choosing a chat.
+With automatic help on, clear screenshots go straight to the keyboard and can send recognized text to OpenAI. If asked, check the speakers before choosing **Suggest reply**. If you see **Keep for review**, open NextBubble. The latest temporary capture lasts up to 10 minutes. Share again if it expired. Saved history requires choosing a chat.
 
 Open **What it does** → **Privacy and data** to check crash reports and app usage. Both are optional. **Allow all** enables the ones shown during setup. You can measure replies locally with both off. With usage sharing enabled, **Share these three counts** sends the totals for requests, insertions and observed edits only when you tap it.
 

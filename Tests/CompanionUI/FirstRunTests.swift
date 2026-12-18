@@ -83,10 +83,20 @@ import XCTest
         field.tap()
     }
 
+    func finishSample(spanish: Bool = false) {
+        tap("paste.send")
+        tap(spanish ? "Siguiente" : "Next")
+        tap(spanish ? "Haz una captura" : "Take a screenshot")
+        tap(spanish ? "Vista previa de la captura" : "Screenshot preview")
+        tap("NextBubble")
+        tap(spanish ? "Siguiente" : "Next")
+    }
+
     func tryCopy() {
+        button("paste.message").press(forDuration: 0.6)
         tap("paste.copy")
         tap("paste.insert")
-        tap("Next")
+        finishSample()
         see("Copy a word from Notes.")
     }
 }
@@ -117,11 +127,12 @@ final class FirstRunTests: FirstRunCase {
         button("first.signIn.later")
         shot("SignIn")
         tap("first.signIn.later")
+        button("paste.message").press(forDuration: 0.6)
         tap("paste.copy")
         button("paste.insert")
         shot("Meaning")
         tap("paste.insert")
-        tap("Next")
+        finishSample()
         button("Later")
         button("Check paste")
         XCTAssertFalse(app.buttons["Open Settings"].exists)

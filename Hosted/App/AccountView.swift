@@ -298,6 +298,10 @@ struct AccountView: View {
                 if let current = session { accountActions(current) }
                 NavigationLink(accountText("How you text"), value: CompanionRoute.style)
                     .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)
+                if #available(iOS 18.0, *) {
+                    NavigationLink("Capture with Back Tap", value: CompanionRoute.shortcut)
+                        .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)
+                }
                 NavigationLink(accountText("Replay setup"), value: CompanionRoute.demo)
                     .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)
                 DisclosureGroup(accountText("Privacy and data")) {

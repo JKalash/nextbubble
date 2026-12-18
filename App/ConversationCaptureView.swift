@@ -515,54 +515,35 @@ private struct GroupDraftView: View {
 struct CaptureShortcutView: View {
     @Environment(\.openURL) private var openURL
     @State private var error: String?
-    @State private var showSteps = false
-
     var body: some View {
         CompanionPage {
-            CompanionHeading("Capture with Back Tap",
-                             detail: "Tap the back of your iPhone to capture the chat you’re looking at.",
-                             icon: "bolt")
+            Text("Capture with Back Tap").companionTitle()
             if #available(iOS 18.0, *) {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text("Add Capture Conversation").font(Quiet.headline)
+                VStack(alignment: .leading, spacing: 12) {
                     if let shortcutURL {
                         Button("Get the capture shortcut", systemImage: "arrow.up.right") { open(shortcutURL) }
                             .buttonStyle(CompanionPrimaryButtonStyle())
                     } else {
+                        Text("Create a shortcut").font(Quiet.headline)
+                        Text("Add Take Screenshot, then NextBubble → Capture Chat Screenshot. Use the screenshot as input.")
+                            .font(Quiet.text).foregroundStyle(Quiet.muted)
                         Button("Open Shortcuts", systemImage: "arrow.up.right") {
                             open(URL(string: "shortcuts://create-shortcut")!)
-                        }
-                        .buttonStyle(CompanionPrimaryButtonStyle())
+                        }.buttonStyle(CompanionPrimaryButtonStyle())
                     }
-                    DisclosureGroup("Shortcut actions", isExpanded: $showSteps) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Add Take Screenshot to a new shortcut.")
-                            Text("Add NextBubble’s Capture Chat Screenshot action. Choose the Take Screenshot result as its Screenshot input.")
-                            Text("Name the shortcut Capture Conversation.")
-                        }
-                        .padding(.top, 6).font(Quiet.text).foregroundStyle(.secondary)
-                    }.font(.subheadline.weight(.medium))
-                }
-                .padding(15).background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
-                VStack(alignment: .leading, spacing: 9) {
+                }.padding(18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
+                VStack(alignment: .leading, spacing: 10) {
                     Text("Assign it to Back Tap").font(Quiet.headline)
-                    Text("In iOS Settings, open Accessibility → Touch → Back Tap. Choose Double Tap or Triple Tap and select Capture Conversation.")
-                        .font(Quiet.text).foregroundStyle(.secondary)
-                    Button("Open iOS Settings", systemImage: "arrow.up.right") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { open(url) }
-                    }.buttonStyle(.bordered)
-                }
-                .padding(15).background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
+                    Text("Settings → Accessibility → Touch → Back Tap. Choose Double Tap or Triple Tap and select your shortcut.")
+                        .font(Quiet.text).foregroundStyle(Quiet.muted)
+                }.padding(18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
                 NavigationLink("Check for a recent capture", value: CompanionRoute.capture)
-                    .buttonStyle(.bordered)
+                    .font(Quiet.action).foregroundStyle(Quiet.deep).frame(minHeight: 44)
             } else {
-                Text("The capture shortcut is available on iOS 18 or later. You can share a screenshot to NextBubble on your current version.")
-                    .foregroundStyle(.secondary)
+                Text("Share a screenshot").font(Quiet.text)
             }
             if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
-        }
-        .navigationTitle("Back Tap").navigationBarTitleDisplayMode(.inline)
-        .onAppear { showSteps = shortcutURL == nil }
+        }.navigationBarTitleDisplayMode(.inline)
     }
 
     private var shortcutURL: URL? {

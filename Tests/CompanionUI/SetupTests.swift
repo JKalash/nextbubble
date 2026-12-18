@@ -298,12 +298,19 @@ final class SetupTests: FirstRunCase {
     func testCopyMeaningShownBeforeInsert() {
         start("switched", from: .paste)
         XCTAssertFalse(app.buttons["paste.insert"].exists)
+        button("paste.message").press(forDuration: 0.6)
         tap("paste.copy")
         see("Does Saturday at 8 work for you?")
         XCTAssertFalse(app.buttons["Next"].exists)
+        tap("paste.next")
+        XCTAssertTrue(button("paste.insert").label.contains("8:30"))
+        tap("paste.next")
+        XCTAssertTrue(button("paste.insert").label.contains("turno"))
         tap("paste.insert")
-        see("In the box. Nothing sent.")
         XCTAssertFalse(app.buttons["paste.insert"].exists)
+        type(" :) ", into: "paste.draft")
+        tap("paste.send")
+        see("deja que mire mi turno primero 🙏 :) ")
         button("Next")
     }
 }

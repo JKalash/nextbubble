@@ -66,7 +66,7 @@ struct ConversationPrivacyCover: ViewModifier {
 
 enum CompanionRoute: Hashable {
     case demo, setup, capture, conversations, voice, privacy, settings, connection
-    case help, finder, needs, lesson(Int), style, people, account, teach, shareDemo
+    case help, finder, needs, lesson(Int), style, people, account, teach, shareDemo, shortcut
 }
 
 struct HomeView: View {
@@ -282,6 +282,7 @@ struct HomeView: View {
             MayaChat(finish: { practiceCarry.clear(); path = [] })
                 .onDisappear { practiceCarry.clear() }
         case .shareDemo: DiscoveryShare()
+        case .shortcut: CaptureShortcutView()
         case .capture:
             CompanionPage { capturePage }
                 .navigationTitle("Capture").navigationBarTitleDisplayMode(.inline)

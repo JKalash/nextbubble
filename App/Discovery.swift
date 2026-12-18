@@ -6,12 +6,11 @@ private func discoveryLabel(_ key: String) -> String {
 
 // Interface labels follow iOS. The fictional chat and its meanings follow the
 // same reading language as practice, even when it differs from the interface.
-private struct DiscoveryChat {
+struct DiscoveryChat {
     let practice: PracticeDialogue
     private let bundle: Bundle?
 
-    init() {
-        let lesson = PracticeDialogue.current()
+    init(_ lesson: PracticeDialogue = .current()) {
         practice = lesson
         bundle = lesson.language == .en ? nil : Bundle.main.url(forResource: lesson.language.rawValue, withExtension: "lproj")
             .flatMap { Bundle(url: $0) }
@@ -25,19 +24,22 @@ private struct DiscoveryChat {
 /// The demonstrations never use the pasteboard, photo library, or live requests.
 private struct DiscoveryPage<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
+    var showHome = true
     @ViewBuilder let content: Content
 
     var body: some View {
         GeometryReader { frame in
             VStack(alignment: .leading, spacing: 16) {
-                Button { dismiss() } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 18)
-                        Text(discoveryLabel("Home")).font(Quiet.action)
+                if showHome {
+                    Button { dismiss() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 18)
+                            Text(discoveryLabel("Home")).font(Quiet.action)
+                        }
+                        .foregroundStyle(Quiet.muted).padding(.horizontal, 10).frame(minHeight: 44)
                     }
-                    .foregroundStyle(Quiet.muted).padding(.horizontal, 10).frame(minHeight: 44)
+                    .padding(.leading, 10).padding(.top, max(0, 44 - frame.safeAreaInsets.top))
                 }
-                .padding(.leading, 10).padding(.top, max(0, 44 - frame.safeAreaInsets.top))
                 GeometryReader { body in
                     ScrollView {
                         content.padding(.horizontal, 22)
@@ -267,6 +269,7 @@ private struct HighlightedDraft: View {
 }
 
 struct DiscoveryShare: View {
+    var onComplete: (() -> Void)? = nil
     private enum Stage { case intro, preview, sheet, context }
     @Environment(\.dismiss) private var dismiss
     @State private var stage = Stage.intro
@@ -274,7 +277,7 @@ struct DiscoveryShare: View {
     @State private var reply: String?
 
     var body: some View {
-        DiscoveryPage {
+        DiscoveryPage(showHome: onComplete == nil) {
             VStack(alignment: .leading, spacing: 20) {
                 switch stage {
                 case .intro:
@@ -289,9 +292,16 @@ struct DiscoveryShare: View {
                     }
                     Spacer(minLength: 0)
                     advance(discoveryLabel("Take a screenshot")) { stage = .preview }.firstArrival(1.8)
+                    if onComplete == nil {
+                        NavigationLink(value: CompanionRoute.shortcut) {
+                            Label("Capture with Back Tap", systemImage: "bolt").font(Quiet.action)
+                                .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(Quiet.deep)
+                        }.accessibilityIdentifier("share.shortcut")
+                    }
                 case .preview:
                     VStack(alignment: .leading, spacing: 22) {
                         heading(discoveryLabel("Tap it. Share it."))
+                        transcript
                         ScreenshotThumbnail { stage = .sheet }
                     }
                 case .sheet:
@@ -305,30 +315,33 @@ struct DiscoveryShare: View {
                 case .context:
                     VStack(alignment: .leading, spacing: 16) {
                         heading(discoveryLabel("Now it sees the chat."))
-                        DemoWindow(vertical: 14) {
-                            line("Sam", chat("picnic sunday?")).firstArrival(0.4)
-                            line(chat("You"), chat("only if it’s not raining")).firstArrival(0.7)
-                            line("Sam", chat("forecast says sun. so you’re in?")).firstArrival(1)
-                            line("Sam", chat("yeah 😅")).firstArrival(1.3)
-                        } strip: {
-                            interpretation(chat("Sam’s nervous you’ll say no to Sunday.")).firstArrival(1.9)
-                            suggestion(reply ?? chat("Yes, Sunday works. Let’s do it.")).firstArrival(2.6)
-                        }
+                        transcript
+                        VStack(alignment: .leading, spacing: 9) {
+                            interpretation(chat("Sam’s up for the picnic on Sunday.")).firstArrival(1.9)
+                            suggestion(reply ?? chat("perfect, i’ll bring the snacks")).firstArrival(2.4)
+                        }.padding(10).background(Quiet.keys, in: RoundedRectangle(cornerRadius: 22))
                         Text(discoveryLabel("Not sure who said what? It asks you.")).font(Tour.body(14))
                             .foregroundStyle(Quiet.muted).firstArrival(3.1)
                     }
                     Spacer(minLength: 0)
-                    advance(discoveryLabel("Done")) { dismiss() }.firstArrival(3.3)
+                    advance(discoveryLabel(onComplete == nil ? "Done" : "Next")) {
+                        if let onComplete { onComplete() } else { dismiss() }
+                    }.firstArrival(3.3)
                 }
             }.id(stage)
         }
-        .onAppear { reply = styledDemo(chat("Yes, Sunday works. Let’s do it."), language: chat.practice.language) }
+        .onAppear { reply = styledDemo(chat("perfect, i’ll bring the snacks"), language: chat.practice.language) }
     }
 
-    private func line(_ name: String, _ text: String) -> some View {
-        var speaker = AttributedString(name)
-        speaker.font = Tour.body(14, .bold)
-        return Text(speaker + AttributedString(" " + text)).font(Tour.body(14))
+    private var transcript: some View {
+        VStack(spacing: 5) {
+            Text("Sam").font(Quiet.action)
+            FirstBubble(text: chat("picnic sunday?")).firstArrival()
+            FirstBubble(text: chat("only if it’s not raining"), mine: true).firstArrival(0.35)
+            FirstBubble(text: chat("i just saw the forecast ☀️")).firstArrival(0.7)
+            FirstBubble(text: chat("still want to go? 😅"), mine: true).firstArrival(1.05)
+            FirstBubble(text: chat("yeah 😅")).firstArrival(1.4)
+        }.padding(12).background(Quiet.chat, in: RoundedRectangle(cornerRadius: 22))
     }
 }
 
