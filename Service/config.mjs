@@ -73,3 +73,19 @@ export function serviceConfig(env) {
   if (env.PG_CA_BASE64 !== undefined) ssl.ca = databaseCA(env.PG_CA_BASE64)
   return {stage, ssl, privateALB, productID:env.APPLE_PRODUCT_ID || undefined, ...(proRequired && {proRequired})}
 }
+
+// Sponsoring a public beta is explicit and independent of private staging.
+// Both modes still require a nonempty allowlist and production App Attest.
+export function checkPracticeBudget(env, config, limits) {
+  const beta = env.NB_BETA_PRACTICE === '1'
+  if (env.NB_BETA_PRACTICE !== undefined &&
+      (!beta || !limits.practice || env.NB_STAGE !== 'global' || config.stage !== 'global' ||
+       config.privateALB || env.NB_BILLING !== undefined || config.productID ||
+       env.APPLE_BUNDLE_ID !== 'com.jkalash.nextbubble')) {
+    throw new Error('NB_BETA_PRACTICE requires a capped free NextBubble beta')
+  }
+  if (limits.practice && (limits.practice > limits.global ||
+      (!beta && !(config.stage === 'eu-staging' && config.privateALB)))) {
+    throw new Error('Sponsored practice requires an approved host and a cap within the global budget')
+  }
+}

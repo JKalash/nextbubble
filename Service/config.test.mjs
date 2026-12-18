@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { rootCertificates } from 'node:tls'
-import { serviceConfig, freeAllowance } from './config.mjs'
+import { serviceConfig, freeAllowance, checkPracticeBudget } from './config.mjs'
 
 test('private pilot allowance uses the reviewed caps and preserves explicit overrides', () => {
   const caps = {reply:10,guidance:2,translation:40}
@@ -59,4 +59,16 @@ test('Only explicit private pilot ingress enables the load balancer source', () 
   for (const NB_LOGIN_INGRESS of ['','true','alb','any']) {
     assert.throws(()=>serviceConfig({...stage,NB_LOGIN_INGRESS}),/NB_LOGIN_INGRESS/)
   }
+})
+
+test('sponsored beta requires explicit opt-in, the free app and a separate bounded budget',()=>{
+  const env={NB_BETA_PRACTICE:'1',NB_STAGE:'global',APPLE_BUNDLE_ID:'com.jkalash.nextbubble'}
+  const run=(change={},practice=5)=>checkPracticeBudget({...env,...change},serviceConfig({...env,...change}),{practice,global:10})
+  run()
+  for (const change of [{NB_BETA_PRACTICE:undefined},{NB_BETA_PRACTICE:'yes'},{NB_STAGE:undefined},
+      {APPLE_BUNDLE_ID:'other'},{APPLE_PRODUCT_ID:'sku'},{NB_BILLING:'revenuecat-sandbox'}]) {
+    assert.throws(()=>run(change))
+  }
+  assert.throws(()=>run({},11))
+  assert.throws(()=>run({},0))
 })

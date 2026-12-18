@@ -4,7 +4,7 @@ import { apple } from './apple.mjs'
 import { store } from './store.mjs'
 import { provider } from './ai.mjs'
 import { api } from './http.mjs'
-import { decodeSecret, serviceConfig, freeAllowance } from './config.mjs'
+import { decodeSecret, serviceConfig, freeAllowance, checkPracticeBudget } from './config.mjs'
 
 const env = process.env
 if (env.NB_QA_ERASURE_KEY_FILE!==undefined) throw Error('Remove the erasure credential from the web service')
@@ -36,9 +36,7 @@ if (!url.hostname || url.search || url.hash || !['postgresql:','postgres:'].incl
 const pool = new pg.Pool({connectionString:url.href,ssl,
   max:integer('DB_POOL',12),connectionTimeoutMillis:stage === 'global' ? 10000 : 3000,statement_timeout:5000,idle_in_transaction_session_timeout:20000})
 pool.on('error',()=>console.error('Database connection interrupted'))
-if(limits.practice && (stage!=='eu-staging'||!privateALB||limits.practice>limits.global)){
-  throw new Error('Sponsored practice requires private EU staging and a cap within the global budget')
-}
+checkPracticeBudget(env, {stage, privateALB, productID}, limits)
 // The free pilot container deliberately excludes the sandbox adapter.
 if (env.NB_BILLING==='revenuecat-sandbox') {
   const {sandboxBilling,sandboxConfig} = await import('./revenuecat.mjs')
