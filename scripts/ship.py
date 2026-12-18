@@ -1,5 +1,6 @@
 """Prepare, upload and record signed NextBubble builds from a Mac."""
 import argparse
+import http.client
 import hashlib
 import json
 import os
@@ -203,11 +204,38 @@ def finish(channel, number):
         deliver("draft", channel, number)
 
 
+def probe_beta():
+    """Exercise the shipped public host without a customer session or a model call."""
+    host = CHANNELS["beta"][3]
+    for method, path, expected in (("GET", "/ready", 200), ("POST", "/v1/challenge", 200),
+                                   ("POST", "/v1/assist", 401)):
+        client = http.client.HTTPSConnection(host, timeout=15)
+        try:
+            client.request(method, path, body=b"{}" if method == "POST" else None,
+                           headers={"Content-Type": "application/json"})
+            response = client.getresponse()
+            require(response.status == expected, f"{host}{path} returned {response.status}, expected {expected}")
+            data = json.loads(response.read(4096))
+            require(isinstance(data, dict), f"Invalid response at {path}")
+            if path == "/ready":
+                require(data.get("ok") is True, "Database unavailable")
+            elif path == "/v1/challenge":
+                require(re.fullmatch(r"[a-zA-Z0-9_-]{43}", str(data.get("nonce"))) is not None,
+                        "Sign-in challenge unavailable")
+            else:
+                require(data.get("error") == "sign_in", "Unexpected assistant authentication response")
+            print(host, path, expected, "OK")
+        finally:
+            client.close()
+
+
 def deliver(action, channel, number):
     ipa, sha, tag, checksum = verify(channel, number)
     if action in ("build", "verify"):
         return
     green(sha)
+    if channel == "beta" and action in ("check", "upload"):
+        probe_beta()
     if action == "check":
         return
     if action == "upload":
@@ -254,6 +282,7 @@ def deliver(action, channel, number):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("probe-beta")
     sub.add_parser("plan")
     sub.add_parser("version").add_argument("new")
     for action in ("build", "verify", "check", "upload", "tag", "draft", "submit", "finish"):
@@ -263,7 +292,9 @@ def main():
         if action in ("tag", "finish"):
             p.add_argument("--processed", action="store_true", required=True, help="Confirm Apple processed this build")
     args = parser.parse_args()
-    if args.action == "plan":
+    if args.action == "probe-beta":
+        probe_beta()
+    elif args.action == "plan":
         print("Version", versions()[2], "at", revision())
         if not os.environ.get("GITHUB_ACTIONS"):
             print("Next local build suggestion", max(inventory(), default=0)+1)

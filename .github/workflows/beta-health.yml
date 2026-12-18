@@ -1,0 +1,25 @@
+name: External beta availability
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 * * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  public-api:
+    if: github.repository == 'JKalash/nextbubble'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check database, challenge issuance and assistant authentication
+        run: |
+          if ! python3 -I scripts/ship.py probe-beta; then
+            echo "::warning::First public beta request failed. Checking again after startup."
+            sleep 75
+            python3 -I scripts/ship.py probe-beta
+          fi

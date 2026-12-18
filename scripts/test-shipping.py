@@ -110,6 +110,18 @@ class Shipping(unittest.TestCase):
                 ship.deliver("upload","beta","297")
         invoke.assert_not_called()
 
+    def test_public_beta_gateway_outage_blocks_upload(self):
+        ipa = self.root / "Export/test.ipa"
+        self.stub(ship, "verify", return_value=(ipa, SHA, "ios/v1.0-beta.297", "hash"))
+        self.stub(ship, "green")
+        invoke = self.stub(ship, "run")
+        client = self.stub(ship.http.client, "HTTPSConnection").return_value
+        client.getresponse.return_value.status = 502
+        with self.assertRaisesRegex(SystemExit, "/ready returned 502"):
+            ship.deliver("upload", "beta", "297")
+        invoke.assert_not_called()
+        client.close.assert_called_once()
+
     def test_upload_does_not_distribute_or_repeat(self):
         ipa = self.root/"Export/test.ipa"
         ipa.parent.mkdir()
