@@ -72,6 +72,11 @@ xcodebuild -project KeyboardLab.xcodeproj -scheme KeyboardLab -destination "id=$
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
     ${targets[@]+"${targets[@]}"} test > "$out/ui.log" 2>&1 || result=$?
 grep -E 'error:|failed|Test Case|TEST SUCCEEDED' "$out/ui.log" | cut -c1-245 | tail -28 || true
+# Always list every failure, even when the tail above scrolls past it.
+if [[ "${result:-0}" != 0 ]]; then
+  echo '--- Failures'
+  grep -E "error: |' failed \(" "$out/ui.log" | cut -c1-400 || true
+fi
 if [[ -n "${SCREENSHOT_DIR:-}" && -d "$out/UI.xcresult" ]]; then
   xcrun xcresulttool export attachments --path "$out/UI.xcresult" --output-path "$SCREENSHOT_DIR" >/dev/null
   if [[ "$result" != 0 ]]; then

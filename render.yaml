@@ -8,7 +8,9 @@ services:
     region: frankfurt
     dockerfilePath: ./Service/Dockerfile
     dockerContext: ./Service
-    autoDeployTrigger: "off"
+    # Deploys itself once CI is green on main. App builds ship separately;
+    # the API stays compatible with every build still on TestFlight.
+    autoDeployTrigger: "checksPass"
     healthCheckPath: /health
     envVars:
       - key: NB_STAGE
@@ -32,4 +34,13 @@ services:
       - key: MASTER_KEY
         sync: false
       - key: OPENAI_API_KEY
+        sync: false
+      # Set in the Render dashboard. Listed here so they are reviewed with code.
+      # PRACTICE_BUILDS: a minimum such as "305+" lets every later build use
+      # live Maya before sign-in. A plain list silently drops unlisted builds.
+      - key: PRACTICE_BUILDS
+        sync: false
+      - key: NB_BETA_PRACTICE
+        sync: false
+      - key: MAX_DAILY_PRACTICE
         sync: false

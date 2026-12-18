@@ -18,7 +18,7 @@ This checks the deployed request format and configured build list. The release s
 
 ### External TestFlight beta
 
-Only the free global service for `com.jkalash.nextbubble` accepts `NB_BETA_PRACTICE=1`. Set `PRACTICE_BUILDS` to the approved numeric build list and `MAX_DAILY_PRACTICE` to a positive request cap within `MAX_DAILY_REQUESTS`. Reverting requires removing the opt-in flag and setting the cap to zero. Proxy addresses may share the same source budget. Check this on the actual deployment before broadening access.
+Only the free global service for `com.jkalash.nextbubble` accepts `NB_BETA_PRACTICE=1`. Set `PRACTICE_BUILDS` to a minimum such as `305+`, so every later TestFlight build works without another change, or to an approved numeric build list and `MAX_DAILY_PRACTICE` to a positive request cap within `MAX_DAILY_REQUESTS`. Reverting requires removing the opt-in flag and setting the cap to zero. Proxy addresses may share the same source budget. Check this on the actual deployment before broadening access.
 
 Build with `python3 scripts/ship.py build beta <number> --sponsored-practice`. Check the signed archive, privacy notice and installation proof before inviting anyone. The same flag on `submit` is required for an upload and retries. Standard beta builds still default to offline introductions. Purchase QA uses its own path.
 

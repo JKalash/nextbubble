@@ -187,7 +187,9 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       await readiness
       return json(res,{ok:true})
     }
-    if (path === 'GET /health') return json(res,{ok:true})
+    // Render sets RENDER_GIT_COMMIT on deploy. Releases compare it with the
+    // build's commit so an app never ships against an older server.
+    if (path === 'GET /health') return json(res,{ok:true, commit:/^[a-f0-9]{40}$/.test(process.env.RENDER_GIT_COMMIT??'') ? process.env.RENDER_GIT_COMMIT : null})
     // Public archive preflight. Expose neither the list of builds nor
     // account state. A positive response is not a reservation or grant.
     if (path === 'GET /v1/capabilities' || path.startsWith('GET /v1/capabilities?')) {

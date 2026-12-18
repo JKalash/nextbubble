@@ -178,3 +178,14 @@ test('a compatible service accepts the app’s anonymous sketch and signed-in re
   }
   assert.deepEqual(reservations,['practice','guidance'])
 })
+
+test('a minimum build admits every later TestFlight build without a list edit',()=>{
+  const open=practiceVerifier({...config,PRACTICE_BUILDS:'273+'})
+  assert.equal(open.allowsBuild('273'),true)
+  assert.equal(open.allowsBuild('9000'),true)
+  for(const build of ['272','0273','27a','',undefined,'273+']) assert.equal(open.allowsBuild(build),false)
+  const valid=signed(challenge(),2)
+  assert.equal(open(practiceEnvelope(valid),{...registration,build:'274'}).build,'274')
+  assert.throws(()=>open(practiceEnvelope(signed(challenge(),3)),{...registration,build:'272'}),/practice_proof/)
+  for(const bad of ['0+','+','273++','273+,274']) assert.throws(()=>practiceVerifier({...config,PRACTICE_BUILDS:bad}))
+})

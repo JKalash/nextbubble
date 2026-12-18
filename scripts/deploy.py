@@ -29,7 +29,7 @@ def target(name):
     expected_plan = {"beta": "0.5c-512mb", "qa": "free"}[name]
     url = f"https://{app}.onrender.com"
     require(service["repo"] == "https://github.com/" + REPO and service["name"] == app
-            and service["branch"] == branch and service["autoDeploy"] == "no" and service["rootDir"] == root
+            and service["branch"] == branch and service["autoDeploy"] == ("yes" if name == "beta" else "no") and service["rootDir"] == root
             and service["suspended"] == "not_suspended" and info["url"] == url and info["region"] == "frankfurt"
             and info["plan"] == expected_plan and info.get("numInstances") == 1
             and info["healthCheckPath"] == health, "Render target drift. Review first.")

@@ -12,6 +12,7 @@ import ship
 
 SHA = "a"*40
 OLD = "b"*40
+REAL_SYNC = ship.sync_server
 
 
 class Shipping(unittest.TestCase):
@@ -21,6 +22,7 @@ class Shipping(unittest.TestCase):
         self.root = Path(tmp.name).resolve()
         self.stub(ship, "ROOT", self.root)
         self.stub(deploy, "ROOT", self.root)
+        self.stub(ship, "sync_server")
 
     def stub(self, obj, name, *args, **kw):
         p = patch.object(obj, name, *args, **kw)
@@ -210,6 +212,17 @@ class Shipping(unittest.TestCase):
                 ship.probe_beta()
             probe.assert_not_called()
 
+    def test_beta_upload_waits_for_the_automatic_api_deploy(self):
+        self.stub(deploy, "target", return_value=("srv", "nextbubble-api", "main", "url"))
+        self.stub(deploy, "deployments", return_value=[{"status": "live", "commit": {"id": OLD}}])
+        promote = self.stub(deploy, "service")
+        diff = self.stub(ship, "read", return_value="")
+        REAL_SYNC(SHA)
+        diff.return_value = "Service/http.mjs"
+        with self.assertRaisesRegex(SystemExit, "deploys it automatically"):
+            REAL_SYNC(SHA)
+        promote.assert_not_called()
+
     def test_submit_rechecks_live_build_after_signing(self):
         self.stub(ship,"read",return_value="")
         self.stub(ship,"revision",return_value=SHA)
@@ -389,7 +402,7 @@ class Shipping(unittest.TestCase):
     def test_beta_requires_one_always_on_instance(self):
         sid, app, branch, root, health = deploy.TARGETS["beta"]
         for plan, count in [("0.5c-512mb",1), ("free",1), ("0.5c-512mb",2)]:
-            service = dict(id=sid,name=app,branch=branch,rootDir=root,autoDeploy="no",
+            service = dict(id=sid,name=app,branch=branch,rootDir=root,autoDeploy="yes",
                            suspended="not_suspended",repo="https://github.com/"+ship.REPO,
                            serviceDetails=dict(url="https://"+app+".onrender.com", healthCheckPath=health,
                                                region="frankfurt",plan=plan,numInstances=count))

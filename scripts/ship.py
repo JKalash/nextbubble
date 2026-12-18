@@ -190,6 +190,7 @@ def submit(channel, number, *, sponsored_practice=False):
     else:
         green(sha)
         if channel == "beta":
+            sync_server(sha)
             probe_maya(number)
         require(revision() == sha, "Checkout moved during preflight")
         build(channel, number, sponsored_practice=sponsored_practice)
@@ -222,6 +223,19 @@ def finish(channel, number):
             print("Release already exists:", tag)
             return
         deliver("draft", channel, number)
+
+
+def sync_server(sha):
+    """The beta API deploys itself after CI passes on main and stays backward
+    compatible. An app build must still never reach testers before the API
+    code it was built with is live, so wait for that deploy; never trigger one."""
+    import deploy  # deploy imports ship
+    sid, app, _, _ = deploy.target("beta")
+    live = next(r for r in deploy.deployments(sid) if r["status"] == "live")["commit"]["id"]
+    behind = live != sha and read("git", "diff", "--name-only", live, sha, "--", "Service", "render.yaml")
+    require(not behind, f"{app} still runs {live[:12]}, older than this build's service code. "
+                        "Render deploys it automatically once CI passes on main. Retry after it is live.")
+    print(app, "serves this build's service code from", live[:12], flush=True)
 
 
 def probe_maya(number):

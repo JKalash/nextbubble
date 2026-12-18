@@ -43,12 +43,18 @@ export function practiceEnvelope(envelope) {
 // This endpoint is for opted-in TestFlight builds only. Require a reviewed distribution
 // build and never trust a developer key or the client's own build number.
 export function practiceVerifier({APPLE_TEAM_ID,APPLE_BUNDLE_ID,PRACTICE_BUILDS}) {
-  if(!APPLE_TEAM_ID || !APPLE_BUNDLE_ID || !/^[1-9]\d{0,8}(?:,[1-9]\d{0,8}){0,9}$/.test(PRACTICE_BUILDS??'')){
-    throw new Error('Set PRACTICE_BUILDS to the reviewed TestFlight build numbers')
+  // Either a list of reviewed builds ("272,273") or a minimum ("305+") so
+  // each new TestFlight build works without editing the service settings.
+  const minimum=/^([1-9]\d{0,8})\+$/.exec(PRACTICE_BUILDS??'')?.[1]
+  if(!APPLE_TEAM_ID || !APPLE_BUNDLE_ID ||
+     (!minimum && !/^[1-9]\d{0,8}(?:,[1-9]\d{0,8}){0,9}$/.test(PRACTICE_BUILDS??''))){
+    throw new Error('Set PRACTICE_BUILDS to reviewed TestFlight build numbers or a minimum such as 305+')
   }
-  const builds=PRACTICE_BUILDS.split(',')
+  const listed=minimum ? null : PRACTICE_BUILDS.split(',')
+  const allowed=build => typeof build==='string' && /^[1-9]\d{0,8}$/.test(build) &&
+    (listed ? listed.includes(build) : Number(build)>=Number(minimum))
   const identity={teamIdentifier:APPLE_TEAM_ID,bundleIdentifier:APPLE_BUNDLE_ID}
-  const extensions={allowedValidationCategories:[2],allowedBundleVersions:builds,required:true}
+  const extensions={allowedValidationCategories:[2],required:true,...(listed?{allowedBundleVersions:listed}:{})}
   function verify({keyId,challenge,payload,attestation,assertion},registration) {
     try {
       let {publicKey,signCount=0,build}=registration??{}
@@ -80,17 +86,17 @@ export function practiceVerifier({APPLE_TEAM_ID,APPLE_BUNDLE_ID,PRACTICE_BUILDS}
         const category=metadata?.apple_validation_category_01
         const version=metadata?.apple_bundle_version_01
         if(!(category instanceof Uint8Array) || category.length!==4 ||
-           Buffer.from(category).readUInt32LE()!==2 || !builds.includes(version))reject()
+           Buffer.from(category).readUInt32LE()!==2 || !allowed(version))reject()
         // An update can keep its App Attest key. Advance the stored build
         // only on verified signed metadata, preserving the original budget.
         build=version
       }
-      if(!builds.includes(build))reject()
+      if(!allowed(build))reject()
       return {publicKey,build,signCount:result.signCount,register:!registration}
     } catch { reject() }
   }
   // Release probes use the same validated allowlist. The build in a query
   // is never used for authorization, which still requires Apple's proof.
-  verify.allowsBuild = build => builds.includes(build)
+  verify.allowsBuild = allowed
   return verify
 }
