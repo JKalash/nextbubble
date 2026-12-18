@@ -40,7 +40,7 @@ export function practiceEnvelope(envelope) {
   return {keyId,challenge,payload,assertion,attestation,input,body}
 }
 
-// This endpoint is private TestFlight only. Require a reviewed distribution
+// This endpoint is for opted-in TestFlight builds only. Require a reviewed distribution
 // build and never trust a developer key or the client's own build number.
 export function practiceVerifier({APPLE_TEAM_ID,APPLE_BUNDLE_ID,PRACTICE_BUILDS}) {
   if(!APPLE_TEAM_ID || !APPLE_BUNDLE_ID || !/^[1-9]\d{0,8}(?:,[1-9]\d{0,8}){0,9}$/.test(PRACTICE_BUILDS??'')){

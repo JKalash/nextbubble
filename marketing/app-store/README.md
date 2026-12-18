@@ -11,7 +11,7 @@ their meaning, then ink, peach, mint and deep green.
 | 3 | Get what they mean. | Pilla lo que te dicen. |
 | 4 | One screenshot. The whole story. | Una captura. Toda la historia. |
 | 5 | Overthinking their text? | ¿Le estás dando vueltas? |
-| 6 | It picks up how you text. | Aprende cómo escribes. |
+| 6 | Meet your Bubbleprint. | Descubre tu Bubbleprint. |
 | 7 | Right where you text. | Justo donde escribes. |
 
 ## Files

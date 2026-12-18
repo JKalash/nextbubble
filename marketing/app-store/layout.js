@@ -164,28 +164,38 @@
     // ReplyAdded: the reply is in your message box; you still send it.
     7: (s, ui, SW) => `<div style="display:flex;align-items:center;gap:8px;padding:2px 6px;min-height:38px">
         <span style="width:32px;height:32px;border-radius:16px;background:${K.btn};display:flex;align-items:center;justify-content:center">${icon.undo(K.mut)}</span>
-        <span style="height:30px;border-radius:15px;background:${K.teal};color:#fff;padding:0 12px;display:flex;align-items:center;gap:5px;font-size:14px;font-weight:600">${icon.wand('#fff')}${esc(ui.polish)}</span>
-        <span style="height:30px;border-radius:15px;background:${K.pill};color:${K.tealDeep};padding:0 12px;display:flex;align-items:center;font-size:14px;font-weight:600">${esc(ui.translate)}</span>
+        <span style="height:30px;border-radius:15px;background:${K.teal};color:#fff;padding:0 12px;display:flex;align-items:center;gap:5px;font-size:14px;font-weight:600">${esc(ui.translate)} ⌄</span>
+        <span style="height:30px;border-radius:15px;background:${K.pill};color:${K.tealDeep};padding:0 12px;display:flex;align-items:center;font-size:14px;font-weight:600">✎ ${esc(ui.polish)}</span>
         <span style="flex:1"></span><span style="width:32px;height:32px;border-radius:16px;background:${K.btn};display:flex;align-items:center;justify-content:center;font-size:16px;color:${K.mut};letter-spacing:1px">···</span>
       </div>${keys(SW)}`
   };
 
-  // Companion › How you text (App/CompanionStyle.swift): Instrument Sans, Fraunces italic cues, white cards on paper.
+  // Companion › My Bubbleprint (App/CompanionStyle.swift): Instrument Sans, Fraunces italic cues, white cards on paper.
   function companion(ui) {
     const SERIF = "'Fraunces', Georgia, serif";
-    const card = 'background:#fff;border-radius:20px';
+    const mark = Array.from({length:9}, (_,i)=>{
+      const r=6+i*4.6;
+      const pts=Array.from({length:125},(_,j)=>{
+        const a=1+i*.62+j*Math.PI/66, t=Math.pow(Math.max(0, Math.cos(a-2.24)),55)*.0021*r*r;
+        const w=r*(.91+.06*Math.sin(a*4+1+r*.03)+.03*Math.cos(a*2-1));
+        return (50+w*Math.cos(a)-t).toFixed(2)+','+(50+w*Math.sin(a)*.92+t).toFixed(2);
+      });
+      return '<polyline fill="none" stroke="'+(i?'#0D6B58':'#9A4A22')+'" stroke-width="2.2" stroke-linecap="round" points="'+pts.join(' ')+'"/>';
+    }).join('');
     return `<div style="flex:1;min-height:0;width:100%;max-width:570px;margin:0 auto;box-sizing:border-box;background:${PAPER};font-family:'Instrument Sans',sans-serif;display:flex;flex-direction:column;overflow:hidden">
       <div style="display:flex;align-items:center;gap:6px;padding:14px 20px 4px;color:#55515C;font-size:17px;font-weight:600">${icon.back('#55515C')}<span>${esc(ui.home)}</span></div>
       <div style="padding:12px 20px 30px;display:flex;flex-direction:column;gap:12px">
         <span style="font-size:32px;font-weight:600;letter-spacing:-.64px;line-height:1.15">${esc(ui.style)}</span>
-        <span style="font-size:15px;color:#55515C;margin-top:-6px">${esc(ui.from)}</span>
-        <div style="display:flex;flex-direction:column;gap:8px;padding-top:8px">${ui.styleCues.map((c) => `<div style="${card};padding:0 18px;min-height:60px;display:flex;align-items:center;font-family:${SERIF};font-style:italic;font-size:22px">${esc(c)}</div>`).join('')}</div>
-        <div style="${card};margin-top:14px;padding:14px 18px;min-height:64px;box-sizing:border-box;display:flex;align-items:center;gap:14px">
-          <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:600">${esc(ui.learn)}</span><span style="font-size:13px;color:#55515C;line-height:1.3">${esc(ui.learnDetail)}</span></span>
-          <span style="flex:none;width:51px;height:31px;border-radius:16px;background:#0D6B58;position:relative"><span style="position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:14px;background:#fff"></span></span>
+        <div style="background:#DDEFE8;border-radius:26px;padding:20px;display:grid;gap:12px">
+          <svg width="108" height="108" viewBox="0 0 100 100" style="margin:auto">${mark}</svg>
+          <div style="font:italic 400 22px/1.2 ${SERIF};color:#0B5A49;text-align:center">${esc(ui.signature)}</div>
+          <div style="border-top:1px solid #0B5A4933;padding-top:16px;font-weight:600">${esc(ui.same)}</div>
+          <div style="color:#55515C;font-size:17px">${esc(ui.plain)}</div>
+          <div style="font:italic 400 20px/1.2 ${SERIF};color:#0B5A49">${esc(ui.styled)}</div>
         </div>
-        <span style="font-size:15px;font-weight:600;color:#0B5A49;min-height:44px;display:flex;align-items:center">${esc(ui.savedEdits)}</span>
-        <span style="font-size:14px;font-weight:600;color:#A3302A;min-height:44px;display:flex;align-items:center;justify-content:center">${esc(ui.forgetAll)}</span>
+        <div style="border-radius:36px;background:${INK};color:white;padding:18px;text-align:center;font-weight:600">${esc(ui.tryIt)}</div>
+        <div style="color:#0B5A49;text-align:center;padding:12px;font-weight:600">${esc(ui.share)}</div>
+        <div style="background:white;border-radius:18px;padding:18px;font-weight:600">${esc(ui.explore)}　　5　⌄</div>
       </div></div>`;
   }
 

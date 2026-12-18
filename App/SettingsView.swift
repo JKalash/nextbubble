@@ -112,7 +112,7 @@ struct SettingsView: View {
                 if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
                 CompanionSection("Learn on this iPhone", color: Quiet.teal) {
                     CompanionSwitch(title: "Learn from my edits",
-                        detail: "Keeps up to 40 suggestions and your changes for up to 90 days, even if unsent. Only style hints can go to OpenAI with replies and Rewrite.",
+                        detail: "Keeps up to 40 suggestions and your changes for up to 90 days, even if unsent. Learn with OpenAI can also share both versions of your edits.",
                         isOn: Binding(get: { edits }, set: setEdits))
                         .accessibilityIdentifier("voice.edits")
                     Divider()
@@ -521,7 +521,7 @@ struct VoiceSettingsView: View {
 
     @ViewBuilder private var learnedVoice: some View {
         if memory.pairs.isEmpty && !memory.hasPractice && habits.samples == 0 {
-            Text("No writing patterns yet. You can turn on learning in How you text.")
+            Text("No writing patterns yet. You can turn on learning in My Bubbleprint.")
                 .font(Quiet.text).foregroundStyle(Quiet.muted)
         }
         if memory.hasPracticePatterns {
@@ -816,7 +816,11 @@ struct CompanionPrivacyView: View {
                 detail(String(localized: "Replies", table: "Data"), String(localized: "OpenAI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.", table: "Data"))
                 detail(String(localized: "Automatic help", table: "Data"), String(localized: "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account.", table: "Data"))
                 #endif
+                #if NEXTBUBBLE_HOSTED
+                detail(String(localized: "Learn with OpenAI"), String(localized: "OpenAI receives up to 12 drafts per update, including unsent text, suggestions you edited and relevant patterns. Each update uses one guidance request."))
+                #else
                 detail(String(localized: "Writing style", table: "Data"), String(localized: "With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.", table: "Data"))
+                #endif
                 detail(String(localized: "Practice", table: "Data"), String(localized: "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone.", table: "Data"))
                 detail(String(localized: "Drafts", table: "Data"), String(localized: "Translate and Rewrite use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.", table: "Data"))
                 Link(String(localized: "OpenAI API data controls", table: "Data"), destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
@@ -843,7 +847,7 @@ struct CompanionPrivacyView: View {
                 NavigationLink(String(localized: "Manage saved conversations", table: "Data"), value: CompanionRoute.conversations)
                 Button(action: showVoice) {
                     HStack {
-                        Text(String(localized: "How you text", table: "Data"))
+                        Text("My Bubbleprint")
                         Spacer()
                         Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary).accessibilityHidden(true)

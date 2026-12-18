@@ -205,7 +205,7 @@ const chapters = {
     RepliesFailed: "Retry a reply request",
     PendingBoth: "Retry requests separately",
     DraftVerificationRetry: "Retry a draft after an allowance check fails",
-    DraftPolishRetry: "Keep your original and retry Polish",
+    DraftPolishRetry: "Keep your original and retry Rewrite",
     DraftDailyCap: "Check when language previews reset",
     IncomingReplyCap: "Read the meaning when reply ideas run out",
     IncomingTranslationCap: "Try a reply after reaching the translation limit",

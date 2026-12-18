@@ -8,7 +8,19 @@ Practice translation and Polish reject a narrow, known English-to-Arabizi error 
 
 ## Sponsored introduction
 
-This route is **off by default**. It is restricted to a private EU TestFlight rehearsal. The first stopped change set must keep `DailyPractice=0` and `PracticeBuilds=off`. See [the deployment checklist](../Deployment/README.md). Never use a simulator, synthetic proof or the personal build as evidence of distribution attestation.
+This route is **off by default**. The private EU configuration and the external beta have different gates. Both require production App Attest, explicitly allowed builds and an installation, source, practice and global budget.
+
+### External TestFlight beta
+
+Only the free global service for `com.jkalash.nextbubble` accepts `NB_BETA_PRACTICE=1`. Set `PRACTICE_BUILDS` to the approved numeric build list and `MAX_DAILY_PRACTICE` to a positive request cap within `MAX_DAILY_REQUESTS`. Reverting requires removing the opt-in flag and setting the cap to zero. Proxy addresses may share the same source budget. Check this on the actual deployment before broadening access.
+
+Build with `python3 scripts/ship.py build beta <number> --sponsored-practice`. Check the signed archive, privacy notice and installation proof before inviting anyone. The same flag on `submit` is required for an upload and retries. Standard beta builds still default to offline introductions. Purchase QA uses its own path.
+
+Maya asks for consent to send practice text for AI replies and a first Bubbleprint. The final sketch uses only three filtered, distinct outgoing lines, one extra sponsored request. No stored history or profile accompanies it. If the result lacks a supported observation, the app keeps the offline recap. The keyboard only uses deeper patterns after an explicit opt-in. See [Bubbleprint](../docs/bubbleprint.md).
+
+### Private EU rehearsal
+
+The first stopped change set must keep `DailyPractice=0` and `PracticeBuilds=off`. See [the deployment checklist](../Deployment/README.md). Never use a simulator, synthetic proof or the personal build as evidence of distribution attestation.
 
 1. Apply `Service/schema.sql`, then `Deployment/runtime.sql` as owner before updating the service. This includes the new tables even while sponsorship is off. Confirm the private network, approved EU OpenAI project, spend cap, staff access and data disclosures. Keep sales disabled.
 2. Use the same Apple team and bundle identifier on the service and app. Enable App Attest for the hosted app. Check a signed Release export with `NEXTBUBBLE_SPONSORED_PRACTICE=YES`, a reviewed numeric build and production App Attest entitlement. Confirm the keyboard and share extension have no attestation permission. Check the actual provisioning profile.

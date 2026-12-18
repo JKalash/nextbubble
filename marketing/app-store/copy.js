@@ -9,11 +9,12 @@ window.NB_COPY = {
       tell: 'Tell it what you want to say', dismiss: 'Dismiss', insertFor: 'Insert for %@', messagesIn: 'Messages in this reply (%d)',
       check: 'Check who said what', chatShot: 'Chat screenshot', nMessages: '%d messages · 9:41',
       tapHint: 'Tap the speaker to change or exclude a line. Tap text to edit.', me: 'Me', them: 'Them',
-      replyTo: 'Reply to “%@”', suggest: 'Suggest reply', polish: 'Polish', translate: 'Translate',
+      replyTo: 'Reply to “%@”', suggest: 'Suggest reply', polish: 'Rewrite', translate: 'Translate',
       goals: ['Show interest', 'Keep it open', 'Make plans', 'Wrap it up'], primary: 'EN',
-      // Companion › How you text (App/CompanionStyle.swift), as captured in the simulator.
-      home: 'Home', style: 'How you text', from: 'From 64 messages',
-      styleCues: ['lowercase', 'no full stops', 'short', 'abbreviations'],
+      home: 'Home',
+      style: 'My Bubbleprint', signature: 'You soften a change of plans with a playful question.',
+      same: 'Same thought, your way', plain: 'Could we go for a walk instead?', styled: 'ok wait what if we go for a walk instead??',
+      tryIt: 'Try my Bubbleprint', share: 'Share my Bubbleprint', explore: 'Explore my patterns',
       learn: 'Learn from my activity', learnDetail: 'Your typing and your edits. Stays on this iPhone.',
       savedEdits: 'Saved edits and examples', forgetAll: 'Forget all of it'
     },
@@ -39,7 +40,7 @@ window.NB_COPY = {
         read: 'They didn’t say no. A “maybe” with a reason often means busy, not uninterested, but one message can’t tell you which.',
         next: 'Make one easy, specific offer, then leave it with them.',
         replies: [['Keep it light', 'no rush! shout when work calms down 🍸'], ['Make plans', 'fair! thursday after work? one drink, i’ll keep it short']] },
-      6: { head: ['It picks up', 'how you text.'], sub: 'Optional. See what it learned, or erase it.' },
+      6: { head: ['Meet your', 'Bubbleprint.'], sub: 'See what makes a message sound like you. Change any detail.' },
       7: { head: ['Right where', 'you text.'], sub: 'Nothing sends until you do.',
         who: 'Piso 🏠', group: true, msgs: [[0, 'Carla', '¿quién se ha comido mi yogur? 😤'], [0, 'Dani', 'yo no he sido 👀']],
         field: 'culpable 🙋 mañana te compro dos' }
@@ -53,9 +54,10 @@ window.NB_COPY = {
       tapHint: 'Toca el nombre para cambiarlo o excluir una línea. Toca el texto para editarlo.', me: 'Yo', them: 'Otra persona',
       replyTo: 'Responder a «%@»', suggest: 'Sugerir respuesta', polish: 'Mejorar', translate: 'Traducir',
       goals: ['Mostrar interés', 'Dejarlo abierto', 'Hacer planes', 'Cerrar el tema'], primary: 'ES',
-      // Companion › Cómo escribes (App/CompanionStyle.swift), as captured in the simulator.
-      home: 'Inicio', style: 'Cómo escribes', from: 'De 64 mensajes',
-      styleCues: ['minúsculas', 'sin punto final', 'breve', 'abreviaturas'],
+      home: 'Inicio',
+      style: 'Mi Bubbleprint', signature: 'Suavizas los cambios de planes con una pregunta divertida.',
+      same: 'La misma idea, a tu manera', plain: '¿Y si mejor vamos a dar un paseo?', styled: 'oye y si mejor damos una vuelta??',
+      tryIt: 'Probar mi Bubbleprint', share: 'Compartir mi Bubbleprint', explore: 'Explorar mis patrones',
       learn: 'Aprender de mi actividad', learnDetail: 'Lo que escribes y corriges se queda en este iPhone.',
       savedEdits: 'Cambios y ejemplos guardados', forgetAll: 'Olvidarlo todo'
     },
@@ -82,7 +84,7 @@ window.NB_COPY = {
         read: 'No ha dicho que no. Un «maybe» con excusa suele ser falta de tiempo, no de interés, pero con un solo mensaje no se puede saber.',
         next: 'Haz una propuesta concreta y fácil, y deja que responda.',
         replies: [['Sin prisa', 'no rush! shout when work calms down 🍸', '¡sin prisa! avísame cuando se calme el curro 🍸'], ['Hacer planes', 'fair! thursday after work? one drink, i’ll keep it short', '¡normal! ¿el jueves después del curro? una copa y ya']] },
-      6: { head: ['Aprende cómo', 'escribes.'], sub: 'Opcional. Mira lo que ha aprendido o bórralo.' },
+      6: { head: ['Descubre tu', 'Bubbleprint.'], sub: 'Descubre qué hace que un mensaje suene a ti. Cambia lo que quieras.' },
       7: { head: ['Justo donde', 'escribes.'], sub: 'No se envía nada hasta que tú lo envías.',
         who: 'Flat 4B 🏠', group: true, msgs: [[0, 'Tom', 'who ate my yoghurt 😤'], [0, 'Priya', 'wasn’t me 👀']],
         field: 'guilty 🙋 i’ll buy you two tomorrow' }
