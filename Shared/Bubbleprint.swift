@@ -64,7 +64,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         var emoji: [Word] = []
         var avoid: [Word] = []
     }
-    struct Report: Decodable, Sendable {
+    struct Report: Codable, Sendable {
         let moves: [Move]
         let plain, styled: String
         var signature: String?
@@ -78,6 +78,8 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         let date: Date
         var before: String?
         var receipt: UUID?
+        // Nil on older records. Never infer permission to study a keyboard draft.
+        var practice: Bool?
         var key: UUID? = UUID()
         var weight: Double { before == nil ? 0.7 : 1 }
         var day: String { VoicePortrait.day(date) }
@@ -193,7 +195,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         moves.removeAll { !$0.protected && $0.count == 0 }
         revision = UUID()
     }
-    mutating func collect(_ text: String, correctionFrom before: String? = nil, receipt: UUID? = nil, now: Date = Date()) {
+    mutating func collect(_ text: String, correctionFrom before: String? = nil, receipt: UUID? = nil, practice: Bool = false, now: Date = Date()) {
         guard enabled else { return }
         if let receipt { retract(receipt) }
         guard EditMemory.safe(text) else { return }
@@ -206,7 +208,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         if history == nil { history = [] }
         if let existing = pending.last(where: { $0.text == text }),
            existing.day == Self.day(now), existing.before == before && existing.receipt == receipt { return }
-        let sample = Sample(text: text,date: now,before: before,receipt: receipt)
+        let sample = Sample(text: text, date: now, before: before, receipt: receipt, practice: practice ? true : nil)
         history?.append(sample)
         pending.append(sample)
         revision = UUID()

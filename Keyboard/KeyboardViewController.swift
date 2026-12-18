@@ -571,7 +571,6 @@ final class KeyboardState: ObservableObject {
         guard let permission = item.permission else { return }
         let previous = editWrite
         let id = item.id, owner = item.owner
-        let typingGrant = styleGrant
         let pair = EditMemory.Pair(id: id, source: item.source, language: item.language,
                                    before: item.before, after: item.after, mixed: item.mixed)
         editWrite = Task.detached(priority: .utility) {
@@ -579,17 +578,6 @@ final class KeyboardState: ObservableObject {
             _ = try? EditMemory.update(owner: owner, permission: permission) {
                 $0.replaceObservation(id: id, with: pair)
             }
-            #if NEXTBUBBLE_HOSTED
-            if let typingGrant, owner.hasLogin && owner.consent {
-                _ = try? TypingStyle.update(owner: owner, permission: typingGrant) { style in
-                    guard style.portrait?.enabled == true else { return }
-                    style.portrait?.retract(id)
-                    if let pair {
-                        style.portrait?.collect(pair.after, correctionFrom: pair.before, receipt: id)
-                    }
-                }
-            }
-            #endif
         }
     }
 
@@ -691,9 +679,6 @@ final class KeyboardState: ObservableObject {
             _ = try? TypingStyle.update(owner: scope, permission: grant) {
                 if let baseline { $0.recordEdit(from: baseline.before, to: sample) }
                 else { $0.record(sample) }
-                #if NEXTBUBBLE_HOSTED
-                if baseline == nil && scope.hasLogin && scope.consent { $0.portrait?.collect(field.source) }
-                #endif
             }
         }
     }
