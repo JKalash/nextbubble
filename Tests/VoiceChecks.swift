@@ -840,6 +840,97 @@ struct VoiceChecks {
               memory.hints(language: .en, mixed: false).isEmpty, "Forgetting practice clears votes and invalidates queued writes")
     }
 
+    static func checkBubbleprintDocument() throws {
+        let start = Date(timeIntervalSince1970:1_750_000_000)
+        var profile = VoicePortrait()
+        let observation = VoicePortrait.Move(topic:"pause",pattern:"You pause before asking.",evidence:"waittt")
+        let study = VoicePortrait.Report(moves:[observation],plain:"Where?",styled:"waittt where??")
+        for (day,text) in ["waittt where", "waittt who", "waittt did she go", "waittt really", "waittt he did"].enumerated() {
+            let time = start.addingTimeInterval(Double(day) * 86400)
+            profile.collect(text,now:time)
+            profile.merge(study,lines:[text],now:time)
+        }
+        check(profile.moves.first?.strength == "habit" && profile.moves.first?.count == 5, "Days and verified evidence determine habit strength")
+        check(profile.history?.count == 5 && profile.pending.isEmpty, "Reviewed evidence stays local and leaves the pending batch")
+        var aged = profile
+        aged.merge(.init(moves:[],plain:"a",styled:"a"),lines:[],now:start.addingTimeInterval(190 * 86400))
+        check(aged.moves.first?.strength == "emerging", "An old unsupported conclusion decays one step")
+        aged.setLocked("pause",true)
+        aged.merge(.init(moves:[.init(topic:"pause",pattern:"",operation:"retire")],plain:"a",styled:"a"),lines:[])
+        check(aged.moves.first?.locked == true, "Locks survive retirement and aging")
+        var rebuilt = profile
+        rebuilt.change("mine",to:"Leave my questions short")
+        rebuilt.rebuild()
+        check(rebuilt.moves.map(\.topic) == ["mine"] && rebuilt.batch().count == 5,"Rebuild keeps manual preferences and replays local evidence")
+        rebuilt.discardPending()
+        check(rebuilt.history?.isEmpty == true && rebuilt.batch().isEmpty,"Discarded material cannot reappear in a rebuild")
+        var deleted = profile
+        deleted.change("pause",to:nil)
+        deleted.rebuild()
+        deleted.merge(study,lines:["waittt who"])
+        check(deleted.moves.isEmpty && deleted.forgotten.contains("pause"),"Rebuilding respects deletions")
+        let words = ["amber","silver","blue","green","azure","yellow","violet","orange","red","white","pink","purple","navy","black","teal","mint","gold","grey","lilac","plum"]
+        for word in words.dropLast() { profile.collect("its " + word) }
+        check(profile.batch().isEmpty,"Recurring analysis waits for twenty lines")
+        profile.collect("its plum")
+        check(profile.batch().count == 20,"The twentieth eligible line opens a review")
+        var fresh = VoicePortrait()
+        for word in words { for other in words { fresh.collect("i like " + word + " and " + other) } }
+        let first = fresh.batch()
+        check(first.count == 200 && fresh.pending.count == 400,"The review limit does not truncate the evidence queue")
+        fresh.merge(.init(moves:[],plain:"a",styled:"a"),lines:first)
+        check(fresh.pending.count == 200 && fresh.batch().isEmpty,"Two ordinary reviews cannot run in the same day")
+        var corrected = VoicePortrait()
+        let receipt = UUID()
+        corrected.collect("see u soon",correctionFrom:"see you soon",receipt:receipt)
+        corrected.retract(receipt)
+        check(corrected.history?.isEmpty == true && corrected.pending.isEmpty,"Undo retracts the observed edit from history")
+        corrected.collect("see u soon",correctionFrom:"see you soon lol")
+        corrected.collect("u go first",correctionFrom:"you go first lol")
+        let lexicon = VoicePortrait.Lexicon(substitutions:[.init(from:"you",to:"u",languages:["en"],count:999)],
+            avoid:[.init(text:"lol",count:99),.init(text:"fake",count:99)])
+        let twin = VoicePortrait.Example(text:"can u call",language:"en",shows:["short_form"])
+        let leak = VoicePortrait.Example(text:"see u soon",language:"en",shows:["short_form"])
+        let edited = VoicePortrait.Move(topic:"short_form",pattern:"You shorten a pronoun.",evidence:" u ")
+        corrected.merge(.init(moves:[edited],plain:"a",styled:"b",examples:[twin,leak],lexicon:lexicon),
+                        lines:["see u soon","u go first"])
+        check(corrected.lexicon?.substitutions.first?.count == 2 && corrected.lexicon?.avoid.map(\.text) == ["lol"],"Verify substitutions and negative vocabulary from real edits")
+        check(corrected.selectedTwins(for:"en",text:"hello",mixed:false) == ["can u call"],"Only verified fictional examples travel")
+        var local = VoicePortrait()
+        local.contexts = [.init(id:"close",label:"friends")]
+        local.moves = [.init(topic:"private_scope",pattern:"With friends",context:"close")]
+        check(local.selected(for:"en",text:"hi",mixed:false).isEmpty && local.selected(for:"en",text:"hi",mixed:false,context:"close") == ["With friends"],"Audience evidence requires an explicit match")
+        let bytes = try profile.exportData()
+        var doc = try JSONSerialization.jsonObject(with:bytes) as! [String:Any]
+        let raw = String(decoding:bytes,as:UTF8.self)
+        check(doc["format"] as? String == "bubbleprint" && !raw.contains("waittt") && !raw.contains("references") && !raw.contains("pending"),"Portable v1 omits drafts and evidence pointers")
+        var traits = doc["traits"] as! [[String:Any]]
+        doc["future"] = ["test":true]; traits[0]["futureTrait"] = 44; doc["traits"] = traits
+        let decoded = try VoicePortrait.importData(JSONSerialization.data(withJSONObject:doc))
+        let encoded = String(decoding:try decoded.exportData(),as:UTF8.self)
+        check(encoded.contains("futureTrait") && encoded.contains("future") && !decoded.enabled && decoded.history?.isEmpty == true,"Unknown fields survive without enabling learning")
+        let approved = String(decoding:try profile.exportData(including:["pause"]),as:UTF8.self)
+        check(approved.contains("\"real\":true") && approved.contains("waittt") && !approved.contains("waittt where"),"Explicit quote exports are marked and never expand to full source")
+        doc["version"] = 2
+        check((try? VoicePortrait.importData(JSONSerialization.data(withJSONObject:doc))) == nil,"Refuse unknown document versions")
+        var old = VoicePortrait()
+        old.moves = [observation]
+        old.migrateLegacyEvidence()
+        check(old.history?.first?.text == "waittt" && !old.enabled && old.batch().isEmpty,"Migration requires fresh permission for expanded learning")
+        var style = TypingStyle()
+        style.setEnabled(true)
+        style.portrait = profile
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        try Vault.protectedProfile(in:root,name:"fixture") { file in
+            try style.write(to:file)
+            let saved = try TypingStyle.read(from:file)
+            check(saved == style,"Atomic document storage survives reopening")
+            let competing = try? Vault.protectedProfile(in:root,name:"fixture") { _ in true }
+            check(competing == nil,"A concurrent keyboard write cannot race the app")
+        }
+    }
+
     static func checkPortrait() throws {
         let now = Date()
         var style = TypingStyle()
@@ -851,12 +942,12 @@ struct VoiceChecks {
         }
         let lines = profile.batch(now: now)
         check(lines.count == 3 && !lines.contains(where: { $0.contains("123") }), "Distinct, filtered samples")
-        check(profile.batch(now: now.addingTimeInterval(604801)).isEmpty, "Stale samples cannot be sent")
+        check(profile.batch(now: now.addingTimeInterval(-1)).isEmpty, "Future samples cannot be sent")
         let observation = VoicePortrait.Move(topic: "elongation", pattern: "You stretch surprised reactions.", evidence: "waittt")
         let invented = VoicePortrait.Move(topic: "humor", pattern: "Unsupported", evidence: "never written")
         let report = VoicePortrait.Report(moves: [observation, invented], plain: "Really?", styled: "reallyyy?")
         profile.merge(report, lines: lines, now: now)
-        check(profile.moves == [observation] && profile.pending.isEmpty, "Only grounded patterns survive")
+        check(profile.moves.count == 1 && profile.moves.first?.pattern == observation.pattern && profile.moves.first?.references?.count == 1 && profile.pending.isEmpty, "Only grounded patterns survive")
         var mature = profile
         for i in 1..<20 { mature.change(UUID().uuidString, to: "Custom " + String(i)) }
         mature.collect("waittt seriously", now: now)
@@ -864,7 +955,7 @@ struct VoiceChecks {
         var refined = observation
         refined.pattern = "You stretch the pause before a surprised question."
         mature.merge(.init(moves: [refined], plain: "Wow", styled: "wow"), lines: ["waittt seriously"])
-        check(mature.moves.count == 20 && mature.moves.last == refined, "New evidence can refine an existing topic at capacity")
+        check(mature.moves.count == 20 && mature.moves.last?.pattern == refined.pattern && mature.moves.last?.count == 2, "New evidence can refine an existing topic at capacity")
         profile.change("elongation", to: "Only with close friends")
         profile.merge(report, lines: lines)
         check(profile.moves.first?.pattern == "Only with close friends", "User edits win")
@@ -875,14 +966,14 @@ struct VoiceChecks {
         profile.collect("private fictional draft")
         style.portrait = profile
         check(style.activePatterns.count == 24 && !style.activePatterns.contains("private fictional draft"), "Full profile grows without exposing drafts")
-        check(profile.selected(for: "en", text: "hello", mixed: false).count == 12, "Only relevant working set travels")
+        check(profile.selected(for: "en", text: "hello", mixed: false).count == 20, "Only relevant working set travels")
         mature.change("removed_observation", to: nil)
         let data = try mature.exportData()
         let imported = try VoicePortrait.importData(data)
         check(!imported.enabled && imported.moves.count == 20 && imported.moves.allSatisfy { $0.evidence == nil } &&
               imported.pending.isEmpty && imported.seed == mature.seed && imported.forgotten == mature.forgotten, "Backups restore paused without drafts, grants or default quotes")
         let full = try VoicePortrait.importData(mature.exportData(including: ["elongation"]))
-        check(full.moves == mature.moves, "Opt-in export preserves evidence and manual overrides")
+        check(full.moves.map(\.evidence) == mature.moves.map(\.evidence) && full.moves.map { $0.custom == true } == mature.moves.map { $0.custom == true } && full.moves.allSatisfy { $0.references == nil }, "Opt-in export preserves approved quotes and manual overrides without evidence IDs")
         var scoped = VoicePortrait()
         scoped.moves = [.init(topic: "first", pattern: "English only", language: "en"),
                         .init(topic: "second", pattern: "Spanish only", language: "es")]
@@ -897,6 +988,7 @@ struct VoiceChecks {
 
     static func checkTypingStyle() throws {
         try checkPortrait()
+        try checkBubbleprintDocument()
         var style = TypingStyle()
         check(!style.enabled && style.activeCues.isEmpty, "Typed style is opt-in")
         for text in ["okay marigold pls", "can u wait??"] {

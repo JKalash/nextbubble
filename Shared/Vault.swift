@@ -1,8 +1,6 @@
 import Foundation
 import Security
-#if NEXTBUBBLE_HOSTED
 import CryptoKit
-#endif
 
 /// Device-only checks of past keyboard activity. Only dates are stored, never message text.
 struct KeyboardSetupCheck: Equatable {
@@ -50,6 +48,42 @@ struct KeyboardSetupCheck: Equatable {
 enum Vault {
     private static let settingsAccount = "configuration"
     private static let defaultService = "Smart Translate"
+
+    // A cross-process lock serializes migration, updates and erasure. Never wait
+    // on a suspended keyboard. If the protected file is locked, fail closed.
+    static func withPrintFile<T>(scope: String? = nil, _ action: (URL) throws -> T) throws -> T {
+        #if NEXTBUBBLE_HOSTED
+        let namespace = try scope ?? currentScope()
+        #else
+        let namespace = "personal"
+        #endif
+        let root: URL
+        #if os(iOS) && !targetEnvironment(simulator)
+        guard let group = Bundle.main.object(forInfoDictionaryKey:"BubbleprintGroup") as? String,
+              group.hasPrefix("group."), let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier:group) else { throw CocoaError(.fileReadNoPermission) }
+        root = container
+        #else
+        // Unsigned tests have no shared app group. Isolate their data by test host.
+        root = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,
+                                            appropriateFor:nil,create:true)
+        #endif
+        let name = SHA256.hash(data:Data(namespace.utf8)).map { String(format:"%02x",$0) }.joined()
+        return try protectedProfile(in:root,name:name,action)
+    }
+
+    static func protectedProfile<T>(in root: URL, name: String, _ action: (URL) throws -> T) throws -> T {
+        var directory = root.appendingPathComponent("Bubbleprints",isDirectory:true)
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+        var settings = URLResourceValues()
+        settings.isExcludedFromBackup = true
+        try directory.setResourceValues(settings)
+        let lock = directory.appendingPathComponent(name + ".lock")
+        let descriptor = open(lock.path,O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC,0o600)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { close(descriptor) }
+        return try action(directory.appendingPathComponent(name + ".json"))
+    }
 
     private static func query(service: String, account: String? = nil) throws -> [String: Any] {
         #if NEXTBUBBLE_HOSTED
@@ -438,7 +472,11 @@ extension Vault {
     private static func erase(scope: String) throws {
         try invalidatePendingCaptures()
         let requests = try personalServices.map { try rawQuery(service: scope + $0) }
-        for request in requests { try removeItems(request) }
+        try withPrintFile(scope:scope) { file in
+            for request in requests { try removeItems(request) }
+            do { try FileManager.default.removeItem(at:file) }
+            catch CocoaError.fileNoSuchFile { }
+        }
         for request in requests where !(try accounts(matching: request)).isEmpty {
             throw TranslateIssue("New data arrived during cleanup. Try erasing again.")
         }

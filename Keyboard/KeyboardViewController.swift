@@ -583,7 +583,7 @@ final class KeyboardState: ObservableObject {
             if let typingGrant, owner.hasLogin && owner.consent {
                 _ = try? TypingStyle.update(owner: owner, permission: typingGrant) { style in
                     guard style.portrait?.enabled == true else { return }
-                    style.portrait?.pending.removeAll { $0.receipt == id }
+                    style.portrait?.retract(id)
                     if let pair {
                         style.portrait?.collect(pair.after, correctionFrom: pair.before, receipt: id)
                     }
