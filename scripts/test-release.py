@@ -241,10 +241,29 @@ class ArchiveTests(unittest.TestCase):
         main.write_bytes(b"account.betaPlans\x00beta.continueFree")
         self.assertEqual(self.check(external_beta=True), [])
         self.assertIn("Unexpected free TestFlight preview controls", self.check())
-        self.assertIn("External beta requires the free unsponsored pilot",
+        self.assertIn("Service host conflicts with the selected billing or practice mode",
                       self.check(external_beta=True, sponsored_practice=True))
         (self.keyboard / "Executable").write_bytes(b"beta.continueFree")
         self.assertIn("Unexpected free TestFlight preview controls", self.check(external_beta=True))
+
+    def test_external_sponsorship_only_for_expected_host_mode_and_signature(self):
+        endpoint = "nextbubble-api.onrender.com"
+        for bundle in (self.app,self.keyboard,self.share):
+            info = bundle / "Info.plist"
+            fields = plistlib.loads(info.read_bytes())
+            fields["NBSERVICE_HOST"] = endpoint
+            if bundle == self.app:
+                fields["NBSponsoredPractice"] = "YES"
+            info.write_bytes(plistlib.dumps(fields))
+        (self.app/"Executable").write_bytes(b"account.betaPlans\x00beta.continueFree")
+        self.assertIn("Unexpected sponsored practice mode", self.check(endpoint=endpoint, external_beta=True))
+        flags = dict(endpoint=endpoint, sponsored_practice=True, external_beta=True)
+        self.assertIn("Sponsored practice requires production App Attest", self.check(**flags))
+        self.signatures[self.app]["com.apple.developer.devicecheck.appattest-environment"] = "production"
+        self.assertEqual(self.check(**flags), [])
+        self.assertIn("External beta requires the free pilot", self.check(**flags, purchase=True))
+        self.assertIn("Service host conflicts with the selected billing or practice mode",
+                      self.check(endpoint=endpoint, sponsored_practice=True))
 
     def test_free_export_rejects_trial_first(self):
         path = self.app / "Info.plist"

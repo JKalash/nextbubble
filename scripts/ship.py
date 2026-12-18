@@ -96,7 +96,8 @@ def inventory():
     return used
 
 
-def build(channel, number):
+def build(channel, number, *, sponsored_practice=False):
+    require(not sponsored_practice or channel == "beta", "Practice opt-in is only available for the external beta")
     folder(channel, number)
     require(int(number) > max(inventory(), default=0), "Choose a new higher build across both channels")
     require(not read("git", "status", "--porcelain"), "Commit changes first. Archives use the exact committed tree.")
@@ -110,14 +111,15 @@ def build(channel, number):
         env.update(NEXTBUBBLE_SERVICE_HOST=CHANNELS[channel][3], NEXTBUBBLE_PRIVACY_URL="https://nextbubble.app/privacy")
         run("bash", "scripts/purchase-qa.sh", number, env=env)
     else:
-        run("bash", "scripts/testflight.sh", "external-beta", number, env=env)
+        flags = ["--sponsored-practice"] if sponsored_practice else []
+        run("bash", "scripts/testflight.sh", "external-beta", number, *flags, env=env)
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def verify(channel, number):
+def verify(channel, number, *, expected_sponsorship=None):
     base = folder(channel, number)
     _, name, kind, host = CHANNELS[channel]
     ipa = base / "Export/NextBubble.ipa"
@@ -126,6 +128,13 @@ def verify(channel, number):
     for path in (ipa, report, options):
         require(path.resolve() == path and path.is_file(), f"Missing or redirected file: {path}")
     meta = json.loads(report.read_bytes())
+    # A legacy receipt can only describe an unsponsored build. The signed
+    # Info.plist must independently match this value in check-release.py.
+    sponsored = meta.get("sponsored_practice", False)
+    require(type(sponsored) is bool and (channel == "beta" or not sponsored),
+            "Invalid sponsorship mode in receipt")
+    require(expected_sponsorship is None or sponsored is expected_sponsorship,
+            "Export sponsorship differs from this request. Check the build number and --sponsored-practice.")
     export = plistlib.loads(options.read_bytes())
     sha = meta["revision"]
     require(re.fullmatch("[a-f0-9]{40}", sha) and revision(sha) == sha, "Unknown source revision")
@@ -144,6 +153,8 @@ def verify(channel, number):
         flags = ["--team", TEAM, "--build", number, "--service-host", host,
                  "--privacy-url", meta["privacy_url"], "--revision", sha]
         if channel == "beta":
+            if sponsored:
+                flags.append("--sponsored-practice")
             run(sys.executable, "-EBs", "scripts/check-release.py", app, "--external-beta", "--bundle-id", APP, *flags)
         else:
             require(meta["trial_first"] is True and meta["practice_host"] is None, "Unexpected QA mode")
@@ -163,18 +174,21 @@ def verify(channel, number):
     return ipa, sha, tag, meta["sha256"]
 
 
-def submit(channel, number):
+def submit(channel, number, *, sponsored_practice=False):
     """Reuse a verified export on retry. Never sign a new build on red CI."""
+    require(not sponsored_practice or channel == "beta", "Practice opt-in is only available for the external beta")
     sha = revision()
     require(not read("git", "status", "--porcelain"), "Commit changes first")
     base = folder(channel, number)
     if base.exists():
-        require(verify(channel, number)[1] == sha, "Existing build belongs to another commit")
+        require(verify(channel, number, expected_sponsorship=sponsored_practice)[1] == sha,
+                "Existing build belongs to another commit")
     else:
         green(sha)
         require(revision() == sha, "Checkout moved during preflight")
-        build(channel, number)
-        require(verify(channel, number)[1] == sha, "Source revision changed during build")
+        build(channel, number, sponsored_practice=sponsored_practice)
+        require(verify(channel, number, expected_sponsorship=sponsored_practice)[1] == sha,
+                "Source revision changed during build")
     deliver("upload", channel, number)
 
 
@@ -286,9 +300,12 @@ def main():
     sub.add_parser("plan")
     sub.add_parser("version").add_argument("new")
     for action in ("build", "verify", "check", "upload", "tag", "draft", "submit", "finish"):
-        p = sub.add_parser(action)
+        p = sub.add_parser(action, allow_abbrev=False)
         p.add_argument("channel", choices=["beta"] if action == "draft" else CHANNELS)
         p.add_argument("number")
+        if action in ("build", "submit"):
+            p.add_argument("--sponsored-practice", action="store_true",
+                           help="External beta only. Enable budget-approved pre-login practice for this build.")
         if action in ("tag", "finish"):
             p.add_argument("--processed", action="store_true", required=True, help="Confirm Apple processed this build")
     args = parser.parse_args()
@@ -300,14 +317,15 @@ def main():
             print("Next local build suggestion", max(inventory(), default=0)+1)
         print("Confirm in App Store Connect before signing. beta = external free, qa = internal purchases.")
     elif args.action == "submit":
-        submit(args.channel, args.number)
+        submit(args.channel, args.number, sponsored_practice=args.sponsored_practice)
     elif args.action == "finish":
         finish(args.channel, args.number)
     elif args.action == "version":
         bump(args.new)
+    elif args.action == "build":
+        build(args.channel, args.number, sponsored_practice=args.sponsored_practice)
+        verify(args.channel, args.number, expected_sponsorship=args.sponsored_practice)
     else:
-        if args.action == "build":
-            build(args.channel, args.number)
         deliver(args.action, args.channel, args.number)
 
 

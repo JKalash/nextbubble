@@ -2,8 +2,9 @@
 # Every beta uses the hosted service. Never export the direct-key development build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ $# != 2 || ! "${2:-}" =~ ^[1-9][0-9]{0,3}$ ]]; then
-    echo 'Usage: bash scripts/testflight.sh archive|external-beta <build-number>' >&2
+if [[ ! "${2:-}" =~ ^[1-9][0-9]{0,3}$ ||
+      ($# != 2 && ! ($# == 3 && "${1:-}" == external-beta && "${3:-}" == --sponsored-practice)) ]]; then
+    echo 'Usage: bash scripts/testflight.sh archive|external-beta <build-number> [--sponsored-practice for external-beta only]' >&2
     exit 2
 fi
 build=$2
@@ -16,7 +17,7 @@ case "$1" in
         # Match the reviewed 297 channel. A shell configured for purchase QA
         # must never route external testers to the subscription-only server.
         set -- --external-beta --service-host nextbubble-api.onrender.com \
-            --privacy-url https://nextbubble.app/privacy
+            --privacy-url https://nextbubble.app/privacy "${@:3}"
         ;;
     *)
         echo 'Only local hosted exports are supported.' >&2

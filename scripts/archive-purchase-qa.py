@@ -33,7 +33,7 @@ def run(cwd, *args, read=False):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__,
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
         epilog="Set NEXTBUBBLE_RC_PUBLIC_KEY to the Apple app's public SDK key. No upload.")
     parser.add_argument("--free-pilot", action="store_true", help="Build hosted NextBubble without a billing SDK")
     parser.add_argument("--external-beta", action="store_true",
@@ -48,8 +48,7 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path, help="A new directory under an existing parent")
     a = parser.parse_args(argv)
     key = os.environ.get("NEXTBUBBLE_RC_PUBLIC_KEY", "")
-    require(not a.external_beta or (a.free_pilot and not a.sponsored_practice),
-            "External beta requires --free-pilot without sponsored practice")
+    require(not a.external_beta or a.free_pilot, "External beta requires --free-pilot")
     require((a.sponsored_practice and not a.free_pilot) == (a.practice_host is not None),
             "Only sponsored purchase QA requires --practice-host together with --sponsored-practice")
     require(not (a.free_pilot and a.trial_first), "Trial first requires internal purchase QA")
@@ -72,7 +71,8 @@ def main(argv=None):
         from archive_review import valid_host, valid_practice_host, valid_service_host
     finally:
         sys.path.pop(0)
-    require(valid_service_host(a.service_host, purchase=not a.free_pilot, sponsored=a.sponsored_practice),
+    require(valid_service_host(a.service_host, purchase=not a.free_pilot, sponsored=a.sponsored_practice,
+                               external_beta=a.external_beta),
             "Service host conflicts with the selected billing or practice mode")
     require(valid_host(urlsplit(a.privacy_url).hostname, False), "Expected a public privacy URL")
     if a.practice_host is not None:
@@ -155,7 +155,9 @@ def main(argv=None):
                            team=a.team, bundle_id=BUNDLE, build=a.build, revision=a.revision,
                            service_host=a.service_host, privacy_url=a.privacy_url,
                            ipa=str(ipa.relative_to(out)), sha256=digest)
-            if not a.free_pilot:
+            if a.external_beta:
+                receipt["sponsored_practice"] = a.sponsored_practice
+            else:
                 receipt.update(monthly_sku=a.monthly_sku, annual_sku=a.annual_sku,
                                trial_first=a.trial_first, practice_host=a.practice_host,
                                sdk_key_sha256=hashlib.sha256(key.encode()).hexdigest())

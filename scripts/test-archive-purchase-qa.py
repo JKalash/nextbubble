@@ -76,6 +76,7 @@ class ArchiveChecks(unittest.TestCase):
             self.assertFalse(any("NEXTBUBBLE_RC_" in arg or key in arg for arg in args))
         elif "scripts/check-release.py" in args and self.free:
             self.assertEqual("--external-beta" in args, self.external)
+            self.assertEqual("--sponsored-practice" in args, self.sponsored)
             self.assertIn("--bundle-id", args)
             self.assertIn("com.jkalash.nextbubble", args)
             self.assertIn(sha, args)
@@ -167,13 +168,25 @@ class ArchiveChecks(unittest.TestCase):
             main(self.beta_args())
         self.assertIn("scripts/check-release.py", self.calls[-1])
         self.assertEqual(json.loads((self.out / "verified.json").read_text()), {
-            "channel": "external-beta", "team": self.flags["team"], "bundle_id": "com.jkalash.nextbubble",
+            "sponsored_practice": False, "channel": "external-beta", "team": self.flags["team"], "bundle_id": "com.jkalash.nextbubble",
             "build": self.flags["build"], "revision": sha, "service_host": self.flags["service_host"],
             "privacy_url": self.flags["privacy_url"], "ipa": "Export/Qa.ipa",
             "sha256": hashlib.sha256((self.out / "Export/Qa.ipa").read_bytes()).hexdigest()
         })
 
-    def test_external_beta_rejects_billing_sponsorship_and_placeholder_endpoints(self):
+    def test_external_sponsorship_needs_beta_host_and_records_opt_in(self):
+        self.sponsored = True
+        args = self.beta_args()+["--sponsored-practice","--service-host","nextbubble-api.onrender.com"]
+        for invalid in [["--practice-host","another.internal"],["--service-host","NEXTBUBBLE-API.onrender.com"]]:
+            with self.assertRaises(SystemExit):
+                main(args+invalid)
+        self.assertFalse(self.calls)
+        with patch("builtins.print"):
+            main(args)
+        self.assertIn("--sponsored-practice", self.calls[-1])
+        self.assertIs(json.loads((self.out/"verified.json").read_text())["sponsored_practice"], True)
+
+    def test_external_beta_rejects_billing_misrouted_sponsorship_and_placeholder_endpoints(self):
         args = self.beta_args()
         for bad in [args[:1] + args[2:], args + ["--monthly-sku", "app.month"],
                     args + ["--sponsored-practice"], args + ["--service-host", "api.example.com"],
@@ -306,6 +319,18 @@ class TestFlightWrapper(unittest.TestCase):
             "--free-pilot", "--external-beta", "--service-host", "nextbubble-api.onrender.com",
             "--privacy-url", "https://nextbubble.app/privacy", "--team", "A123456789",
             "--revision", sha, "--build", "325", "--output", "build/TestFlight/325"])
+
+    def test_external_beta_sponsorship_requires_exact_flag(self):
+        option = "--sponsored-practice"
+        result = self.invoke("external-beta", "325", option)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = json.loads(result.stdout)
+        self.assertEqual(args.count(option), 1)
+        self.assertIn("nextbubble-api.onrender.com", args)
+        self.assertNotIn("--practice-host", args)
+        for extra in [("archive","325",option), ("external-beta","325","--sponsor"),
+                      ("external-beta","325",option,"--service-host","qa.example.org")]:
+            self.assertEqual(self.invoke(*extra).returncode, 2)
 
     def test_internal_stays_internal_and_unknown_commands_fail(self):
         result = self.invoke("archive", "326")

@@ -110,6 +110,57 @@ class Shipping(unittest.TestCase):
                 ship.deliver("upload","beta","297")
         invoke.assert_not_called()
 
+    def test_external_practice_only_by_explicit_build_flag(self):
+        self.stub(ship,"read",return_value="")
+        self.stub(ship,"revision",return_value=SHA)
+        self.stub(ship,"versions",return_value=(None,None,"1.0"))
+        run = self.stub(ship,"run")
+        with patch.dict(ship.os.environ, NEXTBUBBLE_SPONSORED_PRACTICE="YES"):
+            ship.build("beta","301")
+            self.assertNotIn("NEXTBUBBLE_SPONSORED_PRACTICE", run.call_args.kwargs["env"])
+            self.assertNotIn("--sponsored-practice",run.call_args.args)
+            ship.build("beta","301",sponsored_practice=True)
+            self.assertEqual(run.call_args.args[-3:],("external-beta","301","--sponsored-practice"))
+        for action in (ship.build,ship.submit):
+            with self.assertRaises(SystemExit):
+                action("qa","302",sponsored_practice=True)
+        self.assertEqual(run.call_count,2)
+
+    def test_sponsorship_receipt_matches_signed_inspection_and_retry(self):
+        base = ship.folder("beta","301")
+        (base/"Export").mkdir(parents=True)
+        ipa = base / "Export/NextBubble.ipa"
+        ipa.write_bytes(b"fixture")
+        meta = dict(channel="external-beta", build="301", team=ship.TEAM, bundle_id=ship.APP,
+                    service_host=ship.CHANNELS["beta"][3], privacy_url="https://nextbubble.app/privacy",
+                    ipa="Export/NextBubble.ipa", sha256=ship.digest(ipa), revision=SHA)
+        (ipa.parent/"ExportOptions.plist").write_bytes(plistlib.dumps(
+            dict(teamID=ship.TEAM, testFlightInternalTestingOnly=False, method="app-store-connect")))
+        self.stub(ship,"revision",return_value=SHA)
+        self.stub(ship,"read",side_effect=lambda *cmd: "" if cmd[1]=="status" else "    MARKETING_VERSION: 1.0")
+        def unpack(*cmd):
+            if cmd[0]=="ditto":
+                app=Path(cmd[-1])/"Payload/NextBubble.app"
+                app.mkdir(parents=True)
+                (app/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleShortVersionString="1.0")))
+        invoke = self.stub(ship,"run",side_effect=unpack)
+        receipt = base/"verified.json"
+        receipt.write_text(json.dumps(meta))
+        ship.verify("beta","301")
+        self.assertNotIn("--sponsored-practice",invoke.call_args.args)
+        for bad in ["YES",1,None]:
+            receipt.write_text(json.dumps(dict(meta,sponsored_practice=bad)))
+            with self.assertRaisesRegex(SystemExit,"Invalid sponsorship"):
+                ship.verify("beta","301")
+        receipt.write_text(json.dumps(dict(meta,sponsored_practice=True)))
+        deliver=self.stub(ship,"deliver")
+        with self.assertRaisesRegex(SystemExit,"sponsorship differs"):
+            ship.submit("beta","301")
+        deliver.assert_not_called()
+        ship.submit("beta","301",sponsored_practice=True)
+        self.assertIn("--sponsored-practice",invoke.call_args.args)
+        deliver.assert_called_once_with("upload","beta","301")
+
     def test_public_beta_gateway_outage_blocks_upload(self):
         ipa = self.root / "Export/test.ipa"
         self.stub(ship, "verify", return_value=(ipa, SHA, "ios/v1.0-beta.297", "hash"))
@@ -198,7 +249,7 @@ class Shipping(unittest.TestCase):
         ship.submit("beta","301")
         ship.folder("beta","301").mkdir(parents=True)
         ship.submit("beta","301")
-        build.assert_called_once_with("beta","301")
+        build.assert_called_once_with("beta","301",sponsored_practice=False)
         deliver.assert_called_with("upload","beta","301")
 
     def test_finish_resumes_draft_without_retagging_or_publishing_qa(self):

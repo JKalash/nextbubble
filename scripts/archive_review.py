@@ -39,9 +39,11 @@ FREE_BETA_HOST = "nextbubble-api.onrender.com"
 PURCHASE_QA_HOST = "nextbubble-purchase-qa.onrender.com"
 
 
-def valid_service_host(host, *, purchase, sponsored):
+def valid_service_host(host, *, purchase, sponsored, external_beta=False):
     if not valid_host(host, False):
         return False
+    if external_beta and sponsored:
+        return not purchase and host == FREE_BETA_HOST
     if host.lower() == FREE_BETA_HOST:
         return not purchase and not sponsored
     if host.lower() == PURCHASE_QA_HOST:
@@ -79,10 +81,9 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
             issues.append(f"{bundle.name} missing or invalid {name}")
             return {}
 
-    require(not external_beta or not (purchase or sponsored_practice),
-            "External beta requires the free unsponsored pilot")
+    require(not external_beta or not purchase, "External beta requires the free pilot")
     if not fixture:
-        require(valid_service_host(service_host, purchase=purchase, sponsored=sponsored_practice),
+        require(valid_service_host(service_host, purchase=purchase, sponsored=sponsored_practice, external_beta=external_beta),
                 "Service host conflicts with the selected billing or practice mode")
     if purchase:
         require(not fixture, "Purchase export requires separate signing checks")
