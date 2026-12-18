@@ -249,7 +249,6 @@
 "Selected saved chat: %@" = "Chat guardado elegido: %@";
 "Using saved chat: %@" = "Usando chat guardado: %@";
 "Recent chat, %@. Review context" = "Chat reciente, %@. Revisar contexto";
-"Emoji" = "Emoji";
 "Correct common typos" = "Corregir errores de escritura frecuentes";
 "Hold for typing settings" = "Mantén pulsado para ver los ajustes de escritura";
 "Numbers" = "Números";
@@ -265,12 +264,6 @@
 "Off" = "Desactivado";
 "Toggle caps lock" = "Activar o desactivar el bloqueo de mayúsculas";
 "Symbols" = "Símbolos";
-"Faces" = "Caras";
-"Hearts" = "Corazones";
-"Hands" = "Manos";
-"Nature" = "Naturaleza";
-"Food" = "Comida";
-"Celebrations" = "Celebraciones";
 "Delete" = "Borrar";
 "Next suggestion" = "Siguiente sugerencia";
 "%lld of %lld" = "%lld de %lld";

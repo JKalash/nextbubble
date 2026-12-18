@@ -76,7 +76,6 @@ final class KeyIconTests: XCTestCase {
         try check("H", row: 1, x: 790, top: 34, height: 53)
         try check("Shift", row: 2, x: 95, top: 43, height: 52)
         try check("Delete", row: 2, x: 1225, top: 44, height: 51)
-        try check("Emoji", row: 3, x: 254, top: 37, height: 57)
         try check("Search", row: 3, x: 1148, top: 35, height: 55)
     }
 

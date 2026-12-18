@@ -388,41 +388,6 @@ enum NumberSlide: Equatable {
     }
 }
 
-/// A fixed, local selection. Each key inserts a whole grapheme, including
-/// emoji with variation selectors and zero-width joiners. No usage history.
-enum EmojiGroup: String, CaseIterable {
-    case faces = "Faces", hearts = "Hearts", hands = "Hands"
-    case nature = "Nature", food = "Food", celebrations = "Celebrations"
-
-    var icon: String {
-        switch self {
-        case .faces: "face.smiling"
-        case .hearts: "heart"
-        case .hands: "hand.wave"
-        case .nature: "leaf"
-        case .food: "fork.knife"
-        case .celebrations: "gift"
-        }
-    }
-
-    var items: [String] {
-        let line: String
-        switch self {
-        case .faces: line = "😂🤣😭🥰😍😘😊🥹🥺😅😇😌😉😏😜🙃🫠🤭😆😎🤩🥳😋🙂😁😀😚🤗🫣🫡😳🤔🤨🙄😬😶😮‍💨🥲😢😤😡🤯😴🤒💀🤡"
-        case .hearts: line = "❤️💕🥹💗💖💞💘💓💝🩷🧡💛💚💙🩵💜🖤🩶🤍🤎💔❤️‍🩹❤️‍🔥💋💌🫂💐🌹🫶💍"
-        case .hands: line = "👍👎👌🙏👏🙌🫶🤝🤞✌️🤟🤘🤙👋🫡💪👀🫰🤌🤏👊✊🤛🤜🫵👇👆👉👈🤷🤦💅"
-        case .nature: line = "🐶🐱🐾🐻🐼🦋🐰🦊🐸🐒🐥🦄🐝🐢🐬🌷🌸🌻🌹🪻🍀🌿🌱🌴🍂☀️🌙⭐🌈🌊❄️🌧️⛈️🌍🌅🌌"
-        case .food: line = "☕️🍵🧋🍷🍻🍹🥂🍕🍔🍟🌮🍣🍜🍝🥗🥙🥑🍳🍞🥐🍓🍒🍉🍋🍎🍇🍑🍆🍦🍩🍫🍪🧁🍰"
-        case .celebrations: line = "🎉🥳🎊✨🔥💯🎂🎁🎈🪩💃🕺🎵🎶🎤🎧🎬📸🏆⚽️🎮🎯🎓✈️🏝️🚗🏠📍⏰✅❌⚠️❓❗️"
-        }
-        return line.map(String.init)
-    }
-
-    static func keyWidth(_ width: CGFloat) -> CGFloat { min(62, max(44, width * 0.125)) }
-
-    static func rowCount(_ height: CGFloat) -> Int { height >= 108 ? 3 : 2 }
-}
-
 #if canImport(UIKit)
 import SwiftUI
 
@@ -451,7 +416,6 @@ struct TypingKeys<SwitchKey: View>: View {
     @State private var spaceDown = false
     @Environment(\.isEnabled) private var enabled
     @State private var page = KeyPage.letters
-    @State private var emojiGroup: EmojiGroup?
     @State private var shift = ShiftState()
     @Namespace private var keyboardSpace
     @Environment(\.displayScale) private var scale
@@ -467,66 +431,49 @@ struct TypingKeys<SwitchKey: View>: View {
             let gutter = visiblePage == .letters ? area.size.width / 50 : 0
             let side = NumberSlide.sideWidth(area.size.width) - gutter
             // Share a fractional boundary just once. Independent rounding
-            // otherwise puts a stray pixel between 123 and Emoji.
+            // otherwise puts a stray pixel beside the number key.
             let toggle = NumberSlide.toggleWidth(area.size.width)
             let snappedToggle = (toggle * scale).rounded(.up) / scale
-            let emoji = max(44, EmojiGroup.keyWidth(area.size.width) - (snappedToggle - toggle))
             VStack(spacing: 0) {
-                if let group = emojiGroup {
-                    EmojiPalette(group: group, choose: { emojiGroup = $0 }, type: type)
-                        .frame(height: area.size.height * 0.75)
-                } else {
-                    ForEach(Array(visiblePage.rows.enumerated()), id: \.offset) { index, row in
-                        HStack(spacing: 0) {
-                            if index == 2 { modifierKey.frame(width: side) }
-                            ForEach(Array(row.enumerated()), id: \.element) { column, base in
-                                let uppercase = shift.mode != .off && visiblePage == .letters
-                                let edge = column == 0 || column == row.count - 1
-                                let margin = edge && visiblePage == .letters
-                                    ? (index == 1 ? area.size.width / 20 : index == 2 ? gutter : 0) : 0
-                                CharacterKey(
-                                    title: uppercase ? base.uppercased() : base,
-                                    margin: margin, leadingEdge: column == 0,
-                                    firstRow: index == 0, outerKey: edge && index != 2,
-                                    variants: KeyVariants(base: base, uppercase: uppercase,
-                                                          opensLeft: column * 2 >= row.count - 1),
-                                    compact: compact, sliding: slide == .insert(base), order: presses
-                                ) { value in
-                                    // An overlapping key may still display the preceding one-shot Shift.
-                                    type(uppercase && shift.mode == .off ? value.lowercased() : value)
-                                    if page != .letters { page = page.afterTyping(value) }
-                                    shift.consumed()
-                                }
-                                .frame(width: visiblePage == .letters ? area.size.width / 10 + margin : nil)
+                ForEach(Array(visiblePage.rows.enumerated()), id: \.offset) { index, row in
+                    HStack(spacing: 0) {
+                        if index == 2 { modifierKey.frame(width: side) }
+                        ForEach(Array(row.enumerated()), id: \.element) { column, base in
+                            let uppercase = shift.mode != .off && visiblePage == .letters
+                            let edge = column == 0 || column == row.count - 1
+                            let margin = edge && visiblePage == .letters
+                                ? (index == 1 ? area.size.width / 20 : index == 2 ? gutter : 0) : 0
+                            CharacterKey(
+                                title: uppercase ? base.uppercased() : base,
+                                margin: margin, leadingEdge: column == 0,
+                                firstRow: index == 0, outerKey: edge && index != 2,
+                                variants: KeyVariants(base: base, uppercase: uppercase,
+                                                      opensLeft: column * 2 >= row.count - 1),
+                                compact: compact, sliding: slide == .insert(base), order: presses
+                            ) { value in
+                                // An overlapping key may still display the preceding one-shot Shift.
+                                type(uppercase && shift.mode == .off ? value.lowercased() : value)
+                                if page != .letters { page = page.afterTyping(value) }
+                                shift.consumed()
                             }
-                            if index == 2 {
-                                deleteKey.frame(width: side)
-                            }
+                            .frame(width: visiblePage == .letters ? area.size.width / 10 + margin : nil)
                         }
-                        .frame(height: area.size.height / 4)
+                        if index == 2 {
+                            deleteKey.frame(width: side)
+                        }
                     }
+                    .frame(height: area.size.height / 4)
                 }
                 HStack(spacing: 0) {
                     pageToggle(in: area.size)
                         .frame(width: snappedToggle)
                     switchKey
-                    if emojiGroup == nil {
-                        actionKey("Emoji", symbol: "face.smiling", symbolOffset: -1) {
-                            page = .letters
-                            shift.consumed()
-                            emojiGroup = .faces
-                        }
-                        .frame(width: emoji)
-                    }
                     if offersCorrections {
                         space.contextMenu {
                             Toggle("Correct common typos", isOn: $correctTypos)
                         }
                         .accessibilityHint("Hold for typing settings")
                     } else { space }
-                    if emojiGroup != nil {
-                        deleteKey.frame(width: EmojiGroup.keyWidth(area.size.width))
-                    }
                     returnKey.frame(width: NumberSlide.returnWidth(area.size.width))
                 }
                 .frame(height: area.size.height / 4)
@@ -541,7 +488,7 @@ struct TypingKeys<SwitchKey: View>: View {
     }
 
     @ViewBuilder private func pageToggle(in size: CGSize) -> some View {
-        if page == .letters && emojiGroup == nil {
+        if page == .letters {
             Text(slide == nil ? "123" : "ABC")
                 .font(.system(size: compact ? 15 : 18))
                 .offset(y: compact ? 0 : -1)
@@ -577,7 +524,6 @@ struct TypingKeys<SwitchKey: View>: View {
         } else {
             actionKey("ABC", label: "Letters", atLeftEdge: true) {
                 page = .letters
-                emojiGroup = nil
             }
         }
     }
@@ -671,64 +617,6 @@ struct TypingKeys<SwitchKey: View>: View {
         }
         .buttonStyle(TypingKeyStyle())
         .accessibilityLabel(NSLocalizedString(label ?? title, comment: "Keyboard action"))
-    }
-}
-
-private struct EmojiPalette: View {
-    let group: EmojiGroup
-    let choose: (EmojiGroup) -> Void
-    let type: (String) -> Void
-
-    var body: some View {
-        GeometryReader { area in
-            let header = min(40, max(30, area.size.height * 0.24))
-            let height = max(0, area.size.height - header)
-            let count = EmojiGroup.rowCount(height)
-            let row = height / CGFloat(count)
-            let width = min(52, max(42, row))
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    ForEach(EmojiGroup.allCases, id: \.self) { category in
-                        let selected = category == group
-                        Button { choose(category) } label: {
-                            Image(systemName: category.icon)
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(selected ? Style.accent : Style.ink)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background {
-                                    if selected {
-                                        Capsule().fill(Style.accentWash).padding(2)
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(TypingKeyStyle())
-                        .accessibilityLabel(NSLocalizedString(category.rawValue, comment: "Emoji category"))
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
-                }
-                .frame(height: header)
-                ScrollView(.horizontal) {
-                    LazyHGrid(rows: Array(repeating: GridItem(.fixed(row), spacing: 0), count: count), spacing: 0) {
-                        ForEach(Array(group.items.enumerated()), id: \.offset) { index, item in
-                            Button { type(item) } label: {
-                                Text(item)
-                                    .font(.system(size: min(31, row * 0.7)))
-                                    .frame(width: width, height: row)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(TypingKeyStyle())
-                            .accessibilityAddTraits(.isKeyboardKey)
-                            .accessibilityIdentifier("emoji-\(group.rawValue)-\(index)")
-                        }
-                    }
-                    .frame(minWidth: area.size.width)
-                }
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
-                .id(group)
-            }
-        }
     }
 }
 

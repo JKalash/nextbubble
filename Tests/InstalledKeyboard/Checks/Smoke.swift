@@ -26,7 +26,7 @@ import XCTest
         if name == "Installed" || name == "System" {
             XCTAssertEqual(shot.image.cgImage?.width, 1320)
             XCTAssertEqual(shot.image.cgImage?.height, 2868)
-            try checkPortraitFaces(shot)
+            try checkPortraitFaces(shot, system: name == "System")
         }
     }
 
@@ -82,14 +82,9 @@ import XCTest
         origin.withOffset(CGVector(dx: 790.0/3, dy: 2218.0/3)).tap()
         XCTAssertEqual(field.value as? String, "h")
         origin.withOffset(CGVector(dx: 254.0/3, dy: 2554.0/3)).tap()
-        let face = app.buttons["emoji-Faces-0"]
-        XCTAssertTrue(face.waitForExistence(timeout: 4))
-        face.tap()
-        XCTAssertEqual(field.value as? String, "h😂")
-        try capture("Emoji")
-        app.buttons["Letters"].tap()
+        XCTAssertEqual(field.value as? String, "h ")
         app.buttons["j"].tap()
-        XCTAssertEqual(field.value as? String, "h😂j")
+        XCTAssertEqual(field.value as? String, "h j")
         globe.press(forDuration: 1.2)
         XCTAssertTrue(app.cells["Emoji"].waitForExistence(timeout: 5))
         try capture("Switcher")

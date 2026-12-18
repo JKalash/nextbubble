@@ -965,19 +965,23 @@ import XCTest
         tap("Replace selection with translation")
         XCTAssertEqual(app.staticTexts["composer"].label,"Are you free tomorrow?")
     }
-    func testEmoji() {
-        launch("restricted")
-        tap("Emoji")
-        shot("EmojiFaces")
-        app.buttons["emoji-Faces-0"].tap()
-        tap("Hearts")
-        app.buttons["emoji-Hearts-0"].tap()
-        XCTAssertEqual(app.staticTexts["composer"].label,"😂❤️")
-        shot("EmojiHearts")
-        app.buttons["Delete"].tap()
-        tap("Letters")
-        app.buttons["a"].tap()
-        XCTAssertEqual(app.staticTexts["composer"].label,"😂a")
+    func testSpaceReplacesCustomEmojiKey() {
+        launch("grid")
+        XCTAssertTrue(app.buttons["h"].waitForExistence(timeout: 5))
+        app.buttons["h"].tap()
+        let space = app.buttons["space"]
+        XCTAssertFalse(app.buttons["Emoji"].exists)
+        XCTAssertLessThan(space.frame.minX, app.frame.width * 0.18)
+        let point = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width * 254 / 1320, dy: space.frame.midY))
+        point.tap()
+        app.buttons["j"].tap()
+        XCTAssertEqual(app.staticTexts["composer"].label, "h j")
+        for key in ["Numbers", "Symbols", "Letters"] {
+            tap(key)
+            XCTAssertFalse(app.buttons["Emoji"].exists)
+            XCTAssertTrue(space.exists)
+        }
     }
     func testDeletingAnExtraLetterKeepsSpellingAndUndo() {
         launch("restricted")
@@ -1062,7 +1066,7 @@ import XCTest
         hit(0, 87, " ")
     }
 
-    func testDeleteAndEmojiKeys() {
+    func testDeleteAndHoldToRepeat() {
         launch("grid")
         let composer = app.staticTexts["composer"]
         let delete = app.buttons["Delete"]
@@ -1072,17 +1076,8 @@ import XCTest
         XCTAssertEqual(composer.label, "he")
         delete.press(forDuration: 0.9)
         XCTAssertEqual(composer.label, "Message")
-        app.buttons["Emoji"].tap()
-        let face = app.buttons["emoji-Faces-0"]
-        XCTAssertTrue(face.waitForExistence(timeout: 4))
-        face.tap()
-        app.buttons["Letters"].tap()
         app.buttons["j"].tap()
-        XCTAssertEqual(composer.label, "😂j")
-        delete.tap()
-        XCTAssertEqual(composer.label, "😂")
-        delete.tap()
-        XCTAssertEqual(composer.label, "Message")
+        XCTAssertEqual(composer.label, "j")
     }
 
     func testSearchKey() throws {
