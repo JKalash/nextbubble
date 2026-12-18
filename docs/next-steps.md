@@ -6,7 +6,8 @@ Start with a conversation the user drives. Keep the five discovery cards optiona
 
 ## Before the next beta archive
 
-- Verify the signed app and extensions have access to `group.$(TRANSLATE_BUNDLE_BASE).bubbleprint`. Simulator tests isolate their storage and cannot verify device provisioning.
+- Both development builds passed signature and embedded profile checks on 18 December. The hosted app and both extensions use `group.com.jkalash.nextbubble`. The personal build uses `group.com.jkalash.smarttranslate`. Verify storage across processes on a real phone. Simulators isolate their storage.
+- The previous 301 archive attempt has no verified export. Choose a fresh number. Refresh the Xcode-managed Store profiles during local export and verify all three distribution signatures before any upload.
 - Apply the reviewed database schema and runtime permissions before enabling hosted links. Ship the matching reader and privacy notice. Verify a real round trip and revocation.
 - Check [sponsored practice](../Service/practice.md) with an allowed build and App Attest. Standard beta introductions remain offline by default. Verify sign-in transfer, recovery and deletion on a device.
 - Complete the [blind comparison](bubbleprint.md#before-release). Synthetic tests do not establish voice fidelity. Update the gallery to match My Bubbleprint before publishing.

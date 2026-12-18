@@ -18,6 +18,12 @@ Before signing, check the selected channel and service together. The archive hel
 
 If a local purchase export fails this check, inspect the service host inherited by the shell. Exported values take precedence over `Config/PurchaseQA.local.xcconfig`. Unset a stale `NEXTBUBBLE_SERVICE_HOST` before running the purchase lane.
 
+## Shared storage and signing
+
+The hosted app, keyboard and share extension each need `group.com.jkalash.nextbubble` in the App ID assignment, provisioning profile, signed entitlements and `NextBubbleAppGroup` plist entry. The personal development project uses its own team and `group.com.jkalash.smarttranslate`. Keep the two containers separate. The Keychain access groups are unchanged.
+
+The 18 December development builds passed all six checks. The old Store profiles predate the change. Use Xcode automatic signing with provisioning updates at the next local export. The signed inspector requires the group on all three components from build 301 onwards. Archive creation and a development signature alone do not verify App Store signing.
+
 ## Hosted upgrade rehearsal
 
 Launch uses the existing record above. A hosted TestFlight update would replace the personal TestFlight app on that device. Both builds can access the same shared Keychain group. The separately installed personal development app has a different identity.
@@ -29,15 +35,15 @@ Launch uses the existing record above. A hosted TestFlight update would replace 
 
 ## External free beta
 
-Use the `external_beta` Fastlane lane for a local successor to 297. Confirm the number is unused in App Store Connect and set `DEVELOPMENT_TEAM` and `NEXTBUBBLE_SOURCE_REVISION` to the approved team and reviewed full HEAD revision. The example uses 299.
+Use the `external_beta` Fastlane lane for a local successor to 297. Confirm the number is unused in App Store Connect and set `DEVELOPMENT_TEAM` and `NEXTBUBBLE_SOURCE_REVISION` to the approved team and reviewed full HEAD revision. The example uses 302.
 
 ```sh
-bundle exec fastlane ios external_beta build_number:301
+bundle exec fastlane ios external_beta build_number:302
 ```
 
 This lane pins the service and privacy URL from the verified 297 receipt (`nextbubble-api.onrender.com` and `https://nextbubble.app/privacy`). It ignores purchase QA environment settings. Change these pins and their tests together if the public pilot moves. The preview permits free use in TestFlight. The export excludes the purchase SDK and sponsored practice.
 
-Review `build/TestFlight/301/verified.json` against the intended revision, channel `external-beta`, host and SHA-256 of the referenced IPA before requesting upload approval. The export does not upload, assign testers or replace a build in review. The separate `purchase_qa` lane produces an internal-only artifact under `build/PurchaseQA`.
+Review `build/TestFlight/302/verified.json` against the intended revision, channel `external-beta`, host and SHA-256 of the referenced IPA before requesting upload approval. The export does not upload, assign testers or replace a build in review. The separate `purchase_qa` lane produces an internal-only artifact under `build/PurchaseQA`.
 
 For a second inspection of an unpacked external build, pass `--external-beta` to `scripts/check-release.py` alongside the signed distribution arguments. Without this flag the signed inspector expects an internal free pilot. It checks for the external preview’s account entry and free exit in the companion executable and rejects them in either extension. These checks cover packaging. Use the [phone walkthrough](onboarding-device-check.md#external-beta-297-and-later) to verify presentation and dismissal.
 
@@ -57,4 +63,4 @@ For build 276, the encryption questionnaire selection was **None of the algorith
 
 Builds 297 and 300 lacked the main app declaration. Answering Apple for an existing upload applies to that build. Future builds inherit the Boolean `ITSAppUsesNonExemptEncryption = false` from `Config/App.plist`. Both hosted CI configurations check the processed plist. The shipping script and Fastlane check the exported IPA before upload.
 
-This assessment covers the current use of Apple networking, Keychain and CryptoKit, including hashing and RevenueCat signature verification through Apple APIs. Reassess the app, extensions and SDKs when adding cryptography or changing dependencies. If the assessment changes, update the declaration and release checks together following [Apple’s guidance](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption).
+Bubbleprint uses Apple CryptoKit for AES-GCM link encryption and HMAC-SHA256 backup authentication. The [Apple encryption documentation table](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/) distinguishes encryption supplied by the operating system from independent implementations. The iOS app also uses Apple networking, Keychain, hashing and RevenueCat signature verification through Apple APIs. Reassess the app, extensions and SDKs when adding cryptography or changing dependencies. If the assessment changes, update the declaration and release checks together following [Apple’s guidance](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption).

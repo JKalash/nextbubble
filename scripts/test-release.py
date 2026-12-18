@@ -311,17 +311,32 @@ class ArchiveTests(unittest.TestCase):
                 self.assertIn("Unexpected Photos permissions in the keyboard pilot", self.check())
             path.write_bytes(original)
 
+    def test_new_builds_cannot_omit_the_group_everywhere(self):
+        for version in ("300", "301"):
+            for bundle in self.signatures:
+                path = bundle / "Info.plist"
+                info = plistlib.loads(path.read_bytes())
+                info["CFBundleVersion"] = version
+                path.write_bytes(plistlib.dumps(info))
+            if version == "300":
+                self.assertEqual(self.check(build=version), [])
+            else:
+                self.assertIn("Inconsistent NextBubble App Group", self.check(build=version))
+                self.assertIn("Missing signed NextBubble App Group", self.check(build=version))
+
     def test_shared_profile_must_be_signed_for_each_component(self):
-        name = "group." + base + ".bubbleprint"
+        name = "group." + base
         for bundle, ent in self.signatures.items():
             path = bundle / "Info.plist"
             info = plistlib.loads(path.read_bytes())
-            info["BubbleprintGroup"] = name
+            info["NextBubbleAppGroup"] = name
             path.write_bytes(plistlib.dumps(info))
             ent["com.apple.security.application-groups"] = [name]
         self.assertEqual(self.check(), [])
+        self.signatures[self.keyboard]["com.apple.security.application-groups"] = [name, "group.unrelated"]
+        self.assertIn("Missing signed NextBubble App Group",self.check())
         self.signatures[self.keyboard]["com.apple.security.application-groups"] = []
-        self.assertIn("Missing signed Bubbleprint container",self.check())
+        self.assertIn("Missing signed NextBubble App Group",self.check())
 
     def test_signed_components(self):
         self.assertEqual(self.check(), [])

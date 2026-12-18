@@ -59,7 +59,7 @@ enum Vault {
         #endif
         let root: URL
         #if os(iOS) && !targetEnvironment(simulator)
-        guard let group = Bundle.main.object(forInfoDictionaryKey:"BubbleprintGroup") as? String,
+        guard let group = Bundle.main.object(forInfoDictionaryKey:"NextBubbleAppGroup") as? String,
               group.hasPrefix("group."), let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier:group) else { throw CocoaError(.fileReadNoPermission) }
         root = container
