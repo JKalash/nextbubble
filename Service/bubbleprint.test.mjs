@@ -95,8 +95,13 @@ test('links use isolated account incarnations, immediate expiry and erasure',{sk
   await db.clean()
   assert.equal((await pool.query('SELECT FROM bubbleprint_links')).rowCount,0)
   const doomed=await db.createLink(alice,randomBytes(48),1)
+  const removal=t.mock.method(db,'remove')
   assert.equal((await send('DELETE',alice,'','', 'account')).status,200)
   await assert.rejects(db.fetchLink(doomed.id),{status:404})
   await assert.rejects(db.createLink(alice,randomBytes(48),1),{status:401})
+  // HTTP acknowledges erasure before the background Apple revocation finishes.
+  // Re-registration is blocked until that job clears its pending record.
+  assert.equal(removal.mock.callCount(),1)
+  assert.equal(await removal.mock.calls[0].result,true)
   assert.deepEqual(await db.listLinks(await signIn('alice')),[])
 })
