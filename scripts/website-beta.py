@@ -34,7 +34,8 @@ out = root/'build'/('website-pending.zip' if args.pending else 'website-beta.zip
 out.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
     archive.writestr('index.html', html)
-    for name in ['gallery.js','icon.svg','landing.css','landing.js','screens.html','screens.js','style.css']:
+    for name in ['_headers','_redirects','print.html','print.js','print.css',
+                 'gallery.js','icon.svg','landing.css','landing.js','screens.html','screens.js','style.css']:
         archive.write(site/name, name)
     for path in sorted((site/'screens').rglob('*.webp')):
         archive.write(path, path.relative_to(site).as_posix())
