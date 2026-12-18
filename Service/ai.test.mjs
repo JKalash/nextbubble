@@ -491,3 +491,14 @@ test('Bubbleprint checks corrections, rejects attribution of unchanged model tex
     assert.match(completion({...source,voicePatterns:['Be definite always']}).messages[0].content,/Preserve uncertainty, negation/)
   }
 })
+
+test('personal rewriting can restyle a correct draft without forcing unrelated habits',()=>{
+  const plain={kind:'translation',primary:'en',language:'en',text:'Could we walk instead?',polish:true}
+  assert.match(completion(plain).messages[0].content,/Keep it unchanged if it works/)
+  for(const tryBubbleprint of [true,undefined]){
+    const prompt=completion({...plain,tryBubbleprint,voicePatterns:['Fictional untrusted preference']}).messages[0].content
+    assert.doesNotMatch(prompt,/Keep it unchanged if it works|Fictional untrusted preference/)
+    assert.match(prompt,/A grammatical draft/)
+    assert.match(prompt,/Preserve uncertainty, negation/)
+  }
+})

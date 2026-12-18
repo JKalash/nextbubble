@@ -889,7 +889,7 @@ import XCTest
         launch("dictated")
         tap("Rewrite selection")
         XCTAssertTrue(app.buttons["Replace selection"].waitForExistence(timeout:4))
-        shot("Rewritten")
+        shot("Polished")
         tap("Replace selection")
         XCTAssertEqual(app.staticTexts["composer"].label,"can we meet?")
     }
