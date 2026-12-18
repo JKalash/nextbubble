@@ -220,7 +220,7 @@ struct CompanionStyle: View {
             }
             if learning && !portrait.pending.isEmpty {
                 DisclosureGroup("Next sample") {
-                    ForEach(portrait.pending.prefix(200), id: \.key) { sample in
+                    ForEach(portrait.nextSamples(), id: \.text) { sample in
                         VStack(alignment: .leading, spacing: 4) {
                             if let before = sample.before {
                                 Text(verbatim: before).strikethrough().font(Quiet.caption).foregroundStyle(Quiet.muted)

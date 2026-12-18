@@ -197,28 +197,36 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         pending.append(sample)
         revision = UUID()
     }
-    func batch(now: Date = Date()) -> [String] {
-        guard enabled, now.timeIntervalSince(lastRun ?? .distantPast) >= 86400 else { return [] }
-        var lines = [String](), all = [String](), used = Set<String>()
+    // The preview and upload share one selection, including both sides of edits.
+    // Preview a partially filled batch even before the daily review is due.
+    func nextSamples(now: Date = Date()) -> [Sample] {
+        guard enabled else { return [] }
+        var selected = [Sample](), used = Set<String>()
         var bytes = 0
         for sample in pending.sorted(by: { $0.weight > $1.weight }) {
-            guard sample.date <= now, EditMemory.safe(sample.text), used.insert(sample.text).inserted else { continue }
+            guard sample.date <= now, !used.contains(sample.text) else { continue }
             let pair = [sample.text] + (sample.before.map { [$0] } ?? [])
             guard pair.allSatisfy(EditMemory.safe) else { continue }
             bytes += pair.reduce(0) { $0 + $1.utf8.count } + (sample.before == nil ? 0 : sample.text.utf8.count + 40)
             if bytes > 52000 { break }
-            lines.append(sample.text)
-            all += pair
-            if lines.count == 200 { break }
+            selected.append(sample)
+            used.insert(sample.text)
+            if selected.count == 200 { break }
         }
-        guard lines.count >= (lastRun == nil ? 3 : 20), ClipboardFilter.privateExampleIndices(all).isEmpty,
+        return selected
+    }
+    func batch(now: Date = Date()) -> [String] {
+        guard now.timeIntervalSince(lastRun ?? .distantPast) >= 86400 else { return [] }
+        let samples = nextSamples(now: now)
+        let all = samples.flatMap { [$0.text] + ($0.before.map { [$0] } ?? []) }
+        guard samples.count >= (lastRun == nil ? 3 : 20), ClipboardFilter.privateExampleIndices(all).isEmpty,
               !ClipboardFilter.containsPrivateValue(all.joined(separator:"\n")) else { return [] }
-        return lines
+        return samples.map(\.text)
     }
     func corrections(for lines: [String]) -> [[String:String]] {
-        var seen = Set<String>()
-        return pending.compactMap { sample in
-            guard let before = sample.before, lines.contains(sample.text), seen.insert(sample.text).inserted else { return nil }
+        let submitted = Set(lines)
+        return nextSamples().compactMap { sample in
+            guard let before = sample.before, submitted.contains(sample.text) else { return nil }
             return ["before":before,"after":sample.text]
         }
     }
@@ -535,7 +543,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         let languages = Set(list.flatMap(\.codes) + (full ? twins.map(\.language) : []))
         let groups = Set(list.flatMap(\.contexts))
         let doc = Document(id:seed,updated:Date().ISO8601Format(),basis:basis,languages:languages.sorted(),
-                           signature:safeSignature,traits:traits,lexicon:lexicon,
+                           signature:safeSignature,traits:traits,lexicon:full ? lexicon : nil,
                            corrections:full ? corrections : nil,examples:full ? twins : nil,
                            contexts:contexts?.filter { full || groups.contains($0.id) },
                            forgotten:full ? forgotten.sorted() : nil,signatureEdited:signatureEdited)

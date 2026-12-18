@@ -881,6 +881,11 @@ struct VoiceChecks {
         for word in words { for other in words { fresh.collect("i like " + word + " and " + other) } }
         let first = fresh.batch()
         check(first.count == 200 && fresh.pending.count == 400,"The review limit does not truncate the evidence queue")
+        var preview = fresh
+        preview.collect("see u soon",correctionFrom:"see you soon")
+        let visible = preview.nextSamples()
+        check(visible.map(\.text) == preview.batch() && visible.first?.before == "see you soon",
+              "The preview shows the same correction that displaces the last draft in a full batch")
         fresh.merge(.init(moves:[],plain:"a",styled:"a"),lines:first)
         check(fresh.pending.count == 200 && fresh.batch().isEmpty,"Two ordinary reviews cannot run in the same day")
         var corrected = VoicePortrait()
@@ -899,6 +904,9 @@ struct VoiceChecks {
                         lines:["see u soon","u go first"])
         check(corrected.lexicon?.substitutions.first?.count == 2 && corrected.lexicon?.avoid.map(\.text) == ["lol"],"Verify substitutions and negative vocabulary from real edits")
         check(corrected.selectedTwins(for:"en",text:"hello",mixed:false) == ["can u call"],"Only verified fictional examples travel")
+        let compact = try VoicePortrait.importData(corrected.compactData())
+        check(compact.moves.count == 1 && compact.lexicon == nil && compact.examples == nil,
+              "Offline QR carries traits without the potentially large private vocabulary or examples")
         var local = VoicePortrait()
         local.contexts = [.init(id:"close",label:"friends")]
         local.moves = [.init(topic:"private_scope",pattern:"With friends",context:"close")]
