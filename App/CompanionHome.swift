@@ -340,8 +340,16 @@ struct ProInvitation: View {
 #endif
 
 /// Abstract speech contours. The seed is random, never derived from message content.
+extension VoicePortrait {
+    var markDetails: Int {
+        let volume = Double(history?.count ?? 0)
+        return min(8, Int(log2(1 + volume) / 2) + moves.filter { $0.strength == "habit" }.count / 3)
+    }
+}
+
 struct BubbleprintMark: View {
     let seed: String
+    var details: Int = 0
 
     var body: some View {
         let hash = seed.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }
@@ -353,8 +361,9 @@ struct BubbleprintMark: View {
             context.translateBy(x: size.width / 2, y: size.height / 2)
             context.scaleBy(x: side, y: side)
             context.rotate(by: .radians(tilt))
-            for ring in 0..<9 {
-                let r = 0.066 + 0.047 * Double(ring)
+            let rings = 9 + details
+            for ring in 0..<rings {
+                let r = 0.066 + 0.376 * Double(ring) / Double(rings - 1)
                 let start = phase + 0.62 * Double(ring)
                 var path = Path()
                 for step in 0...124 {
@@ -365,7 +374,7 @@ struct BubbleprintMark: View {
                     if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
                 }
                 context.stroke(path, with: .color(ring == 0 ? Quiet.clay : Quiet.teal),
-                               style: StrokeStyle(lineWidth: 0.022, lineCap: .round))
+                               style: StrokeStyle(lineWidth: 0.022 * 9 / CGFloat(rings), lineCap: .round))
             }
         }.accessibilityHidden(true)
     }

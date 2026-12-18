@@ -17,13 +17,16 @@ struct PracticeBubbleprint {
             guard style.enabled else { return }
             var portrait = style.portrait ?? initial
             portrait.enabled = true
+            if cloud {
+                for line in lines { portrait.collect(line) }
+            }
             portrait.merge(report, lines: lines)
             if let correction {
                 if portrait.plain == report.plain && portrait.styled == report.styled { portrait.styled = correction.after }
                 if cloud { portrait.collect(correction.after, correctionFrom: correction.before, receipt: correction.id) }
             }
             portrait.enabled = cloud
-            if !cloud { portrait.pending = [] }
+            if !cloud { portrait.discardPending() }
             style.portrait = portrait
         }
     }
