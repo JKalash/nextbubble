@@ -43,6 +43,8 @@ class ArchiveChecks(unittest.TestCase):
         if args[0] == "xcodebuild" and args[-1] == "archive":
             self.assertEqual("SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) NEXTBUBBLE_BETA_PREVIEW" in args,
                              self.external)
+            shortcuts = [arg for arg in args if arg.startswith("NEXTBUBBLE_CAPTURE_SHORTCUT_URL=")]
+            self.assertEqual(shortcuts, ["NEXTBUBBLE_CAPTURE_SHORTCUT_URL=https://www.icloud.com/shortcuts/ce1693b7fce3489e8f1c84a9f109c556"] if self.external else [])
         self.calls.append(args)
         result = ""
         if args[:2] == ("git", "rev-parse"):

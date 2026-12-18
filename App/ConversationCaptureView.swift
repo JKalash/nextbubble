@@ -523,6 +523,13 @@ struct CaptureShortcutView: View {
                     if let shortcutURL {
                         Button("Get the capture shortcut", systemImage: "arrow.up.right") { open(shortcutURL) }
                             .buttonStyle(CompanionPrimaryButtonStyle())
+                            .accessibilityIdentifier("shortcut.install")
+                        Text("Tap Add Shortcut. If asked for an image, set the input to the screenshot from the first action.")
+                            .font(Quiet.text).foregroundStyle(Quiet.muted)
+                        ShareLink(item: shortcutURL) {
+                            Label("Share shortcut", systemImage: "square.and.arrow.up")
+                                .font(Quiet.action).foregroundStyle(Quiet.deep).frame(minHeight: 44)
+                        }.accessibilityIdentifier("shortcut.share")
                     } else {
                         Text("Create a shortcut").font(Quiet.headline)
                         Text("Add Take Screenshot, then NextBubble → Capture Chat Screenshot. Use the screenshot as input.")
@@ -550,7 +557,9 @@ struct CaptureShortcutView: View {
         guard let value = Bundle.main.object(forInfoDictionaryKey: "CaptureShortcutURL") as? String,
               let url = URL(string: value), url.scheme == "https",
               let host = url.host, ["icloud.com", "www.icloud.com"].contains(host),
-              url.path.hasPrefix("/shortcuts/"), url.pathComponents.count == 3 else { return nil }
+              url.user == nil, url.password == nil, url.port == nil,
+              url.query == nil, url.fragment == nil,
+              url.path.range(of: "^/shortcuts/[a-f0-9]{32}$", options: .regularExpression) != nil else { return nil }
         return url
     }
 

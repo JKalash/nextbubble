@@ -94,6 +94,8 @@ def main(argv=None):
         build_options = []
         if a.external_beta:
             build_options.append("SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) NEXTBUBBLE_BETA_PREVIEW")
+            # This iCloud shortcut targets the public NextBubble app's capture intent.
+            build_options.append("NEXTBUBBLE_CAPTURE_SHORTCUT_URL=https://www.icloud.com/shortcuts/ce1693b7fce3489e8f1c84a9f109c556")
         if not a.free_pilot or a.external_beta:
             lock_path = Path("project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
             pin = src / "NextBubble.xcodeproj" / lock_path if a.free_pilot else src / "Config/PurchaseQA.resolved"
