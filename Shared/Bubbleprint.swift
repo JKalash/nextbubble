@@ -246,12 +246,19 @@ struct VoicePortrait: Codable, Equatable, Sendable {
     }
     private func ranked(_ text: String) -> [Move] {
         let words = Set(EditMemory.words(text))
-        return moves.reversed().map { item -> (Move,Int) in
+        let scored: [(Move, Int)] = moves.reversed().map { item in
             let terms = EditMemory.words(item.instruction)
-            let overlap = min(90,words.intersection(terms).count * 4) + (preferences?[item.topic] ?? 0)
-            let strength = item.strength == "habit" ? 2 : item.strength == "emerging" ? 1 : 0
-            return (item, (item.protected ? 1000 : 0) + strength * 100 + overlap)
-        }.sorted { a,b in a.1 == b.1 ? (a.0.last ?? "") > (b.0.last ?? "") : a.1 > b.1 }.map { $0.0 }
+            let overlap = min(90, words.intersection(terms).count * 4)
+            let preference = preferences?[item.topic] ?? 0
+            let strength: Int = item.strength == "habit" ? 200 : item.strength == "emerging" ? 100 : 0
+            let priority: Int = item.protected ? 1000 : 0
+            let score: Int = priority + strength + overlap + preference
+            return (item, score)
+        }
+        return scored.sorted { a, b in
+            if a.1 != b.1 { return a.1 > b.1 }
+            return (a.0.last ?? "") > (b.0.last ?? "")
+        }.map { $0.0 }
     }
     func studyContext(lines: [String]) -> [[String:Any]] {
         ranked(lines.joined(separator: " ")).prefix(200).map {
