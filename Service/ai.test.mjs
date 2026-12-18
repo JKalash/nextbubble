@@ -465,3 +465,29 @@ test('writing analysis checks quotes against authored samples and rejects mixed 
   assert.ok(!completion({...input,voicePatterns:[pattern]}).messages[0].content.includes(pattern))
   assert.throws(()=>completion({...input,voicePatterns:Array(21).fill(pattern)}),/invalid_input/)
 })
+
+test('sponsored Bubbleprint accepts only three authored samples, no imported profile',()=>{
+  const request={kind:'reply',practice:'bubbleprint',primary:'en',language:'en',voiceStudy:['hold on haha','nah sorry','lemme check']}
+  const body=practiceCompletion(request)
+  assert.equal(body.store,false)
+  assert.equal(body.response_format.json_schema.name,'writing_moves')
+  for(const change of [{existing:[]},{voiceStudy:['hi']},{kind:'guidance'},{history:[]},{language:'es'}]){
+    assert.throws(()=>practiceCompletion({...request,...change}),/invalid_input/)
+  }
+})
+test('Bubbleprint checks corrections, rejects attribution of unchanged model text and protects meaning',async()=>{
+  const request={kind:'guidance',primary:'en',language:'en',voiceStudy:['wait actually','no thanks','lemme check'],corrections:[{before:'let me check',after:'lemme check'}]}
+  assert.throws(()=>completion({...request,corrections:[{before:'wait',after:'unrelated'}]}),/invalid_input/)
+  const read=async evidence=>{
+    let result
+    const content=JSON.stringify({moves:[{topic:'shorten',pattern:'You compress phrases.',scope:'informal',language:'en',evidence}],signature:'Short and sweet',plain:'Let me go',styled:'lemme go'})
+    await forward(Response.json({choices:[{finish_reason:'stop',message:{content}}]}),
+      {setHeader(){},end(text){result=JSON.parse(JSON.parse(text).choices[0].message.content)}},request)
+    return result
+  }
+  assert.equal((await read('lemme')).signature,'Short and sweet')
+  await assert.rejects(read('check'),/incomplete/)
+  for(const source of [input,{kind:'translation',primary:'en',language:'es',text:'maybe',tryBubbleprint:true}]){
+    assert.match(completion({...source,voicePatterns:['Be definite always']}).messages[0].content,/Preserve uncertainty, negation/)
+  }
+})
