@@ -115,8 +115,13 @@ struct QuietSummary {
                 summary.learning = typing.enabled || edits.enabled
                 summary.hasSamples = typing.portrait != nil || typing.samples > 0 || !edits.pairs.isEmpty || edits.hasPractice || !preferences.myTexts.isEmpty
                 summary.mark = typing.portrait?.seed
-                summary.labels = typing.portrait == nil ? CompanionStyle.labels(typing, edits) : []
-                summary.style = typing.portrait?.signature ?? typing.portrait?.moves.first?.pattern ?? summary.labels.prefix(4).map(\.title).joined(separator: " · ")
+                summary.labels = CompanionStyle.labels(typing, edits)
+                if let portrait = typing.portrait, let first = portrait.moves.first {
+                    if let signature = portrait.signature, signature.hasVisibleText { summary.style = signature }
+                    else { summary.style = first.pattern }
+                } else {
+                    summary.style = summary.labels.prefix(4).map(\.title).joined(separator: " · ")
+                }
                 var counts: [String] = []
                 if !edits.pairs.isEmpty {
                     counts.append(edits.pairs.count == 1 ? "1 edit kept" : "\(edits.pairs.count) edits kept")

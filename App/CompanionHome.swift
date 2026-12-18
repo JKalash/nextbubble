@@ -71,7 +71,7 @@ extension View {
 
 struct QuietHome<Capture: View, Balance: View>: View {
     let checks: SetupDetection
-    let summary: QuietSummary
+    @Binding var summary: QuietSummary
     let sessionEnded: Bool
     @ViewBuilder let capture: Capture
     @ViewBuilder let balance: Balance
@@ -82,10 +82,8 @@ struct QuietHome<Capture: View, Balance: View>: View {
     @Environment(StyleUpdates.self) private var updates
     @State private var offline = false
     @State private var monitor: NWPathMonitor?
-    @State private var confirmAI = false
     @State private var error: String?
     @State private var appliedOwner: Vault.CaptureContext?
-    @Environment(\.scenePhase) private var portraitPhase
 
     private var fix: (String, String, CompanionRoute?)? {
         if checks.pendingDeletion { return ("Account deletion unconfirmed", "Review", .account) }
@@ -101,7 +99,8 @@ struct QuietHome<Capture: View, Balance: View>: View {
         #else
         if !checks.live { return ("Connect live help.", "AI connection", .connection) }
         #endif
-        if (!checks.live || checks.automatic != true) && (appliedOwner == nil || appliedOwner != checks.owner) {
+        // Tap-only assistance is a valid choice, not a setup problem.
+        if !checks.live && (appliedOwner == nil || appliedOwner != checks.owner) {
             return ("AI help is off.", "Turn it on", nil)
         }
         return nil
@@ -132,7 +131,16 @@ struct QuietHome<Capture: View, Balance: View>: View {
                     #if NEXTBUBBLE_REVENUECAT
                     balance
                     #endif
-                    style.firstArrival(0.15)
+                    VStack(spacing: 0) {
+                        style.firstArrival(0.15)
+                        #if NEXTBUBBLE_HOSTED
+                        PortraitRefresh(owner: checks.owner) {
+                            let latest = QuietSummary.read(checks)
+                            summary = latest
+                            updates.refresh(latest.labels, for: checks.owner, acknowledge: !latest.learning)
+                        }
+                        #endif
+                    }
                     let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) :
                         AnyLayout(HStackLayout(alignment: .top, spacing: 12))
                     layout {
@@ -160,9 +168,6 @@ struct QuietHome<Capture: View, Balance: View>: View {
         }
         .foregroundStyle(Quiet.ink).background(Quiet.paper.ignoresSafeArea())
         .buttonStyle(.plain).toolbar(.hidden, for: .navigationBar)
-        #if NEXTBUBBLE_HOSTED
-        .task(id: portraitPhase) { if portraitPhase == .active { try? await PortraitLearning.refresh() } }
-        #endif
         .onAppear {
             let watch = NWPathMonitor()
             watch.pathUpdateHandler = { path in
@@ -178,18 +183,6 @@ struct QuietHome<Capture: View, Balance: View>: View {
             monitor?.cancel()
             monitor = nil
         }
-        .sheet(isPresented: $confirmAI) {
-            LiveHelpPrompt(accept: {
-                confirmAI = false
-                guard let owner = checks.owner else { error = String(localized: "Unlock your iPhone and try again."); return }
-                do {
-                    try LiveHelpChoice.save(true, for: owner)
-                    appliedOwner = owner
-                    error = nil
-                } catch { self.error = error.localizedDescription }
-            }, decline: { confirmAI = false })
-            .presentationDetents([.medium, .large])
-        }
     }
 
     @ViewBuilder private var status: some View {
@@ -200,10 +193,24 @@ struct QuietHome<Capture: View, Balance: View>: View {
                 if let route {
                     NavigationLink(value: route) { Text(LocalizedStringKey(action)).companionCapsule() }
                 } else {
+                    if checks.added && checks.access {
+                        Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI.")
+                            .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                    }
                     Button {
                         if !checks.added || !checks.access {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                        } else { confirmAI = true }
+                        } else {
+                            guard let owner = checks.owner else {
+                                error = String(localized: "Unlock your iPhone and try again.")
+                                return
+                            }
+                            do {
+                                try LiveHelpChoice.save(true, for: owner)
+                                appliedOwner = owner
+                                error = nil
+                            } catch { self.error = error.localizedDescription }
+                        }
                     } label: { Text(LocalizedStringKey(action)).companionCapsule() }
                 }
             }.padding(20).background(Quiet.amber, in: RoundedRectangle(cornerRadius: 24)).padding(.top, 22)
@@ -227,8 +234,11 @@ struct QuietHome<Capture: View, Balance: View>: View {
                                 .padding(.horizontal, 8).padding(.vertical, 1).background(Quiet.mint, in: Capsule())
                         }
                     }
-                    Text(summary.style.isEmpty ? String(localized: "Still getting to know you") : summary.style)
-                        .font(Tour.meaning(26)).foregroundStyle(Quiet.teal)
+                    if summary.style.hasVisibleText {
+                        Text(verbatim: summary.style).font(Tour.meaning(26)).foregroundStyle(Quiet.teal)
+                    } else {
+                        Text("Talk to Maya for a first impression.").font(Quiet.text).foregroundStyle(Quiet.muted)
+                    }
                     if !summary.learning { Text("Learning is off").font(Quiet.sans(13)).foregroundStyle(Quiet.muted) }
                 } else {
                     HStack {

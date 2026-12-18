@@ -840,6 +840,39 @@ struct VoiceChecks {
               memory.hints(language: .en, mixed: false).isEmpty, "Forgetting practice clears votes and invalidates queued writes")
     }
 
+    static func checkPracticeStudy() throws {
+        var portrait = VoicePortrait()
+        portrait.collect("unsubmitted sentence")
+        portrait.collect("edited sentence", correctionFrom: "before sentence", receipt: UUID())
+        portrait.collect("practice correction", correctionFrom: "practice original", practice: true)
+        portrait.collect("with receipt", receipt: UUID(), practice: true)
+        let previous = try JSONDecoder().decode(VoicePortrait.self, from: JSONEncoder().encode(portrait))
+        check(previous.batch().count == 4 && previous.practiceStudy(language: "en") == nil,
+              "Old drafts and edits never qualify as practice even when enough have accumulated")
+        let replies = ["so what happened", "tell me more", "i can wait"]
+        for line in replies { portrait.collect(line, practice: true) }
+        let first = portrait.history!.first!.key!
+        portrait.moves = [.init(topic:"old", pattern:"Unsubmitted detail", locked:true, references:[first])]
+        for rebuild in [false, true] {
+            let copy = rebuild ? portrait.practiceSnapshot(rebuilding: true) : portrait
+            guard let (lines, input) = copy.practiceStudy(language: "en") else {
+                check(false, "Practice replies should produce a study")
+                continue
+            }
+            check(Set(lines) == Set(replies) && input["voiceStudy"] as? [String] == lines,
+                  "Only deliberate practice messages enter the review and rebuild")
+            check(input["corrections"] == nil && (input["existing"] as? [[String:Any]])?.isEmpty == true,
+                  "No corrections or patterns derived from unverified old evidence leave the phone")
+            let bytes = try JSONSerialization.data(withJSONObject: input)
+            let json = String(decoding: bytes, as: UTF8.self)
+            let excluded = previous.pending.map(\.text) + previous.pending.compactMap(\.before)
+            check(excluded.allSatisfy { !json.contains($0) },
+                  "Neither side of an edit appears anywhere in a practice request")
+        }
+        portrait.enabled = false
+        check(portrait.practiceStudy(language: "en") == nil, "Pausing excludes previously collected practice")
+    }
+
     static func checkBubbleprintDocument() throws {
         let start = Date(timeIntervalSince1970:1_750_000_000)
         var profile = VoicePortrait()
@@ -1022,6 +1055,7 @@ struct VoiceChecks {
 
     static func checkTypingStyle() throws {
         try checkPortrait()
+        try checkPracticeStudy()
         try checkBubbleprintDocument()
         var style = TypingStyle()
         check(!style.enabled && style.activeCues.isEmpty, "Typed style is opt-in")

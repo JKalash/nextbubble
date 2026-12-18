@@ -738,3 +738,36 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         }
     }
 }
+
+// Only deliberate practice can be used to refresh the profile. Older records
+// have no practice marker. Keep them local even during an explicit rebuild.
+extension VoicePortrait {
+    private static func isPractice(_ sample: Sample) -> Bool {
+        sample.practice == true && sample.before == nil && sample.receipt == nil
+    }
+
+    func practiceSnapshot(rebuilding: Bool = false) -> Self {
+        var copy = self
+        if rebuilding { copy.rebuild() }
+        copy.pending = copy.pending.filter(Self.isPractice)
+        return copy
+    }
+
+    /// Build the exact request from an eligible batch. Never accept arbitrary
+    /// lines here, even from a caller that already filtered its snapshot.
+    func practiceStudy(language: String) -> (lines: [String], input: [String:Any])? {
+        var copy = practiceSnapshot()
+        let lines = copy.batch()
+        guard !lines.isEmpty else { return nil }
+        let eligible = Set((history ?? []).filter(Self.isPractice).compactMap(\.key))
+        copy.moves.removeAll { move in
+            if move.custom == true { return false }
+            guard let references = move.references, !references.isEmpty else { return true }
+            return !references.allSatisfy(eligible.contains)
+        }
+        let input: [String:Any] = ["kind":"guidance","primary":language,"language":language,
+                                   "voiceStudy":lines,"existing":copy.studyContext(lines: lines),
+                                   "forgotten":Array(forgotten)]
+        return (lines, input)
+    }
+}

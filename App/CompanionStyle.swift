@@ -48,7 +48,6 @@ struct CompanionStyle: View {
     @Environment(PracticeCarry.self) private var carry
 
     #if NEXTBUBBLE_HOSTED
-    @State private var showConsent = false
     @State private var editing: VoicePortrait.Move?
     @State private var edit = ""
     @State private var showAll = false
@@ -243,18 +242,11 @@ struct CompanionStyle: View {
                 patternList
                 if learning || portrait.lexicon != nil { vocabulary }
             }
-            Toggle("Learn with OpenAI", isOn: Binding(get: { learning }, set: { enabled in
-                if enabled { showConsent = true }
-                else { updatePortrait { $0.enabled = false; $0.discardPending() } }
-            })).tint(Quiet.teal).font(Quiet.headline)
-                .disabled(owner == nil)
             if refreshing { ProgressView() }
-            else if learning && portrait.moves.isEmpty {
-                Text("Your first patterns appear after a few different drafts.").font(Quiet.caption).foregroundStyle(Quiet.muted)
-            }
+            if learning { PortraitRefresh(owner: owner, onFinish: reload) }
             if let count = portrait.history?.count, count > 0 {
                 DisclosureGroup {
-                    if learning && count >= 3 {
+                    if learning && !portrait.practiceSnapshot(rebuilding: true).batch().isEmpty {
                         Button("Rebuild from my writing") { rebuild = true }.frame(minHeight: 44)
                     }
                     Button("Clear evidence", role: .destructive) { clearWriting = true }
@@ -276,34 +268,18 @@ struct CompanionStyle: View {
                     }
                 }
             }
-            if learning && !portrait.pending.isEmpty {
+            let samples = portrait.practiceSnapshot().nextSamples()
+            if learning && !samples.isEmpty {
                 DisclosureGroup("Next sample") {
-                    ForEach(portrait.nextSamples(), id: \.text) { sample in
-                        VStack(alignment: .leading, spacing: 4) {
-                            if let before = sample.before {
-                                Text(verbatim: before).strikethrough().font(Quiet.caption).foregroundStyle(Quiet.muted)
-                            }
-                            Text(verbatim: sample.text).font(Quiet.text)
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+                    ForEach(samples, id: \.text) { sample in
+                        Text(verbatim: sample.text).font(Quiet.text)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
                     }
                     Button("Clear sample") {
                         updatePortrait { $0.discardPending() }
                     }.frame(minHeight: 44)
                 }.font(Quiet.caption)
             }
-        }
-        .alert("Learn with OpenAI", isPresented: $showConsent) {
-            if let owner, owner.hasLogin && owner.consent {
-                Button("Turn on") {
-                    do { try PortraitLearning.enable(owner); reload() }
-                    catch { message = error.localizedDescription }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if owner?.consent == true {
-                Text("Learn with OpenAI keeps your writing and edits on this iPhone. Up to 200 selected samples, including unsent drafts, can go to OpenAI daily to update your Bubbleprint.")
-            } else { Text("Open NextBubble to sign in and allow live replies.") }
         }
         .sheet(isPresented: $tryPrint) {
             if let owner { PrintTry(owner: owner) }
@@ -409,7 +385,7 @@ struct CompanionStyle: View {
                                 Toggle("This is my own backup", isOn: $ownBackup).tint(Quiet.teal).font(Quiet.headline)
                             }
                             if ownBackup && verified {
-                                Text("Restoring replaces your patterns and clears pending drafts. OpenAI learning stays off until you enable it.")
+                                Text("Restoring replaces your patterns and clears pending drafts.")
                                     .font(Quiet.text).foregroundStyle(Quiet.muted)
                                 Button { restorePrint() } label: { Text("Restore").companionCapsule() }
                             }
@@ -437,6 +413,7 @@ struct CompanionStyle: View {
             let previous = typing.portrait
             let current = try TypingStyle.update(owner: owner) { style in
                 guard style.portrait == previous else { return }
+                restored.enabled = style.enabled && owner.consent
                 style.portrait = restored
             }
             guard current.portrait?.revision == restored.revision else {
@@ -475,7 +452,7 @@ struct CompanionStyle: View {
     }
 
     static func labels(_ typing: TypingStyle, _ edits: EditMemory) -> [WritingCue] {
-        guard typing.portrait == nil else { return [] }
+        guard typing.portrait?.moves.isEmpty != false else { return [] }
         let combined = Set(typing.cues + edits.practice.cues)
         var labels = [WritingCue.lowercase, .sentenceCase, .periods, .noPeriod, .brief, .shorthand,
                       .emphatic, .emoji, .noEmoji, .arabizi].filter { combined.contains($0) }
@@ -493,7 +470,7 @@ struct CompanionStyle: View {
     var body: some View {
         CompanionInner {
             Text("My Bubbleprint").companionTitle()
-            if count > 0 && typing.portrait == nil {
+            if count > 0 && typing.portrait?.moves.isEmpty != false {
                 Text(count == 1 ? String(localized: "From 1 message") : String(localized: "From \(count) messages")).font(Quiet.text)
                     .foregroundStyle(Quiet.muted).padding(.top, -6)
             }
@@ -539,8 +516,14 @@ struct CompanionStyle: View {
             Toggle(isOn: Binding(get: { typing.enabled || memory.enabled }, set: setLearning)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Learn from my activity").font(Quiet.headline)
+                    #if NEXTBUBBLE_HOSTED
+                    Text("Practice replies and patterns can go to OpenAI. Typing counts and saved edits stay on this iPhone.")
+                        .font(Quiet.sans(13, relativeTo: .caption)).foregroundStyle(Quiet.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    #else
                     Text("Local counts and saved edits.")
                         .font(Quiet.sans(13)).foregroundStyle(Quiet.muted)
+                    #endif
                 }
             }
             .accessibilityIdentifier("style.learning").disabled(owner == nil).tint(Quiet.teal).padding(.horizontal, 18).padding(.vertical, 14)
@@ -581,12 +564,8 @@ struct CompanionStyle: View {
             recovery = ""
             editing = nil
         }
-        .task(id: phase) {
-            guard phase == .active else { editing = nil; edit = ""; return }
-            refreshing = true
-            defer { refreshing = false; reload() }
-            do { try await PortraitLearning.refresh() }
-            catch is CancellationError {} catch { message = error.localizedDescription }
+        .onChange(of: phase) { _, value in
+            if value != .active { editing = nil; edit = "" }
         }
         #endif
         .onDisappear {
@@ -625,6 +604,15 @@ struct CompanionStyle: View {
         undo = nil
         do {
             try ActivityLearning.set(on, for: owner)
+            #if NEXTBUBBLE_HOSTED
+            if on && owner.hasLogin && owner.consent {
+                do { try PortraitLearning.enable(owner) }
+                catch {
+                    try ActivityLearning.set(false, for: owner)
+                    throw error
+                }
+            }
+            #endif
             if !on { carry.clear() }
             message = nil
         } catch { message = error.localizedDescription }
@@ -1019,40 +1007,83 @@ struct CompanionUndo: View {
     }
 }
 #if NEXTBUBBLE_HOSTED
+/// Both surfaces re-read the current profile when a review completes. A
+/// failed request leaves the previous result visible and can be retried.
+struct PortraitRefresh: View {
+    let owner: Vault.CaptureContext?
+    let onFinish: () -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var failure = false
+    @State private var retry = 0
+    @State private var attempted = 0
+
+    private struct Key: Equatable {
+        let owner: Vault.CaptureContext?
+        let phase: ScenePhase
+        let retry: Int
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if failure {
+                Text("Couldn’t update your Bubbleprint.").font(Quiet.caption).foregroundStyle(Quiet.muted)
+                Button("Try again") { retry += 1 }
+                    .font(Quiet.action).foregroundStyle(Quiet.deep).frame(minHeight: 44)
+                    .accessibilityIdentifier("bubbleprint.retry")
+            }
+        }
+        .task(id: Key(owner: owner, phase: phase, retry: retry)) {
+            failure = false
+            guard phase == .active, let owner, owner.hasLogin else { return }
+            let manual = attempted != retry
+            attempted = retry
+            do { try await PortraitLearning.refresh(for: owner, retry: manual) }
+            catch is CancellationError { return }
+            catch { if !Task.isCancelled { failure = true } }
+            guard !Task.isCancelled, owner == (try? Vault.captureContext()) else { return }
+            onFinish()
+        }
+    }
+}
+
 @MainActor enum PortraitLearning {
     private static var running = false
-    private static var retryAfter = Date.distantPast
+    private static var cooldown: (grant: UUID, revision: UUID, until: Date)?
 
     static func enable(_ owner: Vault.CaptureContext, practice: [String] = []) throws {
         guard owner.hasLogin && owner.consent else { throw TranslateIssue(LiveService.signIn) }
         try TypingStyle.update(owner: owner) { style in
-            style.setEnabled(true)
+            if !style.enabled { style.setEnabled(true) }
             var portrait = style.portrait ?? VoicePortrait()
             portrait.enabled = true
             portrait.revision = UUID()
-            for line in practice { portrait.collect(line) }
+            for line in practice { portrait.collect(line, practice: true) }
             style.portrait = portrait
         }
     }
 
-    static func refresh(rebuilding: Bool = false) async throws {
-        guard !running, !Task.isCancelled, let owner = try? Vault.captureContext(), owner.hasLogin else { return }
+    static func refresh(for expected: Vault.CaptureContext? = nil, rebuilding: Bool = false,
+                        retry: Bool = false) async throws {
+        guard let owner = try? Vault.captureContext(), owner.hasLogin,
+              expected == nil || owner == expected else { return }
         try? await BubbleprintLinks.retryRevocation(owner)
-        guard !running, Date() >= retryAfter, !Task.isCancelled, owner.consent,
-              let style = try? owner.withCurrent({ try TypingStyle.load() }),
-              let grant = style.permission, let original = style.portrait else { return }
-        var snapshot = original
-        if rebuilding { snapshot.rebuild() }
-        let lines = snapshot.batch()
-        guard !lines.isEmpty else { return }
+        // Navigation can briefly overlap the Home and detail tasks.
+        while running { try await Task.sleep(for: .milliseconds(100)) }
+        try Task.checkCancellation()
+        guard owner.consent else { return }
+        let style = try owner.withCurrent { try TypingStyle.load() }
+        guard let grant = style.permission, let original = style.portrait, original.enabled else { return }
+        let snapshot = original.practiceSnapshot(rebuilding: rebuilding)
+        guard !snapshot.pending.isEmpty else { return }
+        let settings = try owner.withCurrent { try Vault.load() }
+        guard let (lines, input) = snapshot.practiceStudy(language: settings.primary.rawValue) else { return }
+        if !retry, !rebuilding, let cooldown, cooldown.grant == grant,
+           cooldown.revision == original.revision, cooldown.until > Date() {
+            throw TranslateIssue("Couldn’t update your Bubbleprint.")
+        }
         running = true
         defer { running = false }
-        let client = AIClient(settings: try owner.withCurrent { try Vault.load() })
-        let language = client.settings.primary.rawValue
-        let input: AIClient.Object = ["kind":"guidance","primary":language,"language":language,
-                                      "voiceStudy":lines,"existing":snapshot.studyContext(lines: lines),
-                                      "corrections":snapshot.corrections(for: lines),
-                                      "forgotten":Array(snapshot.forgotten)]
+        let client = AIClient(settings: settings)
         let proof = try await client.renewedAccess()
         let request = try owner.withCurrent {
             let current = try TypingStyle.load()
@@ -1061,7 +1092,7 @@ struct CompanionUndo: View {
             return try client.approvedRequest(input, proof: proof)
         }
         try Task.checkCancellation()
-        retryAfter = Date().addingTimeInterval(600)
+        cooldown = (grant, original.revision, Date().addingTimeInterval(600))
         let (data, response) = try await client.session.data(for: request)
         try LiveService.check(response, data, request: request)
         try Task.checkCancellation()
@@ -1084,7 +1115,7 @@ struct CompanionUndo: View {
             result.merge(report, lines: lines)
             if !rebuilding || result.moves.contains(where: { !$0.protected }) { latest.portrait = result }
         }
-        retryAfter = .distantPast
+        cooldown = nil
     }
 }
 #endif

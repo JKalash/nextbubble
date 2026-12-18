@@ -229,7 +229,7 @@ struct HomeView: View {
     #endif
 
     private var home: some View {
-        QuietHome(checks: checks, summary: summary, sessionEnded: sessionEnded) {
+        QuietHome(checks: checks, summary: $summary, sessionEnded: sessionEnded) {
             pendingShortcut
         } balance: {
             #if NEXTBUBBLE_HOSTED
