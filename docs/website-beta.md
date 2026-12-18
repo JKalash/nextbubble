@@ -38,7 +38,7 @@ The archive uses an exact committed source snapshot, so other contributors' unco
 - Use `python3 scripts/deploy.py site` on main. Add `--pending` to hide the public link on the site.
 - Hosted build 295 from d9cacb9 uploaded through Xcode on 17 December 2026. Build 297 followed for external review. The [privacy and help page](https://nextbubble.app/privacy) is live.
 - Render serves https://nextbubble-api.onrender.com using Neon PostgreSQL. The service is active. Health, readiness, challenge issuance and rejection of an empty login passed. Both models separately returned success to synthetic requests. These checks do not establish end-to-end Apple login or keyboard functionality.
-- The Render service and Neon project are on free plans. No paid resources have been created.
+- The external beta API runs on one always-on Render instance (0.5 CPU, 512 MB, $7/month as of 18 December 2026). Purchase QA stays on free compute. The hourly GitHub availability check runs `python3 scripts/ship.py probe-beta` and does not send chat content or call OpenAI.
 - Public beta deployment preparation is in `Deployment/public-beta.md`.
 
 References: [Apple external testing](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/), [Cloudflare direct upload](https://developers.cloudflare.com/pages/get-started/direct-upload/).

@@ -236,11 +236,27 @@ class Shipping(unittest.TestCase):
         service = dict(id=sid,name=app,branch=branch,rootDir=root,autoDeploy="no",
                        suspended="not_suspended",repo="https://github.com/"+ship.REPO,
                        serviceDetails=dict(url="https://"+app+".onrender.com", healthCheckPath=health,
-                                           region="frankfurt",plan="free"))
+                                           region="frankfurt",plan="free",numInstances=1))
+        with patch.object(deploy,"read",return_value=json.dumps([dict(service=service)])):
+            self.assertEqual(deploy.target("qa")[0],sid)
         for changes in [dict(autoDeploy="yes"),dict(branch="other"),dict(name="nextbubble-api")]:
             with patch.object(deploy,"read",return_value=json.dumps([dict(service=dict(service,**changes))])):
                 with self.assertRaises(SystemExit):
                     deploy.target("qa")
+
+    def test_beta_requires_one_always_on_instance(self):
+        sid, app, branch, root, health = deploy.TARGETS["beta"]
+        for plan, count in [("0.5c-512mb",1), ("free",1), ("0.5c-512mb",2)]:
+            service = dict(id=sid,name=app,branch=branch,rootDir=root,autoDeploy="no",
+                           suspended="not_suspended",repo="https://github.com/"+ship.REPO,
+                           serviceDetails=dict(url="https://"+app+".onrender.com", healthCheckPath=health,
+                                               region="frankfurt",plan=plan,numInstances=count))
+            with patch.object(deploy,"read",return_value=json.dumps([dict(service=service)])):
+                if plan == "free" or count != 1:
+                    with self.assertRaises(SystemExit):
+                        deploy.target("beta")
+                else:
+                    self.assertEqual(deploy.target("beta")[0],sid)
 
     def test_deploy_pins_both_revisions_and_checks_health_before_success(self):
         current = dict(id="old",status="live",commit=dict(id=OLD))

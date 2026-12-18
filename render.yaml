@@ -4,7 +4,7 @@ services:
     branch: main
     runtime: docker
     dockerCommand: node render.mjs
-    plan: free
+    plan: 0.5c-512mb
     region: frankfurt
     dockerfilePath: ./Service/Dockerfile
     dockerContext: ./Service
