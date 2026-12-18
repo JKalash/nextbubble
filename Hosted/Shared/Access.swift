@@ -334,6 +334,10 @@ extension AIClient {
                 throw TranslateIssue("Your examples changed. Choose the messages again.", retryable: false)
             }
         }
+        if let patterns = data["voicePatterns"] as? [String],
+           try TypingStyle.load().activePatterns != patterns {
+            throw TranslateIssue("Your examples changed. Choose the messages again.", retryable: false)
+        }
         if let approvedChat, data["history"] != nil || (data["personal"] as? [String])?.isEmpty == false {
             guard try SavedChatStore.keychain.load(id: approvedChat.id) == approvedChat else {
                 throw TranslateIssue("Saved chat changed. Choose it again.", retryable: false)
@@ -345,6 +349,11 @@ extension AIClient {
     func addStyle(to input: inout Object, language: ChatLanguage? = nil, mixed: Bool = false) {
         let cues = language.map { writingHints($0, mixed: mixed) } ?? typingCues
         if !cues.isEmpty { input["styleHints"] = cues.map(\.rawValue) }
+        if useTypingStyle, let approvedSession, approvedSession == LiveSession.approvedToken,
+           let style = try? TypingStyle.load(), style.portrait?.enabled == true {
+            input.removeValue(forKey: "styleHints")
+            if !style.activePatterns.isEmpty { input["voicePatterns"] = style.activePatterns }
+        }
     }
 
     func hostedInput(kind: String, language: ChatLanguage, includeVoice: Bool = true, mixed: Bool = false) -> Object {

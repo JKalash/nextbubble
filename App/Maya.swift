@@ -315,23 +315,6 @@ struct MayaChat: View {
         return messages.indices.compactMap { excluded.contains($0) || DraftStyle.practice(messages[$0]) == nil ? nil : messages[$0] }
     }
 
-    // Describe just this exercise. Permanent cues still use the stricter
-    // DraftStyle thresholds shared with the keyboard.
-    private var labels: [String] {
-        let lines = safeAnswers
-        guard !lines.isEmpty else { return [] }
-        var result: [String] = []
-        if lines.filter({ $0.first?.isLowercase == true }).count >= 2 { result.append(String(localized: "lowercase")) }
-        else if lines.filter({ $0.first?.isUppercase == true }).count >= 2 { result.append(String(localized: "Capitals")) }
-        result.append(lines.contains { $0.hasSuffix(".") } ? String(localized: "full stops") : String(localized: "no full stops"))
-        let words = lines.reduce(0) { $0 + $1.split(whereSeparator: \.isWhitespace).count }
-        result.append(words <= 7 * lines.count ? String(localized: "short") : String(localized: "full sentences"))
-        if let emoji = lines.joined().first(where: { VoiceBank.hasEmoji(String($0)) }) {
-            result.append(String(emoji))
-        }
-        return result
-    }
-
     private var decline: some View {
         Button { decide(false) } label: {
             Text("No thanks").frame(maxWidth: .infinity, minHeight: 54)
@@ -363,16 +346,12 @@ struct MayaChat: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !labels.isEmpty {
+            if let answer = safeAnswers.last {
                 Text("Here’s you so far").font(Tour.heading(13)).foregroundStyle(Quiet.muted)
-                MayaChips {
-                    ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
-                        Text(verbatim: label).font(Tour.meaning(22)).foregroundStyle(Quiet.deep)
-                            .padding(.horizontal, 14).padding(.vertical, 6)
-                            .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 20))
-                            .modifier(MayaEntrance(delay: 0.4 + Double(index) * 0.25))
-                    }
-                }
+                Text(verbatim: answer).font(Tour.meaning(22)).foregroundStyle(Quiet.deep)
+                    .lineLimit(3).padding(14)
+                    .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 20))
+                    .modifier(MayaEntrance(delay: 0.4))
             }
             Text("Keep learning how you text?").font(Tour.heading(20)).tracking(-0.2)
                 .modifier(MayaEntrance(delay: 1.3))
@@ -392,6 +371,13 @@ struct MayaChat: View {
             carry.samples = samples
             carry.sample = history.last.flatMap { EditMemory.safe($0.text) ? $0.text : nil }
             #if NEXTBUBBLE_HOSTED
+            carry.authored = safeAnswers.filter(EditMemory.safe)
+            if owner.hasLogin && owner.consent {
+                try TypingStyle.update(owner: owner) { style in
+                    guard style.portrait?.enabled == true else { return }
+                    for answer in carry.authored { style.portrait?.collect(answer) }
+                }
+            }
             carry.guest = !owner.hasLogin && !samples.isEmpty
             #endif
             finish()
@@ -412,34 +398,5 @@ private struct MayaDots: View {
             .background(Quiet.bubble, in: Capsule())
             .accessibilityElement(children: .ignore).accessibilityLabel("Maya is typing")
             .onAppear { active = true }
-    }
-}
-private struct MayaChips: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        arrange(proposal.width ?? 340, subviews, nil)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        _ = arrange(bounds.width, subviews, bounds.origin)
-    }
-
-    private func arrange(_ width: CGFloat, _ views: Subviews, _ origin: CGPoint?) -> CGSize {
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var height: CGFloat = 0
-        for view in views {
-            let size = view.sizeThatFits(.init(width: width, height: nil))
-            if x > 0 && x + size.width > width {
-                y += height + 8
-                x = 0
-                height = 0
-            }
-            if let origin {
-                view.place(at: CGPoint(x: origin.x + x, y: origin.y + y), proposal: .init(size))
-            }
-            height = max(height, size.height)
-            x += size.width + 8
-        }
-        return CGSize(width: width, height: y + height)
     }
 }

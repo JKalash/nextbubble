@@ -445,13 +445,16 @@ test('writing analysis checks quotes against authored samples and rejects mixed 
   const body=completion(request)
   assert.equal(body.store,false)
   assert.equal(body.model,'gpt-6.1-terra')
-  assert.deepEqual(JSON.parse(body.messages[1].content),request.voiceStudy)
+  assert.deepEqual(JSON.parse(body.messages[1].content).lines,request.voiceStudy)
   for(const change of [{kind:'reply'},{voiceStudy:['hi','hi','hi']},{history:input.history},{voicePatterns:['oops']}]){
     assert.throws(()=>completion({...request,...change}),/invalid_input/)
   }
+  const existing=[{topic:'wait_then_ask',pattern:'You pause before asking.',locked:true}]
+  assert.deepEqual(JSON.parse(completion({...request,existing}).messages[1].content).existing,existing)
+  assert.throws(()=>completion({...request,existing:[{...existing[0],locked:'no'}]}),/invalid_input/)
   const read=async evidence=>{
     let result
-    const content=JSON.stringify({moves:[{topic:'humor',evidence,pattern:'You soften a pause with laughter.'}],plain:'Wait',styled:'wait haha'})
+    const content=JSON.stringify({moves:[{topic:'pause_then_laugh',evidence,pattern:'You soften a pause with laughter.'}],plain:'Wait',styled:'wait haha'})
     await forward(Response.json({choices:[{finish_reason:'stop',message:{content}}]}),
       {setHeader(){},end(text){result=JSON.parse(JSON.parse(text).choices[0].message.content)}},request)
     return result

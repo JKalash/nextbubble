@@ -840,7 +840,47 @@ struct VoiceChecks {
               memory.hints(language: .en, mixed: false).isEmpty, "Forgetting practice clears votes and invalidates queued writes")
     }
 
+    static func checkPortrait() throws {
+        let now = Date()
+        var style = TypingStyle()
+        style.setEnabled(true)
+        check(style.portrait == nil && style.activePatterns.isEmpty, "Local counters never start cloud sampling")
+        var profile = VoicePortrait()
+        for text in ["waittt really", "ok haha", "lemme check", "ok haha", "code is 123123", "https://example.org"] {
+            profile.collect(text, now: now)
+        }
+        let lines = profile.batch(now: now)
+        check(lines.count == 3 && !lines.contains(where: { $0.contains("123") }), "Distinct, filtered samples")
+        check(profile.batch(now: now.addingTimeInterval(604801)).isEmpty, "Stale samples cannot be sent")
+        let observation = VoicePortrait.Move(topic: "elongation", pattern: "You stretch surprised reactions.", evidence: "waittt")
+        let invented = VoicePortrait.Move(topic: "humor", pattern: "Unsupported", evidence: "never written")
+        let report = VoicePortrait.Report(moves: [observation, invented], plain: "Really?", styled: "reallyyy?")
+        profile.merge(report, lines: lines, now: now)
+        check(profile.moves == [observation] && profile.pending.isEmpty, "Only grounded patterns survive")
+        var mature = profile
+        for i in 1..<VoicePortrait.limit { mature.change(UUID().uuidString, to: "Custom " + String(i)) }
+        mature.collect("waittt seriously", now: now)
+        check(mature.pending.count == 1, "Full profiles keep gathering evidence for refinements")
+        var refined = observation
+        refined.pattern = "You stretch the pause before a surprised question."
+        mature.merge(.init(moves: [refined], plain: "Wow", styled: "wow"), lines: ["waittt seriously"])
+        check(mature.moves.count == 20 && mature.moves.first == refined, "New evidence can refine an existing topic at capacity")
+        profile.change("elongation", to: "Only with close friends")
+        profile.merge(report, lines: lines)
+        check(profile.moves.first?.pattern == "Only with close friends", "User edits win")
+        profile.change("elongation", to: nil)
+        profile.merge(report, lines: lines)
+        check(profile.moves.isEmpty, "Forgotten topics cannot reappear")
+        for i in 0..<24 { profile.change(UUID().uuidString, to: "Preference " + String(i)) }
+        profile.collect("private fictional draft")
+        style.portrait = profile
+        check(style.activePatterns.count == 20 && !style.activePatterns.contains("private fictional draft"), "Cap and separate evidence")
+        style.setEnabled(false)
+        check(style.activePatterns.isEmpty && style.portrait?.pending.isEmpty == true, "Pause clears pending samples")
+    }
+
     static func checkTypingStyle() throws {
+        try checkPortrait()
         var style = TypingStyle()
         check(!style.enabled && style.activeCues.isEmpty, "Typed style is opt-in")
         for text in ["okay marigold pls", "can u wait??"] {

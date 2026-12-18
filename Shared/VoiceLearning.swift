@@ -259,7 +259,93 @@ struct PracticeFeedback: Sendable {
     }
 }
 
+/// Separate consent from local counters. Only eligible, authored drafts after
+/// that grant can enter a batch. No received messages or saved chats.
+struct VoicePortrait: Codable, Equatable, Sendable {
+    struct Move: Codable, Equatable, Identifiable, Sendable {
+        let topic: String
+        var pattern: String
+        var evidence: String?
+        var custom: Bool?
+        var id: String { topic }
+    }
+    struct Report: Decodable, Sendable {
+        let moves: [Move]
+        let plain, styled: String
+    }
+    struct Sample: Codable, Equatable, Sendable {
+        let text: String
+        let date: Date
+    }
+    var enabled = true
+    var moves: [Move] = []
+    var forgotten: Set<String> = []
+    var pending: [Sample] = []
+    var lastRun: Date?
+    var plain: String?
+    var styled: String?
+    var revision = UUID()
+    static let limit = 20
+
+    mutating func collect(_ text: String, now: Date = Date()) {
+        guard enabled, moves.count < Self.limit || moves.contains(where: { $0.custom != true }), EditMemory.safe(text), text.split(whereSeparator: \.isWhitespace).count >= 2 else { return }
+        pending.removeAll { $0.text == text || now.timeIntervalSince($0.date) > 86400 * 7 }
+        pending.append(Sample(text: text, date: now))
+        pending = Array(pending.suffix(12))
+    }
+
+    func batch(now: Date = Date()) -> [String] {
+        let lines = pending.filter { (0...604800).contains(now.timeIntervalSince($0.date)) && EditMemory.safe($0.text) }.map(\.text)
+        guard enabled, lines.count >= (lastRun == nil ? 3 : 8),
+              now.timeIntervalSince(lastRun ?? .distantPast) >= 86400,
+              ClipboardFilter.privateExampleIndices(lines).isEmpty,
+              !ClipboardFilter.containsPrivateValue(lines.joined(separator: "\n")) else { return [] }
+        return lines
+    }
+
+    mutating func merge(_ report: Report, lines: [String], now: Date = Date()) {
+        guard enabled else { return }
+        pending.removeAll { lines.contains($0.text) }
+        lastRun = now
+        var accepted = false
+        for move in report.moves {
+            guard !forgotten.contains(move.topic), move.custom == nil,
+                  let evidence = move.evidence, lines.contains(where: { $0.contains(evidence) }),
+                  !moves.contains(where: { $0.pattern == move.pattern }),
+                  move.pattern.utf16.count <= 240, move.pattern.hasVisibleText else { continue }
+            if let i = moves.firstIndex(where: { $0.topic == move.topic }) {
+                if moves[i].custom != true { moves[i] = move; accepted = true }
+            } else if moves.count < Self.limit { moves.append(move); accepted = true }
+        }
+        if accepted && report.plain != report.styled {
+            plain = report.plain
+            styled = report.styled
+        }
+        revision = UUID()
+    }
+
+    mutating func change(_ topic: String, to text: String?) {
+        if let text {
+            let item = Move(topic: topic, pattern: text, custom: true)
+            if let index = moves.firstIndex(where: { $0.topic == topic }) { moves[index] = item }
+            else if moves.count < Self.limit { moves.append(item) }
+        } else {
+            if UUID(uuidString: topic) == nil { forgotten.insert(topic) }
+            moves.removeAll { $0.topic == topic }
+        }
+        plain = nil
+        styled = nil
+        revision = UUID()
+    }
+}
+
 struct TypingStyle: Codable, Equatable, Sendable {
+    var portrait: VoicePortrait?
+    var activePatterns: [String] {
+        guard enabled, let portrait, portrait.enabled else { return [] }
+        return portrait.moves.map(\.pattern)
+    }
+
     // Invalidates pending work when paused, reset or re-enabled.
     private(set) var permission: UUID?
     private(set) var samples = 0
@@ -359,7 +445,14 @@ struct TypingStyle: Codable, Equatable, Sendable {
         return result
     }
 
-    mutating func setEnabled(_ enabled: Bool) { permission = enabled ? UUID() : nil }
+    mutating func setEnabled(_ enabled: Bool) {
+        permission = enabled ? UUID() : nil
+        if !enabled {
+            portrait?.enabled = false
+            portrait?.pending = []
+            portrait?.revision = UUID()
+        }
+    }
     var activeCues: [WritingCue] { enabled ? cues : [] }
 
     private static let service = "NextBubble Typing Style"

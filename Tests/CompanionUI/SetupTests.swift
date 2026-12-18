@@ -310,7 +310,8 @@ final class SetupTests: FirstRunCase {
         XCTAssertFalse(app.buttons["paste.insert"].exists)
         type(" :) ", into: "paste.draft")
         tap("paste.send")
-        see("deja que mire mi turno primero 🙏 :) ")
+        let sent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "deja que mire mi turno primero", ":)")).firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 5))
         button("Next")
     }
 }

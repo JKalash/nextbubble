@@ -46,6 +46,128 @@ struct CompanionStyle: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(PracticeCarry.self) private var carry
 
+    #if NEXTBUBBLE_HOSTED
+    @State private var showConsent = false
+    @State private var editing: VoicePortrait.Move?
+    @State private var edit = ""
+    @State private var showAll = false
+    @State private var refreshing = false
+    private var portrait: VoicePortrait { typing.portrait ?? VoicePortrait() }
+    private var learning: Bool { typing.enabled && typing.portrait?.enabled == true }
+
+    private var portraitSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let plain = portrait.plain, let styled = portrait.styled, !portrait.moves.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Same thought, your way").font(Quiet.action)
+                    Text(verbatim: plain).font(Quiet.text).foregroundStyle(Quiet.muted)
+                    Text(verbatim: styled).font(Tour.meaning(21)).foregroundStyle(Quiet.deep)
+                }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 22))
+            }
+            ForEach(Array(portrait.moves.prefix(showAll ? VoicePortrait.limit : 4))) { item in
+                HStack(alignment: .top, spacing: 4) {
+                    Button {
+                        edit = item.pattern
+                        editing = item
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: item.pattern).font(Quiet.headline).multilineTextAlignment(.leading)
+                            if let quote = item.evidence {
+                                Text(verbatim: "“" + quote + "”").font(Tour.meaning(18)).foregroundStyle(Quiet.deep)
+                            }
+                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.leading, 16).padding(.vertical, 12).contentShape(Rectangle())
+                    }.accessibilityHint("Edit")
+                    Button { change(item.topic, to: nil) } label: {
+                        Image(systemName: "xmark").font(.footnote.weight(.medium)).frame(width: 44, height: 44)
+                    }.accessibilityLabel("Forget").accessibilityValue(Text(verbatim: item.pattern))
+                }.background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+            }
+            if portrait.moves.count > 4 {
+                Button(showAll ? String(localized: "Show less") : String(localized: "Show all")) { showAll.toggle() }
+                    .font(Quiet.action).foregroundStyle(Quiet.deep).frame(minHeight: 44)
+            }
+            if learning && portrait.moves.count < VoicePortrait.limit {
+                Button {
+                    edit = ""
+                    editing = .init(topic: UUID().uuidString, pattern: "")
+                } label: {
+                    Label("Add a preference", systemImage: "plus").font(Quiet.action).frame(minHeight: 44)
+                }.foregroundStyle(Quiet.deep)
+            }
+            Toggle("Learn with OpenAI", isOn: Binding(get: { learning }, set: { enabled in
+                if enabled { showConsent = true }
+                else { updatePortrait { $0.enabled = false; $0.pending = []; $0.revision = UUID() } }
+            })).tint(Quiet.teal).font(Quiet.headline)
+                .disabled(owner == nil)
+            if refreshing { ProgressView() }
+            else if learning && portrait.moves.isEmpty {
+                Text("Your first patterns appear after a few different drafts.").font(Quiet.caption).foregroundStyle(Quiet.muted)
+            }
+            if learning && !portrait.pending.isEmpty {
+                DisclosureGroup("Next sample") {
+                    ForEach(portrait.pending, id: \.text) { sample in
+                        Text(verbatim: sample.text).font(Quiet.text).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Button("Clear sample") {
+                        updatePortrait { $0.pending = []; $0.revision = UUID() }
+                    }.frame(minHeight: 44)
+                }.font(Quiet.caption)
+            }
+        }
+        .alert("Learn with OpenAI", isPresented: $showConsent) {
+            if let owner, owner.hasLogin && owner.consent {
+                Button("Turn on") {
+                    do { try PortraitLearning.enable(owner); reload() }
+                    catch { message = error.localizedDescription }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if owner?.consent == true {
+                Text("Sends up to 12 of your drafts, even unsent ones, to OpenAI at a time. Uses one daily guidance request per update. Your patterns guide replies, translations and polish.")
+            } else { Text("Open NextBubble to sign in and allow live replies.") }
+        }
+        .sheet(item: $editing) { item in
+            NavigationStack {
+                Form {
+                    TextField("How you text", text: $edit, axis: .vertical).lineLimit(2...5)
+                    Text("Used with OpenAI when writing for you.").font(Quiet.caption)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = nil } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            change(item.topic, to: edit.trimmingCharacters(in: .whitespacesAndNewlines))
+                            editing = nil
+                        }.disabled(!edit.hasVisibleText || edit.utf16.count > 240 ||
+                            edit.contains(where: \.isNewline) || ClipboardFilter.containsPrivateValue(edit) ||
+                            VoiceLearning.scrub(edit) != edit)
+                    }
+                }
+            }.presentationDetents([.medium, .large])
+        }
+    }
+
+    private func change(_ topic: String, to text: String?) {
+        updatePortrait { $0.change(topic, to: text) }
+    }
+
+    private func updatePortrait(_ change: (inout VoicePortrait) -> Void) {
+        guard let owner else { return }
+        undo = nil
+        do {
+            try TypingStyle.update(owner: owner) { current in
+                guard var currentPortrait = current.portrait else { return }
+                change(&currentPortrait)
+                current.portrait = currentPortrait
+            }
+        } catch { message = error.localizedDescription }
+        reload()
+    }
+    #endif
+
     private struct Undo {
         let id = UUID()
         let title: String
@@ -66,7 +188,7 @@ struct CompanionStyle: View {
         return labels
     }
 
-    private var labels: [WritingCue] { Self.labels(typing, memory) }
+    private var labels: [WritingCue] { typing.portrait == nil ? Self.labels(typing, memory) : [] }
     private var count: Int { typing.samples + memory.practice.samples + memory.pairs.count }
 
     var body: some View {
@@ -76,6 +198,9 @@ struct CompanionStyle: View {
                 Text(count == 1 ? String(localized: "From 1 message") : String(localized: "From \(count) messages")).font(Quiet.text)
                     .foregroundStyle(Quiet.muted).padding(.top, -6)
             }
+            #if NEXTBUBBLE_HOSTED
+            portraitSection
+            #endif
             VStack(spacing: 8) {
                 ForEach(labels, id: \.self) { cue in
                     VStack(alignment: .leading, spacing: 0) {
@@ -107,7 +232,7 @@ struct CompanionStyle: View {
                     }.padding(.horizontal, 18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
                 }
             }.padding(.top, 8)
-            if labels.isEmpty {
+            if labels.isEmpty && typing.portrait?.moves.isEmpty != false {
                 NavigationLink(value: CompanionRoute.teach) {
                     Text("Teach it how you text").companionCapsule(height: 54)
                 }
@@ -115,7 +240,7 @@ struct CompanionStyle: View {
             Toggle(isOn: Binding(get: { typing.enabled || memory.enabled }, set: setLearning)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Learn from my activity").font(Quiet.headline)
-                    Text("Your typing and your edits. Stays on this iPhone.")
+                    Text("Local counts and saved edits.")
                         .font(Quiet.sans(13)).foregroundStyle(Quiet.muted)
                 }
             }
@@ -123,7 +248,7 @@ struct CompanionStyle: View {
             .frame(minHeight: 64).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20)).padding(.top, 14)
             NavigationLink("Saved edits and examples", value: CompanionRoute.voice)
                 .font(Quiet.action).foregroundStyle(Quiet.deep).frame(minHeight: 44)
-            if count > 0 || hasExamples || memory.hasPracticePreference {
+            if count > 0 || hasExamples || memory.hasPracticePreference || typing.portrait != nil {
                 Button("Forget all of it") { forget(nil) }.font(Quiet.sans(14, .semibold)).foregroundStyle(Quiet.danger)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -138,6 +263,15 @@ struct CompanionStyle: View {
             undo = nil
         }
         .onAppear { reload() }
+        #if NEXTBUBBLE_HOSTED
+        .task(id: phase) {
+            guard phase == .active else { editing = nil; edit = ""; return }
+            refreshing = true
+            defer { refreshing = false; reload() }
+            do { try await PortraitLearning.refresh() }
+            catch is CancellationError {} catch { message = error.localizedDescription }
+        }
+        #endif
         .onDisappear {
             updates.refresh(labels, for: owner, acknowledge: true)
             undo = nil
@@ -256,3 +390,65 @@ struct CompanionUndo: View {
             .padding(16)
     }
 }
+#if NEXTBUBBLE_HOSTED
+@MainActor enum PortraitLearning {
+    private static var running = false
+    private static var retryAfter = Date.distantPast
+
+    static func enable(_ owner: Vault.CaptureContext, practice: [String] = []) throws {
+        guard owner.hasLogin && owner.consent else { throw TranslateIssue(LiveService.signIn) }
+        try TypingStyle.update(owner: owner) { style in
+            style.setEnabled(true)
+            var portrait = style.portrait ?? VoicePortrait()
+            portrait.enabled = true
+            portrait.revision = UUID()
+            for line in practice { portrait.collect(line) }
+            style.portrait = portrait
+        }
+    }
+
+    static func refresh() async throws {
+        guard !running, Date() >= retryAfter, !Task.isCancelled,
+              let owner = try? Vault.captureContext(), owner.hasLogin, owner.consent,
+              let style = try? owner.withCurrent({ try TypingStyle.load() }),
+              let grant = style.permission, let snapshot = style.portrait else { return }
+        let lines = snapshot.batch()
+        guard !lines.isEmpty else { return }
+        running = true
+        defer { running = false }
+        let client = AIClient(settings: try owner.withCurrent { try Vault.load() })
+        let language = client.settings.primary.rawValue
+        let input: AIClient.Object = ["kind":"guidance","primary":language,"language":language,
+                                      "voiceStudy":lines,"existing":snapshot.moves.map { ["topic":$0.topic,"pattern":$0.pattern,"locked":$0.custom == true] }]
+        let proof = try await client.renewedAccess()
+        let request = try owner.withCurrent {
+            let current = try TypingStyle.load()
+            guard current.permission == grant, current.portrait == snapshot,
+                  current.portrait?.batch() == lines else { throw CancellationError() }
+            return try client.approvedRequest(input, proof: proof)
+        }
+        try Task.checkCancellation()
+        retryAfter = Date().addingTimeInterval(600)
+        let (data, response) = try await client.session.data(for: request)
+        try LiveService.check(response, data, request: request)
+        try Task.checkCancellation()
+        try client.verifySession()
+        struct Result: Decodable {
+            struct Choice: Decodable {
+                struct Message: Decodable { let content: String }
+                let message: Message
+            }
+            let choices: [Choice]
+        }
+        guard let raw = try JSONDecoder().decode(Result.self, from: data).choices.first?.message.content else {
+            throw TranslateIssue("Couldn’t read the reply. Try again.")
+        }
+        let report = try JSONDecoder().decode(VoicePortrait.Report.self, from: Data(raw.utf8))
+        try TypingStyle.update(owner: owner, permission: grant) { latest in
+            guard latest.portrait?.revision == snapshot.revision else { return }
+            latest.portrait?.merge(report, lines: lines)
+        }
+        retryAfter = .distantPast
+    }
+}
+#endif

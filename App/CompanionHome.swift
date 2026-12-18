@@ -85,6 +85,7 @@ struct QuietHome<Capture: View, Balance: View>: View {
     @State private var confirmAI = false
     @State private var error: String?
     @State private var appliedOwner: Vault.CaptureContext?
+    @Environment(\.scenePhase) private var portraitPhase
 
     private var fix: (String, String, CompanionRoute?)? {
         if checks.pendingDeletion { return ("Account deletion unconfirmed", "Review", .account) }
@@ -159,6 +160,9 @@ struct QuietHome<Capture: View, Balance: View>: View {
         }
         .foregroundStyle(Quiet.ink).background(Quiet.paper.ignoresSafeArea())
         .buttonStyle(.plain).toolbar(.hidden, for: .navigationBar)
+        #if NEXTBUBBLE_HOSTED
+        .task(id: portraitPhase) { if portraitPhase == .active { try? await PortraitLearning.refresh() } }
+        #endif
         .onAppear {
             let watch = NWPathMonitor()
             watch.pathUpdateHandler = { path in

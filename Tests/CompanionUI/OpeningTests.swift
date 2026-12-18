@@ -50,8 +50,7 @@ final class OpeningTests: FirstRunCase {
             }
         }
         see("Keep learning how you text?")
-        see("Capitals")
-        see("full stops")
+        see("Here’s you so far")
         XCTAssertFalse(app.textFields["maya.message"].exists)
         tap("maya.decline")
         see("Add the keyboard.")

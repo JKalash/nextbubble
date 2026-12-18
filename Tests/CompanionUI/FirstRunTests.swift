@@ -73,7 +73,7 @@ import XCTest
             if i == 1 { shot("Chat", settle: 1.7) }
         }
         see("Keep learning how you text?")
-        see("lowercase")
+        see("Here’s you so far")
         shot("Learning")
     }
 

@@ -3,6 +3,7 @@ import SwiftUI
 // This walkthrough alone may cross the sign-in boundary. Never load a
 // guest archive into an account or carry over a signed-in user's practice.
 @MainActor @Observable final class PracticeCarry {
+    var authored: [String] = []
     var sample: String?
     var samples: [DraftStyle] = []
     var edits: [EditMemory.Pair] = []
@@ -44,6 +45,7 @@ import SwiftUI
         owner = nil
         sample = nil
         samples = []
+        authored = []
         edits = []
         feedback = nil
         offered = false

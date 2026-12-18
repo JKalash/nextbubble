@@ -56,10 +56,17 @@ struct FirstSignIn: View {
         .alert("Keep this practice?", isPresented: Binding(
             get: { transfer != nil }, set: { if !$0 { transfer = nil } }
         ), presenting: transfer) { owner in
+            if owner.consent {
+                Button("Learn with OpenAI") { copyPractice(owner, deeper: true) }
+            }
             Button("Keep learning") { copyPractice(owner) }
             Button("Leave separate", role: .cancel, action: leave)
         } message: { _ in
-            Text("Copy only this chat’s patterns to your signed-in profile and learn from typing and edits on this iPhone.")
+            if transfer?.consent == true {
+                Text("Keep learning stays local. Learn with OpenAI also sends samples of your practice and future drafts, even unsent ones, to learn your phrasing. Patterns guide future writing. Turn it off in How you text.")
+            } else {
+                Text("Copy only this chat’s patterns to your signed-in profile and learn from typing and edits on this iPhone.")
+            }
         }
         #endif
     }
@@ -161,10 +168,11 @@ struct FirstSignIn: View {
         }
     }
 
-    private func copyPractice(_ owner: Vault.CaptureContext) {
+    private func copyPractice(_ owner: Vault.CaptureContext, deeper: Bool = false) {
         guard carry.guest, carry.owner == owner, owner.hasLogin else { leave(); return }
         do {
             try ActivityLearning.set(true, for: owner, samples: carry.samples)
+            if deeper { try PortraitLearning.enable(owner, practice: carry.authored) }
             leave()
         } catch { issue = String(localized: "Couldn’t copy this practice. Your profiles stayed separate.") }
     }

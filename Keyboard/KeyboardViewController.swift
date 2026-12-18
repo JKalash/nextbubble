@@ -667,6 +667,9 @@ final class KeyboardState: ObservableObject {
             _ = try? TypingStyle.update(owner: scope, permission: grant) {
                 if let baseline { $0.recordEdit(from: baseline.before, to: sample) }
                 else { $0.record(sample) }
+                #if NEXTBUBBLE_HOSTED
+                if scope.hasLogin && scope.consent { $0.portrait?.collect(field.source) }
+                #endif
             }
         }
     }

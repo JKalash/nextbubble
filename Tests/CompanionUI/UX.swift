@@ -371,7 +371,7 @@ import XCTest
             }
         }
         XCTAssertTrue(app.staticTexts["Keep learning how you text?"].waitForExistence(timeout: 7))
-        if !filtered { XCTAssertTrue(app.staticTexts["lowercase"].exists) }
+        if !filtered { XCTAssertTrue(app.staticTexts["Here’s you so far"].exists) }
         shot("VoicePractice")
         button(learn ? "maya.learn" : "maya.decline")
         XCTAssertTrue(app.staticTexts["Add the keyboard."].waitForExistence(timeout: 5))
