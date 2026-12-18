@@ -112,3 +112,16 @@ CREATE TABLE IF NOT EXISTS practice_keys (
   expires timestamptz NOT NULL DEFAULT (now()+interval '30 days')
 );
 CREATE INDEX IF NOT EXISTS practice_key_expiry ON practice_keys(expires);
+
+-- Opaque AES-GCM envelopes only. The client keeps the decryption key in the
+-- fragment of a share URL. Cascade on the current account incarnation.
+CREATE TABLE IF NOT EXISTS bubbleprint_links (
+  id text PRIMARY KEY CHECK (id ~ '^[A-Za-z0-9_-]{22}$'),
+  owner uuid NOT NULL REFERENCES accounts(incarnation) ON DELETE CASCADE,
+  ciphertext bytea NOT NULL CHECK (octet_length(ciphertext) BETWEEN 29 AND 262144),
+  created timestamptz NOT NULL DEFAULT statement_timestamp(),
+  expires timestamptz NOT NULL CHECK (isfinite(created) AND expires > created
+    AND expires <= created + interval '720 hours')
+);
+CREATE INDEX IF NOT EXISTS bubbleprint_owner ON bubbleprint_links(owner);
+CREATE INDEX IF NOT EXISTS bubbleprint_expiry ON bubbleprint_links(expires);

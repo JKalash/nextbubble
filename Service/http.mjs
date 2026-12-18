@@ -5,13 +5,14 @@ import { challengeKey, practiceEnvelope } from './practice-proof.mjs'
 import { completion, Failure, forward, requireInput } from './ai.mjs'
 import { timingBounds } from './config.mjs'
 
-async function read(req) {
+const reviewLimit = 2 * 1024 * 1024
+async function read(req,limit=160000) {
   requireInput(req.headers['content-type']?.split(';')[0] === 'application/json')
   let size = 0
   const chunks = []
   for await (const chunk of req) {
     size += chunk.length
-    if (size > 160000) throw new Failure(413,'too_large')
+    if (size > limit) throw new Failure(413,'too_large')
     chunks.push(chunk)
   }
   let body
@@ -20,7 +21,18 @@ async function read(req) {
     body = JSON.parse(text)
   } catch { throw new Failure(400,'invalid_json') }
   requireInput(body && typeof body === 'object' && !Array.isArray(body))
+  if (limit===reviewLimit && size>160000 && !(body.kind==='guidance' && Array.isArray(body.voiceStudy))) throw new Failure(413,'too_large')
   return body
+}
+
+function sealedExport(body) {
+  requireInput(Object.keys(body).every(key=>key==='ciphertext'||key==='days'))
+  const {ciphertext,days=7}=body
+  requireInput(Number.isInteger(days)&&days>=1&&days<=30&&typeof ciphertext==='string'&&
+    /^[A-Za-z0-9_-]+$/.test(ciphertext))
+  const bytes=Buffer.from(ciphertext,'base64url')
+  requireInput(bytes.length>=29&&bytes.length<=262144&&bytes.toString('base64url')===ciphertext)
+  return {bytes,days}
 }
 
 function json(res, value, status=200) {
@@ -81,6 +93,9 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
   const notificationLimit = minuteLimit(300)
   const accountLimit = minuteLimit(90)
   const purchaseLimit = minuteLimit(8)
+  const createLimit = minuteLimit(6)
+  const downloadLimit = minuteLimit(300)
+  const linkLimit = minuteLimit(60)
   const refreshing = new Map()
   const retryAfter = new Map()
   const billingTasks = new Set()
@@ -230,6 +245,14 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       if (productID) await recheckPurchase(await db.account(token,identity.refreshIdentity),true)
       return json(res,{token, account:await status(token)})
     }
+    const linkID = /^\/v1\/bubbleprints\/([A-Za-z0-9_-]{22})$/.exec(req.url)?.[1]
+    if (linkID && req.method==='GET') {
+      res.setHeader('access-control-allow-origin','https://nextbubble.app')
+      res.setHeader('x-content-type-options','nosniff')
+      downloadLimit(source(req,privateALB))
+      linkLimit(linkID)
+      return json(res,{ciphertext:await db.fetchLink(linkID)})
+    }
     const token = /^Bearer ([a-zA-Z0-9_-]{43})$/.exec(req.headers.authorization)?.[1]
     if (!token) throw new Failure(401,'sign_in')
     if (path === 'POST /v1/logout') {
@@ -243,8 +266,20 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       if (!complete) count('apple_revocation_deferred')
       return
     }
+    // Revocation remains available if an Apple verification is overdue.
+    // The store rechecks the unexpired session under an account lock.
+    if (req.method==='DELETE' && (req.url==='/v1/bubbleprints'||linkID)) {
+      await db.revokeLinks(token,linkID)
+      return json(res,{ok:true})
+    }
     const user = await db.account(token,identity.refreshIdentity)
     accountLimit(user.id)
+    if (path==='GET /v1/bubbleprints') return json(res,{links:await db.listLinks(token)})
+    if (path==='POST /v1/bubbleprints') {
+      createLimit(user.id)
+      const {bytes,days}=sealedExport(await read(req,352000))
+      return json(res,await db.createLink(token,bytes,days))
+    }
     if (path === 'POST /v1/subscription') {
       if (!productID) throw new Failure(403,'store_closed')
       purchaseLimit(user.id)
@@ -283,7 +318,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     if (path !== 'POST /v1/assist') throw new Failure(404,'unknown_route')
     const request = req.headers['idempotency-key']
     requireInput(typeof request === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(request))
-    const input = await read(req)
+    const input = await read(req,reviewLimit)
     const body = completion(input)
     const cancel = new AbortController()
     res.on('close',()=>cancel.abort())

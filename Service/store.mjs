@@ -183,6 +183,20 @@ export function store(pool, master, limits) {
       paid,remaining,held,cap,burst:counts.burst,expires:user.expires,
       reset:new Date((Math.floor(now/86400000)+1)*86400000)}
   }
+  // Existing deployments without the optional table continue serving chat.
+  // Never publish a link if runtime cannot also remove it.
+  let linksEnabled = false
+  function requireLinks() {
+    if (!linksEnabled) throw new Failure(503,'links_unavailable')
+  }
+  async function ownLinks(token,fn) {
+    requireLinks()
+    return transaction(pool,async db=>{
+      const {id,incarnation} = await account(db,token,true)
+      await lockSession(db,token,id)
+      return fn(db,incarnation)
+    })
+  }
   return {
     // A changed key would split one Apple user into two accounts, make the
     // old grant unreadable and still allow old session digests to match.
@@ -222,6 +236,38 @@ export function store(pool, master, limits) {
         ON CONFLICT DO NOTHING`,[expected])
       const {rows:[row]} = await pool.query('SELECT tag FROM service_binding WHERE singleton')
       if (!row?.tag.equals(expected)) throw new Error('Database binding mismatch')
+      const {rows:[links]} = await pool.query(`SELECT
+        has_table_privilege(to_regclass('bubbleprint_links'),'SELECT') AND
+        has_table_privilege(to_regclass('bubbleprint_links'),'INSERT') AND
+        has_table_privilege(to_regclass('bubbleprint_links'),'DELETE') AS enabled`)
+      linksEnabled = links.enabled === true
+    },
+    async createLink(token,ciphertext,days) {
+      return ownLinks(token,async(db,owner)=>{
+        // This account lock serializes creates, revokes and deletion across replicas.
+        const {rowCount} = await db.query('SELECT FROM bubbleprint_links WHERE owner=$1 AND expires>now() LIMIT 10',[owner])
+        if (rowCount>=10) throw new Failure(429,'link_limit')
+        const {rows:[link]} = await db.query(`INSERT INTO bubbleprint_links(id,owner,ciphertext,expires)
+          VALUES ($1,$2,$3,statement_timestamp()+$4::int*interval '24 hours') RETURNING id,expires`,
+          [randomBytes(16).toString('base64url'),owner,ciphertext,days])
+        return link
+      })
+    },
+    async listLinks(token) {
+      return ownLinks(token,async(db,owner)=>(await db.query(
+        'SELECT id,expires FROM bubbleprint_links WHERE owner=$1 AND expires>clock_timestamp() ORDER BY created DESC',[owner])).rows)
+    },
+    async revokeLinks(token,id) {
+      return ownLinks(token,async(db,owner)=>{
+        await db.query('DELETE FROM bubbleprint_links WHERE owner=$1 AND ($2::text IS NULL OR id=$2)',[owner,id??null])
+      })
+    },
+    async fetchLink(id) {
+      requireLinks()
+      const {rows:[link]} = await pool.query(
+        'SELECT ciphertext FROM bubbleprint_links WHERE id=$1 AND expires>clock_timestamp()',[id])
+      if (!link) throw new Failure(404,'link_unavailable')
+      return link.ciphertext.toString('base64url')
     },
     async practiceChallenge(keyId) {
       const challenge=secret()
@@ -463,6 +509,7 @@ export function store(pool, master, limits) {
     },
     async clean() {
       if (billing) await billing.clean()
+      if (linksEnabled) await pool.query('DELETE FROM bubbleprint_links WHERE expires<=now()')
       // Retention applies even if the operator switches sponsorship off.
       await pool.query(`DELETE FROM practice_challenges WHERE expires<=now();
         DELETE FROM practice_keys WHERE expires<=now();

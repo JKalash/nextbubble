@@ -13,9 +13,11 @@ BEGIN
     RAISE EXCEPTION 'Isolate the recovered database and disable runtime login first';
   END IF;
 END $$;
-LOCK TABLE accounts, pilot_access, sessions, challenges, usage, daily_budget, pending_revocations, login_windows, practice_challenges, practice_keys, practice_budget IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE accounts, bubbleprint_links, pilot_access, sessions, challenges, usage, daily_budget, pending_revocations, login_windows, practice_challenges, practice_keys, practice_budget IN ACCESS EXCLUSIVE MODE;
 -- Fresh operator approval is required after recovery.
 DELETE FROM pilot_access;
+-- Do not restore access to expired or revoked encrypted documents.
+DELETE FROM bubbleprint_links;
 DELETE FROM sessions;
 DELETE FROM challenges;
 DELETE FROM login_windows;
