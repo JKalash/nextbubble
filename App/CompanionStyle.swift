@@ -69,6 +69,8 @@ struct CompanionStyle: View {
     @State private var editSignature = false
     @State private var clearWriting = false
     @State private var rebuild = false
+    @State private var avoiding = false
+    @State private var avoidDraft = ""
 
     @ViewBuilder private var overview: some View {
         if let print = typing.portrait, !print.moves.isEmpty {
@@ -181,10 +183,66 @@ struct CompanionStyle: View {
         }
     }
 
+    private func vocabularyRows(_ words: [VoicePortrait.Word], negative: Bool) -> some View {
+        ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: word.label).font(Quiet.text)
+                    if let use = word.use, use.hasVisibleText {
+                        Text(verbatim: use).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                    }
+                    if !word.languageCodes.isEmpty {
+                        let languages = word.languageCodes.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }
+                        Text(verbatim: languages.joined(separator: ", ")).font(Quiet.caption).foregroundStyle(Quiet.clay)
+                    }
+                }
+                Spacer()
+                Button {
+                    updatePortrait { $0.removeWord(word, negative: negative) }
+                } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                }.accessibilityLabel("Forget").accessibilityValue(Text(verbatim: word.label))
+            }
+        }
+    }
+
+    private var vocabulary: some View {
+        let lex = portrait.lexicon ?? VoicePortrait.Lexicon()
+        return DisclosureGroup("Words and phrases") {
+            VStack(alignment: .leading, spacing: 8) {
+                vocabularyRows(lex.substitutions + lex.phrases + lex.emoji, negative: false)
+                if !lex.avoid.isEmpty {
+                    Text("Words to avoid").font(Quiet.headline)
+                    vocabularyRows(lex.avoid, negative: true)
+                }
+                if learning {
+                    Button { avoidDraft = ""; avoiding = true } label: {
+                        Label("Add a word to avoid", systemImage: "plus").frame(minHeight: 44)
+                    }
+                }
+            }
+        }.font(Quiet.action).tint(Quiet.deep)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
+            .alert("Add a word to avoid", isPresented: $avoiding) {
+                TextField("Word or phrase", text: $avoidDraft)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Save") {
+                    let entry = avoidDraft
+                    updatePortrait { $0.avoidWord(entry) }
+                    avoidDraft = ""
+                }.disabled(!VoicePortrait.canAvoid(avoidDraft.trimmingCharacters(in: .whitespacesAndNewlines)))
+                Button("Cancel", role: .cancel) { avoidDraft = "" }
+            }
+    }
+
     private var portraitSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             overview
-            if showAll || portrait.moves.isEmpty { patternList }
+            if showAll || portrait.moves.isEmpty {
+                patternList
+                if learning || portrait.lexicon != nil { vocabulary }
+            }
             Toggle("Learn with OpenAI", isOn: Binding(get: { learning }, set: { enabled in
                 if enabled { showConsent = true }
                 else { updatePortrait { $0.enabled = false; $0.discardPending() } }
@@ -510,6 +568,8 @@ struct CompanionStyle: View {
         .onAppear { reload() }
         #if NEXTBUBBLE_HOSTED
         .onChange(of: owner) {
+            avoiding = false
+            avoidDraft = ""
             editSignature = false
             previewPrint = false
             tryPrint = false

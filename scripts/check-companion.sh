@@ -127,8 +127,9 @@ if [[ "${CRITICAL_UI:-}" == 1 ]]; then
 fi
 if [[ "${COPY_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests/testCopyMeaningShownBeforeInsert -only-testing:CompanionUITests/LanguageTests/testSpanishFirstRunReadsEnglishAndInsertsOnlyEnglish -only-testing:CompanionUITests/FirstRunTests/testOnePathFromFirstReplyToHome; fi
 if [[ "${VOICE_COPY_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests/testCopyMeaningShownBeforeInsert -only-testing:CompanionUITests/FirstRunTests/testSkipAndDiscoverOnDaySeven -only-testing:CompanionUITests/OpeningTests/testOfflinePracticeShowsOwnPatternsBeforeSavingAnything; fi
+if [[ "${BUBBLEPRINT_WORDS_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintPersonalVocabulary; fi
 if [[ "${BUBBLEPRINT_QR_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintQRAndLockSurviveRestart; fi
-if [[ "${BUBBLEPRINT_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintQRAndLockSurviveRestart -only-testing:CompanionUITests/OpeningTests/testSponsoredMayaReceivesOnlyThisThreadInSpeakerOrder -only-testing:CompanionUITests/OpeningTests/testOfflinePracticeShowsOwnPatternsBeforeSavingAnything; fi
+if [[ "${BUBBLEPRINT_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintPersonalVocabulary -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintQRAndLockSurviveRestart -only-testing:CompanionUITests/OpeningTests/testSponsoredMayaReceivesOnlyThisThreadInSpeakerOrder -only-testing:CompanionUITests/OpeningTests/testOfflinePracticeShowsOwnPatternsBeforeSavingAnything; fi
 xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=$device" \
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
     "$@" test > "$out/ui.log" 2>&1 || result=$?

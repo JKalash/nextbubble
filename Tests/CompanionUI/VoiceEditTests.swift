@@ -42,6 +42,48 @@ import XCTest
         XCTAssertFalse(app.buttons["Create link"].exists)
     }
 
+    func testBubbleprintPersonalVocabulary() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "qr-roundtrip-" + UUID().uuidString.lowercased() + ".invalid"
+        app.launchArguments = ["-firstRun.v2.done","YES","-onboardingSetupActive","NO"]
+        func openWords() {
+            app.launch()
+            let entry = app.buttons.matching(NSPredicate(format:"label CONTAINS 'My Bubbleprint'")).firstMatch
+            XCTAssertTrue(entry.waitForExistence(timeout:8))
+            entry.tap()
+            let explore = app.buttons.matching(NSPredicate(format:"label CONTAINS 'New in your Bubbleprint' OR label CONTAINS 'Explore my patterns'")).firstMatch
+            XCTAssertTrue(explore.waitForExistence(timeout:5))
+            explore.tap()
+            let words = app.buttons["Words and phrases"]
+            XCTAssertTrue(words.waitForExistence(timeout:4))
+            if !words.isHittable { app.swipeUp() }
+            words.tap()
+        }
+        app.launchEnvironment["SEED_PRINT"] = "1"
+        openWords()
+        let add = app.buttons["Add a word to avoid"]
+        XCTAssertTrue(add.waitForExistence(timeout:4))
+        if !add.isHittable { app.swipeUp() }
+        add.tap()
+        let dialog = app.alerts.firstMatch
+        XCTAssertTrue(dialog.waitForExistence(timeout:4))
+        let input = dialog.textFields.firstMatch
+        input.tap()
+        input.typeText("lol")
+        dialog.buttons["Save"].tap()
+        let word = app.staticTexts["lol"]
+        XCTAssertTrue(word.waitForExistence(timeout:4))
+        app.terminate()
+        app.launchEnvironment["SEED_PRINT"] = nil
+        openWords()
+        XCTAssertTrue(word.waitForExistence(timeout:4))
+        let remove = app.buttons.matching(NSPredicate(format:"label == 'Forget' AND value == 'lol'")).firstMatch
+        if !remove.isHittable { app.swipeUp() }
+        remove.tap()
+        XCTAssertTrue(word.waitForNonExistence(timeout:4))
+    }
+
     func testForgetShortcutWithRepeatedEvidence() {
         continueAfterFailure = false
         let app = XCUIApplication()
