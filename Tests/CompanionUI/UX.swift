@@ -361,14 +361,12 @@ import XCTest
         button("maya.start")
         let field = app.descendants(matching: .any)["maya.message"].firstMatch
         let replies = filtered ? ["meet at 6", "maybe 7", "8 for sure"] : ["7abibi wait pls", "where r u hala2", "omw now"]
-        for (index, line) in replies.enumerated() {
+        for line in replies {
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap()
             field.typeText(line)
             button("maya.send")
-            if index == 0, app.alerts.buttons["Stay offline"].waitForExistence(timeout: 1) {
-                button("Stay offline")
-            }
+            XCTAssertFalse(app.alerts.firstMatch.exists)
         }
         XCTAssertTrue(app.staticTexts["Keep learning how you text?"].waitForExistence(timeout: 7))
         if !filtered { XCTAssertTrue(app.staticTexts["Here’s you so far"].exists) }

@@ -100,14 +100,13 @@ struct MayaChat: View {
     @State private var history: [Rehearsal.Line] = []
     @State private var lesson = PracticeDialogue.lesson(Preferences().primary)
     @State private var draft = ""
+    @State private var localOnly = false
     @State private var typing = false
     @State private var review = false
     @State private var sketching = false
     @State private var sketch: PracticeBubbleprint?
     @State private var route = Rehearsal.Route.offline
     @State private var owner: Vault.CaptureContext?
-    @State private var ask = false
-    @State private var offerOffline = false
     @State private var failed = false
     @State private var requestedLearning = false
     @State private var session = UUID()
@@ -163,22 +162,6 @@ struct MayaChat: View {
             if !Task.isCancelled { reset() }
         }
         #endif
-        .alert("This reply can only be used offline.", isPresented: $offerOffline) {
-            Button("Edit reply", role: .cancel) { focus = true }
-            Button("Stay offline") { route = .offline; send() }
-        } message: {
-            Text("Offline. Maya’s lines are pre-written.")
-        }
-        .alert("Let Maya reply with AI?", isPresented: $ask) {
-            Button("Use AI") { send() }
-            Button("Stay offline") { route = .offline; send() }
-        } message: {
-            if route == .sponsored {
-                Text("OpenAI will reply and use your three messages to sketch your Bubbleprint. Use fictional details.")
-            } else {
-                Text("NextBubble sends this chat to OpenAI. Use fictional details. \(route.disclosure)")
-            }
-        }
         .alert("Couldn’t save your learning settings.", isPresented: $failed) {
             Button("Try again") { decide(requestedLearning) }
             Button("Cancel", role: .cancel) {}
@@ -231,8 +214,7 @@ struct MayaChat: View {
         requestedLearning = false
         history = []
         draft = ""
-        ask = false
-        offerOffline = false
+        localOnly = false
         typing = false
         review = false
         sketching = false
@@ -270,47 +252,80 @@ struct MayaChat: View {
     }
 
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                TextField("Reply like you would", text: $draft)
-                    .focused($focus).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .submitLabel(.send).onSubmit(prepareSend)
-                    .font(Quiet.sans(16)).padding(.horizontal, 16).frame(minHeight: 44)
-                    .background(Quiet.card, in: Capsule())
-                    .overlay(Capsule().strokeBorder(divider, lineWidth: 1))
-                    .accessibilityIdentifier("maya.message")
-                Button(action: prepareSend) {
+        let firstShare = online && answers.isEmpty && !localOnly
+        let label = localOnly ? String(localized: "Send offline") : String(localized: "Send to OpenAI")
+        return VStack(alignment: .leading, spacing: 6) {
+            let field = TextField("Reply like you would", text: $draft)
+                .focused($focus).textInputAutocapitalization(.never).autocorrectionDisabled()
+                .submitLabel(.send).onSubmit(send)
+                .onChange(of: draft) { localOnly = false }
+                .font(Quiet.sans(16)).padding(.horizontal, 16).frame(minHeight: 44)
+                .background(Quiet.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(divider, lineWidth: 1))
+                .accessibilityIdentifier("maya.message")
+            let action = Button(action: send) {
+                if firstShare || localOnly {
+                    Text(label).font(Quiet.sans(14, .semibold)).multilineTextAlignment(.center)
+                        .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 44)
+                        .foregroundStyle(onTeal).background(Quiet.teal, in: Capsule())
+                } else {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
                         .frame(width: 44, height: 44).foregroundStyle(onTeal)
-                        .background(Quiet.teal, in: Circle())
-                }.disabled(!canSend)
-                    .accessibilityLabel("Send").accessibilityIdentifier("maya.send")
-            }
+                        .background(Quiet.teal, in: Circle()).accessibilityLabel("Send")
+                }
+            }.disabled(!canSend).accessibilityIdentifier("maya.send")
+            let layout = size.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout { field; action.layoutPriority(1) }
             if tooLong {
                 Text("Shorten your reply to 400 characters.")
                     .font(Quiet.caption).foregroundStyle(Quiet.clay)
                     .padding(.leading, 6).accessibilityIdentifier("maya.lengthWarning")
+            } else if localOnly {
+                Text("This reply can only be used offline.")
+                    .font(Quiet.caption).foregroundStyle(Quiet.clay).padding(.leading, 6)
+                    .accessibilityIdentifier("maya.private")
+            } else if firstShare {
+                Text(shareNote).font(Quiet.sans(13, relativeTo: .caption)).foregroundStyle(Quiet.muted)
+                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 6)
+                    .accessibilityIdentifier("maya.disclosure")
+            } else if !online {
+                Text("Offline. Maya’s lines are pre-written.")
+                    .font(Quiet.sans(12, relativeTo: .caption)).foregroundStyle(Quiet.muted).padding(.leading, 6)
             }
-            Text(online ? String(localized: "Use fictional details here.") : String(localized: "Offline. Maya’s lines are pre-written."))
-                .font(Quiet.sans(11.5, relativeTo: .caption)).foregroundStyle(Quiet.muted)
-                .padding(.leading, 6)
         }.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 14)
             .overlay(alignment: .top) { divider.frame(height: 1) }
+    }
+
+    private var shareNote: String {
+        switch route {
+        case .sponsored:
+            return String(localized: "Maya uses this chat to reply and sketch your Bubbleprint. Use fictional details.")
+        case .account:
+            return String(localized: "Maya uses this chat to reply. Practice counts toward your daily replies.")
+        case .direct:
+            return String(localized: "Maya uses this chat to reply. Use fictional details.")
+        case .offline:
+            return ""
+        }
     }
 
     private var needsOffline: Bool {
         online && (DraftStyle.practice(text) == nil || !ClipboardFilter.privateExampleIndices(answers + [text]).isEmpty)
     }
 
-    private func prepareSend() {
-        guard canSend else { return }
-        if needsOffline { offerOffline = true; return }
-        if online && answers.isEmpty { ask = true } else { send() }
-    }
-
     private func send() {
         guard canSend else { return }
-        guard !needsOffline else { offerOffline = true; return }
+        // Check the whole thread again on both the button and keyboard return path.
+        // Never send a later turn containing a locally handled message.
+        if localOnly {
+            route = .offline
+            localOnly = false
+        } else if needsOffline {
+            localOnly = true
+            return
+        }
         history.append(.init(mine: true, text: text))
         draft = ""
         if answers.count >= 3 { focus = false }

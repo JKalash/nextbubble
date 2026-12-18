@@ -19,10 +19,10 @@ final class LanguageTests: FirstRunCase {
         shot("SpanishWelcome", settle: 1.6)
         tap("maya.start")
         see("Maya, vale no te enfades")
-        for (i, answer) in ["que ha pasado", "jaja en serio", "que venga"].enumerated() {
+        for answer in ["que ha pasado", "jaja en serio", "que venga"] {
             type(answer, into: "maya.message")
             tap("maya.send")
-            if i == 0, app.alerts.buttons["Sin conexión"].waitForExistence(timeout: 1) { tap("Sin conexión") }
+            XCTAssertFalse(app.alerts.firstMatch.exists)
         }
         see("¿Seguimos aprendiendo cómo escribes?")
         shot("SpanishLearning")

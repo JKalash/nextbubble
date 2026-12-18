@@ -41,13 +41,11 @@ final class OpeningTests: FirstRunCase {
     func testOfflinePracticeShowsOwnPatternsBeforeSavingAnything() {
         start()
         tap("maya.start")
-        for (index, line) in ["What happened.", "Oh no.", "Of course he can come."].enumerated() {
+        for line in ["What happened.", "Oh no.", "Of course he can come."] {
             type(line, into: "maya.message")
             XCTAssertFalse(app.buttons["maya.learn"].exists)
             tap("maya.send")
-            if index == 0, app.alerts.buttons["Stay offline"].waitForExistence(timeout: 1) {
-                tap("Stay offline")
-            }
+            XCTAssertFalse(app.alerts.firstMatch.exists)
         }
         see("Keep learning how you text?")
         see("Here’s you so far")
@@ -68,7 +66,7 @@ final class OpeningTests: FirstRunCase {
         let sentence = "please keep it a surprise"
         type(sentence, into: "maya.message")
         tap("maya.send")
-        if app.alerts.buttons["Stay offline"].waitForExistence(timeout: 1) { tap("Stay offline") }
+        XCTAssertFalse(app.alerts.firstMatch.exists)
         see("You, " + sentence)
         app.terminate()
         app.launch()
@@ -85,7 +83,7 @@ final class OpeningTests: FirstRunCase {
         for line in ["otp", "code: 1234", "123456"] {
             type(line, into: "maya.message")
             tap("maya.send")
-            if app.alerts.buttons["Stay offline"].waitForExistence(timeout: 0.8) { tap("Stay offline") }
+            XCTAssertFalse(app.alerts.firstMatch.exists)
         }
         see("Keep learning how you text?")
         XCTAssertFalse(app.staticTexts["Here’s you so far"].exists)
@@ -126,12 +124,11 @@ extension OpeningTests {
         let privateDraft = "code: 1234"
         type(privateDraft, into: "maya.message")
         tap("maya.send")
-        button("Edit reply")
-        XCTAssertFalse(app.alerts.buttons["Use AI"].exists)
-        tap("Edit reply")
+        see("maya.private")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(button("maya.send").label, "Send offline")
         XCTAssertEqual(app.textFields["maya.message"].value as? String, privateDraft)
         tap("maya.send")
-        tap("Stay offline")
         see("You, " + privateDraft)
         see("Maya, i kind of told sam about your birthday thing 🙈")
         XCTAssertFalse(app.alerts.firstMatch.exists)
@@ -142,11 +139,15 @@ extension OpeningTests {
         start()
         tap("maya.start")
         type("i cancelled it actually", into: "maya.message")
-        tap("maya.send")
-        button("Stay offline")
+        see("maya.disclosure")
+        XCTAssertEqual(button("maya.send").label, "Send to OpenAI")
         XCTAssertFalse(app.staticTexts["Maya, oh no, should i tell sam?"].exists)
-        tap("Use AI")
+        shot("MayaFirstSend")
+        tap("maya.send")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
         see("Maya, oh no, should i tell sam?")
+        XCTAssertFalse(app.staticTexts["maya.disclosure"].exists)
+        XCTAssertEqual(button("maya.send").label, "Send")
         type("yes please", into: "maya.message")
         tap("maya.send")
         see("Maya, will do. anything else?")
@@ -172,13 +173,12 @@ extension OpeningTests {
         see("Add the keyboard.")
     }
 
-    func testChoosingOfflineAvoidsSponsoredConversation() {
-        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+    func testOfflinePracticeShowsNoOnlinePrompt() {
         start()
         tap("maya.start")
         type("what happened", into: "maya.message")
         tap("maya.send")
-        tap("Stay offline")
+        XCTAssertFalse(app.staticTexts["maya.disclosure"].exists)
         see("Offline. Maya’s lines are pre-written.")
         see("Maya, i kind of told sam about your birthday thing 🙈")
         type("its a surprise", into: "maya.message")

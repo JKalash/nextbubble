@@ -70,7 +70,6 @@
 "Learn from my activity" = "Aus meinen Eingaben lernen";
 "Learning is off" = "Lernen ist aus";
 "Leave separate" = "Getrennt lassen";
-"Let Maya reply with AI?" = "Soll Maya mit KI antworten?";
 "Let it see what you copy." = "Zugriff auf Kopiertes erlauben.";
 "Let’s learn" = "Zeig uns, wie";
 "Let’s learn how you text." = "Zeig uns, wie du schreibst.";
@@ -80,7 +79,6 @@
 "Missing that setting? Try again" = "Option fehlt? Erneut versuchen";
 "New" = "Neu";
 "Next" = "Weiter";
-"NextBubble sends this chat to OpenAI. Use fictional details. %@" = "NextBubble sendet diesen Chat an OpenAI. Verwende erfundene Angaben. %@";
 "No thanks" = "Nein danke";
 "Nobody yet." = "Noch niemand.";
 "Not now" = "Jetzt nicht";
@@ -112,7 +110,6 @@
 "Sign in to keep your daily AI help." = "Melde dich für tägliche KI-Hilfe an.";
 "Sign in to keep your free daily AI help." = "Melde dich für tägliche kostenlose KI-Hilfe an.";
 "Start" = "Starten";
-"Stay offline" = "Offline bleiben";
 "Step %lld of 5" = "Schritt %lld von 5";
 "Still connecting. This can take a minute." = "Die Verbindung kann bis zu einer Minute dauern.";
 "Still getting to know you" = "Ich lerne deinen Stil kennen";
@@ -132,9 +129,7 @@
 "Type popcorn in Notes, copy it, then come back here." = "Schreibe popcorn in Notizen, kopiere es und komm zurück.";
 "Undo" = "Rückgängig";
 "Unlock your iPhone and try again." = "Entsperre dein iPhone und versuche es erneut.";
-"Use AI" = "KI nutzen";
 "Shorten your reply to 400 characters." = "Kürze deine Antwort auf 400 Zeichen.";
-"Use fictional details here." = "Verwende erfundene Angaben.";
 "Verified" = "Bestätigt";
 "Welcome back." = "Willkommen zurück.";
 "We’ll check Full Access when you open the keyboard." = "Beim Öffnen der Tastatur prüfen wir den vollen Zugriff.";
@@ -176,7 +171,6 @@
 "SUGGESTION" = "VORSCHLAG";
 "You wrote your own reply." = "Du hast selbst geantwortet.";
 "This reply can only be used offline." = "Diese Antwort kannst du nur offline verwenden.";
-"Edit reply" = "Antwort bearbeiten";
 "Hold the last message." = "Halte die letzte Nachricht gedrückt.";
 "Copy" = "Kopieren";
 "Pick a reply." = "Wähle eine Antwort.";
@@ -230,7 +224,6 @@
 "Restore" = "Wiederherstellen";
 "Couldn’t open this Bubbleprint." = "Dieses Bubbleprint lässt sich nicht öffnen.";
 "Review before copying. The clipboard will contain your style instructions for five minutes." = "Prüfe den Text vor dem Kopieren. Die Hinweise zu deinem Stil bleiben fünf Minuten in der Zwischenablage.";
-"OpenAI will reply and use your three messages to sketch your Bubbleprint. Use fictional details." = "OpenAI antwortet und erstellt aus deinen drei Nachrichten ein erstes Bubbleprint. Verwende erfundene Angaben.";
 "Creating your Bubbleprint…" = "Dein Bubbleprint entsteht…";
 "Meet your Bubbleprint." = "Das ist dein Bubbleprint.";
 "A first impression from three messages." = "Ein erster Eindruck aus drei Nachrichten.";
@@ -297,3 +290,9 @@
 "Words to avoid" = "Unerwünschte Wörter";
 "Add a word to avoid" = "Unerwünschtes Wort hinzufügen";
 "Word or phrase" = "Wort oder Ausdruck";
+"Send to OpenAI" = "An OpenAI senden";
+"Send offline" = "Offline senden";
+"Maya uses this chat to reply and sketch your Bubbleprint. Use fictional details." = "Maya nutzt diesen Chat für ihre Antworten und deinen ersten Bubbleprint. Erfinde die Details.";
+"Maya uses this chat to reply. Practice counts toward your daily replies." = "Maya nutzt diesen Chat für ihre Antworten. Die Übung zählt zu deinem Tageslimit für Antworten.";
+"Maya uses this chat to reply. Use fictional details." = "Maya nutzt diesen Chat für ihre Antworten. Erfinde die Details.";
+"Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI." = "Die Live-Hilfe sendet Entwürfe bei Schreibpausen, kopierten oder markierten Text und Text aus geteilten Screenshots automatisch an OpenAI.";

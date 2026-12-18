@@ -103,14 +103,14 @@ struct FirstLive: View {
                             .shadow(color: .black.opacity(0.08), radius: 15, y: -10)
                     }.firstArrival(1.9, rise: 60)
             } else {
-                composer
                 if needsPermission {
-                    ScrollView {
-                        LiveHelpPrompt(accept: {
-                            approvedOwner = accept()
-                        }, decline: next).frame(minHeight: 245)
-                    }.frame(maxHeight: 252).background(Quiet.keys.ignoresSafeArea(edges: .bottom))
-                } else if allowed {
+                    ViewThatFits(in: .vertical) {
+                        liveNotice.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { liveNotice }.frame(maxHeight: 178)
+                    }.background(Quiet.paper)
+                }
+                composer
+                if allowed {
                     strip
                 }
             }
@@ -142,7 +142,6 @@ struct FirstLive: View {
         .onChange(of: allowed) { _, isAllowed in
             if isAllowed { focused = true }
         }
-        .onChange(of: needsPermission) { _, ask in if ask { focused = false } }
         .task(id: activated) {
             if activated {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
@@ -150,6 +149,26 @@ struct FirstLive: View {
             }
         }
         .task(id: allowed && sent.isEmpty ? draft : "") { await suggest() }
+    }
+
+    // Keep the field and the selected keyboard in place. The draft stays local
+    // until the user grants live help for this owner, separately from practice.
+    private var liveNotice: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI.")
+                .font(Quiet.sans(13, relativeTo: .caption)).foregroundStyle(Quiet.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("live.disclosure")
+            HStack(spacing: 16) {
+                Button("Not now", action: next).font(Quiet.sans(14)).foregroundStyle(Quiet.muted)
+                    .frame(minHeight: 44)
+                Spacer(minLength: 0)
+                Button("Turn on") { approvedOwner = accept() }
+                    .font(Quiet.sans(15, .semibold)).padding(.horizontal, 22)
+                    .frame(minHeight: 44).foregroundStyle(Quiet.paper)
+                    .background(Quiet.ink, in: Capsule())
+            }.buttonStyle(.plain)
+        }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 6)
     }
 
     private var composer: some View {
@@ -165,7 +184,6 @@ struct FirstLive: View {
                 .background {
                     if !activated { RoundedRectangle(cornerRadius: 23).fill(Quiet.ring).padding(-3) }
                 }
-                .disabled(needsPermission)
             if allowed && draft.hasVisibleText {
                 Button { sent = draft; focused = false } label: {
                     Image(systemName: "arrow.up").font(.system(size: 20, weight: .semibold))

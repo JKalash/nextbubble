@@ -67,9 +67,7 @@ import XCTest
         for (i, reply) in ["uh oh what did you do", "maya why haha", "not weird he can come"].enumerated() {
             type(reply, into: "maya.message")
             tap("maya.send")
-            if i == 0, app.alerts.buttons["Stay offline"].waitForExistence(timeout: 1) {
-                tap("Stay offline")
-            }
+            XCTAssertFalse(app.alerts.firstMatch.exists)
             if i == 1 { shot("Chat", settle: 1.7) }
         }
         see("Keep learning how you text?")

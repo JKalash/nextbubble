@@ -1,6 +1,6 @@
 # OpenAI practice
 
-Live practice starts only when someone chooses **Start with OpenAI**. The personal development build uses its configured Keychain credential. The hosted app never contains an OpenAI key. A signed-in, consenting user can spend one reply per request when the app offers account practice. The app discloses that route before starting. The five guided lessons and writing both sides of a practice chat work offline without a model.
+Maya opens with a local line. Online practice shares the chat only on the first send, labelled **Send to OpenAI**. The separate practice studio uses **Start with OpenAI**. The personal development build uses its configured Keychain credential. The hosted app never contains an OpenAI key. A signed-in, consenting user can spend one reply per request when the app offers account practice. The app discloses that route before starting. The five guided lessons and writing both sides of a practice chat work offline without a model.
 
 The exercise lasts three outgoing messages. It can ask for a partner line, translation, polish, three ideas or a comparison. The regional provider receives the fictional scene, practice messages, requested draft and session style hints. It receives no attestation envelope, account identifier, automatic edit archive or saved conversations. No choice or final rewrite is needed to continue. Only an explicit save can keep practice learning. A preference can reinforce a pattern in the writer’s own examples. It cannot add AI wording to the profile. If the two versions have identical wording, show it once and offer an optional rewrite. There is no vote. With explicit opt-in, a distinct eligible rewrite can be saved as one local correction. The review sends no additional AI request.
 
@@ -16,7 +16,7 @@ Only the free global service for `com.jkalash.nextbubble` accepts `NB_BETA_PRACT
 
 Build with `python3 scripts/ship.py build beta <number> --sponsored-practice`. Check the signed archive, privacy notice and installation proof before inviting anyone. The same flag on `submit` is required for an upload and retries. Standard beta builds still default to offline introductions. Purchase QA uses its own path.
 
-Maya asks for consent to send practice text for AI replies and a first Bubbleprint. The final sketch uses only three filtered, distinct outgoing lines, one extra sponsored request. No stored history or profile accompanies it. If the result lacks a supported observation, the app keeps the offline recap. The keyboard only uses deeper patterns after an explicit opt-in. See [Bubbleprint](../docs/bubbleprint.md).
+The first send shows how OpenAI uses the chat for replies and a first Bubbleprint. The notice disappears after sending. A filtered draft stays in the field for editing or **Send offline**, which keeps the rest of that conversation local. The final sketch uses only three filtered, distinct outgoing lines, one extra sponsored request. No stored history or profile accompanies it. If the result lacks a supported observation, the app keeps the offline recap. The keyboard only uses deeper patterns after an explicit opt-in. See [Bubbleprint](../docs/bubbleprint.md).
 
 ### Private EU rehearsal
 

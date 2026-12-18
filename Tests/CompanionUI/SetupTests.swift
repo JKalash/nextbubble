@@ -234,7 +234,13 @@ final class SetupTests: FirstRunCase {
 
     func testAutomaticChoiceStillNeedsConsent() {
         live("switched")
-        see("Turn on AI help?")
+        see("live.disclosure")
+        let field = app.descendants(matching: .any)["live.field"].firstMatch
+        XCTAssertTrue(field.isEnabled)
+        field.typeText("maybe later")
+        XCTAssertEqual(field.value as? String, "maybe later")
+        shot("LiveInline")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
         let disclosure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'OpenAI' AND label CONTAINS 'selected text'")).firstMatch
         XCTAssertTrue(disclosure.waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["live.suggestion"].exists)

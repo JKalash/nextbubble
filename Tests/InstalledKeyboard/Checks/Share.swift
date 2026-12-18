@@ -131,7 +131,7 @@ import XCTest
             let send = companion.buttons["maya.send"]
             XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 8))
             send.tap()
-            if companion.alerts.buttons["Stay offline"].waitForExistence(timeout: 0.8) { tap("Stay offline") }
+            XCTAssertFalse(companion.alerts.firstMatch.exists)
         }
         tap("maya.decline")
         func visitSettings() {

@@ -70,7 +70,6 @@
 "Learn from my activity" = "Learn from my activity";
 "Learning is off" = "Learning is off";
 "Leave separate" = "Leave separate";
-"Let Maya reply with AI?" = "Let Maya reply with AI?";
 "Let it see what you copy." = "Let it see what you copy.";
 "Let’s learn" = "Let’s learn";
 "Let’s learn how you text." = "Let’s learn how you text.";
@@ -80,7 +79,6 @@
 "Missing that setting? Try again" = "Missing that setting? Try again";
 "New" = "New";
 "Next" = "Next";
-"NextBubble sends this chat to OpenAI. Use fictional details. %@" = "NextBubble sends this chat to OpenAI. Use fictional details. %@";
 "No thanks" = "No thanks";
 "Nobody yet." = "Nobody yet.";
 "Not now" = "Not now";
@@ -112,7 +110,6 @@
 "Sign in to keep your daily AI help." = "Sign in to keep your daily AI help.";
 "Sign in to keep your free daily AI help." = "Sign in to keep your free daily AI help.";
 "Start" = "Start";
-"Stay offline" = "Stay offline";
 "Step %lld of 5" = "Step %lld of 5";
 "Still connecting. This can take a minute." = "Still connecting. This can take a minute.";
 "Still getting to know you" = "Still getting to know you";
@@ -132,9 +129,7 @@
 "Type popcorn in Notes, copy it, then come back here." = "Type popcorn in Notes, copy it, then come back here.";
 "Undo" = "Undo";
 "Unlock your iPhone and try again." = "Unlock your iPhone and try again.";
-"Use AI" = "Use AI";
 "Shorten your reply to 400 characters." = "Shorten your reply to 400 characters.";
-"Use fictional details here." = "Use fictional details here.";
 "Verified" = "Verified";
 "Welcome back." = "Welcome back.";
 "We’ll check Full Access when you open the keyboard." = "We’ll check Full Access when you open the keyboard.";
@@ -176,7 +171,6 @@
 "SUGGESTION" = "SUGGESTION";
 "You wrote your own reply." = "You wrote your own reply.";
 "This reply can only be used offline." = "This reply can only be used offline.";
-"Edit reply" = "Edit reply";
 "Hold the last message." = "Hold the last message.";
 "Copy" = "Copy";
 "Pick a reply." = "Pick a reply.";
@@ -230,7 +224,6 @@
 "Restore" = "Restore";
 "Couldn’t open this Bubbleprint." = "Couldn’t open this Bubbleprint.";
 "Review before copying. The clipboard will contain your style instructions for five minutes." = "Review before copying. The clipboard will contain your style instructions for five minutes.";
-"OpenAI will reply and use your three messages to sketch your Bubbleprint. Use fictional details." = "OpenAI will reply and use your three messages to sketch your Bubbleprint. Use fictional details.";
 "Creating your Bubbleprint…" = "Creating your Bubbleprint…";
 "Meet your Bubbleprint." = "Meet your Bubbleprint.";
 "A first impression from three messages." = "A first impression from three messages.";
@@ -297,3 +290,9 @@
 "Words to avoid" = "Words to avoid";
 "Add a word to avoid" = "Add a word to avoid";
 "Word or phrase" = "Word or phrase";
+"Send to OpenAI" = "Send to OpenAI";
+"Send offline" = "Send offline";
+"Maya uses this chat to reply and sketch your Bubbleprint. Use fictional details." = "Maya uses this chat to reply and sketch your Bubbleprint. Use fictional details.";
+"Maya uses this chat to reply. Practice counts toward your daily replies." = "Maya uses this chat to reply. Practice counts toward your daily replies.";
+"Maya uses this chat to reply. Use fictional details." = "Maya uses this chat to reply. Use fictional details.";
+"Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI." = "Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI.";
