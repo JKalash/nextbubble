@@ -293,9 +293,16 @@ struct ScreenshotShareView: View {
                     context = owner
                     readiness = CaptureReadiness.check(owner)
                     maySuggest = readiness == .ready && Self.canSuggest(capture)
-                    preview = capture
+                    // Sharing to NextBubble is the action. Never fast-forward a
+                    // practice receipt, interrupted share or uncertain transcript.
+                    if maySuggest, !inactive, !capture.isPracticeShare, capture.isFresh() {
+                        try ChatCaptureInbox.publish(capture.forShare(excluding: [], allowAutomatic: true))
+                    } else {
+                        preview = capture
+                    }
                 }
             }
+            if preview == nil && !closing { close() }
         } catch is CancellationError {
             return
         } catch { expire(error.localizedDescription) }

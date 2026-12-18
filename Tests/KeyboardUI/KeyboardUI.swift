@@ -80,21 +80,17 @@ import XCTest
 
     func testShareAutomatic() {
         launch("shareAutomatic")
-        XCTAssertTrue(app.buttons["Use in keyboard"].waitForExistence(timeout: 20))
-        shot("ShareAutomatic")
-        tap("Use in keyboard")
         let reply = app.buttons.matching(NSPredicate(format: "label CONTAINS 'coffee after 5?'")).firstMatch
-        XCTAssertTrue(reply.waitForExistence(timeout: 4))
+        XCTAssertTrue(reply.waitForExistence(timeout: 20))
+        shot("ShareAutomatic")
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
         XCTAssertEqual(app.staticTexts["composer"].label, "Message")
     }
 
     func testRecheckAutomaticScreenshot() {
         launch("shareAutomatic")
-        XCTAssertTrue(app.buttons["Use in keyboard"].waitForExistence(timeout: 20))
-        tap("Use in keyboard")
         let answer = app.buttons.matching(NSPredicate(format: "label CONTAINS 'coffee after 5?'")).firstMatch
-        XCTAssertTrue(answer.waitForExistence(timeout: 4))
+        XCTAssertTrue(answer.waitForExistence(timeout: 20))
         tap("See replies and guidance")
         XCTAssertTrue(app.buttons["Check screenshot"].waitForExistence(timeout: 4))
         shot("CheckReply")
@@ -112,8 +108,8 @@ import XCTest
 
     func testShareReviewOverride() {
         launch("share")
-        XCTAssertTrue(app.buttons["Review first"].waitForExistence(timeout: 20))
-        tap("Review first")
+        XCTAssertTrue(app.buttons["Review in keyboard"].waitForExistence(timeout: 20))
+        tap("Review in keyboard")
         tap("Review screenshot")
         XCTAssertTrue(app.buttons["Edit message, Private appointment"].exists)
         XCTAssertTrue(app.buttons["Suggest reply"].exists)

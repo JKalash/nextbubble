@@ -319,7 +319,7 @@ private final class Fixture: URLProtocol {
             host.field.returnKeyType = .search
             host.field.enablesReturnKeyAutomatically = true
         }
-        if scenario.hasPrefix("share") || scenario.hasPrefix("matched") || scenario.hasPrefix("shortScreen") {
+        if scenario == "shareAutomatic" || scenario.hasPrefix("matched") || scenario.hasPrefix("shortScreen") {
             prefs.automaticScreenshotsSince = Date()
         }
         try! Vault.save(prefs)
