@@ -112,7 +112,7 @@ struct SettingsView: View {
                 if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
                 CompanionSection("Learn on this iPhone", color: Quiet.teal) {
                     CompanionSwitch(title: "Learn from my edits",
-                        detail: "Keeps up to 40 suggestions and your changes for up to 90 days, even if unsent. Only style hints can go to OpenAI with replies and Polish.",
+                        detail: "Keeps up to 40 suggestions and your changes for up to 90 days, even if unsent. Only style hints can go to OpenAI with replies and Rewrite.",
                         isOn: Binding(get: { edits }, set: setEdits))
                         .accessibilityIdentifier("voice.edits")
                     Divider()
@@ -550,7 +550,7 @@ struct VoiceSettingsView: View {
                         Label(preference == .noEmoji ? voiceLabel("Suggest fewer emoji") : voiceLabel("Use emoji when they fit"),
                               systemImage: "face.smiling")
                             .font(Tour.meaning(18)).foregroundStyle(Quiet.clay)
-                        Text(voiceLabel("You changed emoji at the end of at least two different suggestions. This can guide replies and Polish."))
+                        Text(voiceLabel("You changed emoji at the end of at least two different suggestions. This can guide replies and Rewrite."))
                             .font(Quiet.caption).foregroundStyle(.secondary)
                     }
                     let shortcuts = memory.shortcutEvidence(language: example.language, mixed: example.mixed)
@@ -816,9 +816,9 @@ struct CompanionPrivacyView: View {
                 detail(String(localized: "Replies", table: "Data"), String(localized: "OpenAI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.", table: "Data"))
                 detail(String(localized: "Automatic help", table: "Data"), String(localized: "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account.", table: "Data"))
                 #endif
-                detail(String(localized: "Writing style", table: "Data"), String(localized: "With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.", table: "Data"))
+                detail(String(localized: "Writing style", table: "Data"), String(localized: "With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.", table: "Data"))
                 detail(String(localized: "Practice", table: "Data"), String(localized: "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone.", table: "Data"))
-                detail(String(localized: "Drafts", table: "Data"), String(localized: "Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.", table: "Data"))
+                detail(String(localized: "Drafts", table: "Data"), String(localized: "Translate and Rewrite use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.", table: "Data"))
                 Link(String(localized: "OpenAI API data controls", table: "Data"), destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
             Section {
@@ -876,7 +876,7 @@ struct CompanionPrivacyView: View {
                     LabeledContent(String(localized: "Small edits", table: "Data"), value: String(counts.smallEdits))
                     LabeledContent(String(localized: "Larger rewrites", table: "Data"), value: String(counts.substantialEdits))
                     LabeledContent(String(localized: "Translation edits", table: "Data"), value: String(counts.translationCorrections))
-                    LabeledContent(String(localized: "Polish edits", table: "Data"), value: String(counts.polishCorrections))
+                    LabeledContent(String(localized: "Rewrite edits", table: "Data"), value: String(counts.polishCorrections))
                     LabeledContent(String(localized: "Days with requests", table: "Data"), value: String(counts.activeDays))
                     LabeledContent(String(localized: "Dismissed", table: "Data"), value: String(counts.dismissed))
                     if shareUsage && UsageAnalytics.shared.configured {

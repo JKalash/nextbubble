@@ -525,7 +525,7 @@ private struct PlansCopy {
     }
     func limits(_ reset: Date) -> String {
         let time = reset.formatted(.dateTime.hour().minute().locale(locale))
-        return text("Translate and Polish share language previews. A bilingual copy can use a preview and a set of ideas. Swiping through ideas is free. Resets at \(time).",
+        return text("Translate and Rewrite share language previews. A bilingual copy can use a preview and a set of ideas. Swiping through ideas is free. Resets at \(time).",
                     "Traducir y Pulir comparten las vistas previas. Un texto bilingüe copiado puede usar una vista previa y una tanda de ideas. Deslizar entre ideas es gratis. Se reinicia a las \(time).",
                     "Übersetzen und Polieren teilen sich die Sprachvorschauen. Ein kopierter zweisprachiger Text kann eine Vorschau und eine Runde Ideen nutzen. Durch Ideen wischen ist kostenlos. Zurückgesetzt um \(time).",
                     "Traduire et Améliorer partagent le même quota. Un message copié peut utiliser une traduction et une série d’idées. Parcourir les idées est gratuit. Renouvellement à \(time).",

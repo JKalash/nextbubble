@@ -19,11 +19,11 @@
 "Automatic help" = "Automatische Hilfe";
 "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account." = "Die KI-Hilfe kann neu kopierte Inhalte, Entwürfe bei Schreibpausen, markierten Text und Text aus geteilten Screenshots senden. Unter „Konto“ kannst du sie ausschalten.";
 "Writing style" = "Schreibstil";
-"With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI." = "Wenn das Lernen aktiv ist, können Antworten und Textverbesserungen Stilhinweise wie kleingeschriebene Satzanfänge berücksichtigen. Gespeicherte Änderungen bleiben auf diesem iPhone. Manuell hinzugefügte Beispiele können an OpenAI gehen.";
+"With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI." = "Wenn das Lernen aktiv ist, können Antworten und Textverbesserungen Stilhinweise wie kleingeschriebene Satzanfänge berücksichtigen. Gespeicherte Änderungen bleiben auf diesem iPhone. Manuell hinzugefügte Beispiele können an OpenAI gehen.";
 "Practice" = "Übung";
 "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone." = "Wenn du OpenAI für Maya auswählst, erhält OpenAI das Übungsszenario und die Nachrichten. Offline-Übungen bleiben auf diesem iPhone.";
 "Drafts" = "Entwürfe";
-"Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor." = "Beim Übersetzen und Verbessern werden die markierten Wörter genutzt. Ohne Auswahl wird der für die Tastatur sichtbare Teil der aktuellen Zeile vor dem Cursor verwendet.";
+"Translate and Rewrite use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor." = "Beim Übersetzen und Verbessern werden die markierten Wörter genutzt. Ohne Auswahl wird der für die Tastatur sichtbare Teil der aktuellen Zeile vor dem Cursor verwendet.";
 "OpenAI API data controls" = "Datenkontrollen der OpenAI-API";
 "Share crash reports" = "Absturzberichte teilen";
 "Share app usage" = "App-Nutzung teilen";
@@ -55,7 +55,7 @@
 "Small edits" = "Kleine Änderungen";
 "Larger rewrites" = "Größere Überarbeitungen";
 "Translation edits" = "Geänderte Übersetzungen";
-"Polish edits" = "Geänderte Textverbesserungen";
+"Rewrite edits" = "Geänderte Textverbesserungen";
 "Days with requests" = "Tage mit Anfragen";
 "Dismissed" = "Verworfen";
 "Counts submitted" = "Zählerstände gesendet";

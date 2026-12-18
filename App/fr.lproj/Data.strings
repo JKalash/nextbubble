@@ -19,11 +19,11 @@
 "Automatic help" = "Aide automatique";
 "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account." = "L’aide par IA peut envoyer les nouvelles copies, les brouillons quand tu fais une pause, le texte sélectionné et celui des captures partagées. Désactive-la dans Compte.";
 "Writing style" = "Style d’écriture";
-"With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI." = "Avec l’apprentissage, les réponses et les améliorations de texte peuvent utiliser des indices de style, comme les débuts en minuscules. Les corrections enregistrées restent sur cet iPhone. Les exemples ajoutés manuellement peuvent être envoyés à OpenAI.";
+"With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI." = "Avec l’apprentissage, les réponses et les améliorations de texte peuvent utiliser des indices de style, comme les débuts en minuscules. Les corrections enregistrées restent sur cet iPhone. Les exemples ajoutés manuellement peuvent être envoyés à OpenAI.";
 "Practice" = "Entraînement";
 "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone." = "Si tu choisis OpenAI pour Maya, OpenAI reçoit la scène et les messages d’entraînement. L’entraînement hors ligne reste sur cet iPhone.";
 "Drafts" = "Brouillons";
-"Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor." = "La traduction et l’amélioration utilisent les mots sélectionnés. Sans sélection, elles utilisent la partie de la ligne en cours visible par le clavier avant le curseur.";
+"Translate and Rewrite use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor." = "La traduction et l’amélioration utilisent les mots sélectionnés. Sans sélection, elles utilisent la partie de la ligne en cours visible par le clavier avant le curseur.";
 "OpenAI API data controls" = "Gestion des données de l’API OpenAI";
 "Share crash reports" = "Partager les rapports de plantage";
 "Share app usage" = "Partager l’utilisation de l’app";
@@ -55,7 +55,7 @@
 "Small edits" = "Petites corrections";
 "Larger rewrites" = "Réécritures importantes";
 "Translation edits" = "Corrections de traductions";
-"Polish edits" = "Corrections de textes améliorés";
+"Rewrite edits" = "Corrections de textes améliorés";
 "Days with requests" = "Jours avec requêtes";
 "Dismissed" = "Suggestions écartées";
 "Counts submitted" = "Compteurs envoyés";

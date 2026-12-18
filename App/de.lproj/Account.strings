@@ -71,7 +71,7 @@
 "Ends %@" = "Endet am %@";
 "Free tester access until %@. No charge when it ends." = "Kostenloser Testzugang bis %@. Danach fallen keine Kosten an.";
 "Language previews" = "Übersetzen und Überarbeiten";
-"Translations and Polish share the language preview allowance." = "Übersetzungen und Überarbeitungen teilen sich ein Kontingent.";
+"Translations and Rewrite share the language preview allowance." = "Übersetzungen und Überarbeitungen teilen sich ein Kontingent.";
 "Reply requests" = "Antwortanfragen";
 "Second opinions" = "Zweite Meinungen";
 "A pending use is returned if the service receives your cancellation before sending any text back." = "Die ausstehende Nutzung wird gutgeschrieben, wenn der Dienst deinen Abbruch vor dem Versand von Text erhält.";
@@ -145,7 +145,7 @@
 "More AI help every day." = "Täglich mehr KI-Hilfe.";
 "Yearly" = "Jährlich";
 "Monthly" = "Monatlich";
-"%@ reply requests, %@ second opinions and %@ translations or Polish requests per day. Today’s usage counts toward them." = "Täglich %@ Antwortanfragen, %@ zweite Meinungen und %@ Übersetzungen oder Überarbeitungen. Die heutige Nutzung zählt mit.";
+"%@ reply requests, %@ second opinions and %@ translations or Rewrite requests per day. Today’s usage counts toward them." = "Täglich %@ Antwortanfragen, %@ zweite Meinungen und %@ Übersetzungen oder Überarbeitungen. Die heutige Nutzung zählt mit.";
 "Free for %@, then" = "%@ kostenlos, danach";
 "%@ every %@" = "%@ / %@";
 "Renews automatically unless cancelled in the App Store. Sandbox transactions use simulated charges." = "Automatische Verlängerung bis zur Kündigung im App Store. Sandbox-Abbuchungen sind simuliert.";

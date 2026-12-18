@@ -19,11 +19,11 @@
 "Automatic help" = "Aiuto automatico";
 "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account." = "L’aiuto con IA può inviare ciò che hai appena copiato, le bozze quando fai una pausa, il testo selezionato e quello degli screenshot condivisi. Disattivalo in Account.";
 "Writing style" = "Stile di scrittura";
-"With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI." = "Con l’apprendimento attivo, le risposte e i miglioramenti del testo possono usare indizi di stile, come l’iniziale minuscola. Le correzioni salvate restano su questo iPhone. Gli esempi aggiunti a mano possono essere inviati a OpenAI.";
+"With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI." = "Con l’apprendimento attivo, le risposte e i miglioramenti del testo possono usare indizi di stile, come l’iniziale minuscola. Le correzioni salvate restano su questo iPhone. Gli esempi aggiunti a mano possono essere inviati a OpenAI.";
 "Practice" = "Pratica";
 "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone." = "Se scegli OpenAI per Maya, OpenAI riceve lo scenario e i messaggi di prova. La pratica offline resta su questo iPhone.";
 "Drafts" = "Bozze";
-"Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor." = "La traduzione e il miglioramento del testo usano le parole selezionate. Senza selezione, usano la parte della riga corrente che la tastiera vede prima del cursore.";
+"Translate and Rewrite use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor." = "La traduzione e il miglioramento del testo usano le parole selezionate. Senza selezione, usano la parte della riga corrente che la tastiera vede prima del cursore.";
 "OpenAI API data controls" = "Controlli sui dati dell’API di OpenAI";
 "Share crash reports" = "Condividi report sugli arresti anomali";
 "Share app usage" = "Condividi dati sull’uso dell’app";
@@ -55,7 +55,7 @@
 "Small edits" = "Piccole modifiche";
 "Larger rewrites" = "Riscritture sostanziali";
 "Translation edits" = "Modifiche alle traduzioni";
-"Polish edits" = "Modifiche ai testi migliorati";
+"Rewrite edits" = "Modifiche ai testi migliorati";
 "Days with requests" = "Giorni con richieste";
 "Dismissed" = "Suggerimenti scartati";
 "Counts submitted" = "Conteggi inviati";

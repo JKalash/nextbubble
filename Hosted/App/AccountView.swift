@@ -770,7 +770,7 @@ struct AccountView: View {
                         .font(Quiet.text)
                 }
                 meter(accountText("Language previews"), \.translation, in: account)
-                    .accessibilityHint(accountText("Translations and Polish share the language preview allowance."))
+                    .accessibilityHint(accountText("Translations and Rewrite share the language preview allowance."))
                 meter(accountText("Reply requests"), \.reply, in: account)
                 meter(accountText("Second opinions"), \.guidance, in: account)
                 if let held = account.held, held.reply > 0 || held.translation > 0 || held.guidance > 0 {

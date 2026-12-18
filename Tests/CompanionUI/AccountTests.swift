@@ -364,7 +364,7 @@ import XCTest
         row.tap()
         XCTAssertTrue(app.staticTexts["Language previews, 0 of 40 left"].waitForExistence(timeout:5))
         XCTAssertTrue(app.staticTexts["Reply requests, 10 of 10 left"].exists)
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Polish, '")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Rewrite, '")).firstMatch.exists)
         assertNoSales()
     }
 

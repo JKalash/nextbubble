@@ -19,11 +19,11 @@
 "Automatic help" = "Ajuda automática";
 "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account." = "A ajuda com IA pode enviar o que você acabou de copiar, rascunhos quando você faz uma pausa, o texto selecionado e o texto de capturas compartilhadas. Desative em Conta.";
 "Writing style" = "Estilo de escrita";
-"With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI." = "Com o aprendizado ativo, respostas e melhorias de texto podem usar pistas sobre seu estilo, como começar com minúsculas. As correções salvas ficam neste iPhone. Os exemplos adicionados manualmente podem ir para a OpenAI.";
+"With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI." = "Com o aprendizado ativo, respostas e melhorias de texto podem usar pistas sobre seu estilo, como começar com minúsculas. As correções salvas ficam neste iPhone. Os exemplos adicionados manualmente podem ir para a OpenAI.";
 "Practice" = "Prática";
 "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone." = "Se você escolher a OpenAI para a Maya, ela recebe o cenário e as mensagens de prática. A prática offline fica neste iPhone.";
 "Drafts" = "Rascunhos";
-"Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor." = "A tradução e a melhoria de texto usam as palavras selecionadas. Sem seleção, usam a parte da linha atual que o teclado consegue ver antes do cursor.";
+"Translate and Rewrite use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor." = "A tradução e a melhoria de texto usam as palavras selecionadas. Sem seleção, usam a parte da linha atual que o teclado consegue ver antes do cursor.";
 "OpenAI API data controls" = "Controles de dados da API da OpenAI";
 "Share crash reports" = "Compartilhar relatórios de falhas";
 "Share app usage" = "Compartilhar dados de uso do app";
@@ -55,7 +55,7 @@
 "Small edits" = "Pequenas edições";
 "Larger rewrites" = "Grandes reformulações";
 "Translation edits" = "Edições de traduções";
-"Polish edits" = "Edições de textos melhorados";
+"Rewrite edits" = "Edições de textos melhorados";
 "Days with requests" = "Dias com solicitações";
 "Dismissed" = "Descartadas";
 "Counts submitted" = "Contagens enviadas";

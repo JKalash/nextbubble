@@ -11,7 +11,7 @@
 "Expanded" = "Desplegado";
 "Collapsed" = "Contraído";
 "Translation" = "Traducción";
-"Polish" = "Mejorar";
+"Rewrite" = "Mejorar";
 "Reply" = "Respuesta";
 "Practice" = "Práctica";
 "Delete edit" = "Eliminar cambio";
@@ -38,7 +38,7 @@
 "Forget practice patterns" = "Olvidar hábitos de práctica";
 "Suggest fewer emoji" = "Sugerir menos emojis";
 "Use emoji when they fit" = "Usar emojis cuando encajen";
-"You changed emoji at the end of at least two different suggestions. This can guide replies and Polish." = "Has cambiado los emojis al final de al menos dos sugerencias distintas. Esto puede influir en las respuestas y las mejoras de texto.";
+"You changed emoji at the end of at least two different suggestions. This can guide replies and Rewrite." = "Has cambiado los emojis al final de al menos dos sugerencias distintas. Esto puede influir en las respuestas y las mejoras de texto.";
 "Your edits changed. Check the updated list before trying again." = "Tus cambios se han actualizado. Revisa la lista antes de volver a intentarlo.";
 "Forget all automatic learning" = "Olvidar todo lo aprendido automáticamente";
 "Forget edits, practice patterns and typing habits?" = "¿Olvidar los cambios, los hábitos de práctica y tu forma de escribir?";

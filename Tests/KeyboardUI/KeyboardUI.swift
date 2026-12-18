@@ -772,14 +772,14 @@ import XCTest
 
     func testPolishRetryClearsPartialAndKeepsMode() {
         launch("retryPreviewPolish")
-        tap("Polish draft")
-        XCTAssertTrue(app.buttons["Retry polish"].waitForExistence(timeout:4))
+        tap("Rewrite draft")
+        XCTAssertTrue(app.buttons["Retry rewrite"].waitForExistence(timeout:4))
         XCTAssertFalse(app.staticTexts["unfinished words"].exists)
-        XCTAssertTrue(app.staticTexts["Polish stopped early. Your text is unchanged."].exists)
+        XCTAssertTrue(app.staticTexts["Rewrite stopped early. Your text is unchanged."].exists)
         shot("DraftPolishRetry")
-        tap("Retry polish")
+        tap("Retry rewrite")
         tap("Review draft")
-        XCTAssertTrue(app.staticTexts["Polished"].exists)
+        XCTAssertTrue(app.staticTexts["Rewritten"].exists)
         XCTAssertTrue(app.staticTexts["can we meet?"].exists)
         XCTAssertEqual(app.staticTexts["composer"].label,"um can we can we meet?")
     }
@@ -815,15 +815,15 @@ import XCTest
         XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
         shot("DraftDailyCap")
         tap("Cancel preview")
-        XCTAssertTrue(app.buttons["Polish draft"].exists)
+        XCTAssertTrue(app.buttons["Rewrite draft"].exists)
     }
 
     func testAlreadyTyping() {
         launch("rewrite")
-        XCTAssertTrue(app.buttons["Polish draft"].waitForExistence(timeout:4))
+        XCTAssertTrue(app.buttons["Rewrite draft"].waitForExistence(timeout:4))
         XCTAssertFalse(app.buttons["Suggest reply"].exists)
         shot("DraftActions")
-        tap("Polish draft")
+        tap("Rewrite draft")
         tap("Review draft")
         XCTAssertTrue(app.staticTexts["Text to replace"].exists)
         XCTAssertEqual(app.staticTexts["composer"].label,"um can we can we meet?")
@@ -842,7 +842,7 @@ import XCTest
         shot("DraftTranslated")
         tap("Back")
         tap("Cancel preview")
-        XCTAssertTrue(app.buttons["Polish draft"].exists)
+        XCTAssertTrue(app.buttons["Rewrite draft"].exists)
         XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
     }
     func testCopyDuringDraftKeepsKeysInPlace() throws {
@@ -887,9 +887,9 @@ import XCTest
         tap("Undo last insertion")
         XCTAssertEqual(app.staticTexts["composer"].label,"Can we meet tomorrow?")
         launch("dictated")
-        tap("Polish selection")
+        tap("Rewrite selection")
         XCTAssertTrue(app.buttons["Replace selection"].waitForExistence(timeout:4))
-        shot("Polished")
+        shot("Rewritten")
         tap("Replace selection")
         XCTAssertEqual(app.staticTexts["composer"].label,"can we meet?")
     }

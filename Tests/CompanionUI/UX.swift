@@ -322,7 +322,7 @@ import XCTest
         tap("Say it in Spanish")
         XCTAssertTrue(app.staticTexts["The free practice limit was reached. Keep going offline. You write both sides."].waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, "maybe later")
-        XCTAssertFalse(app.buttons["Polish"].exists)
+        XCTAssertFalse(app.buttons["Rewrite"].exists)
         app.buttons["voice.send"].tap()
         for line in ["wait for me pls", "where r u"] {
             field.tap()

@@ -122,7 +122,7 @@ struct KeyboardSurface: View {
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Text(outgoing.source).foregroundStyle(.secondary)
                     Divider()
-                    Text(state.polishing ? String(localized: "Polished") : outgoing.direction?.to.displayName ?? String(localized: "Translation"))
+                    Text(state.polishing ? String(localized: "Rewritten") : outgoing.direction?.to.displayName ?? String(localized: "Translation"))
                         .font(.caption.weight(.semibold)).foregroundStyle(Style.accent)
                     Text(outgoing.translation).fontWeight(.medium)
                 }
@@ -161,12 +161,12 @@ struct KeyboardSurface: View {
                     Image(systemName:"chevron.down").frame(width:28, height:34)
                 }.accessibilityLabel("Choose translation language")
                 Spacer(minLength:0)
-                Button(other ? String(localized: "Translate + reply") : String(localized: "Polish")) {
+                Button(other ? String(localized: "Translate + reply") : String(localized: "Rewrite")) {
                     if other { state.answerHighlight(item) }
                     else { state.prepareHighlight(item, polish:true) }
                 }
                 .buttonStyle(.bordered).tint(Style.accent)
-                .accessibilityLabel(other ? String(localized: "Translate and suggest replies") : String(localized: "Polish selection"))
+                .accessibilityLabel(other ? String(localized: "Translate and suggest replies") : String(localized: "Rewrite selection"))
             }
             .font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
             .controlSize(.small).buttonBorderShape(.capsule)
@@ -175,12 +175,8 @@ struct KeyboardSurface: View {
 
     private var draftActions: some View {
         HStack(spacing: 6) {
-            Button("Polish", systemImage: "wand.and.stars") { state.prepareDraft(polish:true) }
-                .buttonStyle(.borderedProminent).tint(Style.action)
-                .accessibilityLabel("Polish draft")
-                .accessibilityHint("Preview edits to the current line")
             Button("Translate") { state.prepareDraft(polish:false) }
-                .buttonStyle(.bordered).tint(Style.accent)
+                .buttonStyle(.borderedProminent).tint(Style.action)
                 .accessibilityLabel("Translate draft")
                 .accessibilityHint("Use the conversation to choose the language")
             Menu {
@@ -190,6 +186,10 @@ struct KeyboardSurface: View {
             } label: {
                 Image(systemName:"chevron.down").frame(width:30, height:34)
             }.accessibilityLabel("Choose draft language")
+            Button("Rewrite", systemImage: "pencil.line") { state.prepareDraft(polish:true) }
+                .buttonStyle(.bordered).tint(Style.accent)
+                .accessibilityLabel("Rewrite draft")
+                .accessibilityHint("Preview edits to the current line")
             Spacer(minLength:0)
         }
         .font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -221,12 +221,12 @@ struct KeyboardSurface: View {
                     .font(.caption.weight(.semibold))
                     .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
                     .fixedSize()
-                    .accessibilityLabel(state.polishing ? String(localized: "Retry polish") : String(localized: "Retry translation"))
+                    .accessibilityLabel(state.polishing ? String(localized: "Retry rewrite") : String(localized: "Retry translation"))
                     .accessibilityHint("Preview the same text again without replacing it")
             }
         } else if outgoing.translating {
             ProgressView().controlSize(.mini)
-            Text(outgoing.translation.isEmpty ? (state.polishing && !outgoing.waitingLonger ? String(localized: "Polishing…") : outgoing.translationStatus) : outgoing.translation)
+            Text(outgoing.translation.isEmpty ? (state.polishing && !outgoing.waitingLonger ? String(localized: "Rewriting…") : outgoing.translationStatus) : outgoing.translation)
                 .font(.footnote).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if state.manualDraftPreview {
@@ -607,14 +607,14 @@ private struct ReplyContextStrip: View {
                 if state.hasEditableDraft {
                     let translate = incoming.source == original && incoming.direction?.from != state.preferences.primary
                     HStack(spacing: 0) {
-                        Button(translate ? String(localized: "Translate mine") : String(localized: "Polish mine")) {
+                        Button(translate ? String(localized: "Translate mine") : String(localized: "Rewrite mine")) {
                             state.prepareDraft(polish: !translate)
                         }
-                        .accessibilityLabel(translate ? String(localized: "Translate my draft") : String(localized: "Polish my draft"))
+                        .accessibilityLabel(translate ? String(localized: "Translate my draft") : String(localized: "Rewrite my draft"))
                         .accessibilityHint("Review before replacing your text")
                         .padding(.leading, 10)
                         Menu {
-                            Button(translate ? String(localized: "Polish draft") : String(localized: "Translate draft")) {
+                            Button(translate ? String(localized: "Rewrite draft") : String(localized: "Translate draft")) {
                                 state.prepareDraft(polish: translate)
                             }
                             Menu("Translate to") {

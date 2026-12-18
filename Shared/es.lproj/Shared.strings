@@ -29,7 +29,7 @@
 "The text or cursor changed. Close this preview and translate again." = "El texto o el cursor ha cambiado. Cierra la vista previa y vuelve a traducir.";
 "The translation was interrupted. Try again." = "Se interrumpió la traducción. Vuelve a intentarlo.";
 "The translation was incomplete. Try again." = "La traducción está incompleta. Inténtalo de nuevo.";
-"Polish stopped early. Your text is unchanged." = "Se interrumpió la revisión. Tu texto sigue igual.";
+"Rewrite stopped early. Your text is unchanged." = "Se interrumpió la revisión. Tu texto sigue igual.";
 "Choose one chat screenshot." = "Elige una captura de un chat.";
 "Choose a screenshot under 15 MB." = "Elige una captura de menos de 15 MB.";
 "Choose a chat screenshot under 15 MB." = "Elige una captura del chat de menos de 15 MB.";

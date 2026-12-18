@@ -418,7 +418,7 @@ struct VoiceStudio: View {
                 "That edit is yours. You’ll decide what to keep at the end."
         }
         if !text.isEmpty {
-            return language == base ? "Polish tidies typos. You can undo it." : "Write in your own language, then try “Say it in \(language.name)”."
+            return language == base ? "Rewrite tidies up your words. You can undo it." : "Write in your own language, then try “Say it in \(language.name)”."
         }
         if count == 0 {
             if let opening = lines.last, opening.meaning != nil, !revealed.contains(opening.id) {
@@ -478,7 +478,7 @@ struct VoiceStudio: View {
                         if language != base || LanguageDetector.confidentLanguage(in: text).map({ $0 != language }) == true {
                             Button("Say it in \(language.name)") { ask(.translate) }
                         }
-                        Button("Polish", systemImage: "wand.and.stars") { ask(.polish) }
+                        Button("Rewrite", systemImage: "wand.and.stars") { ask(.polish) }
                     }
                 }.frame(minHeight: 36)
             } else {
@@ -683,7 +683,7 @@ struct VoiceStudio: View {
                 } else {
                     Toggle("Learn from my edits", isOn: $allowLearning).font(Tour.body(15, .bold))
                         .accessibilityIdentifier("voice.optin")
-                    Text("Keep practice patterns, preferences and up to 40 suggestions with your edits on this iPhone for up to 90 days, even if unsent. Style hints can go to OpenAI for replies and Polish. Pause in What it does or delete in What it knows.")
+                    Text("Keep practice patterns, preferences and up to 40 suggestions with your edits on this iPhone for up to 90 days, even if unsent. Style hints can go to OpenAI for replies and Rewrite. Pause in What it does or delete in What it knows.")
                         .font(Tour.body(13)).foregroundStyle(Tour.muted)
                     if allowLearning {
                         Button(hasPracticeData ? "Save habits and turn on learning" : "Turn on edit learning", action: save)

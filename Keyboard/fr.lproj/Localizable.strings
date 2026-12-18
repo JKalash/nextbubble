@@ -11,7 +11,7 @@
 "Replace text" = "Remplacer le texte";
 "Selection" = "Sélection";
 "Text to replace" = "Texte à remplacer";
-"Polished" = "Texte amélioré";
+"Rewritten" = "Texte amélioré";
 "Translation" = "Traduction";
 "Selected text" = "Texte sélectionné";
 "Review selection" = "Vérifier la sélection";
@@ -21,10 +21,10 @@
 "Translate selection to %@" = "Traduire la sélection en %@";
 "Choose translation language" = "Choisir la langue cible";
 "Translate + reply" = "Traduire + répondre";
-"Polish" = "Améliorer";
+"Rewrite" = "Améliorer";
 "Translate and suggest replies" = "Traduire et proposer des réponses";
-"Polish selection" = "Améliorer la sélection";
-"Polish draft" = "Améliorer le brouillon";
+"Rewrite selection" = "Améliorer la sélection";
+"Rewrite draft" = "Améliorer le brouillon";
 "Preview edits to the current line" = "Voir les modifications de cette ligne";
 "Translate" = "Traduire";
 "Translate draft" = "Traduire le brouillon";
@@ -34,10 +34,10 @@
 "Review draft" = "Vérifier le brouillon";
 "Check the original and new wording before replacing" = "Compare les deux versions avant de remplacer le texte";
 "Retry" = "Réessayer";
-"Retry polish" = "Réessayer d’améliorer";
+"Retry rewrite" = "Réessayer d’améliorer";
 "Retry translation" = "Relancer la traduction";
 "Preview the same text again without replacing it" = "Revoir le texte sans le remplacer";
-"Polishing…" = "Amélioration…";
+"Rewriting…" = "Amélioration…";
 "Translating…" = "Traduction…";
 "Use" = "Utiliser";
 "Replace" = "Remplacer";
@@ -86,9 +86,9 @@
 "Help me think it through" = "Aide-moi à y voir clair";
 "Show the full message and translation" = "Voir le message et sa traduction en entier";
 "Translate mine" = "Traduire mon texte";
-"Polish mine" = "Améliorer mon texte";
+"Rewrite mine" = "Améliorer mon texte";
 "Translate my draft" = "Traduire mon brouillon";
-"Polish my draft" = "Améliorer mon brouillon";
+"Rewrite my draft" = "Améliorer mon brouillon";
 "Review before replacing your text" = "Vérifie avant de remplacer ton texte";
 "Translate to" = "Traduire en";
 "More draft options" = "Plus d’options";

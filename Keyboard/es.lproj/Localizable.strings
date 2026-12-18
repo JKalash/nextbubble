@@ -11,7 +11,7 @@
 "Replace text" = "Reemplazar texto";
 "Selection" = "Selección";
 "Text to replace" = "Texto que se reemplazará";
-"Polished" = "Texto mejorado";
+"Rewritten" = "Texto mejorado";
 "Translation" = "Traducción";
 "Selected text" = "Texto seleccionado";
 "Review selection" = "Revisar selección";
@@ -21,10 +21,10 @@
 "Translate selection to %@" = "Traducir selección al %@";
 "Choose translation language" = "Elegir idioma de traducción";
 "Translate + reply" = "Traducir + responder";
-"Polish" = "Mejorar";
+"Rewrite" = "Mejorar";
 "Translate and suggest replies" = "Traducir y sugerir respuestas";
-"Polish selection" = "Mejorar selección";
-"Polish draft" = "Mejorar borrador";
+"Rewrite selection" = "Mejorar selección";
+"Rewrite draft" = "Mejorar borrador";
 "Preview edits to the current line" = "Ver los cambios en esta línea";
 "Translate" = "Traducir";
 "Translate draft" = "Traducir borrador";
@@ -34,10 +34,10 @@
 "Review draft" = "Revisar borrador";
 "Check the original and new wording before replacing" = "Compara ambas versiones antes de reemplazar el texto";
 "Retry" = "Reintentar";
-"Retry polish" = "Volver a mejorar";
+"Retry rewrite" = "Volver a mejorar";
 "Retry translation" = "Reintentar traducción";
 "Preview the same text again without replacing it" = "Volver a ver el texto sin reemplazarlo";
-"Polishing…" = "Mejorando…";
+"Rewriting…" = "Mejorando…";
 "Translating…" = "Traduciendo…";
 "Use" = "Usar";
 "Replace" = "Reemplazar";
@@ -86,9 +86,9 @@
 "Help me think it through" = "Dame otra perspectiva";
 "Show the full message and translation" = "Ver el mensaje y la traducción completos";
 "Translate mine" = "Traducir lo mío";
-"Polish mine" = "Mejorar lo mío";
+"Rewrite mine" = "Mejorar lo mío";
 "Translate my draft" = "Traducir mi borrador";
-"Polish my draft" = "Mejorar mi borrador";
+"Rewrite my draft" = "Mejorar mi borrador";
 "Review before replacing your text" = "Revisar antes de reemplazar el texto";
 "Translate to" = "Traducir al";
 "More draft options" = "Más opciones";

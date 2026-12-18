@@ -19,11 +19,11 @@
 "Automatic help" = "Ayuda automática";
 "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account." = "La ayuda con IA puede enviar lo que acabas de copiar, los borradores cuando haces una pausa, el texto seleccionado y el de las capturas que compartes. Desactívala en Cuenta.";
 "Writing style" = "Estilo de escritura";
-"With learning on, replies and Polish can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI." = "Si activas el aprendizaje, las respuestas y la función de mejora pueden usar pistas sobre tu estilo, como empezar en minúscula. Las correcciones guardadas se quedan en este iPhone. Los ejemplos que añadas a mano pueden enviarse a OpenAI.";
+"With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI." = "Si activas el aprendizaje, las respuestas y la función de mejora pueden usar pistas sobre tu estilo, como empezar en minúscula. Las correcciones guardadas se quedan en este iPhone. Los ejemplos que añadas a mano pueden enviarse a OpenAI.";
 "Practice" = "Práctica";
 "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone." = "Si eliges OpenAI para Maya, recibe el escenario y los mensajes de práctica. La práctica sin conexión se queda en este iPhone.";
 "Drafts" = "Borradores";
-"Translate and Polish use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor." = "Las funciones de traducción y mejora usan las palabras que selecciones. Si no seleccionas nada, usan la parte de la línea actual que el teclado ve antes del cursor.";
+"Translate and Rewrite use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor." = "Las funciones de traducción y mejora usan las palabras que selecciones. Si no seleccionas nada, usan la parte de la línea actual que el teclado ve antes del cursor.";
 "OpenAI API data controls" = "Controles de datos de la API de OpenAI";
 "Share crash reports" = "Compartir informes de fallos";
 "Share app usage" = "Compartir datos de uso de la app";
@@ -55,7 +55,7 @@
 "Small edits" = "Cambios pequeños";
 "Larger rewrites" = "Reescrituras importantes";
 "Translation edits" = "Cambios en traducciones";
-"Polish edits" = "Cambios en textos mejorados";
+"Rewrite edits" = "Cambios en textos mejorados";
 "Days with requests" = "Días con solicitudes";
 "Dismissed" = "Descartadas";
 "Counts submitted" = "Recuentos enviados";

@@ -150,14 +150,14 @@ struct AIClient {
             }
             if let reason = choice.finish_reason {
                 guard reason == "stop" else {
-                    throw TranslateIssue(polish ? "Polish stopped early. Your text is unchanged." : "The translation was interrupted. Try again.")
+                    throw TranslateIssue(polish ? "Rewrite stopped early. Your text is unchanged." : "The translation was interrupted. Try again.")
                 }
                 finished = true
                 break
             }
         }
         guard finished, visible else {
-            throw TranslateIssue(polish ? "Polish stopped early. Your text is unchanged." : "The translation was incomplete. Try again.")
+            throw TranslateIssue(polish ? "Rewrite stopped early. Your text is unchanged." : "The translation was incomplete. Try again.")
         }
         #if NEXTBUBBLE_HOSTED
         try verifySession()

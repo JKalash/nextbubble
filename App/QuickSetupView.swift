@@ -243,7 +243,7 @@ private struct Recap: View {
                 VStack(alignment: .leading, spacing: 9) {
                     Text("You’ll discover these as you go").font(Tour.body(12, .bold)).foregroundStyle(Tour.soft)
                     TagWrap {
-                        tourTag("Polish my draft")
+                        tourTag("Rewrite my draft")
                         tourTag("Remember my wording")
                         tourTag("Saved chats")
                         tourTag("Highlight to translate")
