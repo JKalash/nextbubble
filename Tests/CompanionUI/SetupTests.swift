@@ -210,7 +210,7 @@ final class SetupTests: FirstRunCase {
         finishCopy()
         tap("Account and plan")
         verifyHelp(true)
-        openFeature("How you text")
+        openFeature("My Bubbleprint")
         let learning = app.switches.matching(NSPredicate(format: "label CONTAINS 'Learn from my activity'")).firstMatch
         XCTAssertTrue(learning.waitForExistence(timeout: 5))
         XCTAssertEqual(learning.value as? String, "0")

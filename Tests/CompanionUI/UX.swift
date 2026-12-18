@@ -413,7 +413,7 @@ import XCTest
         let toggle = app.switches["AI help"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 6))
         XCTAssertEqual(toggle.value as? String, live ? "1" : "0")
-        button("How you text")
+        button("My Bubbleprint")
         XCTAssertTrue(app.buttons["Teach it how you text"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Forget all of it"].exists)
         let learning = app.switches.matching(NSPredicate(format: "label CONTAINS 'Learn from my activity'")).firstMatch
@@ -481,7 +481,7 @@ import XCTest
         let ai = app.switches["AI help"].firstMatch
         XCTAssertTrue(ai.waitForExistence(timeout: 5))
         XCTAssertEqual(ai.value as? String, "0")
-        button("How you text")
+        button("My Bubbleprint")
         let learned = app.buttons["lowercase"]
         XCTAssertTrue(learned.waitForExistence(timeout: 5))
         let mixed = app.buttons["Arabizi"]
@@ -538,7 +538,7 @@ import XCTest
 
         tap("Learning controls")
         tap("Privacy and data")
-        let link = app.buttons["How you text"]
+        let link = app.buttons["My Bubbleprint"]
         for _ in 0..<5 where !link.exists || !link.isHittable { app.swipeUp() }
         XCTAssertTrue(link.waitForExistence(timeout: 4))
         link.tap()

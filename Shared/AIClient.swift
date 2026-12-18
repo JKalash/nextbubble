@@ -45,6 +45,7 @@ struct AIClient {
     var addressForm: SavedChat.AddressForm?
     var useTypingStyle = true
     var writingDraft: Bool?
+    var tryBubbleprint = false
 
     // Read the current grant for each generation, including a retry after Reset.
     var typingCues: [WritingCue] {
@@ -96,8 +97,9 @@ struct AIClient {
         var input = hostedInput(kind: "translation", language: direction.to,
                                 includeVoice: !polish && outgoing && direction.to != settings.primary)
         if polish { input["polish"] = true }
-        if polish { addStyle(to: &input, language: direction.to, mixed: LanguageDetector.usesArabiziSpelling(text)) }
-        else if outgoing { addStyle(to: &input) }
+        if tryBubbleprint && (polish || outgoing) { input["tryBubbleprint"] = true }
+        if polish { addStyle(to: &input, language: direction.to, mixed: LanguageDetector.usesArabiziSpelling(text), text: text) }
+        else if outgoing { addStyle(to: &input, text: text) }
         input["text"] = text
         let request = try await approvedRequest(input, proof:renewedAccess())
         #else

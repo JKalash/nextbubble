@@ -59,7 +59,7 @@ struct CompanionAccount: View {
 struct CompanionAccountLinks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            row("How you text", .style)
+            row("My Bubbleprint", .style)
             Divider()
             row("How your data is used", .privacy)
             Divider()

@@ -15,7 +15,7 @@ import XCTest
         app.launchArguments = ["-firstRun.v2.done", "YES", "-onboardingSetupActive", "NO"]
         func openVoice() {
             app.launch()
-            let style = app.buttons.matching(NSPredicate(format: "label CONTAINS 'How you text'")).firstMatch
+            let style = app.buttons.matching(NSPredicate(format: "label CONTAINS 'My Bubbleprint'")).firstMatch
             XCTAssertTrue(style.waitForExistence(timeout: 5))
             style.tap()
             let edits = app.buttons["Saved edits and examples"].firstMatch
@@ -59,7 +59,7 @@ import XCTest
         app.launchArguments = ["-firstRun.v2.done", "YES", "-onboardingSetupActive", "NO"]
         func openVoice() {
             app.launch()
-            let style = app.buttons.matching(NSPredicate(format: "label CONTAINS 'How you text'")).firstMatch
+            let style = app.buttons.matching(NSPredicate(format: "label CONTAINS 'My Bubbleprint'")).firstMatch
             XCTAssertTrue(style.waitForExistence(timeout: 5))
             style.tap()
             let edits = app.buttons["Saved edits and examples"].firstMatch

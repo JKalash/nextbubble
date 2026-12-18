@@ -858,13 +858,13 @@ struct VoiceChecks {
         profile.merge(report, lines: lines, now: now)
         check(profile.moves == [observation] && profile.pending.isEmpty, "Only grounded patterns survive")
         var mature = profile
-        for i in 1..<VoicePortrait.limit { mature.change(UUID().uuidString, to: "Custom " + String(i)) }
+        for i in 1..<20 { mature.change(UUID().uuidString, to: "Custom " + String(i)) }
         mature.collect("waittt seriously", now: now)
         check(mature.pending.count == 1, "Full profiles keep gathering evidence for refinements")
         var refined = observation
         refined.pattern = "You stretch the pause before a surprised question."
         mature.merge(.init(moves: [refined], plain: "Wow", styled: "wow"), lines: ["waittt seriously"])
-        check(mature.moves.count == 20 && mature.moves.first == refined, "New evidence can refine an existing topic at capacity")
+        check(mature.moves.count == 20 && mature.moves.last == refined, "New evidence can refine an existing topic at capacity")
         profile.change("elongation", to: "Only with close friends")
         profile.merge(report, lines: lines)
         check(profile.moves.first?.pattern == "Only with close friends", "User edits win")
@@ -874,7 +874,22 @@ struct VoiceChecks {
         for i in 0..<24 { profile.change(UUID().uuidString, to: "Preference " + String(i)) }
         profile.collect("private fictional draft")
         style.portrait = profile
-        check(style.activePatterns.count == 20 && !style.activePatterns.contains("private fictional draft"), "Cap and separate evidence")
+        check(style.activePatterns.count == 24 && !style.activePatterns.contains("private fictional draft"), "Full profile grows without exposing drafts")
+        check(profile.selected(for: "en", text: "hello", mixed: false).count == 12, "Only relevant working set travels")
+        let data = try mature.exportData(includeEvidence: false)
+        let imported = try VoicePortrait.importData(data)
+        check(!imported.enabled && imported.moves.count == 20 && imported.moves.allSatisfy { $0.evidence == nil } &&
+              imported.pending.isEmpty && imported.seed == mature.seed, "Backups restore paused without drafts, grants or default quotes")
+        let full = try VoicePortrait.importData(mature.exportData(includeEvidence: true))
+        check(full.moves == mature.moves, "Opt-in export preserves evidence and manual overrides")
+        var scoped = VoicePortrait()
+        scoped.moves = [.init(topic: "first", pattern: "English only", language: "en"),
+                        .init(topic: "second", pattern: "Spanish only", language: "es")]
+        check(scoped.selected(for: "es", text: "hi", mixed: false) == ["Spanish only"], "Language scopes constrain writing")
+        scoped.collect("hi there", correctionFrom: "hi there")
+        check(scoped.pending.isEmpty, "Unaltered generated text never enters the sample")
+        scoped.collect("hi there", correctionFrom: "hello there")
+        check(scoped.corrections(for: ["hi there"]).first?["before"] == "hello there", "Corrections retain provenance")
         style.setEnabled(false)
         check(style.activePatterns.isEmpty && style.portrait?.pending.isEmpty == true, "Pause clears pending samples")
     }

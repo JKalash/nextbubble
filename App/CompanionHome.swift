@@ -219,7 +219,8 @@ struct QuietHome<Capture: View, Balance: View>: View {
             VStack(alignment: .leading, spacing: 8) {
                 if summary.hasSamples {
                     HStack {
-                        Text("How you text").font(Quiet.sans(13, .semibold)).foregroundStyle(Quiet.muted)
+                        BubbleprintMark(seed: summary.mark ?? "preview").frame(width: 42, height: 42)
+                        Text("My Bubbleprint").font(Quiet.sans(18, .semibold))
                         Spacer()
                         if summary.learning && !updates.new.isEmpty {
                             Text("\(updates.new.count) new").font(Quiet.sans(13, .semibold)).foregroundStyle(Quiet.deep)
@@ -231,6 +232,7 @@ struct QuietHome<Capture: View, Balance: View>: View {
                     if !summary.learning { Text("Learning is off").font(Quiet.sans(13)).foregroundStyle(Quiet.muted) }
                 } else {
                     HStack {
+                        BubbleprintMark(seed: "preview").frame(width: 42, height: 42)
                         Text("Teach it how you text").font(Quiet.sans(18, .semibold))
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).frame(width: 18)
@@ -336,3 +338,35 @@ struct ProInvitation: View {
     }
 }
 #endif
+
+/// Abstract speech contours. The seed is random, never derived from message content.
+struct BubbleprintMark: View {
+    let seed: String
+
+    var body: some View {
+        let hash = seed.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }
+        let phase = Double(hash & 255) * .pi / 128
+        let tilt = Double((hash >> 8) & 255) / 512 - 0.25
+        let ripple = 3 + Double((hash >> 16) % 4)
+        Canvas { context, size in
+            let side = min(size.width, size.height)
+            context.translateBy(x: size.width / 2, y: size.height / 2)
+            context.scaleBy(x: side, y: side)
+            context.rotate(by: .radians(tilt))
+            for ring in 0..<9 {
+                let r = 0.066 + 0.047 * Double(ring)
+                let start = phase + 0.62 * Double(ring)
+                var path = Path()
+                for step in 0...124 {
+                    let a = start + Double(step) * .pi / 66
+                    let tail = pow(max(0, cos(a - 2.24)), 55) * 0.21 * r * r
+                    let wave = r * (0.91 + 0.06 * sin(a * ripple + phase + r * 3) + 0.03 * cos(a * 2 - phase))
+                    let point = CGPoint(x: wave * cos(a) - tail, y: wave * sin(a) * 0.92 + tail)
+                    if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                }
+                context.stroke(path, with: .color(ring == 0 ? Quiet.clay : Quiet.teal),
+                               style: StrokeStyle(lineWidth: 0.022, lineCap: .round))
+            }
+        }.accessibilityHidden(true)
+    }
+}

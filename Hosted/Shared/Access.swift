@@ -335,7 +335,7 @@ extension AIClient {
             }
         }
         if let patterns = data["voicePatterns"] as? [String],
-           try TypingStyle.load().activePatterns != patterns {
+           !Set(try TypingStyle.load().activePatterns).isSuperset(of: patterns) {
             throw TranslateIssue("Your examples changed. Choose the messages again.", retryable: false)
         }
         if let approvedChat, data["history"] != nil || (data["personal"] as? [String])?.isEmpty == false {
@@ -346,13 +346,15 @@ extension AIClient {
         return try LiveService.assist(data, using: approvedSession, proof:proof)
     }
 
-    func addStyle(to input: inout Object, language: ChatLanguage? = nil, mixed: Bool = false) {
+    func addStyle(to input: inout Object, language: ChatLanguage? = nil, mixed: Bool = false, text: String = "") {
+        input.removeValue(forKey: "voicePatterns")
         let cues = language.map { writingHints($0, mixed: mixed) } ?? typingCues
         if !cues.isEmpty { input["styleHints"] = cues.map(\.rawValue) }
         if useTypingStyle, let approvedSession, approvedSession == LiveSession.approvedToken,
            let style = try? TypingStyle.load(), style.portrait?.enabled == true {
             input.removeValue(forKey: "styleHints")
-            if !style.activePatterns.isEmpty { input["voicePatterns"] = style.activePatterns }
+            if style.enabled, let patterns = style.portrait?.selected(for: input["language"] as? String ?? "", text: text, mixed: mixed),
+               !patterns.isEmpty { input["voicePatterns"] = patterns }
         }
     }
 
@@ -368,6 +370,8 @@ extension AIClient {
 
     func hostedCoaching(_ context: ReplyContext, language: ChatLanguage, guidance: Bool) async throws -> Coaching {
         var input = hostedInput(kind: guidance ? "guidance" : "reply", language: language, mixed: context.mixed)
+        addStyle(to: &input, language: language, mixed: context.mixed,
+                 text: context.turns.suffix(4).map(\.text).joined(separator: " "))
         if context.mixed { input["mixed"] = true }
         let direction = [replyIntent, approvedChat?.addressForm?.instruction].compactMap { $0 }.joined(separator: "\n")
         if !direction.isEmpty && direction.unicodeScalars.count <= 600 { input["intent"] = direction }
