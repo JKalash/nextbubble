@@ -53,6 +53,7 @@ import Foundation
             let body = try JSONSerialization.data(withJSONObject: input)
             precondition(!String(decoding: body, as: UTF8.self).contains("excluded"))
         }
+        checkImportedPreview(client)
         try checkSplitWording()
         try checkReviewedMessageBudget()
         let plain = client.hostedInput(kind: "translation", language: .en, includeVoice: false)
@@ -66,6 +67,29 @@ import Foundation
         let heavy = AIClient(settings: settings, voice: nil).hostedInput(kind: "reply", language: .fr)
         precondition(heavy["examples"] as? [String] == Array(lines.prefix(10)))
         print("Hosted inputs passed for replies, guidance, incoming translation and outgoing drafts")
+    }
+
+    static func checkImportedPreview(_ client: AIClient) {
+        var preview = client
+        var print = VoicePortrait()
+        print.enabled = false
+        print.moves = [.init(topic: "first", pattern: "You open with a pause.", evidence: "never share this")]
+        print.examples = [.init(text: "fictional twin", language: "en", shows: ["first"]),
+                          .init(text: "private example", language: "en", shows: ["first"], real: true)]
+        preview.previewBubbleprint = print
+        var ordinary = preview.hostedInput(kind: "translation", language: .en)
+        preview.addStyle(to: &ordinary)
+        precondition(ordinary.keys.sorted() == ["kind", "language", "primary"])
+        preview.tryBubbleprint = true
+        var trial = preview.hostedInput(kind: "translation", language: .en)
+        trial["tryBubbleprint"] = true
+        preview.addStyle(to: &trial, text: "am I late?")
+        precondition(trial["voicePatterns"] as? [String] == ["You open with a pause."])
+        precondition(trial["voiceTwins"] as? [String] == ["fictional twin"])
+        precondition(trial["personal"] == nil && trial["examples"] == nil && trial["styleHints"] == nil)
+        precondition(preview.previewBubbleprint?.enabled == false && preview.editMemory == nil)
+        let reply = preview.hostedInput(kind: "reply", language: .en)
+        precondition(reply["voicePatterns"] == nil && reply["voiceTwins"] == nil)
     }
 
     static func checkReviewedMessageBudget() throws {

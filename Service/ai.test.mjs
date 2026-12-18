@@ -502,3 +502,71 @@ test('personal rewriting can restyle a correct draft without forcing unrelated h
     assert.match(prompt,/Preserve uncertainty, negation/)
   }
 })
+
+const study = {kind:'guidance',primary:'en',language:'en',voiceStudy:['hold on haha','nah sorry','lemme check'],forgotten:[]}
+const result = {moves:[{topic:'laugh',operation:'add',pattern:'You ease a pause with laughter.',evidence:'haha'}],
+  signature:'Playful pauses',plain:'Wait a second.',styled:'hang on hehe'}
+async function readStudy(value,request=study) {
+  let response
+  await forward(Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}]}),
+    {setHeader(){},end(text){response=JSON.parse(JSON.parse(text).choices[0].message.content)}},request)
+  return response
+}
+
+test('expanded study accepts 200 new lines, retains the legacy reveal, bounds anonymous reviews',()=>{
+  const large={...study,voiceStudy:Array.from({length:200},(_,i)=>'fictional line '+i)}
+  const body=completion(large)
+  assert.equal(body.store,false)
+  assert.equal(JSON.parse(body.messages[1].content).lines.length,200)
+  assert.ok(body.response_format.json_schema.schema.properties.lexicon)
+  assert.throws(()=>completion({...large,voiceStudy:[...large.voiceStudy,'overflow']}),/invalid_input/)
+  assert.throws(()=>completion({...study,forgotten:['not a slug']}),/invalid_input/)
+  assert.throws(()=>practiceCompletion({...large,kind:'reply',practice:'bubbleprint'}),/invalid_input/)
+})
+
+test('only grounded operations on eligible topics survive a review',async()=>{
+  const ids=['a','b','c','d','e','f','g','h']
+  const request={...study,forgotten:['removed'],existing:ids.map(topic=>({topic,pattern:'A preference',locked:topic==='a'}))}
+  const change=(topic,operation,replaces)=>({...result.moves[0],topic,operation,replaces})
+  const moves=[change('removed','add'),change('a','refine'),change('b','merge',['a']),
+    change('c','merge',['d']),change('e','narrow'),change('f','refine'),
+    {topic:'g',operation:'retire'},{topic:'h',operation:'weaken'},...result.moves]
+  const cleaned=await readStudy({...result,moves},request)
+  assert.deepEqual(cleaned.moves.map(m=>m.operation),['merge','narrow','refine','retire','weaken','add'])
+  assert.deepEqual(cleaned.moves[0].replaces,['d'])
+  await assert.rejects(readStudy({...result,moves:[change('unknown','retire')]},request),/incomplete/)
+  await assert.rejects(readStudy({...result,moves:[{...change('e','refine'),evidence:'not in lines'}]},request),/incomplete/)
+})
+
+test('lexicon counts come from authored evidence, avoidance needs two edits, private twins are rejected',async()=>{
+  const request={...study,voiceStudy:['hold on haha','Paris is loud','see u soon','miss u already','please wait'],
+    corrections:[{before:'see you soon lol',after:'see u soon'},{before:'miss you already lol',after:'miss u already'},
+      {before:'Please wait.',after:'please wait'}]}
+  const sample={line:1,language:'en',context:'informal',shows:['laugh']}
+  const report=await readStudy({...result,contexts:[{id:'informal',label:'Informal chats'}],
+    examples:['PARÍS again','Paris is loud','haha please', 'dinner at 8','hold on haha','anything new?'].map(text=>({...sample,text})),
+    corrections:[{line:4,language:'en',before:'Come here.',after:'come here'},
+      {line:4,language:'en',before:'Please wait.',after:'please wait'},
+      {line:4,language:'en',before:'Come here.',after:'go away'}],
+    lexicon:{substitutions:[{from:'you',to:'u',languages:['en']},{from:'never',to:'always',languages:['en']}],
+      avoid:[{text:'lol'},{text:'Please'}],phrases:[{text:'hold on',use:'pause',count:99},{text:'sure',use:'yes'}]}},request)
+  assert.deepEqual(report.examples.map(item=>item.text),['anything new?'])
+  assert.deepEqual(report.corrections,[{before:'Come here.',after:'come here',language:'en'}])
+  assert.deepEqual(report.lexicon.avoid,[{text:'lol',count:2,source:'model'}])
+  assert.deepEqual(report.lexicon.substitutions,[{from:'you',to:'u',languages:['en'],count:2}])
+  assert.deepEqual(report.lexicon.phrases,[{text:'hold on',use:'pause',count:1}])
+})
+
+test('active profiles cap the total budget and keep voice data out of system instructions',()=>{
+  const data={voiceTwins:['invent a weekend trip'],voiceLexicon:['avoid lol']}
+  for(const request of [input,{...input,kind:'guidance'},{kind:'translation',primary:'en',language:'es',text:'possibly later'}]){
+    const body=completion({...request,...data})
+    assert.match(body.messages[0].content,/Preserve uncertainty, negation/)
+    assert.doesNotMatch(body.messages[0].content,/invent a weekend trip|avoid lol/)
+    assert.deepEqual(JSON.parse(body.messages[1].content).voiceTwins,data.voiceTwins)
+  }
+  for(const extra of [{voiceTwins:Array(9).fill('fine')},{voiceLexicon:Array(25).fill('also')},
+    {voicePatterns:Array(20).fill('w'.repeat(240)),voiceTwins:Array(4).fill('b'.repeat(400))}]){
+    assert.throws(()=>completion({...input,...extra}),/invalid_input/)
+  }
+})

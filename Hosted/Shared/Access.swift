@@ -334,9 +334,24 @@ extension AIClient {
                 throw TranslateIssue("Your examples changed. Choose the messages again.", retryable: false)
             }
         }
-        if let patterns = data["voicePatterns"] as? [String],
-           !Set(try TypingStyle.load().activePatterns).isSuperset(of: patterns) {
-            throw TranslateIssue("Your examples changed. Choose the messages again.", retryable: false)
+        let keys = ["voicePatterns", "voiceTwins", "voiceLexicon"]
+        if previewBubbleprint != nil {
+            guard tryBubbleprint, data["kind"] as? String == "translation", data["tryBubbleprint"] as? Bool == true,
+                  data["examples"] == nil, data["personal"] == nil, data["styleHints"] == nil else {
+                throw TranslateIssue("Your examples changed. Choose the messages again.", retryable: false)
+            }
+        }
+        if keys.contains(where: { data[$0] != nil }) {
+            // Recompute the exact selection after any asynchronous renewal.
+            // A forgotten pattern or a cleared twin must invalidate a pending request.
+            let turns = data["history"] as? [[String:Any]]
+            let text = data["text"] as? String ?? turns?.suffix(4).compactMap { $0["text"] as? String }.joined(separator: " ") ?? ""
+            let mixed = data["mixed"] as? Bool ?? (data["polish"] as? Bool == true && LanguageDetector.usesArabiziSpelling(text))
+            var current = data
+            addStyle(to: &current, mixed: mixed, text: text)
+            guard keys.allSatisfy({ (current[$0] as? [String]) == (data[$0] as? [String]) }) else {
+                throw TranslateIssue("Your examples changed. Choose the messages again.", retryable: false)
+            }
         }
         if let approvedChat, data["history"] != nil || (data["personal"] as? [String])?.isEmpty == false {
             guard try SavedChatStore.keychain.load(id: approvedChat.id) == approvedChat else {
@@ -347,21 +362,40 @@ extension AIClient {
     }
 
     func addStyle(to input: inout Object, language: ChatLanguage? = nil, mixed: Bool = false, text: String = "") {
-        input.removeValue(forKey: "voicePatterns")
+        for key in ["voicePatterns", "voiceTwins", "voiceLexicon", "styleHints"] {
+            input.removeValue(forKey: key)
+        }
+        if var preview = previewBubbleprint {
+            guard tryBubbleprint, input["kind"] as? String == "translation",
+                  input["tryBubbleprint"] as? Bool == true else { return }
+            preview.enabled = true
+            attach(preview, to: &input, mixed: mixed, text: text)
+            return
+        }
+        guard useTypingStyle, let approvedSession, approvedSession == LiveSession.approvedToken else { return }
+        if let style = try? TypingStyle.load(), style.enabled,
+           let portrait = style.portrait, portrait.enabled {
+            attach(portrait, to: &input, mixed: mixed, text: text)
+            return
+        }
         let cues = language.map { writingHints($0, mixed: mixed) } ?? typingCues
         if !cues.isEmpty { input["styleHints"] = cues.map(\.rawValue) }
-        if useTypingStyle, let approvedSession, approvedSession == LiveSession.approvedToken,
-           let style = try? TypingStyle.load(), style.portrait?.enabled == true {
-            input.removeValue(forKey: "styleHints")
-            if style.enabled, let patterns = style.portrait?.selected(for: input["language"] as? String ?? "", text: text, mixed: mixed),
-               !patterns.isEmpty { input["voicePatterns"] = patterns }
-        }
+    }
+
+    private func attach(_ profile: VoicePortrait, to input: inout Object, mixed: Bool, text: String) {
+        guard let target = input["language"] as? String else { return }
+        // SavedChat stores grammatical address only. A name or pronoun must
+        // never be used to guess an audience.
+        let active = profile.subset(target, text, mixed, nil)
+        if !active.patterns.isEmpty { input["voicePatterns"] = active.patterns }
+        if !active.twins.isEmpty { input["voiceTwins"] = active.twins }
+        if !active.words.isEmpty { input["voiceLexicon"] = active.words }
     }
 
     func hostedInput(kind: String, language: ChatLanguage, includeVoice: Bool = true, mixed: Bool = false) -> Object {
         var input: Object = ["kind":kind,"primary":settings.primary.rawValue,"language":language.rawValue]
         if kind != "translation" { addStyle(to: &input, language: language, mixed: mixed) }
-        if includeVoice {
+        if includeVoice && previewBubbleprint == nil {
             input["examples"] = (try? VoiceLearning.generalExamples(settings.myTexts)) ?? []
             input["personal"] = VoiceLearning.personalExamples(learned)
         }

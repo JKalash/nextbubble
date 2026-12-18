@@ -25,6 +25,9 @@ struct AIClient {
     #if NEXTBUBBLE_HOSTED
     // A refinement or retry can outlive the account that approved the original exchange.
     let approvedSession = LiveSession.approvedToken
+    // An imported profile is in-memory, confined to an explicit Try request.
+    // It never reads, updates, or combines with the keyboard owner's wording.
+    var previewBubbleprint: VoicePortrait?
     #endif
     let settings: Preferences
     var session: URLSession = Self.defaultSession
@@ -51,14 +54,14 @@ struct AIClient {
     var typingCues: [WritingCue] {
         guard useTypingStyle else { return [] }
         #if NEXTBUBBLE_HOSTED
-        guard let approvedSession, approvedSession == LiveSession.approvedToken else { return [] }
+        guard previewBubbleprint == nil, let approvedSession, approvedSession == LiveSession.approvedToken else { return [] }
         #endif
         return (try? TypingStyle.load().activeCues) ?? []
     }
     var editMemory: EditMemory? {
         guard useTypingStyle else { return nil }
         #if NEXTBUBBLE_HOSTED
-        guard let approvedSession, approvedSession == LiveSession.approvedToken else { return nil }
+        guard previewBubbleprint == nil, let approvedSession, approvedSession == LiveSession.approvedToken else { return nil }
         #endif
         guard let memory = try? EditMemory.load(), memory.enabled else { return nil }
         return memory
