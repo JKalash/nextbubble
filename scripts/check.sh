@@ -9,7 +9,7 @@ if [[ -n "${SWIFT_LCOV:-}" ]]; then
   flags=(-profile-generate -profile-coverage-mapping)
   export LLVM_PROFILE_FILE="$out/%m.profraw"
 fi
-shared=(Shared/{ReplyKeyboard,AIClient,Models,Detection,ChatMemory,ChatCapture,ChatScreenshotOCR,Vault,Conversation,VoiceBank,VoiceLearning,VoiceReplies}.swift)
+shared=(Shared/{ReplyKeyboard,AIClient,Models,Detection,ChatMemory,ChatCapture,ChatScreenshotOCR,Vault,Conversation,VoiceBank,Bubbleprint,VoiceLearning,VoiceReplies}.swift)
 for suite in Core Voice Typing Metrics; do
   xcrun swiftc ${flags[@]+"${flags[@]}"} "${shared[@]}" App/ReplyComparison.swift App/PracticeChat.swift "Tests/${suite}Checks.swift" -o "$out/$suite"
   "$out/$suite" "$out/no-private-bank.json"
@@ -20,6 +20,9 @@ xcrun swiftc ${flags[@]+"${flags[@]}"} -j 1 -D NEXTBUBBLE_HOSTED "${shared[@]}" 
 
 xcrun swiftc ${flags[@]+"${flags[@]}"} App/Diagnostics/UsageAnalytics.swift Tests/AnalyticsChecks.swift -o "$out/Analytics"
 "$out/Analytics"
+
+xcrun swiftc App/BubbleprintEnvelope.swift Tests/BubbleprintEnvelopeChecks.swift -o "$out/BubbleprintEnvelope"
+"$out/BubbleprintEnvelope"
 
 if [[ -n "${SWIFT_LCOV:-}" ]]; then
   xcrun llvm-profdata merge -sparse "$out"/*.profraw -o "$out/checks.profdata"
