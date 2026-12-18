@@ -397,6 +397,33 @@ final class HostedAccountTests: XCTestCase {
         XCTAssertNil(client.hostedInput(kind: "reply", language: .en)["styleHints"])
     }
 
+    func testProtectedBubbleprintMigrationIsolationAndErasure() throws {
+        let session = fixture(consent:true)
+        try session.save()
+        defer {
+            try? Vault.eraseAccountData(host:session.host,id:session.account.accountID)
+            try? session.remove()
+        }
+        let owner = try Vault.captureContext()
+        var style = TypingStyle()
+        style.setEnabled(true)
+        var legacy = VoicePortrait()
+        legacy.moves = [.init(topic:"soft",pattern:"You soften questions",evidence:"just wondering")]
+        style.portrait = legacy
+        let key = "counters-v1", service = "NextBubble Typing Style"
+        XCTAssertTrue(try Vault.insertRevisioned(style,account:key,service:service))
+        let migrated = try TypingStyle.load()
+        XCTAssertEqual(migrated.portrait?.history?.count,1)
+        XCTAssertEqual(migrated.portrait?.enabled,false)
+        XCTAssertNil(try Vault.load(TypingStyle.self,account:key,service:service))
+        try session.remove()
+        XCTAssertThrowsError(try TypingStyle.update(owner:owner) { $0 = style })
+        try session.save()
+        XCTAssertEqual(try TypingStyle.load(),migrated)
+        try Vault.eraseAccountData(host:session.host,id:session.account.accountID)
+        XCTAssertEqual(try TypingStyle.load(),TypingStyle())
+    }
+
     func testMixedTypingHintIsScopedToMixedRepliesAndPolish() throws {
         let session = fixture(consent: true)
         try session.save()

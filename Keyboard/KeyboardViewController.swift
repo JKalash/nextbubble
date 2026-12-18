@@ -511,7 +511,7 @@ final class KeyboardState: ObservableObject {
     }
 
     // Reuse the draft already being tracked for editing. No keystroke log,
-    // draft archive or inference that a cleared field means a sent message.
+    // assumption that a cleared field means the message was sent.
     // Keep an exact insertion boundary, even when the caret moves. Only
     // confirmed keyboard edits inside that span can become evidence.
     private struct ObservedInsertion {
@@ -599,6 +599,18 @@ final class KeyboardState: ObservableObject {
               field.document == item.field.document else { endTracking(); return }
         if item.full(field).isEmpty && key == nil {
             saveTrackedEdit()
+            #if NEXTBUBBLE_HOSTED
+            if !item.dirty, item.after == item.before, item.owner.hasLogin, item.owner.consent,
+               item.permission != nil, let grant = styleGrant {
+                let owner = item.owner, language = item.language.rawValue
+                let value = item.before, choice = item.source == .reply
+                Task.detached(priority: .utility) {
+                    _ = try? TypingStyle.update(owner: owner, permission: grant) {
+                        $0.portrait?.recordSelection(value, language: language, chosen:choice)
+                    }
+                }
+            }
+            #endif
             endTracking()
             return
         }

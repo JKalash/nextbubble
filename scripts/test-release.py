@@ -311,6 +311,18 @@ class ArchiveTests(unittest.TestCase):
                 self.assertIn("Unexpected Photos permissions in the keyboard pilot", self.check())
             path.write_bytes(original)
 
+    def test_shared_profile_must_be_signed_for_each_component(self):
+        name = "group." + base + ".bubbleprint"
+        for bundle, ent in self.signatures.items():
+            path = bundle / "Info.plist"
+            info = plistlib.loads(path.read_bytes())
+            info["BubbleprintGroup"] = name
+            path.write_bytes(plistlib.dumps(info))
+            ent["com.apple.security.application-groups"] = [name]
+        self.assertEqual(self.check(), [])
+        self.signatures[self.keyboard]["com.apple.security.application-groups"] = []
+        self.assertIn("Missing signed Bubbleprint container",self.check())
+
     def test_signed_components(self):
         self.assertEqual(self.check(), [])
         for bundle, field, invalid in [(self.share,"keychain-access-groups",[]),

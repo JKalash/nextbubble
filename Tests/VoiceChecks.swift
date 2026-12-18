@@ -852,6 +852,9 @@ struct VoiceChecks {
         }
         check(profile.moves.first?.strength == "habit" && profile.moves.first?.count == 5, "Days and verified evidence determine habit strength")
         check(profile.history?.count == 5 && profile.pending.isEmpty, "Reviewed evidence stays local and leaves the pending batch")
+        let learned = profile.moves, evidence = profile.history
+        for _ in 0..<4 { profile.recordSelection("waittt should we",language:"en",chosen:true) }
+        check(profile.moves == learned && profile.history == evidence, "Selections cannot manufacture or strengthen observations")
         var aged = profile
         aged.merge(.init(moves:[],plain:"a",styled:"a"),lines:[],now:start.addingTimeInterval(190 * 86400))
         check(aged.moves.first?.strength == "emerging", "An old unsupported conclusion decays one step")

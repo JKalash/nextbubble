@@ -77,6 +77,18 @@ struct VoicePortrait: Codable, Equatable, Sendable {
     var plain, styled, signature: String?
     var signatureEdited: Bool?
     var newTopics: [String]?
+    // Topic IDs only. Generated text cannot create a trait, become evidence,
+    // or increase a trait's strength. Change only the order of close matches.
+    private var preferences: [String:Int]?
+    mutating func recordSelection(_ text: String, language: String, chosen: Bool) {
+        guard enabled, EditMemory.safe(text) else { return }
+        var votes = preferences ?? [:]
+        for move in moves where !move.protected && move.contexts.isEmpty && (move.codes.isEmpty || move.codes.contains(language)) {
+            guard let quote = move.evidence, quote.count >= 2, text.localizedCaseInsensitiveContains(quote) else { continue }
+            votes[move.topic] = min(3,(votes[move.topic] ?? 0) + (chosen ? 2 : 1))
+        }
+        if !votes.isEmpty { preferences = votes }
+    }
     var lexicon: Lexicon?
     var contexts: [Context]?
     var examples: [Example]?
@@ -117,6 +129,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
     mutating func clearEvidence() {
         pending = []
         history = []
+        preferences = nil
         for i in moves.indices {
             moves[i].references = nil
             moves[i].evidence = nil
@@ -213,7 +226,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         let words = Set(EditMemory.words(text))
         return moves.reversed().map { item -> (Move,Int) in
             let terms = EditMemory.words(item.instruction)
-            let overlap = min(99,words.intersection(terms).count)
+            let overlap = min(90,words.intersection(terms).count * 4) + (preferences?[item.topic] ?? 0)
             let strength = item.strength == "habit" ? 2 : item.strength == "emerging" ? 1 : 0
             return (item, (item.protected ? 1000 : 0) + strength * 100 + overlap)
         }.sorted { a,b in a.1 == b.1 ? (a.0.last ?? "") > (b.0.last ?? "") : a.1 > b.1 }.map { $0.0 }
@@ -424,6 +437,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
             if UUID(uuidString:topic) == nil { forgotten.insert(topic) }
             moves.removeAll { $0.topic == topic }
             traitExtras?[topic] = nil
+            preferences?[topic] = nil
         }
         examples?.removeAll { $0.shows.contains(topic) }
         newTopics?.removeAll { $0 == topic }
@@ -580,7 +594,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
             profile.examples = doc.examples?.filter { $0.real != true }
             profile.corrections = doc.corrections
             var raw = try decoder.decode([String:JSONValue].self,from:data)
-            let fields = "format version id updated basis languages signature traits lexicon corrections examples contexts forgotten signatureEdited evidence history pending".split(separator:" ").map(String.init)
+            let fields = "format version id updated basis languages signature traits lexicon corrections examples contexts forgotten signatureEdited evidence history pending nextbubbleRestoreProof".split(separator:" ").map(String.init)
             let source = raw["traits"]
             for key in fields { raw[key] = nil }
             profile.extensions = raw

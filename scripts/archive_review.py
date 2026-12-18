@@ -128,7 +128,12 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
     require(ids == {identity,identity+".keyboard",identity+".capture"}, "Extension identifiers do not match")
     group = main.get("TranslateAccessGroup", "")
     require(group and group.endswith(identity+".shared"), "Incorrect shared Keychain group")
+    # Preserve verification of previously shipped, Keychain-only builds.
+    has_profile = any("BubbleprintGroup" in fields for _,fields in components)
+    profile_group = "group." + identity + ".bubbleprint"
     for item, fields in components:
+        if has_profile:
+            require(fields.get("BubbleprintGroup") == profile_group, "Inconsistent Bubbleprint container")
         require(fields.get("CFBundleVersion") == main.get("CFBundleVersion"), "Inconsistent build versions")
         require(fields.get("NBSourceRevision") == main.get("NBSourceRevision"), "Inconsistent source revisions")
         require(fields.get("TranslateAccessGroup") == group, "Inconsistent Keychain group")
@@ -150,6 +155,9 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
                         "Signed app identifier mismatch")
                 require(group == prefix + "." + identity + ".shared" and group in ent.get("keychain-access-groups", []),
                         "Signature does not grant the expected shared Keychain group")
+                if has_profile:
+                    require(profile_group in ent.get("com.apple.security.application-groups", []),
+                            "Missing signed Bubbleprint container")
                 if item == app:
                     if purchase:
                         require(ent.get("com.apple.developer.devicecheck.appattest-environment") == "production",
