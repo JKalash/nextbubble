@@ -140,6 +140,14 @@ struct SavedChat: Codable, Equatable, Identifiable {
 
     fileprivate(set) var addressForm: AddressForm?
 
+    // Explicit, local selection. Matching IDs in two profiles do not establish
+    // the same audience. Older chats decode with no selection.
+    struct Audience: Codable, Equatable, Sendable {
+        let seed: String
+        let id: String
+    }
+    var audience: Audience?
+
     /// Optional so conversations saved before Remember remain readable.
     struct Wording: Identifiable, Codable, Equatable, Sendable {
         let id: UUID
@@ -243,6 +251,16 @@ struct SavedChatStore {
                 throw TranslateIssue("The form of address changed. Reopen this chat and try again.")
             }
             chat.addressForm = form
+        }.chat
+    }
+
+    @discardableResult
+    func setAudience(_ audience: SavedChat.Audience?, in expected: SavedChat) throws -> SavedChat {
+        try mutate(id: expected.id) { chat in
+            guard chat.audience == expected.audience || chat.audience == audience else {
+                throw TranslateIssue("Saved chat changed. Choose it again.")
+            }
+            chat.audience = audience
         }.chat
     }
 

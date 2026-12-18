@@ -92,6 +92,11 @@ struct CompanionPeople: View {
                     avatar(person, size: 72)
                     Text(verbatim: person.name).companionTitle()
                     Text(detail(person)).font(Tour.meaning(20)).foregroundStyle(Quiet.teal)
+                    #if NEXTBUBBLE_HOSTED
+                    if let owner {
+                        ChatAudiencePicker(chat: person, owner: owner) { _ in load() }
+                    }
+                    #endif
                     if let error { Text(error).font(Quiet.text) }
                     Spacer(minLength: 20)
                     Button { forget(person) } label: {
@@ -149,3 +154,72 @@ struct CompanionPeople: View {
         load()
     }
 }
+
+#if NEXTBUBBLE_HOSTED
+/// Only the owner assigns a saved conversation to a discovered audience.
+/// Never derive a relationship from the display name or form of address.
+struct ChatAudiencePicker: View {
+    let chat: SavedChat
+    let owner: Vault.CaptureContext
+    let updated: (SavedChat) -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var seed: String?
+    @State private var choices: [VoicePortrait.Context] = []
+    @State private var problem: String?
+
+    private var selected: String? {
+        guard let selection = chat.audience, selection.seed == seed,
+              choices.contains(where: { $0.id == selection.id }) else { return nil }
+        return selection.id
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !choices.isEmpty {
+                HStack {
+                    Text("Bubbleprint audience").font(Quiet.headline)
+                    Spacer()
+                    Picker("Bubbleprint audience", selection: Binding(get: { selected }, set: choose)) {
+                        Text("No audience").tag(String?.none)
+                        ForEach(choices, id: \.id) { group in
+                            Text(verbatim: group.label).tag(Optional(group.id))
+                        }
+                    }.labelsHidden().pickerStyle(.menu).accessibilityIdentifier("saved.audience")
+                }
+                Text("Only used when you choose this saved chat.").font(Quiet.caption).foregroundStyle(Quiet.muted)
+            }
+            if let problem { Text(problem).font(Quiet.caption).foregroundStyle(Quiet.danger) }
+        }
+        .onChange(of: phase, initial: true) { _, value in
+            if value == .active { refresh() }
+            else { choices = []; seed = nil }
+        }
+    }
+
+    private func refresh() {
+        let profile = try? owner.withCurrent { try TypingStyle.load().portrait }
+        choices = profile?.contexts ?? []
+        seed = profile?.seed
+    }
+
+    private func choose(_ id: String?) {
+        guard let seed else { return }
+        do {
+            let saved = try owner.withCurrent {
+                let profile = try TypingStyle.load().portrait
+                guard let profile, profile.seed == seed,
+                      profile.contexts == choices else {
+                    throw TranslateIssue("Your examples changed. Choose the messages again.", retryable: false)
+                }
+                let selection = id.map { SavedChat.Audience(seed: seed, id: $0) }
+                return try SavedChatStore.keychain.setAudience(selection, in: chat)
+            }
+            problem = nil
+            updated(saved)
+        } catch {
+            refresh()
+            problem = error.localizedDescription
+        }
+    }
+}
+#endif

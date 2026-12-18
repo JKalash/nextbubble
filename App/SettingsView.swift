@@ -680,6 +680,9 @@ struct ChatVoiceView: View {
     var body: some View {
         Form {
             Section {
+                #if NEXTBUBBLE_HOSTED
+                ChatAudiencePicker(chat: chat, owner: owner) { chat = $0 }
+                #endif
                 Picker("Address them as", selection: Binding(
                     get: { chat.addressForm },
                     set: { value in
@@ -817,7 +820,7 @@ struct CompanionPrivacyView: View {
                 detail(String(localized: "Automatic help", table: "Data"), String(localized: "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account.", table: "Data"))
                 #endif
                 #if NEXTBUBBLE_HOSTED
-                detail(String(localized: "Learn with OpenAI"), String(localized: "OpenAI receives up to 12 drafts per update, including unsent text, suggestions you edited and relevant patterns. Each update uses one guidance request."))
+                detail(String(localized: "Learn with OpenAI"), String(localized: "Learn with OpenAI keeps your writing and edits on this iPhone. Up to 200 selected samples, including unsent drafts, can go to OpenAI daily to update your Bubbleprint."))
                 #else
                 detail(String(localized: "Writing style", table: "Data"), String(localized: "With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.", table: "Data"))
                 #endif

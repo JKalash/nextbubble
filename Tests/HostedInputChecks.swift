@@ -54,6 +54,7 @@ import Foundation
             precondition(!String(decoding: body, as: UTF8.self).contains("excluded"))
         }
         checkImportedPreview(client)
+        try checkAudience(client)
         try checkSplitWording()
         try checkReviewedMessageBudget()
         let plain = client.hostedInput(kind: "translation", language: .en, includeVoice: false)
@@ -67,6 +68,47 @@ import Foundation
         let heavy = AIClient(settings: settings, voice: nil).hostedInput(kind: "reply", language: .fr)
         precondition(heavy["examples"] as? [String] == Array(lines.prefix(10)))
         print("Hosted inputs passed for replies, guidance, incoming translation and outgoing drafts")
+    }
+
+    static func checkAudience(_ client: AIClient) throws {
+        var profile = VoicePortrait()
+        profile.contexts = [.init(id: "group_one", label: "Private audience label")]
+        profile.moves = [.init(topic: "first", pattern: "Unscoped pattern"),
+                         .init(topic: "second", pattern: "Scoped pattern", context: "group_one")]
+        profile.examples = [.init(text: "fictional twin", language: "en", context: "group_one", shows: ["second"])]
+        var chat = SavedChat(name: "Private audience label")
+        let oldData = try JSONEncoder().encode(chat)
+        let old = try JSONDecoder().decode(SavedChat.self, from: oldData)
+        precondition(old.audience == nil && profile.audience(for: old) == nil)
+        chat.audience = .init(seed: profile.seed, id: "group_one")
+        let assigned = try JSONDecoder().decode(SavedChat.self, from: JSONEncoder().encode(chat))
+        var request = client
+        func fields() -> AIClient.Object {
+            var value: AIClient.Object = ["language":"en"]
+            request.attach(profile, to: &value, mixed: false, text: "hello")
+            return value
+        }
+        request.approvedChat = nil
+        precondition(fields()["voiceTwins"] == nil)
+        request.approvedChat = assigned
+        precondition(fields()["voiceTwins"] as? [String] == ["fictional twin"])
+        precondition((fields()["voicePatterns"] as? [String])?.count == 2)
+        let body = String(decoding: try JSONSerialization.data(withJSONObject: fields()), as: UTF8.self)
+        for secret in [chat.name, chat.id.uuidString, "group_one", profile.seed] {
+            precondition(!body.contains(secret))
+        }
+        request.tryBubbleprint = true
+        precondition(fields()["voiceTwins"] == nil)
+        request.tryBubbleprint = false
+        chat.audience = nil
+        request.approvedChat = chat
+        precondition(fields()["voiceTwins"] == nil)
+        var other = VoicePortrait()
+        other.contexts = profile.contexts
+        precondition(other.audience(for: assigned) == nil)
+        profile.contexts = []
+        precondition(profile.audience(for: assigned) == nil)
+        print("Saved audiences apply only to an explicit chat and its matching profile")
     }
 
     static func checkImportedPreview(_ client: AIClient) {

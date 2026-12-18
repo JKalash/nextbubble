@@ -302,6 +302,14 @@ enum LiveService {
     }
 }
 
+extension VoicePortrait {
+    func audience(for chat: SavedChat?) -> String? {
+        guard let choice = chat?.audience, choice.seed == seed,
+              contexts?.contains(where: { $0.id == choice.id }) == true else { return nil }
+        return choice.id
+    }
+}
+
 extension AIClient {
     func verifySession() throws {
         guard let approvedSession, approvedSession == LiveSession.approvedToken else {
@@ -353,7 +361,9 @@ extension AIClient {
                 throw TranslateIssue("Your examples changed. Choose the messages again.", retryable: false)
             }
         }
-        if let approvedChat, data["history"] != nil || (data["personal"] as? [String])?.isEmpty == false {
+        if let approvedChat, previewBubbleprint == nil,
+           data["history"] != nil || (data["personal"] as? [String])?.isEmpty == false ||
+           (approvedChat.audience != nil && keys.contains(where: { data[$0] != nil })) {
             guard try SavedChatStore.keychain.load(id: approvedChat.id) == approvedChat else {
                 throw TranslateIssue("Saved chat changed. Choose it again.", retryable: false)
             }
@@ -382,11 +392,12 @@ extension AIClient {
         if !cues.isEmpty { input["styleHints"] = cues.map(\.rawValue) }
     }
 
-    private func attach(_ profile: VoicePortrait, to input: inout Object, mixed: Bool, text: String) {
+    func attach(_ profile: VoicePortrait, to input: inout Object, mixed: Bool, text: String) {
         guard let target = input["language"] as? String else { return }
-        // SavedChat stores grammatical address only. A name or pronoun must
-        // never be used to guess an audience.
-        let active = profile.subset(target, text, mixed, nil)
+        // Select locally. Never send the saved chat's name, profile seed or
+        // audience ID, and never apply a saved audience to a Try preview.
+        let audience = tryBubbleprint || previewBubbleprint != nil ? nil : profile.audience(for: approvedChat)
+        let active = profile.subset(target, text, mixed, audience)
         if !active.patterns.isEmpty { input["voicePatterns"] = active.patterns }
         if !active.twins.isEmpty { input["voiceTwins"] = active.twins }
         if !active.words.isEmpty { input["voiceLexicon"] = active.words }
