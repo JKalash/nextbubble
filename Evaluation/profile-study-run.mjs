@@ -6,7 +6,7 @@ import {development,arms,request,audit} from './profile-study.mjs'
 import {practiceArms,practiceRequest} from './practice-study.mjs'
 import {rows} from './voice-fidelity.mjs'
 import {cases,routes as meaningRoutes,generate,readMeaning} from './meaning-study.mjs'
-import {sizes,printRequest} from './bubbleprint.mjs'
+import {sizes,printRequest,protocol} from './bubbleprint.mjs'
 
 export function schedule(mode) {
   if(mode==='meaning'||mode==='bubbleprint') {
@@ -51,7 +51,8 @@ export async function run(mode,invoke,save) {
         if(first?.finish_reason!=='stop'||first.message?.refusal||typeof answer!=='string'||!answer.trim()) throw Error('Incomplete answer for '+key)
         if(checking) JSON.parse(answer)
         else answers.set(key,answer)
-        save({key:checking?key+'/audit':key,ms,price,model:result.model,answer,finish:first.finish_reason,
+        save({...(mode==='bubbleprint'?{protocol}:{}),key:checking?key+'/audit':key,
+          ms,price,model:result.model,answer,finish:first.finish_reason,
           input:result.usage.prompt_tokens,output:result.usage.completion_tokens})
       })
       const failed=(await Promise.allSettled(tasks)).find(r=>r.status==='rejected')

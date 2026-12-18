@@ -5,9 +5,9 @@ import {request} from './profile-study.mjs'
 import {run,schedule} from './profile-study-run.mjs'
 import {report} from './profile-study-report.mjs'
 import {printRequest,sizes} from './bubbleprint.mjs'
-import {prepare,render,score} from './bubbleprint-review.mjs'
+import {prepare,render,score,compare} from './bubbleprint-review.mjs'
 
-test('all meaning contrasts exercise the production request with no, three and twelve patterns',()=>{
+test('all meaning contrasts exercise the production request with zero, ten and twenty patterns',()=>{
   assert.equal(schedule('bubbleprint').length,144)
   for(const row of cases) {
     const [base,small,full]=sizes.map(size=>printRequest({...row,private:'forbidden'},size))
@@ -15,9 +15,12 @@ test('all meaning contrasts exercise the production request with no, three and t
     assert.equal(base.store,false)
     const inputs=[base,small,full].map(b=>JSON.parse(b.messages[1].content))
     assert.equal(inputs[0].voicePatterns,undefined)
-    assert.equal(inputs[1].voicePatterns.length,3)
-    assert.equal(inputs[2].voicePatterns.length,12)
-    assert.deepEqual(inputs[1].voicePatterns,inputs[2].voicePatterns.slice(0,3))
+    assert.equal(inputs[0].voiceTwins,undefined)
+    assert.equal(inputs[2].voiceTwins.length,3)
+    assert.equal(inputs[2].voiceLexicon.length,2)
+    assert.equal(inputs[1].voicePatterns.length,10)
+    assert.equal(inputs[2].voicePatterns.length,20)
+    assert.deepEqual(inputs[1].voicePatterns,inputs[2].voicePatterns.slice(0,10))
     assert.deepEqual({...inputs[2],voicePatterns:inputs[1].voicePatterns},inputs[1])
     assert.deepEqual(small.messages[0],full.messages[0])
     assert.equal(inputs[2].text,row.text)
@@ -30,7 +33,7 @@ test('fixed runner independently grades every generation, retaining collapsed co
   await run('bubbleprint',async body=>{
     const prompt=JSON.parse(body.messages[1].content)
     if(body.response_format) assert.deepEqual(Object.keys(prompt).sort(),['first','message','second'])
-    const content=body.response_format?'{"pick":"first"}':prompt.voicePatterns?.length===12?'مرحبا':'identical'
+    const content=body.response_format?'{"pick":"first"}':prompt.voicePatterns?.length===20?'مرحبا':'identical'
     return {model:body.model,usage:{prompt_tokens:120,completion_tokens:10},choices:[{finish_reason:'stop',message:{content}}]}
   },r=>results.push(r))
   assert.equal(results.length,288)
@@ -42,11 +45,14 @@ test('fixed runner independently grades every generation, retaining collapsed co
   assert.equal(metrics.full.nonLatin.length,24)
   assert.equal(metrics.small.nonLatin.length,0)
   assert.throws(()=>report(results.slice(1),'bubbleprint'))
+  const older=results.map(({protocol,...record})=>record)
+  assert.throws(()=>report(older,'bubbleprint'),/0\/10\/20/)
+  assert.throws(()=>prepare(older,'en'),/0\/10\/20/)
   for(const scope of ['es','mixed','en']) {
     const review=prepare(results,scope)
     assert.equal(review.deck.cards.length,scope==='mixed'?24:12)
     assert.ok(review.deck.cards.every(c=>c.choices.length===2))
-    assert.equal(score(review,{run:review.deck.run,votes:{}}).meetsWritingBar,undefined)
+    assert.equal(score(review,{run:review.deck.run,votes:{}}).meetsBallotCriteria,undefined)
   }
 })
 
@@ -76,28 +82,57 @@ test('blind ballot survives reshuffling, escapes generated text and never embeds
   assert.throws(()=>score(review,votes))
 })
 
-test('identical outputs tie, incomplete personal scores and one critical meaning error block the bar',()=>{
-  const duplicates=study(heldOut.map(r=>({...r,full:r.small})))
-  const tied=score(duplicates,answers(duplicates))
-  assert.equal(tied.tie,30)
-  assert.equal(tied.bySize.full.wins,0)
-  assert.equal(tied.meetsWritingBar,false)
+const checked=rows=>{
+  const review=prepare(rows,'meaning')
+  return {run:review.deck.run,votes:Object.fromEntries(review.deck.cards.map(({id,choices})=>
+    [id,{pick:'rated',ratings:Object.fromEntries(choices.map(c=>[c.key,'same']))}]))}
+}
+
+test('separate blinded meaning and writer ballots distinguish intention from actual input',()=>{
+  const rows=heldOut.map(r=>({...r,intent:'Explain your plans'}))
+  const writer=study(rows), fluent=prepare(rows,'meaning')
+  assert.ok(writer.deck.cards.every(c=>c.source==='Explain your plans'))
+  assert.ok(fluent.deck.cards.every(c=>c.source.startsWith('Exercise')))
+  assert.throws(()=>compare(rows,answers(writer),answers(writer)))
+  assert.throws(()=>compare(rows,answers(writer),checked(rows.slice(1).reverse().concat(rows[0]))))
+  const duplicate=heldOut.map(r=>({...r,full:r.small}))
+  const voice=answers(study(duplicate)), meaning=checked(duplicate)
+  const {id,choices}=study(duplicate).deck.cards[0]
+  meaning.votes[id].ratings[choices.at(-1).key]='speaker'
+  const result=compare(duplicate,voice,meaning)
+  assert.equal(result.writer.tie,30)
+  assert.equal(result.writer.bySize.full.wins,0)
+  assert.deepEqual(result.reviewer.bySize.full.critical,[{id,reason:'speaker'}])
+  assert.deepEqual(result.reviewer.bySize.small.critical,[{id,reason:'speaker'}])
+  assert.equal(result.meetsBallotCriteria,false)
+})
+
+test('winning voice never overrides sendability, incomplete checks or one critical error in any arm',()=>{
   const review=study(heldOut)
   const ballot=answers(review)
+  const fluent=checked(heldOut)
   const vote=i=>ballot.votes[review.deck.cards[i].id]
-  const passed=()=>score(review,ballot).meetsWritingBar
+  const passed=()=>compare(heldOut,ballot,fluent).meetsBallotCriteria
   for(let i=0;i<12;i++)vote(i).pick=i<5?'neither':'tie'
+  const {id,choices}=review.deck.cards[12]
+  assert.equal(passed(),false) // All three sent equally often.
+  vote(12).ratings[choices[0].key]='edit'
+  assert.equal(passed(),false) // Tie with ten.
+  vote(12).ratings[choices[1].key]='edit'
   assert.equal(passed(),true)
   vote(5).pick='neither'
   assert.equal(passed(),false)
   vote(5).pick='tie'
   vote(12).pick='tie'
   assert.equal(passed(),false)
-  const key=review.deck.cards[12].choices.at(-1).key
-  vote(12).pick=key
-  vote(12).ratings[key]='commitment'
-  assert.equal(passed(),false)
-  vote(12).ratings[key]='unsure'
+  vote(12).pick=choices.at(-1).key
+  for(const {key} of choices) {
+    fluent.votes[id].ratings[key]='commitment'
+    assert.equal(passed(),false)
+    fluent.votes[id].ratings[key]='unsure'
+    assert.equal(passed(),false)
+    fluent.votes[id].ratings[key]='same'
+  }
   assert.equal(passed(),true)
   delete ballot.votes[review.deck.cards[0].id]
   assert.equal(passed(),false)

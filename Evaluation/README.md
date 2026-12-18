@@ -105,7 +105,7 @@ The `paired` section compares Luna with the extra instructions against the contr
 
 ## Bubbleprint fidelity and blind preference
 
-Run `node Evaluation/profile-study-run.mjs bubbleprint` to preview the experiment without sending anything. It exercises all 48 fictional [meaning contrasts](meaning-study.mjs) with the same model and the same messages under three conditions. The control omits `voicePatterns`. The small profile sends three observations. The full condition sends those three plus nine more chosen for the target language. These fictional observations are test fixtures only. The comparison measures how the hosted translator responds to different amounts of style guidance. It cannot measure the quality of learning, phone-side selection or postprocessing.
+Run `node Evaluation/profile-study-run.mjs bubbleprint` to preview the experiment without sending anything. It exercises all 48 fictional [meaning contrasts](meaning-study.mjs) with the same model and the same messages under three conditions. The control omits `voicePatterns`. The small profile sends ten observations. The full active subset sends those ten plus ten more. Both personalised conditions receive the same three synthetic examples and two vocabulary entries for the target language. These fictional observations are test fixtures only. The comparison measures how the hosted translator responds to different amounts of style guidance. It cannot measure the quality of learning, phone-side selection or postprocessing.
 
 The following **paid** run requires explicit authorization and an environment key. Check current prices before running it. It makes 144 independent generations and 144 blinded meaning checks with no real messages. Keep recordings and ballots outside the repository.
 
@@ -119,17 +119,20 @@ node Evaluation/bubbleprint-review.mjs score en "$work/study.jsonl" "$work/votes
 
 Open the HTML file offline, then use **Download ratings** and supply the downloaded path in the last command. Choose `en`, `es` or `mixed` by **target language**. Both the original and translation require fluent review. Use separate reviewers where needed. Check wrong speakers, inverted meaning, collapsed contrasts, script changes, certainty and consent. The automated reader can miss errors. The model report includes latency and estimated spend. No fictional result clears a personal writing test.
 
-For the writer’s independent test, reserve 30 fresh messages before learning or tuning. Record three outputs per message with the same source, model and settings. Vary only the profile condition. Keep originals and real profiles private. Prepare a local JSONL file with exactly five fields per line, as in this fictional illustration.
+For the writer’s independent test, reserve 30 fresh messages before learning or tuning. Record three outputs per message with the same source, model and settings. Vary only the profile condition. Keep originals and real profiles private. Prepare a local JSONL file with one row per draft, as in this fictional illustration.
 
 ```json
-{"lang":"en","text":"Tell them you might be a bit late.","base":"I might arrive a little late.","small":"might be a bit late","full":"might be running a little late tbh"}
+{"lang":"en","text":"igual llego un poco tarde","intent":"Tell them you might be a bit late.","base":"I might arrive a little late.","small":"might be a bit late","full":"might be running a little late tbh"}
 ```
 
-Use a clear intention the writer can read in `text` if they cannot read the source language. Have a separate fluent reviewer check the actual translation. The offline tool takes precomputed versions and never calls a model. The HTML contains the supplied messages. Keep it private. Ratings contain only identifiers and votes. No private recording may be supplied to the paid runner.
+Use the actual source in `text`. Optional `intent` gives the writer a clear instruction in a language they read. A separate fluent reviewer always sees the source, without the intention, and checks every output. Confirm the writer consented to both reviews. The offline tool takes precomputed versions and never calls a model. The HTML contains the supplied messages. Keep it private. Downloads contain only identifiers and votes. Keep the recordings out of the paid runner and Git.
 
 ```sh
 node Evaluation/bubbleprint-review.mjs page personal "$work/held-out.jsonl" "$work/owner.html"
-node Evaluation/bubbleprint-review.mjs score personal "$work/held-out.jsonl" "$work/owner-votes.json"
+node Evaluation/bubbleprint-review.mjs page meaning "$work/held-out.jsonl" "$work/fluent.html"
+node Evaluation/bubbleprint-review.mjs compare "$work/held-out.jsonl" "$work/owner-votes.json" "$work/fluent-votes.json"
 ```
 
-Rate each option independently, then pick the closest match, even if it needs editing. Equal outputs for the same source share one rating. Choosing a shared answer counts as a tie. The personal writing bar requires 18 unique full-profile wins, at least 29 faithful full-profile drafts, no critical changes and fewer than six “None” votes. Skipped and incomplete ballots cannot pass. Compare the three conditions separately for meaning errors and drafts usable unchanged. Stop if the fuller profile changes meaning or fails to beat the smaller one. Keep the results and revisit the method before making stronger claims.
+The writer rates each version for sendability and picks the closest match, even if it needs work. Equal outputs for the same source share a rating across all matching conditions. Selecting a shared answer counts as a tie. Missing, skipped or uncertain judgments block a positive result.
+
+**Interpreting the results.** The 20-trait condition needs at least 18 unique wins, fewer than six “None” votes and strictly more wins and ready-to-send ratings than each alternative. Every version in all three conditions needs an independent fluent check with zero critical meaning changes. Look at individual errors before drawing any conclusion. A positive `meetsBallotCriteria` applies only to the supplied ballots. Confirm consent, reviewer independence, holdout separation, model settings and profile sizes separately. Do not generalise from one writer or use the fictional experiment as release evidence.

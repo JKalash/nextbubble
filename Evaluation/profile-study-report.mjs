@@ -1,5 +1,5 @@
 import {development,arms} from './profile-study.mjs'
-import {sizes} from './bubbleprint.mjs'
+import {sizes,assertProtocol} from './bubbleprint.mjs'
 import {summarize} from './meaning-study.mjs'
 import {practiceArms} from './practice-study.mjs'
 import {rows,verdict} from './voice-fidelity.mjs'
@@ -18,6 +18,7 @@ const words = text=>text.toLowerCase().replaceAll(/[’']/gu,'').match(/[\p{L}\p
 export function report(observations, mode='development', format=null) {
   if(mode==='meaning'||mode==='bubbleprint') {
     if(format) throw Error('The reader must see the exact evaluated output')
+    if(mode==='bubbleprint') assertProtocol(observations)
     return summarize(observations,mode==='bubbleprint'?sizes:undefined)
   }
   // Older saved-run callers supplied a boolean stress flag.

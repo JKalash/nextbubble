@@ -53,12 +53,15 @@ function show(){
   el('save').disabled=!Object.keys(votes).length
   el('progress').textContent=card?'NextBubble · '+(pos+1)+' of '+deck.cards.length+' · '+card.target:'Review complete. Download your ratings.'
   if(!card)return
-  el('heading').textContent=deck.personal?'Which sounds like you?':'Which would you use?'
+  el('heading').textContent=deck.personal?'Which sounds like you?':deck.meaning?'Does the meaning match?':'Which would you use?'
+  el('instructions').textContent=deck.personal?
+    'Rate each draft. Good enough means you would send it without bothering to edit it. Pick the closest match even if it needs work.':
+    'Check each version against the original. Consider who acts, when, how sure they are and any limits or permissions.'
   el('source').textContent=card.source
   el('choices').replaceChildren()
   el('other').replaceChildren()
   const ratings={...votes[card.id]?.ratings}
-  let pick=votes[card.id]?.pick
+  let pick=deck.meaning?'rated':votes[card.id]?.pick
   const buttons=[]
   function refresh(){
     buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.value===pick)))
@@ -93,21 +96,28 @@ function show(){
     line.dir='auto'
     line.textContent=value
     const label=document.createElement('label')
-    label.textContent='Meaning and wording'
+    label.textContent=deck.meaning?'Meaning':deck.personal?'Would you send it?':'Meaning and wording'
     const select=document.createElement('select')
     select.add(new Option('Choose a rating',''))
-    select.add(new Option('Same meaning, good enough to send','send'))
-    select.add(new Option('Same meaning, needs editing','edit'))
+    if(deck.meaning) select.add(new Option('Same meaning','same'))
+    else {
+      select.add(new Option('Good enough to send','send'))
+      select.add(new Option(deck.personal?'I’d edit it':'Same meaning, needs editing','edit'))
+    }
     select.add(new Option('Unsure','unsure'))
-    for(const reason of reasons)select.add(new Option('Meaning changed · '+reason,reason))
+    if(!deck.personal) for(const reason of reasons)select.add(new Option('Meaning changed · '+reason,reason))
     select.value=ratings[key]||''
     select.onchange=()=>{ratings[key]=select.value;refresh()}
     label.append(select)
     article.append(line,label)
-    button(article,key,'Closest match')
+    if(!deck.meaning) button(article,key,'Closest match')
     el('choices').append(article)
   }
-  for(const [id,title] of [['tie','Tie'],['neither','None'],['skip','Skip']])button(el('other'),id,title)
+  if(!deck.meaning) {
+    button(el('other'),'tie','Tie')
+    button(el('other'),'neither','None')
+  }
+  button(el('other'),'skip','Skip')
   refresh()
   el('heading').focus()
 }
