@@ -188,6 +188,13 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       return json(res,{ok:true})
     }
     if (path === 'GET /health') return json(res,{ok:true})
+    // Public archive preflight. Expose neither the list of builds nor
+    // account state. A positive response is not a reservation or grant.
+    if (path === 'GET /v1/capabilities' || path.startsWith('GET /v1/capabilities?')) {
+      const build = /^GET \/v1\/capabilities\?build=([1-9]\d{0,8})$/.exec(path)?.[1]
+      requireInput(build)
+      return json(res,{voiceStudy:1, sponsoredPractice:verifyPractice?.allowsBuild?.(build) === true})
+    }
     if(path==='POST /v1/practice/challenge' || path==='POST /v1/practice'){
       if(!verifyPractice)throw new Failure(404,'practice_unavailable')
       const address=source(req,privateALB)

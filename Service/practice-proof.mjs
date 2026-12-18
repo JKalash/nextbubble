@@ -49,7 +49,7 @@ export function practiceVerifier({APPLE_TEAM_ID,APPLE_BUNDLE_ID,PRACTICE_BUILDS}
   const builds=PRACTICE_BUILDS.split(',')
   const identity={teamIdentifier:APPLE_TEAM_ID,bundleIdentifier:APPLE_BUNDLE_ID}
   const extensions={allowedValidationCategories:[2],allowedBundleVersions:builds,required:true}
-  return function verify({keyId,challenge,payload,attestation,assertion},registration) {
+  function verify({keyId,challenge,payload,attestation,assertion},registration) {
     try {
       let {publicKey,signCount=0,build}=registration??{}
       if(!registration){
@@ -89,4 +89,8 @@ export function practiceVerifier({APPLE_TEAM_ID,APPLE_BUNDLE_ID,PRACTICE_BUILDS}
       return {publicKey,build,signCount:result.signCount,register:!registration}
     } catch { reject() }
   }
+  // Release probes use the same validated allowlist. The build in a query
+  // is never used for authorization, which still requires Apple's proof.
+  verify.allowsBuild = build => builds.includes(build)
+  return verify
 }

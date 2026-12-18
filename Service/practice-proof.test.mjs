@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto'
 import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { encode } from 'cbor2'
@@ -20,13 +20,13 @@ const keyId=base64(hash(keys.publicKey.export({type:'spki',format:'der'}).subarr
 const registration={publicKey:keys.publicKey.export({type:'spki',format:'pem'}),signCount:1,build:'272'}
 const app=config.APPLE_TEAM_ID+'.'+config.APPLE_BUNDLE_ID
 
-function signed(nonce,seq,metadata,bundle=app) {
+function signed(nonce,seq,metadata,bundle=app,bytes=payload) {
   const count=Buffer.alloc(4)
   count.writeUInt32BE(seq)
   const authenticatorData=Buffer.concat([hash(bundle),Buffer.from([1]),count,metadata?encode(metadata):Buffer.alloc(0)])
-  const client=Buffer.concat([Buffer.from('NextBubble.practice.v1\n'+nonce+'\n'),payload])
+  const client=Buffer.concat([Buffer.from('NextBubble.practice.v1\n'+nonce+'\n'),bytes])
   const signature=sign('sha256',hash(Buffer.concat([authenticatorData,hash(client)])),keys.privateKey)
-  return {keyId,challenge:nonce,payload:base64(payload),assertion:base64(encode({authenticatorData:new Uint8Array(authenticatorData),signature:new Uint8Array(signature)}))}
+  return {keyId,challenge:nonce,payload:base64(bytes),assertion:base64(encode({authenticatorData:new Uint8Array(authenticatorData),signature:new Uint8Array(signature)}))}
 }
 
 test('proof binds exact bytes, fresh challenge, app, signature, approved build and strictly increasing counter',()=>{
@@ -117,4 +117,64 @@ test('two replicas share the challenge and assertion barrier before charging or 
   await pool.query("UPDATE practice_keys SET expires=now()-interval '1 second'")
   await store(pool,master,{}).clean()
   for(const table of ['practice_challenges','practice_keys'])assert.equal((await pool.query('select * from '+table)).rowCount,0)
+})
+
+test('release preflight is build-specific, never implies authorization and rejects ambiguous probes',async t=>{
+  for (const verifyPractice of [undefined, verify]) {
+    const s=api({verifyPractice})
+    t.after(()=>s.shutdown())
+    s.listen(0,'127.0.0.1')
+    await once(s,'listening')
+    const url='http://127.0.0.1:'+s.address().port+'/v1/capabilities'
+    for (const build of ['272','273','274','1272']) {
+      const probe=await fetch(url+'?build='+build)
+      assert.equal(probe.status,200)
+      assert.equal(probe.headers.get('cache-control'),'no-store')
+      assert.deepEqual(await probe.json(),{voiceStudy:1,sponsoredPractice:!!verifyPractice && ['272','273'].includes(build)})
+    }
+    for (const query of ['','?build=','?build=0272','?build=0','?build=1000000000','?build=272&build=273','?build=272&other=1']) {
+      assert.equal((await fetch(url+query)).status,400)
+    }
+  }
+})
+
+// Sign the exact sponsored payload and exercise the real HTTP validators on
+// both routes. A service accepting ordinary replies alone is insufficient.
+test('a compatible service accepts the app’s anonymous sketch and signed-in review formats',async t=>{
+  const sample={primary:'en',language:'en',voiceStudy:['hold on haha','nah sorry','lemme check']}
+  const sketch={...sample,kind:'reply',practice:'bubbleprint'}
+  const review={...sample,kind:'guidance',existing:[],forgotten:[],corrections:[]}
+  const reservations=[]
+  const s=api({verifyPractice:verify,identity:{},db:{
+    async consumePracticeChallenge(){return registration},
+    async reservePractice(){reservations.push('practice')},
+    async account(){return {id:'sample'}},
+    async reserve(token,request,kind){reservations.push(kind); return {remaining:{reply:2}}},
+    async complete(){}
+  },generate:async body=>{
+    assert.equal(body.response_format.json_schema.name,'writing_moves')
+    assert.equal(body.store,false)
+    const content=JSON.stringify({moves:[{topic:'shorten',pattern:'You compress phrases.',evidence:'lemme'}],
+      signature:'Short and sweet',plain:'Let me go',styled:'lemme go'})
+    return Response.json({choices:[{finish_reason:'stop',message:{content}}]})
+  }})
+  t.after(()=>s.shutdown())
+  s.listen(0,'127.0.0.1')
+  await once(s,'listening')
+  const url='http://127.0.0.1:'+s.address().port+'/v1/'
+  const post=(route,body,headers={})=>fetch(url+route,{method:'POST',
+    headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)})
+  assert.deepEqual(await (await fetch(url+'capabilities?build=272')).json(),{voiceStudy:1,sponsoredPractice:true})
+  const request=signed(challenge(),2,null,app,Buffer.from(JSON.stringify(sketch)))
+  assert.equal((await post('practice',{...request,challenge:challenge()})).status,403)
+  assert.equal((await post('assist',review)).status,401)
+  assert.deepEqual(reservations,[])
+  const sponsored=await post('practice',request)
+  const account=await post('assist',review,{authorization:'Bearer '+challenge(),'idempotency-key':randomUUID()})
+  for (const response of [sponsored,account]) {
+    assert.equal(response.status,200)
+    const report=JSON.parse((await response.json()).choices[0].message.content)
+    assert.equal(report.moves[0].evidence,'lemme')
+  }
+  assert.deepEqual(reservations,['practice','guidance'])
 })

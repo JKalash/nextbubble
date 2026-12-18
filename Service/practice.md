@@ -10,6 +10,12 @@ Practice translation and Polish reject a narrow, known English-to-Arabizi error 
 
 This route is **off by default**. The private EU configuration and the external beta have different gates. Both require production App Attest, explicitly allowed builds and an installation, source, practice and global budget.
 
+### Check the service before uploading
+
+Request `GET /v1/capabilities?build=305` with the candidate’s numeric build number on each intended host. The request needs no account, token or chat content. Require HTTP 200 and numeric `voiceStudy: 1` on the signed-in service. For sponsored practice require `sponsoredPractice: true` on the practice host for that exact build. A disabled verifier or a build outside its approved list returns `false`. A malformed build query returns HTTP 400.
+
+This checks the deployed request format and configured build list. The release still needs a successful real-device introduction to verify App Attest, provider access and available budget. A healthy `/ready` alone only verifies database readiness.
+
 ### External TestFlight beta
 
 Only the free global service for `com.jkalash.nextbubble` accepts `NB_BETA_PRACTICE=1`. Set `PRACTICE_BUILDS` to the approved numeric build list and `MAX_DAILY_PRACTICE` to a positive request cap within `MAX_DAILY_REQUESTS`. Reverting requires removing the opt-in flag and setting the cap to zero. Proxy addresses may share the same source budget. Check this on the actual deployment before broadening access.
