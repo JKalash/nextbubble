@@ -134,14 +134,14 @@ const operations = ['add','refine','merge','narrow','weaken','retire']
 const moveFields = {topic:field,evidence:field,pattern:field,scope:field,language:field}
 const demoFields = {signature:field,plain:field,styled:field}
 const twinFields = {line:indexField,language:field,context:field}
-const wordsInUse = listOf(record({text:field,use:field}))
+const wordsInUse = listOf(record({text:field,use:field,languages:listOf(field)}))
 const studySchema = record({
   moves:listOf(record({...moveFields,operation:{type:'string',enum:operations},replaces:listOf(field),context:field})),
   ...demoFields,
   contexts:listOf(record({id:field,label:field})),
   lexicon:record({
     substitutions:listOf(record({from:field,to:field,languages:listOf(field)})),
-    phrases:wordsInUse,emoji:wordsInUse,avoid:listOf(record({text:field}))
+    phrases:wordsInUse,emoji:wordsInUse,avoid:listOf(record({text:field,languages:listOf(field)}))
   }),
   examples:listOf(record({...twinFields,text:field,shows:listOf(field)})),
   corrections:listOf(record({...twinFields,before:field,after:field}))
@@ -150,7 +150,7 @@ const studySchema = record({
 const updateRules = `
 This is an incremental review. Locked entries are authoritative. Never reproduce a forgotten topic, even reworded, or change a locked one. Discover new habits yourself. Use add for a new topic, refine for stronger evidence, narrow for a more specific scope, merge to combine existing topics (list the superseded IDs in replaces). For other operations leave replaces empty. Use weaken or retire only for an existing pattern contradicted by new evidence, with empty evidence if needed. No absence-based guesses. Citations for all other operations must be verbatim. Return at most 20 changes this review, prioritising the strongest evidence. A correction has weight 1.0, an original line 0.7 and machine-generated wording zero.
 Use the contexts array only for unnamed audiences actually supported, with lowercase underscore IDs and short generic labels in the interface language. Reference the ID in context or leave it empty. Do not name or guess a contact. Use BCP 47 tags for language scope when clear, including x-arabizi for Lebanese Arabic written in Latin script.
-In lexicon, extract compact exact phrasing and emoji with short usage notes. Substitutions need matching corrected before and after wording. An avoid entry must have been removed in two independent edits. No full messages or personal facts.
+In lexicon, extract compact exact phrasing and emoji with short usage notes. For every entry including avoid, name the languages where the evidence supports it (base language tags, e.g. es). Use an empty list only for habits shared across languages. Substitutions need matching corrected before and after wording. An avoid entry must have been removed in two independent edits. No full messages or personal facts.
 For examples write up to eight fictional style twins. Each must reference the zero-based line index of an authored message and show at least one supported topic (shows). For corrections write a fictional before and after pair applying a real edit to unrelated content. Set line to the index in lines of the actual edited message. Never reproduce the source or its facts. Avoid any shared words with the source line except a demonstrated short contraction or punctuation change, no numbers, links, names, locations, dates, or shared uncommon content words. Match only style, rhythm and formatting. If uncertain leave the arrays empty. Use empty strings for unknown scopes. Never include a quotation in the signature, pattern or demo.`
 
 function voiceStudy(input) {
@@ -252,24 +252,25 @@ function includesTerm(text,term) {
 
 function checkedLexicon(source,lines,corrections,count) {
   const lexicon={substitutions:[],phrases:[],emoji:[],avoid:[]}
+  const scoped = entry => Array.isArray(entry.languages) && entry.languages.length<=8 &&
+    entry.languages.every(languageID)
   const fragment = s => brief(s,80) && !lines.includes(s) && !/[@:/\\]/.test(s)
   for(const key of ['phrases','emoji']) for(const entry of bounded(source[key]??[],32)){
-    if(!fragment(entry?.text) || !brief(entry.use,120)) continue
+    if(!fragment(entry?.text) || !scoped(entry) || !brief(entry.use,120)) continue
     if(key==='emoji' && !/\p{Extended_Pictographic}/u.test(entry.text)) continue
     const n=count(entry.text)
-    if(n) lexicon[key].push({text:entry.text,use:entry.use,count:n})
+    if(n) lexicon[key].push({text:entry.text,use:entry.use,languages:entry.languages,count:n})
   }
   for(const entry of bounded(source.substitutions??[],32)){
-    if(!fragment(entry?.from)||!fragment(entry.to)||!Array.isArray(entry.languages)||
-       entry.languages.length>8||!entry.languages.every(languageID)) continue
+    if(!fragment(entry?.from)||!fragment(entry.to)||!scoped(entry)) continue
     const n=corrections.filter(c=>includesTerm(c.before,entry.from) && !includesTerm(c.before,entry.to) &&
       includesTerm(c.after,entry.to) && !includesTerm(c.after,entry.from)).length
     if(n) lexicon.substitutions.push({from:entry.from,to:entry.to,languages:entry.languages,count:n})
   }
   for(const entry of bounded(source.avoid??[],32)){
-    if(!fragment(entry?.text)) continue
+    if(!fragment(entry?.text) || !scoped(entry)) continue
     const n=corrections.filter(c=>includesTerm(c.before,entry.text)&&!includesTerm(c.after,entry.text)).length
-    if(n>=2) lexicon.avoid.push({text:entry.text,count:n,source:'model'})
+    if(n>=2) lexicon.avoid.push({text:entry.text,languages:entry.languages,count:n,source:'model'})
   }
   return lexicon
 }

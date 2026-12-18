@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// Device state, never itself an export or a request body.
 struct VoicePortrait: Codable, Equatable, Sendable {
@@ -43,7 +44,20 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         var from, to, text, use, source: String?
         var languages: [String]?
         var count: Int
+        var value: String { to ?? text ?? "" }
+        var label: String { from.map { $0 + " → " + value } ?? value }
+        var languageCodes: [String] { (languages ?? []).sorted() }
+        func applies(to language: String?) -> Bool {
+            guard let language else { return true }
+            return languageCodes.isEmpty || languageCodes.contains(language)
+        }
+        // Keep local dismissals separate from the public profile and AI prompts.
+        func suppressionKey(negative: Bool) -> Data {
+            let key = [negative ? "avoid" : "use", from ?? "", value, languageCodes.joined(separator:",")].joined(separator: "\u{0}")
+            return Data(SHA256.hash(data: Data(key.lowercased().precomposedStringWithCanonicalMapping.utf8)))
+        }
     }
+    private var dismissedWords: Set<Data>?
     struct Lexicon: Codable, Equatable, Sendable {
         var substitutions: [Word] = []
         var phrases: [Word] = []
@@ -264,7 +278,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         let words = take(wordLines(language:language),24,160)
         let candidates = (examples ?? []).filter {
             $0.real != true && $0.language == language && ($0.context == nil || $0.context == context)
-            && !ids.isDisjoint(with:$0.shows)
+            && !$0.shows.isEmpty && Set($0.shows).isSubset(of:ids)
         }.map(\.text)
         return (patterns,words,take(candidates,8,400))
     }
@@ -403,7 +417,8 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         var vocabulary = lexicon ?? Lexicon()
         for kind in [\Lexicon.phrases, \.emoji, \.avoid, \.substitutions] {
             for var word in proposed[keyPath:kind] {
-                guard let value = word.text ?? word.to, Self.valid(value,80),
+                guard dismissedWords?.contains(word.suppressionKey(negative:kind == \.avoid)) != true,
+                      let value = word.text ?? word.to, Self.valid(value,80),
                       word.use.map({ Self.valid($0,120) }) ?? true,
                       word.languages?.allSatisfy(Self.code) ?? true else { continue }
                 let support = samples.filter { item in
@@ -423,7 +438,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
                 guard support.count >= (kind == \.avoid ? 2 : 1) else { continue }
                 word.count = support.count
                 word.source = "model"
-                if let i = vocabulary[keyPath:kind].firstIndex(where:{ ($0.text ?? $0.to) == value && $0.from == word.from }) {
+                if let i = vocabulary[keyPath:kind].firstIndex(where:{ ($0.text ?? $0.to) == value && $0.from == word.from && $0.languageCodes == word.languageCodes }) {
                     guard vocabulary[keyPath:kind][i].source != "person" else { continue }
                     word.count = min(1_000_000_000,word.count + vocabulary[keyPath:kind][i].count)
                     vocabulary[keyPath:kind][i] = word
@@ -452,16 +467,45 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         if signatureEdited != true { signature = nil }
         plain = nil; styled = nil; revision = UUID()
     }
+    mutating func removeWord(_ word: Word, negative: Bool) {
+        let key = word.suppressionKey(negative:negative)
+        if dismissedWords == nil { dismissedWords = [] }
+        dismissedWords?.insert(key)
+        // Do not let a later review quietly reintroduce the same wording.
+        func matches(_ item: Word) -> Bool { item.suppressionKey(negative:negative) == key }
+        if negative { lexicon?.avoid.removeAll(where:matches) }
+        else {
+            lexicon?.substitutions.removeAll(where:matches)
+            lexicon?.phrases.removeAll(where:matches)
+            lexicon?.emoji.removeAll(where:matches)
+        }
+        revision = UUID()
+    }
+    static func canAvoid(_ value: String) -> Bool {
+        valid(value,80) && VoiceLearning.scrub(value) == value && !ClipboardFilter.containsPrivateValue(value)
+    }
+    mutating func avoidWord(_ text: String) {
+        let value = text.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard Self.canAvoid(value) else { return }
+        let word = Word(text:value,source:"person",count:0)
+        dismissedWords?.remove(word.suppressionKey(negative:true))
+        var vocabulary = lexicon ?? Lexicon()
+        vocabulary.avoid.removeAll { $0.value.caseInsensitiveCompare(value) == .orderedSame }
+        vocabulary.avoid.insert(word,at:0)
+        lexicon = vocabulary
+        revision = UUID()
+    }
     private func wordLines(language: String? = nil, includeAvoid: Bool = true) -> [String] {
         guard let lexicon else { return [] }
-        var lines = includeAvoid ? lexicon.avoid.compactMap { $0.text.map { "Avoid “" + $0 + "”" } } : []
-        for word in lexicon.substitutions {
-            guard let from = word.from, let to = word.to else { continue }
-            if let language, let langs = word.languages, !langs.isEmpty && !langs.contains(language) { continue }
-            lines.append("“" + to + "” for “" + from + "” " + (word.languages ?? []).joined(separator:", "))
+        let avoid = lexicon.avoid.filter { $0.applies(to: language) }
+        let blocked = Set(avoid.map { $0.value.lowercased() })
+        var lines = includeAvoid ? avoid.map { "Avoid “" + $0.value + "”" } : []
+        for word in lexicon.substitutions where word.applies(to: language) {
+            guard let from = word.from, let to = word.to, !blocked.contains(to.lowercased()) else { continue }
+            lines.append("“" + to + "” for “" + from + "” " + word.languageCodes.joined(separator:", "))
         }
-        for word in lexicon.phrases + lexicon.emoji {
-            if let text = word.text { lines.append("“" + text + "” " + (word.use ?? "")) }
+        for word in lexicon.phrases + lexicon.emoji where word.applies(to: language) {
+            if let text = word.text, !blocked.contains(text.lowercased()) { lines.append("“" + text + "” " + (word.use ?? "")) }
         }
         return lines
     }

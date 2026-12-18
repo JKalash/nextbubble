@@ -911,6 +911,29 @@ struct VoiceChecks {
         local.contexts = [.init(id:"close",label:"friends")]
         local.moves = [.init(topic:"private_scope",pattern:"With friends",context:"close")]
         check(local.selected(for:"en",text:"hi",mixed:false).isEmpty && local.selected(for:"en",text:"hi",mixed:false,context:"close") == ["With friends"],"Audience evidence requires an explicit match")
+        var multilingual = corrected
+        let phrase = VoicePortrait.Word(text:"porfa", languages:["es"],count:2)
+        multilingual.lexicon?.phrases = [phrase]
+        multilingual.lexicon?.avoid = [.init(text:"gracias",languages:["es"],count:2)]
+        multilingual.lexicon?.emoji = [.init(text:"🤙",languages:["es"],count:1)]
+        func hints(_ language: String) -> String {
+            multilingual.selectedLexicon(for:language,text:"hey",mixed:false).joined()
+        }
+        check(!hints("en").contains("porfa") && !hints("en").contains("gracias") && !hints("en").contains("🤙")
+              && hints("es").contains("porfa") && hints("es").contains("gracias") && hints("es").contains("🤙"),
+              "Vocabulary follows the target language, including negative preferences and emoji")
+        multilingual.avoidWord("porfa")
+        check(hints("es").contains("Avoid “porfa”") && hints("es").components(separatedBy:"porfa").count == 2, "Manual exclusions beat learned phrases")
+        multilingual.removeWord(phrase,negative:false)
+        multilingual.removeWord(multilingual.lexicon!.avoid[0],negative:true)
+        multilingual.merge(.init(moves:[],plain:"a",styled:"a",lexicon:.init(phrases:[phrase])),lines:["vale porfa"])
+        check(!hints("es").contains("porfa"),"A fresh review cannot restore dismissed vocabulary")
+        multilingual.avoidWord("porfa")
+        check(hints("es").contains("Avoid “porfa”"), "The writer can restore an exclusion explicitly")
+        multilingual.moves.append(.init(topic:"private_scope",pattern:"Friends only",context:"close"))
+        multilingual.examples = [.init(text:"friend example",language:"en",shows:["short_form","private_scope"])]
+        check(multilingual.selectedTwins(for:"en",text:"hey",mixed:false).isEmpty,
+              "A public trait cannot drag a second private trait into a general example")
         let bytes = try profile.exportData()
         var doc = try JSONSerialization.jsonObject(with:bytes) as! [String:Any]
         let raw = String(decoding:bytes,as:UTF8.self)

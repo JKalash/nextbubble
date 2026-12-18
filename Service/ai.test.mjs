@@ -549,12 +549,14 @@ test('lexicon counts come from authored evidence, avoidance needs two edits, pri
       {line:4,language:'en',before:'Please wait.',after:'please wait'},
       {line:4,language:'en',before:'Come here.',after:'go away'}],
     lexicon:{substitutions:[{from:'you',to:'u',languages:['en']},{from:'never',to:'always',languages:['en']}],
-      avoid:[{text:'lol'},{text:'Please'}],phrases:[{text:'hold on',use:'pause',count:99},{text:'sure',use:'yes'}]}},request)
+      avoid:[{text:'lol',languages:['en']},{text:'Please',languages:['en']}],
+      phrases:[{text:'hold on',use:'pause',languages:['en'],count:99},{text:'sure',use:'yes',languages:['en']},
+        {text:'haha',use:'laugh',languages:['invalid language']}]}},request)
   assert.deepEqual(report.examples.map(item=>item.text),['anything new?'])
   assert.deepEqual(report.corrections,[{before:'Come here.',after:'come here',language:'en'}])
-  assert.deepEqual(report.lexicon.avoid,[{text:'lol',count:2,source:'model'}])
+  assert.deepEqual(report.lexicon.avoid,[{text:'lol',languages:['en'],count:2,source:'model'}])
   assert.deepEqual(report.lexicon.substitutions,[{from:'you',to:'u',languages:['en'],count:2}])
-  assert.deepEqual(report.lexicon.phrases,[{text:'hold on',use:'pause',count:1}])
+  assert.deepEqual(report.lexicon.phrases,[{text:'hold on',use:'pause',languages:['en'],count:1}])
 })
 
 test('active profiles cap the total budget and keep voice data out of system instructions',()=>{
