@@ -11,25 +11,33 @@ Both use the same Apple record. Live sales remain disabled. The personal develop
 
 ## Short path
 
-After installing the prerequisites below and confirming the build number in Apple, run `python3 scripts/ship.py submit beta 301` on your Mac. This checks CI, signs and verifies a clean commit, and uploads with Fastlane. It leaves distribution and review untouched. A retry verifies an existing export against HEAD and refuses a recorded duplicate upload. Check Apple first if an upload was interrupted.
+After installing the prerequisites below, confirm an unused build number in Apple. The examples use 305. For a public beta, first approve the [practice budget and build list](../Service/practice.md#external-testflight-beta) and deploy a compatible service. Check the exact build before signing.
 
-After Apple reports that the exact build processed, run `python3 scripts/ship.py finish beta 301 --processed`. This pushes the annotated tag and prepares a private GitHub prerelease draft with the source and IPA checksum. Rerunning checks the remote tag and skips an existing release. Substitute `qa` for internal testing, which creates only a tag. Neither command publishes a release.
+```sh
+python3 scripts/ship.py probe-beta 305
+```
+
+This checks database readiness, sign-in challenge issuance, assistant authentication, Bubbleprint protocol v1 and sponsored Maya for that build. Omitting the number runs only the hourly availability checks. Neither probe contacts OpenAI. A real TestFlight device must still prove App Attest, provider access and a successful Bubbleprint through sign-in before external distribution.
+
+With approval to sign and upload, run `python3 scripts/ship.py submit beta 305 --sponsored-practice`. This checks CI and service compatibility, signs and verifies a clean commit, rechecks the service and uploads with Fastlane. It leaves distribution and review untouched. A retry verifies an existing export against HEAD and refuses a recorded duplicate upload. Check Apple first if an upload was interrupted. For purchase QA use `submit qa` with its own number and no practice flag.
+
+After Apple reports that the exact build processed, run `python3 scripts/ship.py finish beta 305 --processed`. This pushes the annotated tag and prepares a private GitHub prerelease draft with the source and IPA checksum. Rerunning checks the remote tag and skips an existing release. Substitute `qa` for internal testing, which creates only a tag. Neither command publishes a release.
 
 For an API, use `python3 scripts/deploy.py promote qa` or `python3 scripts/deploy.py promote beta`. Review the diff and type the displayed service name to proceed. The script rechecks the exact candidate and live revisions before triggering Render. To register a deployment that already exists, `python3 scripts/deploy.py record qa` or `record beta` confirms readiness and writes a GitHub history entry without modifying Render.
 
 ## Prepare a build
 
-Install Xcode, XcodeGen, GitHub CLI and the [locked Fastlane bundle](../fastlane/README.md). Sign in to the team in Xcode and run `gh auth status`. For QA keep the public Apple SDK key in ignored `Config/PurchaseQA.local.xcconfig` as `NEXTBUBBLE_RC_PUBLIC_KEY=appl_…`. The shortcut pins the two service hosts and the live privacy URL, and leaves sponsored practice off. Use the existing separate [pilot procedure](testflight.md) for other configurations.
+Install Xcode, XcodeGen, GitHub CLI and the [locked Fastlane bundle](../fastlane/README.md). Sign in to the team in Xcode and run `gh auth status`. For QA keep the public Apple SDK key in ignored `Config/PurchaseQA.local.xcconfig` as `NEXTBUBBLE_RC_PUBLIC_KEY=appl_…`. The shortcut pins the two service hosts and the live privacy URL. An environment variable alone cannot enable sponsored practice. Use the separate [pilot procedure](testflight.md) for other configurations.
 
 Only when changing the customer-facing version, run e.g. `python3 scripts/ship.py version 1.1`. This edits the shared project spec and Xcode project together. Check the diff and commit before building. Keep the same marketing version for ordinary beta iterations.
 
-With signing approval, choose one channel and an unused number. The example uses 301.
+With signing approval, choose one channel and an unused number. The example uses 305.
 
 ```sh
-python3 scripts/ship.py build beta 301
+python3 scripts/ship.py build beta 305 --sponsored-practice
 ```
 
-This signs a clean Git snapshot, exports and inspects it locally. For internal purchase testing use `build qa` with its own number. Output lives under `build/TestFlight/<number>` or `build/PurchaseQA/<number>`. Never commit the output. If export fails, inspect the partial directory before choosing a fresh number.
+This signs a clean Git snapshot, exports and inspects it locally. An offline export remains available for local inspection only. Public beta checks and uploads require the signed practice flag. Historical verification, tags and drafts remain available without live sponsorship. For internal purchase testing use `build qa` with its own number. Output lives under `build/TestFlight/<number>` or `build/PurchaseQA/<number>`. Never commit the output. If export fails, inspect the partial directory before choosing a fresh number.
 
 ## Check, upload and record
 
@@ -37,15 +45,15 @@ Each command stands alone. No command below pushes main. Get approval for extern
 
 | Command | Effect |
 | --- | --- |
-| `python3 scripts/ship.py verify beta 301` | Offline recheck of the IPA, receipt, export settings, signatures, app and both extensions. |
-| `python3 scripts/ship.py check beta 301` | Also require successful verify and service jobs in the latest push run for that exact SHA on main. |
-| `python3 scripts/ship.py upload beta 301` | Repeat checks, then send the IPA to Apple through Fastlane Pilot. No submission or group assignment requested. |
-| `python3 scripts/ship.py tag beta 301 --processed` | After confirming processing in Apple, create and push one annotated tag with the IPA digest on the verified SHA, even if HEAD moved. |
-| `python3 scripts/ship.py draft beta 301` | Create a GitHub prerelease draft from the published tag. Review and edit the notes separately. No IPA attachment. |
+| `python3 scripts/ship.py verify beta 305` | Offline recheck of the IPA, receipt, export settings, signatures, app and both extensions. |
+| `python3 scripts/ship.py check beta 305` | Also require signed live practice, green CI for the exact SHA on main and the numbered beta service probe. |
+| `python3 scripts/ship.py upload beta 305` | Repeat checks, then send the IPA to Apple through Fastlane Pilot. No submission or group assignment requested. |
+| `python3 scripts/ship.py tag beta 305 --processed` | After confirming processing in Apple, create and push one annotated tag with the IPA digest on the verified SHA, even if HEAD moved. |
+| `python3 scripts/ship.py draft beta 305` | Create a GitHub prerelease draft from the published tag. Review and edit the notes separately. No IPA attachment. |
 
 Upload needs a Fastlane Apple login or an external JSON key file via `ASC_API_KEY_PATH`. Keep that file outside Git. `uploaded.json` records a successful upload command only. If interrupted, check Apple before retrying. Existing automatic tester groups can receive eligible builds according to Apple settings. Review those settings first. For external testing, use **Website Beta** only after the [device checks](onboarding-device-check.md) and appropriate review approval.
 
-Tags follow `ios/v1.0-beta.301` or `ios/v1.0-qa.302`. An explicit tag push exposes the version, commit and digest to repository readers. Internal QA has no GitHub Release. Keep stable version tags for actual store releases. Normal branch pushes and PRs run [CI](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml). Only superseded PR checks are cancelled. Build tags reuse the verified source run. Run the full simulator and load suites by manual dispatch for release candidates. No signing keys are needed in GitHub.
+Tags follow `ios/v1.0-beta.305` or `ios/v1.0-qa.302`. An explicit tag push exposes the version, commit and digest to repository readers. Internal QA has no GitHub Release. Keep stable version tags for actual store releases. Normal branch pushes and PRs run [CI](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml). Only superseded PR checks are cancelled. Build tags reuse the verified source run. Run the full simulator and load suites by manual dispatch for release candidates. No signing keys are needed in GitHub.
 
 ## Deploy an API independently
 

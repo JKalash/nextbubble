@@ -5,7 +5,7 @@ from pathlib import Path
 import plistlib
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import deploy
 import ship
@@ -148,28 +148,109 @@ class Shipping(unittest.TestCase):
         receipt.write_text(json.dumps(meta))
         ship.verify("beta","301")
         self.assertNotIn("--sponsored-practice",invoke.call_args.args)
+        for action in ("upload","check"):
+            with self.assertRaisesRegex(SystemExit,"sponsorship differs"):
+                ship.deliver(action,"beta","301")
+        with self.assertRaisesRegex(SystemExit,"sponsorship differs"):
+            ship.submit("beta","301",sponsored_practice=True)
         for bad in ["YES",1,None]:
             receipt.write_text(json.dumps(dict(meta,sponsored_practice=bad)))
             with self.assertRaisesRegex(SystemExit,"Invalid sponsorship"):
                 ship.verify("beta","301")
         receipt.write_text(json.dumps(dict(meta,sponsored_practice=True)))
         deliver=self.stub(ship,"deliver")
-        with self.assertRaisesRegex(SystemExit,"sponsorship differs"):
+        with self.assertRaisesRegex(SystemExit,"--sponsored-practice"):
             ship.submit("beta","301")
         deliver.assert_not_called()
         ship.submit("beta","301",sponsored_practice=True)
         self.assertIn("--sponsored-practice",invoke.call_args.args)
         deliver.assert_called_once_with("upload","beta","301")
 
+    def test_beta_preflight_refuses_old_or_incompatible_servers_before_fastlane(self):
+        verify = self.stub(ship, "verify", return_value=(None, SHA, "ios/v1.0-beta.305", "hash"))
+        self.stub(ship, "green")
+        invoke = self.stub(ship, "run")
+        connect = self.stub(ship.http.client, "HTTPSConnection")
+        client = connect.return_value
+        response = client.getresponse.return_value
+        for status, body, expected in [
+                (404, b"{}", "returned 404"),
+                (200, b"<html>not an API</html>", "Cannot verify"),
+                (200, b" " * 4097, "Oversized"),
+                (200, b'{"ok":true}', "voiceStudy"),
+                (200, b'{"voiceStudy":true,"sponsoredPractice":true}', "voiceStudy"),
+                (200, b'{"voiceStudy":2,"sponsoredPractice":true}', "voiceStudy"),
+                (200, b'{"voiceStudy":1,"sponsoredPractice":1}', "PRACTICE_BUILDS"),
+                (200, b'{"voiceStudy":1,"sponsoredPractice":false}', "PRACTICE_BUILDS")]:
+            with self.subTest(body=body[:65]):
+                response.status = status
+                response.read.return_value = body
+                with self.assertRaisesRegex(SystemExit,expected):
+                    ship.deliver("upload","beta","305")
+                verify.assert_called_with("beta","305",expected_sponsorship=True)
+                connect.assert_called_with(ship.CHANNELS["beta"][3],timeout=15)
+                client.request.assert_called_with("GET","/v1/capabilities?build=305")
+        invoke.assert_not_called()
+        connect.reset_mock()
+        with self.assertRaisesRegex(SystemExit,"Build must"):
+            ship.probe_beta("305&build=306")
+        connect.assert_not_called()
+
+    def test_successful_build_probe_and_base_monitor_are_distinct(self):
+        client = self.stub(ship.http.client, "HTTPSConnection").return_value
+        response = client.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b'{"voiceStudy":1,"sponsoredPractice":true}'
+        ship.probe_maya("305")
+        client.request.assert_called_once_with("GET", "/v1/capabilities?build=305")
+        client.close.assert_called_once()
+        with patch.object(ship, "probe_maya") as probe:
+            response.status = 502
+            with self.assertRaisesRegex(SystemExit,"/ready returned 502"):
+                ship.probe_beta()
+            probe.assert_not_called()
+
+    def test_submit_rechecks_live_build_after_signing(self):
+        self.stub(ship,"read",return_value="")
+        self.stub(ship,"revision",return_value=SHA)
+        self.stub(ship,"green")
+        ipa = self.root / "Export/test.ipa"
+        ipa.parent.mkdir()
+        ipa.write_bytes(b"fixture")
+        self.stub(ship,"verify",return_value=(ipa,SHA,"ios/v1.0-beta.305",ship.digest(ipa)))
+        build = self.stub(ship,"build")
+        run = self.stub(ship,"run")
+        client = self.stub(ship.http.client, "HTTPSConnection").return_value
+
+        def result(status, **body):
+            response = Mock(status=status)
+            response.read.return_value = json.dumps(body).encode()
+            return response
+        ready = result(200, voiceStudy=1, sponsoredPractice=True)
+        client.getresponse.side_effect = [ready, result(200,voiceStudy=1,sponsoredPractice=False)]
+        with self.assertRaisesRegex(SystemExit,"PRACTICE_BUILDS"):
+            ship.submit("beta","305",sponsored_practice=True)
+        build.assert_called_once_with("beta","305",sponsored_practice=True)
+        run.assert_not_called()
+        client.getresponse.side_effect = [ready,result(200,ok=True),result(200,nonce="n"*43),
+                                          result(401,error="sign_in")]
+        ship.deliver("upload","beta","305")
+        self.assertIn("pilot",run.call_args.args)
+        self.assertEqual([call.args[:2] for call in client.request.call_args_list],
+                         [("GET","/v1/capabilities?build=305")]*3 + [("GET","/ready"),
+                          ("POST","/v1/challenge"),("POST","/v1/assist")])
+
     def test_public_beta_gateway_outage_blocks_upload(self):
         ipa = self.root / "Export/test.ipa"
         self.stub(ship, "verify", return_value=(ipa, SHA, "ios/v1.0-beta.297", "hash"))
         self.stub(ship, "green")
+        practice = self.stub(ship,"probe_maya")
         invoke = self.stub(ship, "run")
         client = self.stub(ship.http.client, "HTTPSConnection").return_value
         client.getresponse.return_value.status = 502
         with self.assertRaisesRegex(SystemExit, "/ready returned 502"):
             ship.deliver("upload", "beta", "297")
+        practice.assert_called_once_with("297")
         invoke.assert_not_called()
         client.close.assert_called_once()
 
@@ -242,14 +323,24 @@ class Shipping(unittest.TestCase):
         green=self.stub(ship,"green",side_effect=SystemExit("pending"))
         build=self.stub(ship,"build")
         deliver=self.stub(ship,"deliver")
-        with self.assertRaises(SystemExit):
+        probe=self.stub(ship,"probe_maya",side_effect=SystemExit("incompatible service"))
+        with self.assertRaisesRegex(SystemExit,"--sponsored-practice"):
             ship.submit("beta","301")
+        green.assert_not_called()
+        with self.assertRaisesRegex(SystemExit,"pending"):
+            ship.submit("beta","301",sponsored_practice=True)
+        probe.assert_not_called()
         build.assert_not_called()
         green.side_effect=None
-        ship.submit("beta","301")
+        with self.assertRaisesRegex(SystemExit,"incompatible service"):
+            ship.submit("beta","301",sponsored_practice=True)
+        build.assert_not_called()
+        deliver.assert_not_called()
+        probe.side_effect=None
+        ship.submit("beta","301",sponsored_practice=True)
         ship.folder("beta","301").mkdir(parents=True)
-        ship.submit("beta","301")
-        build.assert_called_once_with("beta","301",sponsored_practice=False)
+        ship.submit("beta","301",sponsored_practice=True)
+        build.assert_called_once_with("beta","301",sponsored_practice=True)
         deliver.assert_called_with("upload","beta","301")
 
     def test_finish_resumes_draft_without_retagging_or_publishing_qa(self):

@@ -22,16 +22,9 @@ Future approved hosted builds go into this same group with automatic tester noti
 
 The app and keyboard use `hosted.yml` and the existing signed-in service. The secret OpenAI key never appears in the IPA or website. Each account automatically receives the limits in `Service/free-allowance.json`; no operator grant is needed for the public/global service. Purchases remain disabled.
 
-```sh
-bundle exec fastlane ios hosted_archive \
-  build_number:BUILD_NUMBER revision:FULL_COMMITTED_SHA \
-  service_host:nextbubble-api.onrender.com privacy_url:https://nextbubble.app/privacy.html
-bundle exec fastlane ios hosted_upload build_number:BUILD_NUMBER
-```
+Use the [public beta shipping workflow](shipping.md#short-path) for the approved build number. The signed export needs sponsored Maya and a compatible Bubbleprint service. Check the [service and Fastlane lanes](testflight.md#external-free-beta) before uploading. The legacy `hosted_archive` output lacks online practice and cannot be uploaded through `hosted_upload`.
 
-The hostname and privacy URL above are intended addresses, not proof they are deployed. Use them only after configuration and live checks. Archive exports an App Store IPA and runs the signed hosted bundle gate, which rejects personal OpenAI code, mismatched identities and unconfigured endpoints. `verified.json` is written only after that gate succeeds; upload checks the IPA digest. An App Store Connect API key JSON can be supplied through `ASC_API_KEY_PATH`, or Fastlane's existing Apple login can be used. The Apple API key is distinct from the OpenAI key and Sign in with Apple key.
-
-The archive uses an exact committed source snapshot, so other contributors' uncommitted changes are not included or modified. `hosted_upload` uploads only; it does not automatically expose an unreviewed build to website visitors.
+An App Store Connect API key JSON can be supplied through `ASC_API_KEY_PATH`, or Fastlane's existing Apple login can be used. The Apple API key is distinct from the OpenAI key and Sign in with Apple key. Upload and assignment to **Website Beta** remain separate actions.
 
 ## Current state
 

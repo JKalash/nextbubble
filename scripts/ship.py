@@ -134,7 +134,8 @@ def verify(channel, number, *, expected_sponsorship=None):
     require(type(sponsored) is bool and (channel == "beta" or not sponsored),
             "Invalid sponsorship mode in receipt")
     require(expected_sponsorship is None or sponsored is expected_sponsorship,
-            "Export sponsorship differs from this request. Check the build number and --sponsored-practice.")
+            "Export sponsorship differs from this request. Check the build number. "
+            "An offline export needs a fresh build with --sponsored-practice before public beta upload.")
     export = plistlib.loads(options.read_bytes())
     sha = meta["revision"]
     require(re.fullmatch("[a-f0-9]{40}", sha) and revision(sha) == sha, "Unknown source revision")
@@ -177,6 +178,9 @@ def verify(channel, number, *, expected_sponsorship=None):
 def submit(channel, number, *, sponsored_practice=False):
     """Reuse a verified export on retry. Never sign a new build on red CI."""
     require(not sponsored_practice or channel == "beta", "Practice opt-in is only available for the external beta")
+    require(channel != "beta" or sponsored_practice,
+            "Public beta needs live Maya. Review the practice budget and build allowlist first, "
+            "then submit with --sponsored-practice.")
     sha = revision()
     require(not read("git", "status", "--porcelain"), "Commit changes first")
     base = folder(channel, number)
@@ -185,6 +189,8 @@ def submit(channel, number, *, sponsored_practice=False):
                 "Existing build belongs to another commit")
     else:
         green(sha)
+        if channel == "beta":
+            probe_maya(number)
         require(revision() == sha, "Checkout moved during preflight")
         build(channel, number, sponsored_practice=sponsored_practice)
         require(verify(channel, number, expected_sponsorship=sponsored_practice)[1] == sha,
@@ -218,8 +224,36 @@ def finish(channel, number):
         deliver("draft", channel, number)
 
 
-def probe_beta():
+def probe_maya(number):
+    """Check configuration for the exact build without claiming a real App Attest test."""
+    folder("beta", number)  # Reject malformed build numbers before forming the URL.
+    host = CHANNELS["beta"][3]
+    path = "/v1/capabilities?build=" + number
+    client = http.client.HTTPSConnection(host, timeout=15)
+    try:
+        client.request("GET", path)
+        response = client.getresponse()
+        require(response.status == 200,
+                f"{host}{path} returned {response.status}. Check the deployed beta revision for Bubbleprint support.")
+        payload = response.read(4097)
+        require(len(payload) <= 4096, f"Oversized capabilities response from {host}{path}")
+        data = json.loads(payload)
+        require(isinstance(data, dict) and type(data.get("voiceStudy")) is int and data["voiceStudy"] == 1,
+                f"Beta API does not confirm Bubbleprint voiceStudy v1. Check the deployed revision at {host}.")
+        require(data.get("sponsoredPractice") is True,
+                f"Live Maya is unavailable to build {number}. Check the approved practice budget, "
+                "App Attest configuration and PRACTICE_BUILDS on the beta service.")
+    except (OSError, http.client.HTTPException, ValueError) as error:
+        raise SystemExit(f"Cannot verify live Maya at {host}{path}. Check the service response and retry.") from error
+    finally:
+        client.close()
+    print(host, "Bubbleprint v1 and sponsored Maya configured for build", number)
+
+
+def probe_beta(number=None):
     """Exercise the shipped public host without a customer session or a model call."""
+    if number is not None:
+        probe_maya(number)
     host = CHANNELS["beta"][3]
     for method, path, expected in (("GET", "/ready", 200), ("POST", "/v1/challenge", 200),
                                    ("POST", "/v1/assist", 401)):
@@ -244,12 +278,13 @@ def probe_beta():
 
 
 def deliver(action, channel, number):
-    ipa, sha, tag, checksum = verify(channel, number)
+    public = channel == "beta" and action in ("check", "upload")
+    ipa, sha, tag, checksum = verify(channel, number, expected_sponsorship=True if public else None)
     if action in ("build", "verify"):
         return
     green(sha)
-    if channel == "beta" and action in ("check", "upload"):
-        probe_beta()
+    if public:
+        probe_beta(number)
     if action == "check":
         return
     if action == "upload":
@@ -296,7 +331,8 @@ def deliver(action, channel, number):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    sub.add_parser("probe-beta")
+    sub.add_parser("probe-beta").add_argument(
+        "number", nargs="?", help="Also verify live Maya and Bubbleprint for this beta build before signing.")
     sub.add_parser("plan")
     sub.add_parser("version").add_argument("new")
     for action in ("build", "verify", "check", "upload", "tag", "draft", "submit", "finish"):
@@ -310,12 +346,13 @@ def main():
             p.add_argument("--processed", action="store_true", required=True, help="Confirm Apple processed this build")
     args = parser.parse_args()
     if args.action == "probe-beta":
-        probe_beta()
+        probe_beta(args.number)
     elif args.action == "plan":
         print("Version", versions()[2], "at", revision())
         if not os.environ.get("GITHUB_ACTIONS"):
             print("Next local build suggestion", max(inventory(), default=0)+1)
         print("Confirm in App Store Connect before signing. beta = external free, qa = internal purchases.")
+        print("For public beta, run probe-beta NUMBER and confirm the practice budget before --sponsored-practice.")
     elif args.action == "submit":
         submit(args.channel, args.number, sponsored_practice=args.sponsored_practice)
     elif args.action == "finish":

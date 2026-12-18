@@ -1,8 +1,6 @@
 default_platform(:ios)
 opt_out_usage
 skip_docs
-require "json"
-require "digest"
 
 project_root = File.expand_path("..", __dir__)
 
@@ -24,22 +22,16 @@ platform :ios do
     end
   end
 
-  desc "Upload a verified hosted IPA; Apple review and external distribution remain separate"
+  desc "Upload a verified public beta after checking live Maya and Bubbleprint"
   lane :hosted_upload do |options|
     number = options[:build_number].to_s
     UI.user_error!("Use build_number:1 through 9999") unless number.match?(/\A[1-9][0-9]{0,3}\z/)
-    root = File.join(project_root, "build", "HostedTestFlight", number)
-    receipt_path = File.join(root, "verified.json")
-    UI.user_error!("Run hosted_archive successfully first") unless File.file?(receipt_path)
-    receipt = JSON.parse(File.read(receipt_path))
-    ipa = File.expand_path(receipt.fetch("ipa"), root)
-    UI.user_error!("Invalid verified artifact") unless ipa.start_with?(root + "/Export/") &&
-      receipt["build"] == number && receipt["bundle_id"] == "com.jkalash.nextbubble" &&
-      File.file?(ipa) && Digest::SHA256.file(ipa).hexdigest == receipt["sha256"]
-    sh("python3", "-I", File.join(project_root, "scripts/check-encryption.py"), ipa)
-    upload_to_testflight(ipa: ipa, app_identifier: "com.jkalash.nextbubble",
-      api_key_path: ENV["ASC_API_KEY_PATH"], skip_waiting_for_build_processing: true,
-      distribute_external: false)
+    if File.exist?(File.join(project_root, "build", "HostedTestFlight", number))
+      UI.user_error!("Legacy hosted exports lack live Maya. Use external_beta with a new number and sponsored_practice:true.")
+    end
+    Dir.chdir(project_root) do
+      sh("python3", "-I", "scripts/ship.py", "upload", "beta", number)
+    end
   end
 
   desc "Run the standalone Swift checks"
@@ -64,9 +56,16 @@ platform :ios do
     hosted_export(options.merge(channel: "archive"))
   end
 
-  desc "Export the external free TestFlight preview locally without uploading"
+  desc "Export a local public beta after practice approval. Requires sponsored_practice:true"
   lane :external_beta do |options|
-    hosted_export(options.merge(channel: "external-beta"))
+    number = options[:build_number].to_s
+    UI.user_error!("Use build_number:1 through 9999") unless number.match?(/\A[1-9][0-9]{0,3}\z/)
+    unless options[:sponsored_practice].to_s == "true"
+      UI.user_error!("Confirm the practice budget and build allowlist before adding sponsored_practice:true.")
+    end
+    Dir.chdir(project_root) do
+      sh("python3", "-I", "scripts/ship.py", "build", "beta", number, "--sponsored-practice")
+    end
   end
 
   private_lane :hosted_export do |options|

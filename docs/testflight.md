@@ -14,7 +14,7 @@ Every new beta and paid release uses the hosted service. The operator funds mode
 
 ## Service separation
 
-Before signing, check the selected channel and service together. The archive helper and signed inspector both reject a purchase build on `nextbubble-api.onrender.com` and a free build on `nextbubble-purchase-qa.onrender.com`. Neither deployment can handle sponsored practice. Use the separate reviewed practice host for that traffic. These checks cover known endpoint mix-ups only. Verify the actual service revision and policy independently.
+Before signing, check the selected channel and service together. The archive helper and signed inspector both reject a purchase build on `nextbubble-api.onrender.com` and a free build on `nextbubble-purchase-qa.onrender.com`. The external beta needs [approved sponsored practice](../Service/practice.md#external-testflight-beta) on its own host. Purchase QA uses a separate approved host for any sponsored practice. These checks cover known endpoint mix-ups only. Verify the actual service revision and policy independently.
 
 If a local purchase export fails this check, inspect the service host inherited by the shell. Exported values take precedence over `Config/PurchaseQA.local.xcconfig`. Unset a stale `NEXTBUBBLE_SERVICE_HOST` before running the purchase lane.
 
@@ -35,17 +35,17 @@ Launch uses the existing record above. A hosted TestFlight update would replace 
 
 ## External free beta
 
-Use the `external_beta` Fastlane lane for a local successor to 297. Confirm the number is unused in App Store Connect and set `DEVELOPMENT_TEAM` and `NEXTBUBBLE_SOURCE_REVISION` to the approved team and reviewed full HEAD revision. The example uses 302.
+Confirm a fresh build number in App Store Connect and get approval for the [practice budget and build list](../Service/practice.md#external-testflight-beta). The example uses 305. Verify the service first, then sign the local export from the reviewed clean HEAD.
 
 ```sh
-bundle exec fastlane ios external_beta build_number:302
+python3 scripts/ship.py probe-beta 305
+bundle exec fastlane ios external_beta build_number:305 sponsored_practice:true
+python3 scripts/ship.py check beta 305
 ```
 
-This lane pins the service and privacy URL from the verified 297 receipt (`nextbubble-api.onrender.com` and `https://nextbubble.app/privacy`). It ignores purchase QA environment settings. Change these pins and their tests together if the public pilot moves. The preview permits free use in TestFlight. The export excludes the purchase SDK and sponsored practice.
+This lane pins `nextbubble-api.onrender.com` and `https://nextbubble.app/privacy`. It ignores purchase QA environment settings. The free preview excludes the purchase SDK. Review `build/TestFlight/305/verified.json` against the intended revision, channel `external-beta`, `sponsored_practice: true`, host and SHA-256 of the referenced IPA before requesting upload approval. The export does not upload, assign testers or replace a build in review. The separate `purchase_qa` lane produces an internal-only artifact under `build/PurchaseQA`.
 
-Review `build/TestFlight/302/verified.json` against the intended revision, channel `external-beta`, host and SHA-256 of the referenced IPA before requesting upload approval. The export does not upload, assign testers or replace a build in review. The separate `purchase_qa` lane produces an internal-only artifact under `build/PurchaseQA`.
-
-For a second inspection of an unpacked external build, pass `--external-beta` to `scripts/check-release.py` alongside the signed distribution arguments. Without this flag the signed inspector expects an internal free pilot. It checks for the external preview’s account entry and free exit in the companion executable and rejects them in either extension. These checks cover packaging. Use the [phone walkthrough](onboarding-device-check.md#external-beta-297-and-later) to verify presentation and dismissal.
+For a second inspection of an unpacked external build, pass `--external-beta --sponsored-practice` to `scripts/check-release.py` alongside the signed distribution arguments. Without this flag the signed inspector expects an internal free pilot. It checks for the external preview’s account entry and free exit in the companion executable and rejects them in either extension. These checks cover packaging. Use the [phone walkthrough](onboarding-device-check.md#external-beta-297-and-later) to verify presentation and dismissal.
 
 ## Internal hosted export
 

@@ -26,7 +26,9 @@ The `archive` lane prepares a local internal-only hosted pilot export. It requir
 
 ## External free TestFlight preview
 
-Use `bundle exec fastlane ios external_beta build_number:301` for a local external-eligible export after checking the number, team and revision in the [external beta instructions](../docs/testflight.md#external-free-beta). This follows the free preview configuration of build 297 and writes a verification receipt. Upload requires separate approval.
+Follow the [external beta instructions](../docs/testflight.md#external-free-beta). After practice approval, `bundle exec fastlane ios external_beta build_number:305 sponsored_practice:true` signs a local public beta. Confirm the number first. The example uses 305.
+
+With separate upload approval, `bundle exec fastlane ios hosted_upload build_number:305` runs the same guarded upload as `python3 scripts/ship.py upload beta 305`. It verifies the signed TestFlight export, exact CI revision, service compatibility and approved build list. The legacy `hosted_archive` lane stores offline exports in `build/HostedTestFlight` for inspection only. Use a fresh number for the public beta.
 
 ## Internal purchase QA
 
