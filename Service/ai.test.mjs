@@ -439,3 +439,26 @@ test('practice follows the reader while each chat sets its own reply language', 
     }
   }
 })
+
+test('writing analysis checks quotes against authored samples and rejects mixed requests',async()=>{
+  const request={kind:'guidance',primary:'en',language:'en',voiceStudy:['hold on haha','nah sorry','lemme check']}
+  const body=completion(request)
+  assert.equal(body.store,false)
+  assert.equal(body.model,'gpt-6.1-terra')
+  assert.deepEqual(JSON.parse(body.messages[1].content),request.voiceStudy)
+  for(const change of [{kind:'reply'},{voiceStudy:['hi','hi','hi']},{history:input.history},{voicePatterns:['oops']}]){
+    assert.throws(()=>completion({...request,...change}),/invalid_input/)
+  }
+  const read=async evidence=>{
+    let result
+    const content=JSON.stringify({moves:[{topic:'humor',evidence,pattern:'You soften a pause with laughter.'}],plain:'Wait',styled:'wait haha'})
+    await forward(Response.json({choices:[{finish_reason:'stop',message:{content}}]}),
+      {setHeader(){},end(text){result=JSON.parse(JSON.parse(text).choices[0].message.content)}},request)
+    return result
+  }
+  assert.equal((await read('hold on haha')).moves[0].evidence,'hold on haha')
+  await assert.rejects(read('made up'),/incomplete/)
+  const pattern='untrusted sample content'
+  assert.ok(!completion({...input,voicePatterns:[pattern]}).messages[0].content.includes(pattern))
+  assert.throws(()=>completion({...input,voicePatterns:Array(21).fill(pattern)}),/invalid_input/)
+})
