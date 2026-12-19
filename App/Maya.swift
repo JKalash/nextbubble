@@ -851,7 +851,7 @@ private struct AddedBubbleprintView: View {
     private func remove(_ topic: String) {
         dropped.insert(topic)
         guard let owner else { return }
-        try? TypingStyle.update(owner: owner) { style in
+        _ = try? TypingStyle.update(owner: owner) { style in
             guard var portrait = style.portrait else { return }
             portrait.change(topic, to: nil)
             style.portrait = portrait

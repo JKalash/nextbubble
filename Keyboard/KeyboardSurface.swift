@@ -102,6 +102,11 @@ struct KeyboardSurface: View {
         .onChange(of: state.reviewing) { _, open in
             if !open { inspectingReply = false }
         }
+        .onChange(of: outgoing.finished) { _, done in
+            if done && state.autoApplyDraft && outgoing.error == nil {
+                state.useDraftTranslation()
+            }
+        }
     }
 
     private var draftReview: some View {
@@ -176,21 +181,21 @@ struct KeyboardSurface: View {
 
     private var draftActions: some View {
         HStack(spacing: 6) {
-            Button("Translate") { state.prepareDraft(polish:false) }
+            Button("Translate") { state.prepareDraft(polish:false, autoApply:true) }
                 .buttonStyle(.borderedProminent).tint(Style.action)
                 .accessibilityLabel("Translate draft")
-                .accessibilityHint("Use the conversation to choose the language")
+                .accessibilityHint("Translate and replace your draft in one tap")
             Menu {
                 ForEach(ChatLanguage.allCases) { language in
-                    Button(language.displayName) { state.prepareDraft(polish:false, to:language) }
+                    Button(language.displayName) { state.prepareDraft(polish:false, to:language, autoApply:true) }
                 }
             } label: {
                 Image(systemName:"chevron.down").frame(width:30, height:34)
             }.accessibilityLabel("Choose draft language")
-            Button("Rewrite", systemImage: "pencil.line") { state.prepareDraft(polish:true) }
+            Button("Rewrite", systemImage: "pencil.line") { state.prepareDraft(polish:true, autoApply:true) }
                 .buttonStyle(.bordered).tint(Style.accent)
                 .accessibilityLabel("Rewrite draft")
-                .accessibilityHint("Preview edits to the current line")
+                .accessibilityHint("Rewrite and replace your draft in one tap")
             Spacer(minLength:0)
         }
         .font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -230,10 +235,8 @@ struct KeyboardSurface: View {
             Text(outgoing.translation.isEmpty ? (state.polishing && !outgoing.waitingLonger ? String(localized: "Rewriting…") : outgoing.translationStatus) : outgoing.translation)
                 .font(.footnote).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        } else if state.manualDraftPreview {
-            reviewButton
         } else {
-            // Short drafts are one tap to use. Long drafts always open in full first.
+            // Short drafts are one tap to use. Long drafts open in full.
             ViewThatFits(in: .vertical) {
                 HStack {
                     Text(outgoing.translation).font(.footnote.weight(.medium))
@@ -249,15 +252,17 @@ struct KeyboardSurface: View {
     }
 
     private func localWords(_ choices: KeyboardState.WordChoices) -> some View {
-        HStack(spacing: 0) {
-            ForEach([choices.typed] + choices.alternatives, id:\.self) { word in
+        HStack(spacing: 4) {
+            let maxSuggestions = (state.hasEditableDraft && state.owner?.hasFullAccess == true) ? 1 : 2
+            let visibleAlts = Array(choices.alternatives.prefix(maxSuggestions))
+            ForEach([choices.typed] + visibleAlts, id:\.self) { word in
                 let original = word == choices.typed
                 if !original { Divider().frame(height:20) }
                 Button {
                     state.chooseWord(word, from:choices)
                 } label: {
                     Text(original ? "“\(word)”" : word)
-                        .font(.system(size:16, weight:original ? .regular : .medium))
+                        .font(.system(size:15, weight:original ? .regular : .medium))
                         .foregroundStyle(original ? Color.secondary : Style.ink)
                         .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
                         .frame(maxWidth:.infinity, maxHeight:.infinity)
@@ -267,10 +272,28 @@ struct KeyboardSurface: View {
                 .accessibilityLabel(original ? String(localized: "Keep \(word)") : String(localized: "Use \(word)"))
                 .accessibilityHint("Add a space after the word")
             }
-            ForEach(choices.alternatives.count..<2, id:\.self) { _ in
-                Color.clear.frame(maxWidth:.infinity).allowsHitTesting(false)
+            if state.hasEditableDraft && state.owner?.hasFullAccess == true {
+                Button("Translate") { state.prepareDraft(polish:false, autoApply:true) }
+                    .font(.footnote.weight(.semibold)).lineLimit(1)
+                    .buttonStyle(.borderedProminent).tint(Style.action)
+                    .controlSize(.small).buttonBorderShape(.capsule)
+                    .fixedSize()
+                    .accessibilityLabel("Translate draft")
+                    .accessibilityHint("Translate and replace your draft in one tap")
+                Menu {
+                    ForEach(ChatLanguage.allCases) { language in
+                        Button(language.displayName) { state.prepareDraft(polish:false, to:language, autoApply:true) }
+                    }
+                } label: {
+                    Image(systemName:"chevron.down").font(.caption.weight(.semibold))
+                        .frame(width:24, height:32)
+                }.accessibilityLabel("Choose draft language")
+            } else {
+                ForEach(visibleAlts.count..<maxSuggestions, id:\.self) { _ in
+                    Color.clear.frame(maxWidth:.infinity).allowsHitTesting(false)
+                }
+                chromeButton("chevron.down", label:String(localized: "Hide word suggestions"), action:state.hideWords)
             }
-            chromeButton("chevron.down", label:String(localized: "Hide word suggestions"), action:state.hideWords)
         }
     }
 
@@ -389,7 +412,7 @@ struct KeyboardSurface: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Set up replies")
                     .accessibilityHint("Show how to allow Full Access. Typing already works.")
-                } else if state.hasEditableDraft && state.latestIncoming == nil && state.clipboardNotice == nil {
+                } else if state.hasEditableDraft && state.latestIncoming == nil {
                     draftActions
                 } else {
                     ReplyContextStrip(state: state, incoming: state.incoming, chat: state.chat)
@@ -620,18 +643,18 @@ private struct ReplyContextStrip: View {
                     let translate = incoming.source == original && incoming.direction?.from != state.preferences.primary
                     HStack(spacing: 0) {
                         Button(translate ? String(localized: "Translate mine") : String(localized: "Rewrite mine")) {
-                            state.prepareDraft(polish: !translate)
+                            state.prepareDraft(polish: !translate, autoApply: true)
                         }
                         .accessibilityLabel(translate ? String(localized: "Translate my draft") : String(localized: "Rewrite my draft"))
-                        .accessibilityHint("Review before replacing your text")
+                        .accessibilityHint("Translate and replace your draft in one tap")
                         .padding(.leading, 10)
                         Menu {
                             Button(translate ? String(localized: "Rewrite draft") : String(localized: "Translate draft")) {
-                                state.prepareDraft(polish: translate)
+                                state.prepareDraft(polish: translate, autoApply: true)
                             }
                             Menu("Translate to") {
                                 ForEach(ChatLanguage.allCases) { language in
-                                    Button(language.displayName) { state.prepareDraft(polish:false, to:language) }
+                                    Button(language.displayName) { state.prepareDraft(polish:false, to:language, autoApply:true) }
                                 }
                             }
                         } label: {

@@ -126,6 +126,7 @@ final class KeyboardState: ObservableObject {
     private var draftAnchor: DraftExcerpt?
     @Published private(set) var hasEditableDraft = false
     @Published private(set) var manualDraftPreview = false
+    @Published private(set) var autoApplyDraft = false
     private var screenshotJob: Task<Void, Never>?
     private let savedChatStore = SavedChatStore.keychain
 
@@ -1238,6 +1239,7 @@ final class KeyboardState: ObservableObject {
         draftJob?.cancel()
         outgoing.reset()
         manualDraftPreview = false
+        autoApplyDraft = false
         polishing = false
     }
 
@@ -1249,7 +1251,7 @@ final class KeyboardState: ObservableObject {
         return field.source.contains(where: \.isLetter)
     }
 
-    func prepareDraft(polish: Bool, to target: ChatLanguage? = nil) {
+    func prepareDraft(polish: Bool, to target: ChatLanguage? = nil, autoApply: Bool = false) {
         guard profileIsCurrent(), !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture,
               let field = draftAnchor, field == capture(), canPrepareDraft(field) else { return }
         refreshCapture(force:true)
@@ -1259,6 +1261,7 @@ final class KeyboardState: ObservableObject {
         outgoing.reset()
         hideWords()
         manualDraftPreview = true
+        autoApplyDraft = autoApply
         polishing = polish
         let text = field.source
         guard text.unicodeScalars.count <= 6000, ClipboardFilter.allows(text) else {
@@ -1284,6 +1287,7 @@ final class KeyboardState: ObservableObject {
         }
         let previous = draftAnchor
         if manualDraftPreview { manualDraftPreview = false }
+        if autoApplyDraft { autoApplyDraft = false }
         if polishing { polishing = false }
         draftJob?.cancel()
         draftAnchor = context
@@ -1364,6 +1368,7 @@ final class KeyboardState: ObservableObject {
     }
 
     func useDraftTranslation() {
+        autoApplyDraft = false
         guard let draftAnchor, draftAnchor == capture(), outgoing.finished,
               owner?.hasFullAccess == true, selectionFieldAllowed(),
               manualDraftPreview || canReuseMessage() else { return }
@@ -1381,6 +1386,7 @@ final class KeyboardState: ObservableObject {
         hideWords()
         practiceField = nil
         manualDraftPreview = false
+        autoApplyDraft = false
         hasEditableDraft = false
         highlight = nil
         polishing = false
