@@ -321,6 +321,34 @@ import CoreGraphics
         var spaceEmoji = typeWord("fire")
         check(spaceEmoji.key(" ", at: field("fire")) == nil, "space never auto-replaces a word with an emoji")
 
+        // Regional spelling dictionary & currency layout (en_GB vs en_US, es_ES vs es_MX, pt_PT vs pt_BR, £ / € / $).
+        let pool = ["en_US", "en_GB", "en_AU", "es_ES", "es_MX", "pt_BR", "pt_PT", "fr_FR", "fr_CA", "de_DE", "it_IT"]
+        check(KeyboardLocale.checkerLanguage(for: .en, preferredLanguages: ["en-GB", "es-ES"], region: "GB", available: pool) == "en_GB",
+              "British English preferred language picks en_GB over en_US")
+        check(KeyboardLocale.checkerLanguage(for: .en, preferredLanguages: ["en"], region: "GB", available: pool) == "en_GB",
+              "UK region picks en_GB when preferred language has no region")
+        check(KeyboardLocale.checkerLanguage(for: .en, preferredLanguages: ["en-US"], region: "US", available: pool) == "en_US",
+              "US English preferred language picks en_US")
+        check(KeyboardLocale.checkerLanguage(for: .pt, preferredLanguages: ["pt-PT"], region: "PT", available: pool) == "pt_PT",
+              "European Portuguese picks pt_PT over pt_BR")
+        check(KeyboardLocale.checkerLanguage(for: .es, preferredLanguages: ["es-MX"], region: "MX", available: pool) == "es_MX",
+              "Mexican Spanish picks es_MX over es_ES")
+        check(KeyboardLocale.checkerLanguage(for: .fr, preferredLanguages: ["fr-CA"], region: "CA", available: pool) == "fr_CA",
+              "Canadian French picks fr_CA over fr_FR")
+        check(KeyboardLocale.primaryCurrency(preferredLanguages: ["en-GB"], region: "GB", currencySymbol: "£") == "£", "UK uses £")
+        check(KeyboardLocale.primaryCurrency(preferredLanguages: ["es-ES"], region: "ES", currencySymbol: "€") == "€", "Eurozone uses €")
+        check(KeyboardLocale.primaryCurrency(preferredLanguages: ["en-US"], region: "US", currencySymbol: "$") == "$", "US uses $")
+        check(KeyPage.numbers.rows(currency: "£")[1].contains("£") && !KeyPage.numbers.rows(currency: "£")[1].contains("$"),
+              "UK numbers page shows £ instead of $")
+        check(KeyPage.symbols.rows(currency: "£")[1].contains("$") && !KeyPage.symbols.rows(currency: "£")[1].contains("£"),
+              "UK symbols page moves $ into symbols")
+        check(KeyPage.numbers.rows(currency: "€")[1].contains("€") && KeyPage.symbols.rows(currency: "€")[1].contains("$"),
+              "Euro numbers page shows € and moves $ into symbols")
+        check(KeyVariants(base: "£", uppercase: false, opensLeft: true).choices.contains("$"), "holding £ offers $")
+        for ukWord in ["colour", "favourite", "realise", "organise", "centre", "behaviour", "cancelled"] {
+            check(TypingCorrection.correction(for: ukWord, language: .en) == nil, "UK spelling \(ukWord) stays intact")
+        }
+
         for width: CGFloat in [310, 385, 780, 1024] {
             let toggle = NumberSlide.toggleWidth(width)
             let enter = NumberSlide.returnWidth(width)

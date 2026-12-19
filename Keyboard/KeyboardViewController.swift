@@ -298,8 +298,8 @@ final class KeyboardState: ObservableObject {
             }
             let preferred = self.chatLanguage ?? self.preferences.primary
             let languages = UITextChecker.availableLanguages
-            let language = languages.first { $0.prefix(2) == preferred.rawValue }
-                ?? languages.first { $0.prefix(2) == self.preferences.primary.rawValue }
+            let language = KeyboardLocale.checkerLanguage(for: preferred, available: languages)
+                ?? KeyboardLocale.checkerLanguage(for: self.preferences.primary, available: languages)
             var misspelled = false
             if let language {
                 let range = NSRange(word.startIndex...,in:word)
@@ -434,8 +434,8 @@ final class KeyboardState: ObservableObject {
               !LanguageDetector.preserveOriginalLanguage(word) else { return nil }
         let available = UITextChecker.availableLanguages
         let active = chatLanguage ?? preferences.primary
-        guard let primary = available.first(where: { $0.prefix(2) == active.rawValue })
-            ?? available.first(where: { $0.prefix(2) == preferences.primary.rawValue }) else { return nil }
+        guard let primary = KeyboardLocale.checkerLanguage(for: active, available: available)
+            ?? KeyboardLocale.checkerLanguage(for: preferences.primary, available: available) else { return nil }
         let range = NSRange(word.startIndex..., in: word)
         // If spelled properly as typed (including proper nouns), leave it alone.
         guard checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: primary) == range else {
@@ -443,7 +443,7 @@ final class KeyboardState: ObservableObject {
         }
         // Don't mangle a valid word in the user's other language (bilingual chats).
         for other in [preferences.primary, preferences.partner] where other != active {
-            if let code = available.first(where: { $0.prefix(2) == other.rawValue }),
+            if let code = KeyboardLocale.checkerLanguage(for: other, available: available),
                checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: code).location == NSNotFound {
                 return nil
             }

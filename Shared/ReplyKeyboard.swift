@@ -51,23 +51,23 @@ struct TypingCorrection {
     // word from an existing dictionary entry or a common near neighbour.
     private static let englishWords = Set("""
         about above actually address after afternoon again agreed almost already always amazing
-        another answer anything anywhere apartment appointment around arrive arrived attention
-        available awesome basically beautiful because before believe better birthday breakfast bring
-        building busy calling change changed charger check checking choose coffee comfortable coming
+        another answer anything anywhere apartment appointment apologise around arrive arrived attention
+        available awesome basically beautiful because before behaviour believe better birthday breakfast bring
+        building busy calling cancelled catalogue centre change changed charger check checking cheers cheque choose coffee colour colours comfortable coming
         completely complicated concert confirm congratulations conversation correct could course
-        definitely different difficult dinner doing download drinks driving earlier early either
+        defence definitely dialogue different difficult dinner doing download drinks driving earlier early either
         english enough evening eventually every everyone everything exactly excited exercise family
-        favorite favourite feature feeling finally finish finished first flight forget forgot forward
-        found friday friend friends getting going great happen happy hello helps honestly house
-        important instead interested interesting invite keyboard language later leave leaving library
-        little living location longer looking lovely lunch maybe meeting message messages minute
+        favour favorite favourite feature feeling finally finish finished first flavour flight forget forgot forward
+        found friday friend friends getting going great grey happen happy hello helps honestly honour house humour
+        important instead interested interesting invite keyboard language later leave leaving library licence
+        little living location longer looking lovely lunch mate maybe meeting message messages minute
         minutes missed missing misspelled misspelling mistake mobile moment momento monday money
-        morning moving never night nothing number obviously office originally other outside people
-        phone picture pictures place plans please possible probably problem question ready really
-        reason receive remember remembered reply restaurant right running saturday schedule school
+        morning moving mum neighbour neighbours never night nothing number obviously offence office organise organised originally other outside people
+        phone picture pictures place plans please possible practise probably problem programme question ready really
+        realise realised reason receive recognise remember remembered reply restaurant right running saturday schedule school
         second separate shopping should someone something sometimes sorry sounds spanish station
-        staying still straight sunday talking thank thanks their there these thing things think
-        thinking thirsty those through thursday today together tomorrow tonight trying tuesday
+        staying still straight sunday talking thank thanks theatre their there these thing things think
+        thinking thirsty those through thursday today together tomorrow tonight travelled travelling trying tuesday tyre
         understand until waiting wanted weather wednesday weekend welcome whatever where which without
         wondering working world worried would writing yesterday
         """.split(whereSeparator: \.isWhitespace).map(String.init))
@@ -337,7 +337,7 @@ struct KeyVariants {
         "a": "áàâäãåæ", "c": "çćč", "e": "éèêë", "i": "íìîï", "n": "ñń",
         "o": "óòôöõøœ", "u": "úùûü", "s": "ßśš", "y": "ýÿ", "z": "žźż",
         "?": "¿", "!": "¡", ".": "…", "0": "°", "-": "–—", "'": "’‘",
-        "\"": "“”«»", "$": "€£¥", "&": "§"
+        "\"": "“”«»", "$": "£€¥¢", "£": "$€¥¢", "€": "$£¥¢", "&": "§"
     ]
 
     let choices: [String]
@@ -475,6 +475,57 @@ enum EmojiSuggestions {
     }
 }
 
+/// Resolves regional spelling dictionaries (e.g. en_GB vs en_US, pt_PT vs pt_BR)
+/// and the primary currency key (£ / € / $) from the device locale.
+enum KeyboardLocale {
+    private static let euroRegions: Set<String> = [
+        "AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR",
+        "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"
+    ]
+
+    static func primaryCurrency(preferredLanguages: [String] = Locale.preferredLanguages,
+                                region: String? = Locale.current.region?.identifier,
+                                currencySymbol: String? = Locale.current.currencySymbol) -> String {
+        if currencySymbol == "£" { return "£" }
+        if currencySymbol == "€" { return "€" }
+        if let code = region?.uppercased() {
+            if code == "GB" || code == "UK" { return "£" }
+            if euroRegions.contains(code) { return "€" }
+            return "$"
+        }
+        if let first = preferredLanguages.first {
+            let parts = first.replacingOccurrences(of: "_", with: "-").split(separator: "-")
+            if let last = parts.last?.uppercased(), parts.count >= 2 {
+                if last == "GB" || last == "UK" { return "£" }
+                if euroRegions.contains(last) { return "€" }
+            }
+        }
+        return "$"
+    }
+
+    static func checkerLanguage(for language: ChatLanguage,
+                                preferredLanguages: [String] = Locale.preferredLanguages,
+                                region: String? = Locale.current.region?.identifier,
+                                available: [String]) -> String? {
+        let base = language.rawValue.lowercased()
+        let lookup = Dictionary(available.map { ($0.replacingOccurrences(of: "-", with: "_").lowercased(), $0) },
+                                uniquingKeysWith: { first, _ in first })
+        for identifier in preferredLanguages {
+            let parts = identifier.replacingOccurrences(of: "_", with: "-").split(separator: "-").map { $0.lowercased() }
+            guard parts.first == base else { continue }
+            // Match explicit language-region (e.g. en-GB -> en_GB, es-MX -> es_MX, pt-PT -> pt_PT).
+            if let reg = parts.dropFirst().first(where: { $0.count == 2 && $0.allSatisfy(\.isLetter) }),
+               let exact = lookup["\(base)_\(reg)"] {
+                return exact
+            }
+        }
+        if let region = region?.lowercased(), let exact = lookup["\(base)_\(region)"] {
+            return exact
+        }
+        return available.first { $0.prefix(2).lowercased() == base }
+    }
+}
+
 enum KeyPage {
     case letters, numbers, symbols
 
@@ -487,12 +538,23 @@ enum KeyPage {
         }
     }
 
-    var rows: [[String]] {
+    var rows: [[String]] { rows(currency: "$") }
+
+    func rows(currency: String) -> [[String]] {
         let lines: [String]
         switch self {
         case .letters: lines = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
-        case .numbers: lines = ["1234567890", "-/:;()$&@\"", ".,?!'"]
-        case .symbols: lines = ["[]{}#%^*+=", "_\\|~<>€£¥•", ".,?!'"]
+        case .numbers:
+            let sym = (currency == "£" || currency == "€") ? currency : "$"
+            lines = ["1234567890", "-/:;()\(sym)&@\"", ".,?!'"]
+        case .symbols:
+            let others: String
+            switch currency {
+            case "£": others = "€$¥"
+            case "€": others = "$£¥"
+            default: others = "€£¥"
+            }
+            lines = ["[]{}#%^*+=", "_\\|~<>\(others)•", ".,?!'"]
         }
         return lines.map { $0.map(String.init) }
     }
@@ -503,13 +565,12 @@ enum KeyPage {
 enum NumberSlide: Equatable {
     case showNumbers, insert(String), cancel
 
-    private static let rows = KeyPage.numbers.rows
-
     static func sideWidth(_ width: CGFloat) -> CGFloat { width * 0.15 }
     static func toggleWidth(_ width: CGFloat) -> CGFloat { min(96, width / 8) }
     static func returnWidth(_ width: CGFloat) -> CGFloat { min(130, width / 4) }
 
-    static func destination(from start: CGPoint, to point: CGPoint, in size: CGSize) -> Self {
+    static func destination(from start: CGPoint, to point: CGPoint, in size: CGSize, currency: String = "$") -> Self {
+        let rows = KeyPage.numbers.rows(currency: currency)
         guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite,
               point.x >= 0, point.x < size.width, point.y >= 0, point.y < size.height else { return .cancel }
         let row = Int(point.y / size.height * 4)
@@ -559,6 +620,7 @@ struct TypingKeys<SwitchKey: View>: View {
     @AppStorage(TypingCorrection.preferenceKey) private var correctTypos = true
 
     private var visiblePage: KeyPage { slide == nil ? page : .numbers }
+    private var primaryCurrency: String { KeyboardLocale.primaryCurrency() }
 
     var body: some View {
         GeometryReader { area in
@@ -571,7 +633,7 @@ struct TypingKeys<SwitchKey: View>: View {
             let toggle = NumberSlide.toggleWidth(area.size.width)
             let snappedToggle = (toggle * scale).rounded(.up) / scale
             VStack(spacing: 0) {
-                ForEach(Array(visiblePage.rows.enumerated()), id: \.offset) { index, row in
+                ForEach(Array(visiblePage.rows(currency: primaryCurrency).enumerated()), id: \.offset) { index, row in
                     HStack(spacing: 0) {
                         if index == 2 { modifierKey.frame(width: side) }
                         ForEach(Array(row.enumerated()), id: \.element) { column, base in
@@ -635,10 +697,10 @@ struct TypingKeys<SwitchKey: View>: View {
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(keyboardSpace))
                     .onChanged { _ in presses.finish() }
                     .updating($slide) { value, state, _ in
-                        state = .destination(from: value.startLocation, to: value.location, in: size)
+                        state = .destination(from: value.startLocation, to: value.location, in: size, currency: primaryCurrency)
                     }
                     .onEnded { value in
-                        switch NumberSlide.destination(from: value.startLocation, to: value.location, in: size) {
+                        switch NumberSlide.destination(from: value.startLocation, to: value.location, in: size, currency: primaryCurrency) {
                         case .showNumbers: showNumbers()
                         case .insert(let text):
                             type(text)
