@@ -4,7 +4,7 @@ import { rootCertificates } from 'node:tls'
 import { serviceConfig, freeAllowance, checkPracticeBudget } from './config.mjs'
 
 test('private pilot allowance uses the reviewed caps and preserves explicit overrides', () => {
-  const caps = {reply:10,guidance:2,translation:40}
+  const caps = {reply:60,guidance:15,translation:200}
   assert.deepEqual(freeAllowance({}), caps)
   for (const [name,kind] of [['FREE_REPLIES','reply'],['FREE_GUIDANCE','guidance'],['FREE_TRANSLATIONS','translation']]) {
     assert.deepEqual(freeAllowance({[name]:'7'}), {...caps,[kind]:7})

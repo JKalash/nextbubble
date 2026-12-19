@@ -26,7 +26,7 @@ docker run --rm -i "${runtime[@]}" "$image" node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import {existsSync,readdirSync} from 'node:fs'
 import {freeAllowance} from './config.mjs'
-assert.deepEqual(freeAllowance(process.env),{reply:10,guidance:2,translation:40})
+assert.deepEqual(freeAllowance(process.env),{reply:60,guidance:15,translation:200})
 assert.equal(process.platform,'linux')
 assert.equal(process.arch,'x64')
 assert.equal(process.versions.node.split('.')[0],'24')

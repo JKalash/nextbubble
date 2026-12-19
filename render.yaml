@@ -16,7 +16,7 @@ services:
       - key: NB_STAGE
         value: global
       - key: MAX_DAILY_REQUESTS
-        value: "100"
+        value: "2000"
       - key: MAX_IN_FLIGHT
         value: "6"
       - key: DB_POOL
