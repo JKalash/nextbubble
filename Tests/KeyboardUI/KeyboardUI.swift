@@ -965,23 +965,20 @@ import XCTest
         tap("Replace selection with translation")
         XCTAssertEqual(app.staticTexts["composer"].label,"Are you free tomorrow?")
     }
-    func testEmojiKeySwitchesKeyboardsWithoutOwnPicker() {
+    func testNoEmojiKeyOrPickerUsesGlobe() {
         launch("grid")
         XCTAssertTrue(app.buttons["h"].waitForExistence(timeout: 5))
         app.buttons["h"].tap()
         let space = app.buttons["space"]
-        let next = app.buttons["Next keyboard"]
-        XCTAssertTrue(next.exists)
         XCTAssertFalse(app.buttons["Emoji"].exists)
-        // Apple's order: 123, emoji, then Space.
-        XCTAssertLessThan(next.frame.maxX, space.frame.minX + 1)
+        XCTAssertFalse(app.buttons["keyboard.emojiSwitch"].exists)
         space.tap()
         app.buttons["j"].tap()
         XCTAssertEqual(app.staticTexts["composer"].label, "h j")
         for key in ["Numbers", "Symbols", "Letters"] {
             tap(key)
             XCTAssertFalse(app.buttons["Emoji"].exists)
-            XCTAssertTrue(next.exists)
+            XCTAssertFalse(app.buttons["keyboard.emojiSwitch"].exists)
             XCTAssertTrue(space.exists)
         }
     }

@@ -83,7 +83,6 @@ struct KeyboardSurface: View {
                 TypingKeys(compact: state.isCompact, type: state.type, delete: state.deleteCharacter,
                            offersCorrections: true, returnAction: state.returnAction) {
                     if state.needsKeyboardSwitch { globe }
-                    else if state.emojiSwitch { emojiSwitch }
                 }
                 .zIndex(1)
             }
@@ -181,6 +180,11 @@ struct KeyboardSurface: View {
 
     private var draftActions: some View {
         HStack(spacing: 6) {
+            Button("Rewrite", systemImage: "pencil.line") { state.prepareDraft(polish:true, autoApply:true) }
+                .buttonStyle(.bordered).tint(Style.accent)
+                .accessibilityLabel("Rewrite draft")
+                .accessibilityHint("Rewrite and replace your draft in one tap")
+            Spacer(minLength:0)
             Button("Translate") { state.prepareDraft(polish:false, autoApply:true) }
                 .buttonStyle(.borderedProminent).tint(Style.action)
                 .accessibilityLabel("Translate draft")
@@ -192,11 +196,6 @@ struct KeyboardSurface: View {
             } label: {
                 Image(systemName:"chevron.down").frame(width:30, height:34)
             }.accessibilityLabel("Choose draft language")
-            Button("Rewrite", systemImage: "pencil.line") { state.prepareDraft(polish:true, autoApply:true) }
-                .buttonStyle(.bordered).tint(Style.accent)
-                .accessibilityLabel("Rewrite draft")
-                .accessibilityHint("Rewrite and replace your draft in one tap")
-            Spacer(minLength:0)
         }
         .font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
         .controlSize(.small).buttonBorderShape(.capsule)
@@ -281,6 +280,8 @@ struct KeyboardSurface: View {
                     .accessibilityLabel("Translate draft")
                     .accessibilityHint("Translate and replace your draft in one tap")
                 Menu {
+                    Button("Rewrite draft") { state.prepareDraft(polish:true, autoApply:true) }
+                    Divider()
                     ForEach(ChatLanguage.allCases) { language in
                         Button(language.displayName) { state.prepareDraft(polish:false, to:language, autoApply:true) }
                     }
@@ -431,15 +432,6 @@ struct KeyboardSurface: View {
             .background(Style.keyAlt, in: RoundedRectangle(cornerRadius: 8))
     }
 
-    // Same behaviour as the globe: tap for the next keyboard, hold for the list.
-    // Put Emoji right after NextBubble in Settings to reach it in one tap.
-    private var emojiSwitch: some View {
-        GlobeButton(owner: state.owner, symbol: "face.smiling", label: String(localized: "Next keyboard"))
-            .frame(width: 44, height: 36)
-            .background(Style.keyAlt, in: RoundedRectangle(cornerRadius: 8))
-            .accessibilityIdentifier("keyboard.emojiSwitch")
-    }
-
     private func learnButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon).font(.footnote.weight(.semibold)).lineLimit(1)
@@ -462,13 +454,11 @@ struct KeyboardSurface: View {
 
 private struct GlobeButton: UIViewRepresentable {
     weak var owner: UIInputViewController?
-    var symbol = "globe"
-    var label = String(localized: "Switch keyboard")
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: symbol), for: .normal)
-        button.accessibilityLabel = label
+        button.setImage(UIImage(systemName: "globe"), for: .normal)
+        button.accessibilityLabel = String(localized: "Switch keyboard")
         button.tintColor = .secondaryLabel
         button.addTarget(owner, action: #selector(UIInputViewController.handleInputModeList(from:with:)), for: .allTouchEvents)
         return button
@@ -640,17 +630,19 @@ private struct ReplyContextStrip: View {
                 }
                 .buttonStyle(.plain).accessibilityHint("Show the full message and translation")
                 if state.hasEditableDraft {
-                    let translate = incoming.source == original && incoming.direction?.from != state.preferences.primary
-                    HStack(spacing: 0) {
-                        Button(translate ? String(localized: "Translate mine") : String(localized: "Rewrite mine")) {
-                            state.prepareDraft(polish: !translate, autoApply: true)
+                    HStack(spacing: 4) {
+                        Button("Translate") {
+                            state.prepareDraft(polish: false, autoApply: true)
                         }
-                        .accessibilityLabel(translate ? String(localized: "Translate my draft") : String(localized: "Rewrite my draft"))
+                        .font(.footnote.weight(.semibold)).lineLimit(1)
+                        .buttonStyle(.borderedProminent).tint(Style.action)
+                        .controlSize(.small).buttonBorderShape(.capsule)
+                        .fixedSize()
+                        .accessibilityLabel(String(localized: "Translate my draft"))
                         .accessibilityHint("Translate and replace your draft in one tap")
-                        .padding(.leading, 10)
                         Menu {
-                            Button(translate ? String(localized: "Rewrite draft") : String(localized: "Translate draft")) {
-                                state.prepareDraft(polish: translate, autoApply: true)
+                            Button(String(localized: "Rewrite draft")) {
+                                state.prepareDraft(polish: true, autoApply: true)
                             }
                             Menu("Translate to") {
                                 ForEach(ChatLanguage.allCases) { language in
@@ -658,12 +650,10 @@ private struct ReplyContextStrip: View {
                                 }
                             }
                         } label: {
-                            Image(systemName:"chevron.down").frame(width:32, height:34)
+                            Image(systemName:"chevron.down").font(.caption.weight(.semibold))
+                                .frame(width:24, height:32)
                         }.accessibilityLabel("More draft options")
                     }
-                    .font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
-                    .buttonStyle(.plain).foregroundStyle(Style.accent)
-                    .background(Style.accentWash, in: Capsule())
                 } else if !state.showsInlineReplies {
                     Button("Suggest reply", action: state.suggestReply)
                         .font(.caption.weight(.semibold))

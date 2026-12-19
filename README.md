@@ -68,7 +68,7 @@ If iOS asks on every copy, go to **Settings → Apps → NextBubble → Paste fr
 
 | What you need | What to do |
 | --- | --- |
-| Use emoji | Tap the smiley next to **123** to move to the next keyboard, or hold it and choose Emoji. To reach Apple's Emoji keyboard in one tap, open **Settings → General → Keyboard → Keyboards → Edit** and drag Emoji directly below NextBubble. Apple's **ABC** key brings you back. |
+| Use emoji | Tap or hold the iOS globe key to switch to Apple's Emoji keyboard. Apple's **ABC** key brings you back. |
 | Reply to one bubble | Copy it while NextBubble is open or bring up the keyboard after copying. Tap Paste if you chose tap-only mode. |
 | Use several messages | Take a screenshot, tap its preview and choose **Share → NextBubble**. With automatic help on, clear screenshots go straight to the keyboard. Return to the keyboard and review the speakers if asked. Taking a screenshot alone does not hand it to NextBubble. |
 | Keep a conversation | In a named screenshot review, turn on **Keep** and tap **Keep and reply**. In the app, use **Save for next time** to choose a name. You can also discard a pending screenshot from its keyboard review. |
