@@ -66,7 +66,7 @@ fi
 
 # Never hand the phone a hosted build against an outdated or broken server.
 if [[ $hosted -eq 1 || -n "$service_host" ]]; then
-    python3 -I scripts/ship.py check-server "$sha" --host "$service_host" --build "$build_number"
+    python3 scripts/ship.py check-server "$sha" --host "$service_host" --build "$build_number"
 fi
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/nextbubble-device.XXXXXXXX")
@@ -75,7 +75,7 @@ git archive "$sha" | tar -xf - -C "$out/source"
 cd "$out/source"
 
 if [[ $hosted -eq 1 ]]; then
-    allowance=$(python3 -I scripts/check-release.py --print-allowance)
+    allowance=$(python3 scripts/check-release.py --print-allowance)
     xcodegen generate --spec hosted.yml > "$out/xcodegen.log" 2>&1
     pin="project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
     mkdir -p "NextBubbleHosted.xcodeproj/$(dirname "$pin")"
