@@ -276,8 +276,9 @@ final class KeyboardState: ObservableObject {
         let word = String(token)
         guard !LanguageDetector.preserveOriginalLanguage(word) else { hideWords(); return }
         // Keep the row in place between keystrokes while the dictionary
-        // catches up. The original spelling is always available immediately.
-        wordChoices = WordChoices(typed:word, alternatives:[], field:field)
+        // catches up. Instant emoji matches appear right away with zero lag.
+        let emojis = EmojiSuggestions.matches(for: word)
+        wordChoices = WordChoices(typed:word, alternatives:emojis, field:field)
         spellingJob = Task { [weak self] in
             do { try await Task.sleep(for:.milliseconds(90)) } catch { return }
             guard let self, !self.editing, !self.reviewing, !self.showsInlineReplies,
@@ -299,21 +300,26 @@ final class KeyboardState: ObservableObject {
             let languages = UITextChecker.availableLanguages
             let language = languages.first { $0.prefix(2) == preferred.rawValue }
                 ?? languages.first { $0.prefix(2) == self.preferences.primary.rawValue }
+            var misspelled = false
             if let language {
                 let range = NSRange(word.startIndex...,in:word)
                 let miss = self.checker.rangeOfMisspelledWord(in:word, range:range, startingAt:0, wrap:false, language:language)
                 if miss == range, word.count >= 3, let first = self.checker.guesses(forWordRange:range, in:word, language:language)?.first {
+                    misspelled = true
                     offer(first)
                 }
-                if options.count < 2 {
+                if options.count < 2 && emojis.isEmpty {
                     for completion in self.checker.completions(forPartialWordRange:range, in:word, language:language) ?? [] {
                         offer(completion)
                         if options.count == 2 { break }
                     }
                 }
             }
-            guard !options.isEmpty else { self.hideWords(); return }
-            self.wordChoices = WordChoices(typed:word, alternatives:options, field:field)
+            // For validly spelled emoji keywords, lead with the emoji chips.
+            // For typos, keep the spelling fix first.
+            let combined = misspelled ? (options + emojis) : (emojis + options)
+            guard !combined.isEmpty else { self.hideWords(); return }
+            self.wordChoices = WordChoices(typed:word, alternatives:Array(combined.prefix(2)), field:field)
         }
     }
 

@@ -357,6 +357,124 @@ struct KeyVariants {
     }
 }
 
+/// Instant, offline multilingual word-to-emoji suggestions for the keyboard top bar.
+/// Shown as optional tap-to-replace chips — never auto-inserted on Space.
+enum EmojiSuggestions {
+    private static let entries: [(String, [String])] = [
+        // Reactions & emotions
+        ("lol", ["😂", "🤣"]), ("lmao", ["😂", "💀"]), ("lmaoo", ["😂", "💀"]),
+        ("haha", ["😂", "😄"]), ("hahaha", ["😂", "🤣"]), ("jaja", ["😂", "🤣"]), ("jajaja", ["😂", "🤣"]),
+        ("laugh", ["😂", "🤣"]), ("laughing", ["😂", "🤣"]), ("funny", ["😂", "🤣"]), ("hilarious", ["🤣", "😂"]),
+        ("cry", ["😭", "😢"]), ("crying", ["😭", "😢"]), ("sad", ["😢", "😔"]), ("triste", ["😢", "😔"]),
+        ("love", ["❤️", "🥰"]), ("amor", ["❤️", "🥰"]), ("amour", ["❤️", "🥰"]), ("liebe", ["❤️", "🥰"]),
+        ("heart", ["❤️", "🫶"]), ("hearts", ["❤️", "💕"]), ("corazon", ["❤️", "🫶"]), ("coeur", ["❤️", "🫶"]),
+        ("smile", ["😊", "😄"]), ("happy", ["😊", "😄"]), ("feliz", ["😊", "🥳"]), ("content", ["😊"]),
+        ("wink", ["😉"]), ("kiss", ["😘", "💋"]), ("beso", ["😘", "💋"]), ("besos", ["😘", "💋"]), ("bisou", ["😘"]),
+        ("hug", ["🤗"]), ("hugs", ["🤗"]), ("abrazo", ["🤗"]), ("abrazos", ["🤗"]),
+        ("blush", ["😳", "😊"]), ("shy", ["😳", "🥺"]), ("cute", ["🥹", "🥰"]), ("adorable", ["🥹", "🥰"]),
+        ("cool", ["😎"]), ("chill", ["😎", "😌"]), ("genial", ["😎", "🙌"]),
+        ("fire", ["🔥"]), ("lit", ["🔥"]), ("fuego", ["🔥"]), ("feu", ["🔥"]), ("hot", ["🔥", "🥵"]),
+        ("dead", ["💀"]), ("skull", ["💀"]), ("rip", ["💀"]), ("dying", ["💀", "😂"]),
+        ("omg", ["😱", "😳"]), ("shock", ["😱", "😮"]), ("shocked", ["😱", "😳"]), ("whoa", ["😮", "🤯"]),
+        ("wow", ["😮", "🤯"]), ("mindblown", ["🤯"]), ("crazy", ["🤯", "🤪"]), ("loco", ["🤪", "🤯"]),
+        ("angry", ["😡", "😤"]), ("mad", ["😤", "😡"]), ("annoyed", ["🙄", "😤"]), ("enfadado", ["😤", "😡"]),
+        ("tired", ["😴", "🥱"]), ("sleep", ["😴", "💤"]), ("sleepy", ["🥱", "😴"]), ("cansado", ["😴", "🥱"]), ("sueno", ["😴", "🥱"]),
+        ("sick", ["🤒", "🤧"]), ("ill", ["🤒", "😷"]), ("enfermo", ["🤒", "🤧"]),
+        ("nervous", ["😅", "😬"]), ("awkward", ["😬", "😅"]), ("oops", ["😅", "🫣"]), ("phew", ["😮‍💨", "😅"]),
+        ("think", ["🤔"]), ("thinking", ["🤔"]), ("hmm", ["🤔"]), ("wonder", ["🤔"]),
+        ("shrug", ["🤷"]), ("idk", ["🤷"]), ("dunno", ["🤷"]),
+        ("eye", ["👀"]), ("eyes", ["👀"]), ("look", ["👀"]), ("looking", ["👀"]), ("watch", ["👀"]),
+        ("smirk", ["😏"]), ("cheeky", ["😏", "😜"]), ("silly", ["🤪", "😜"]),
+        ("proud", ["🥹", "👏"]), ("grateful", ["🥹", "🙏"]), ("blessed", ["🥹", "🙏"]), ("sweet", ["🥹", "🥰"]),
+        ("sorry", ["🙏", "😅"]), ("perdon", ["🙏", "😅"]), ("desole", ["🙏", "😅"]),
+        ("please", ["🙏", "🥺"]), ("pls", ["🙏", "🥺"]), ("plz", ["🙏", "🥺"]), ("porfa", ["🙏", "🥺"]),
+        ("thanks", ["🙏", "🫶"]), ("thank", ["🙏", "🫶"]), ("thx", ["🙏"]), ("ty", ["🙏"]),
+        ("gracias", ["🙏", "🫶"]), ("merci", ["🙏", "🫶"]), ("danke", ["🙏"]), ("grazie", ["🙏"]), ("obrigado", ["🙏"]), ("obrigada", ["🙏"]),
+        ("scared", ["😨", "😱"]), ("nervous", ["😅", "😬"]), ("excited", ["🤩", "🥳"]), ("emocionado", ["🤩", "🥳"]),
+        ("bored", ["🥱", "😑"]), ("aburrido", ["🥱", "😑"]), ("confused", ["😕", "🤔"]),
+        // Hands & gestures
+        ("ok", ["👌", "👍"]), ("okay", ["👌", "👍"]), ("vale", ["👌", "👍"]), ("perfect", ["👌", "💯"]), ("perfecto", ["👌", "💯"]),
+        ("yes", ["👍", "✅"]), ("yeah", ["👍", "🙌"]), ("yep", ["👍"]), ("si", ["👍", "✅"]), ("oui", ["👍"]),
+        ("no", ["🙅", "❌"]), ("nope", ["🙅"]), ("stop", ["🛑", "✋"]),
+        ("good", ["👍", "😊"]), ("nice", ["👍", "🙌"]), ("great", ["🙌", "👍"]), ("awesome", ["🤩", "🔥"]), ("bien", ["👍", "😊"]), ("bueno", ["👍"]),
+        ("clap", ["👏"]), ("bravo", ["👏"]), ("congrats", ["🎉", "👏"]), ("congratulations", ["🎉", "👏"]), ("felicidades", ["🎉", "🥳"]),
+        ("hi", ["👋"]), ("hey", ["👋"]), ("hello", ["👋"]), ("hola", ["👋"]), ("salut", ["👋"]), ("ciao", ["👋"]),
+        ("bye", ["👋"]), ("adios", ["👋"]), ("chao", ["👋"]), ("wave", ["👋"]),
+        ("pray", ["🙏"]), ("hope", ["🤞", "🙏"]), ("ojala", ["🤞", "🙏"]), ("luck", ["🍀", "🤞"]), ("suerte", ["🍀", "🤞"]),
+        ("peace", ["✌️"]), ("muscle", ["💪"]), ("gym", ["💪", "🏋️"]), ("workout", ["💪", "🏋️"]), ("strong", ["💪"]), ("entrenar", ["💪"]),
+        ("deal", ["🤝"]), ("agreed", ["🤝", "👍"]), ("salute", ["🫡"]), ("respect", ["🫡", "🙌"]),
+        ("cheers", ["🥂", "🍻"]), ("salud", ["🥂", "🍻"]), ("sante", ["🥂", "🍻"]), ("prost", ["🍻"]),
+        // Food & drink
+        ("coffee", ["☕️"]), ("cafe", ["☕️"]), ("espresso", ["☕️"]), ("latte", ["☕️"]), ("matcha", ["🍵"]), ("tea", ["🍵"]),
+        ("beer", ["🍺", "🍻"]), ("cerveza", ["🍺", "🍻"]), ("biere", ["🍺"]), ("bier", ["🍺"]),
+        ("wine", ["🍷"]), ("vino", ["🍷"]), ("vin", ["🍷"]), ("champagne", ["🥂"]),
+        ("cocktail", ["🍸"]), ("drink", ["🍹", "🍻"]), ("drinks", ["🍻", "🍸"]), ("copas", ["🍸", "🍻"]),
+        ("water", ["💧"]), ("agua", ["💧"]),
+        ("pizza", ["🍕"]), ("burger", ["🍔"]), ("taco", ["🌮"]), ("tacos", ["🌮"]), ("sushi", ["🍣"]), ("pasta", ["🍝"]),
+        ("cake", ["🎂", "🍰"]), ("tarta", ["🎂", "🍰"]), ("pastel", ["🎂"]), ("birthday", ["🎂", "🥳"]), ("cumple", ["🎂", "🥳"]), ("cumpleanos", ["🎂", "🥳"]),
+        ("chocolate", ["🍫"]), ("cookie", ["🍪"]), ("cookies", ["🍪"]), ("avocado", ["🥑"]), ("salad", ["🥗"]),
+        ("breakfast", ["🥐", "🍳"]), ("desayuno", ["🥐", "☕️"]), ("lunch", ["🍽️", "🥗"]), ("dinner", ["🍽️", "🍷"]), ("cena", ["🍽️", "🍷"]),
+        ("food", ["🍽️", "😋"]), ("comida", ["🍽️", "😋"]), ("hungry", ["😋", "🍽️"]), ("hambre", ["😋", "🍽️"]), ("eat", ["🍽️", "😋"]), ("yummy", ["😋"]),
+        // Travel, places, weather & time
+        ("plane", ["✈️"]), ("flight", ["✈️"]), ("fly", ["✈️"]), ("vuelo", ["✈️"]), ("airport", ["✈️"]), ("aeropuerto", ["✈️"]), ("travel", ["✈️", "🌍"]), ("trip", ["✈️", "🧳"]), ("viaje", ["✈️", "🧳"]),
+        ("car", ["🚗"]), ("drive", ["🚗"]), ("driving", ["🚗"]), ("coche", ["🚗"]), ("carro", ["🚗"]), ("uber", ["🚗"]), ("taxi", ["🚕"]),
+        ("train", ["🚆"]), ("metro", ["🚇"]), ("tren", ["🚆"]), ("bus", ["🚌"]), ("bike", ["🚲"]), ("bici", ["🚲"]),
+        ("walk", ["🚶"]), ("walking", ["🚶"]), ("run", ["🏃"]), ("running", ["🏃"]),
+        ("home", ["🏠"]), ("house", ["🏠"]), ("casa", ["🏠"]), ("hotel", ["🏨"]),
+        ("work", ["💼", "💻"]), ("office", ["💼", "🏢"]), ("trabajo", ["💼", "💻"]), ("oficina", ["🏢", "💼"]),
+        ("phone", ["📱", "📞"]), ("call", ["📞", "📱"]), ("llamar", ["📞"]), ("telefono", ["📱"]),
+        ("beach", ["🏖️", "🌊"]), ("playa", ["🏖️", "🌊"]), ("sea", ["🌊"]), ("ocean", ["🌊"]), ("pool", ["🏊", "☀️"]),
+        ("sun", ["☀️", "🌞"]), ("sunny", ["☀️", "😎"]), ("sol", ["☀️", "🌞"]), ("summer", ["☀️", "🏖️"]), ("verano", ["☀️", "🏖️"]), ("calor", ["🥵", "☀️"]),
+        ("rain", ["🌧️", "☔️"]), ("raining", ["🌧️", "☔️"]), ("lluvia", ["🌧️", "☔️"]), ("lloviendo", ["🌧️", "☔️"]),
+        ("snow", ["❄️", "☃️"]), ("nieve", ["❄️"]), ("cold", ["🥶", "❄️"]), ("frio", ["🥶", "❄️"]), ("winter", ["❄️"]),
+        ("moon", ["🌙"]), ("night", ["🌙", "✨"]), ("noche", ["🌙", "✨"]), ("gn", ["🌙", "😴"]),
+        ("morning", ["☀️", "🌅"]), ("gm", ["☀️", "☕️"]), ("manana", ["☀️", "📅"]),
+        ("star", ["⭐️", "✨"]), ("stars", ["✨", "⭐️"]), ("sparkles", ["✨"]), ("magic", ["✨", "🪄"]),
+        ("clock", ["⏰"]), ("time", ["⏰", "⏳"]), ("late", ["⏰", "😅"]), ("tarde", ["⏰"]), ("wait", ["⏳"]), ("waiting", ["⏳"]),
+        ("calendar", ["📅"]), ("date", ["📅", "❤️"]), ("schedule", ["📅"]),
+        ("location", ["📍"]), ("pin", ["📍"]), ("map", ["🗺️", "📍"]), ("world", ["🌍"]), ("mundo", ["🌍"]),
+        // Celebrations, fun, sports & life
+        ("party", ["🎉", "🥳"]), ("fiesta", ["🎉", "🥳"]), ("celebrate", ["🎉", "🥂"]),
+        ("gift", ["🎁"]), ("present", ["🎁"]), ("regalo", ["🎁"]),
+        ("music", ["🎵", "🎧"]), ("song", ["🎵", "🎶"]), ("musica", ["🎵", "🎧"]), ("cancion", ["🎵"]), ("concert", ["🎤", "🎶"]),
+        ("movie", ["🎬", "🍿"]), ("film", ["🎬", "🍿"]), ("pelicula", ["🎬", "🍿"]), ("cine", ["🎬", "🍿"]), ("popcorn", ["🍿"]),
+        ("game", ["🎮"]), ("gaming", ["🎮"]), ("play", ["🎮"]),
+        ("football", ["⚽️"]), ("soccer", ["⚽️"]), ("futbol", ["⚽️"]), ("basketball", ["🏀"]), ("tennis", ["🎾"]), ("padel", ["🎾"]),
+        ("win", ["🏆", "🎉"]), ("won", ["🏆", "🎉"]), ("winner", ["🏆", "🥇"]), ("trophy", ["🏆"]), ("ganar", ["🏆"]),
+        ("money", ["💸", "💰"]), ("cash", ["💸", "💵"]), ("pay", ["💸", "💳"]), ("dinero", ["💸", "💰"]), ("rich", ["💰"]),
+        ("shop", ["🛍️"]), ("shopping", ["🛍️"]), ("buy", ["🛍️"]), ("comprar", ["🛍️"]),
+        ("book", ["📚"]), ("read", ["📖", "📚"]), ("reading", ["📖"]), ("libro", ["📚"]),
+        ("camera", ["📸"]), ("photo", ["📸"]), ("pic", ["📸"]), ("foto", ["📸"]), ("selfie", ["🤳"]),
+        ("dog", ["🐶"]), ("puppy", ["🐶"]), ("perro", ["🐶"]), ("cat", ["🐱"]), ("kitty", ["🐱"]), ("gato", ["🐱"]),
+        ("flower", ["🌸", "💐"]), ("flowers", ["💐", "🌸"]), ("flores", ["💐", "🌹"]), ("rose", ["🌹"]), ("tree", ["🌿", "🌳"]),
+        ("rocket", ["🚀"]), ("launch", ["🚀"]), ("ship", ["🚀"]), ("soon", ["🔜", "🚀"]),
+        ("hundred", ["💯"]), ("facts", ["💯"]), ("real", ["💯"]), ("true", ["💯", "✅"]),
+        ("check", ["✅"]), ("done", ["✅"]), ("listo", ["✅"]), ("warning", ["⚠️"]), ("careful", ["⚠️"]), ("cuidado", ["⚠️"]),
+        ("idea", ["💡"]), ("tip", ["💡"]), ("lock", ["🔒"]), ("secret", ["🤫", "🔒"]), ("key", ["🔑"]),
+        ("crown", ["👑"]), ("king", ["👑"]), ("queen", ["👑"]), ("diamond", ["💎"]), ("gem", ["💎"]),
+        ("ghost", ["👻"]), ("alien", ["👽"]), ("robot", ["🤖"]), ("ai", ["🤖", "✨"]),
+        ("poop", ["💩"]), ("shit", ["💩"]), ("mierda", ["💩"]), ("clown", ["🤡"]), ("goat", ["🐐"]),
+    ]
+
+    private static let map: [String: [String]] = {
+        var result: [String: [String]] = [:]
+        result.reserveCapacity(entries.count)
+        for (word, emojis) in entries where result[word] == nil {
+            result[word] = emojis
+        }
+        return result
+    }()
+
+    static func matches(for word: String) -> [String] {
+        let folded = word.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        return map[folded] ?? []
+    }
+
+    static func isEmoji(_ text: String) -> Bool {
+        !text.isEmpty && text.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.properties.isEmoji && !$0.isASCII }
+    }
+}
+
 enum KeyPage {
     case letters, numbers, symbols
 

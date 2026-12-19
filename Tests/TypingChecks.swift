@@ -304,6 +304,23 @@ import CoreGraphics
             check(typo.key(item, at: field("teh")) == nil && typo.key(" ", at: field("teh" + item)) == nil,
                   "emoji \(item) never rewrites adjacent text")
         }
+        // Emoji word autosuggestions: multilingual, accent-insensitive, tap-only (never on Space).
+        check(EmojiSuggestions.matches(for: "fire") == ["🔥"], "English emoji keyword")
+        check(EmojiSuggestions.matches(for: "Fire") == ["🔥"], "case-insensitive emoji keyword")
+        check(EmojiSuggestions.matches(for: "café") == ["☕️"] && EmojiSuggestions.matches(for: "cafe") == ["☕️"], "accent-insensitive emoji keyword")
+        check(EmojiSuggestions.matches(for: "corazón").first == "❤️" && EmojiSuggestions.matches(for: "corazon").first == "❤️", "Spanish emoji keyword")
+        check(EmojiSuggestions.matches(for: "gracias").first == "🙏" && EmojiSuggestions.matches(for: "merci").first == "🙏" && EmojiSuggestions.matches(for: "danke").first == "🙏", "multilingual thanks emoji")
+        check(EmojiSuggestions.matches(for: "asdfgh").isEmpty, "unknown word has no emoji suggestion")
+        check(EmojiSuggestions.isEmoji("🔥") && !EmojiSuggestions.isEmoji("fire"), "isEmoji distinguishes emoji from words")
+        var emojiDraft = TypingCorrection()
+        let emojiField = field("that is fire")
+        let emojiChange = emojiDraft.accept("🔥", replacing: "fire", at: emojiField)
+        check(emojiChange?.remove == "fire" && emojiChange?.insert == "🔥 ", "tapping emoji suggestion replaces the word")
+        let emojiUndo = emojiDraft.backspace(at: field("that is 🔥 "))
+        check(emojiUndo?.remove == "🔥 " && emojiUndo?.insert == "fire", "backspace restores word after emoji suggestion")
+        var spaceEmoji = typeWord("fire")
+        check(spaceEmoji.key(" ", at: field("fire")) == nil, "space never auto-replaces a word with an emoji")
+
         for width: CGFloat in [310, 385, 780, 1024] {
             let toggle = NumberSlide.toggleWidth(width)
             let enter = NumberSlide.returnWidth(width)

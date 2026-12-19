@@ -252,19 +252,21 @@ struct KeyboardSurface: View {
 
     private func localWords(_ choices: KeyboardState.WordChoices) -> some View {
         HStack(spacing: 4) {
-            let maxSuggestions = (state.hasEditableDraft && state.owner?.hasFullAccess == true) ? 1 : 2
+            let hasEmoji = choices.alternatives.first.map(EmojiSuggestions.isEmoji) == true
+            let maxSuggestions = (state.hasEditableDraft && state.owner?.hasFullAccess == true && !hasEmoji) ? 1 : 2
             let visibleAlts = Array(choices.alternatives.prefix(maxSuggestions))
             ForEach([choices.typed] + visibleAlts, id:\.self) { word in
                 let original = word == choices.typed
+                let isEmoji = !original && EmojiSuggestions.isEmoji(word)
                 if !original { Divider().frame(height:20) }
                 Button {
                     state.chooseWord(word, from:choices)
                 } label: {
                     Text(original ? "“\(word)”" : word)
-                        .font(.system(size:15, weight:original ? .regular : .medium))
+                        .font(.system(size: isEmoji ? 22 : 15, weight: original ? .regular : .medium))
                         .foregroundStyle(original ? Color.secondary : Style.ink)
                         .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
-                        .frame(maxWidth:.infinity, maxHeight:.infinity)
+                        .frame(maxWidth: isEmoji ? 44 : .infinity, maxHeight:.infinity)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
