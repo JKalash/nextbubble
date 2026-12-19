@@ -170,7 +170,8 @@ private struct Screen {
         }
         guard result.lines.contains(where: { $0.text == mine && $0.speaker == .me }),
               result.lines.contains(where: { $0.text == theirs && $0.speaker == .them }) else { throw Failure.transcript }
-        let clear = layout == .chat || layout == .online
+        // Unclear senders, cut-off lines and codes are left out without asking.
+        let clear = [.chat, .online, .namedRow, .clipped, .protectedText].contains(layout)
         guard result.canSuggestAutomatically == clear else { throw Failure.unexpectedEligibility }
         switch layout {
         case .practice, .partialPractice, .scrolledPractice, .similarChat, .hike: break
@@ -179,7 +180,10 @@ private struct Screen {
             else { throw Failure.transcript }
         case .unknownSender, .twoTitles, .group, .twoNames:
             guard result.title == nil else { throw Failure.ambiguousName }
-        case .centeredRow, .namedRow, .clipped:
+        case .namedRow, .clipped:
+            guard !result.lines.contains(where: { $0.speaker == .unknown }),
+                  result.thread.turns.map(\.text) == [mine, theirs] else { throw Failure.attribution }
+        case .centeredRow:
             guard result.lines.contains(where: { $0.speaker == .unknown }),
                   result.thread.turns.map(\.text) == [mine, theirs] else { throw Failure.attribution }
         case .outgoing:
@@ -191,7 +195,7 @@ private struct Screen {
         case .composerInBubble:
             guard result.lines.suffix(2).map(\.text) == ["Type a message", "Actually cancel"] else { throw Failure.transcript }
         case .protectedText:
-            guard result.lines.contains(where: { $0.text.contains("312841") }) else { throw Failure.transcript }
+            guard !result.lines.contains(where: { $0.text.contains("312841") }) else { throw Failure.transcript }
         }
     }
 }
