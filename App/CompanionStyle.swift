@@ -599,116 +599,132 @@ private struct PrintTry: View {
         ["Still free Friday?", "Wait what happened?", "Can you cover for me tomorrow?"]
     }
 
+    private var headerBar: some View {
+        HStack(spacing: 12) {
+            BubbleprintMark(seed: preview?.seed ?? "preview").frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(verbatim: twinName).font(Tour.heading(17))
+                    Button {
+                        nameDraft = displayName
+                        editingName = true
+                    } label: {
+                        Text(displayName.isEmpty ? "Add your name" : "Edit")
+                            .font(Quiet.caption).foregroundStyle(Quiet.deep)
+                    }
+                }
+                Text(preview != nil ? "Previewing Bubbleprint" : "Chatting with your Bubbleprint")
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
+            }
+            Spacer()
+            Picker("Choose a language", selection: $target) {
+                Text("My language").tag(Optional<ChatLanguage>.none)
+                ForEach(ChatLanguage.allCases) { lang in
+                    Text(verbatim: lang.displayName).tag(Optional(lang))
+                }
+            }.labelsHidden().pickerStyle(.menu)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .background(Quiet.paper)
+    }
+
+    private func bubbleRow(_ item: ChatBubble) -> some View {
+        let bubbleAlignment: HorizontalAlignment = item.fromUser ? .trailing : .leading
+        let frameAlignment: Alignment = item.fromUser ? .trailing : .leading
+        return VStack(alignment: bubbleAlignment, spacing: 4) {
+            Text(verbatim: item.text).font(Quiet.sans(16))
+                .foregroundStyle(item.fromUser ? Quiet.paper : Quiet.ink)
+                .padding(.vertical, 10).padding(.horizontal, 14)
+                .background(item.fromUser ? Quiet.teal : Quiet.card,
+                            in: RoundedRectangle(cornerRadius: 18))
+                .accessibilityIdentifier(item.fromUser ? "bubbleprint.sent" : "bubbleprint.result")
+            if let meaning = item.meaning, meaning.hasVisibleText {
+                Text(verbatim: meaning).font(Tour.meaning(15)).foregroundStyle(Quiet.deep)
+                    .padding(.horizontal, 6)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: frameAlignment)
+        .id(item.id)
+    }
+
+    private var chatTranscript: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 10) {
+                    if messages.isEmpty {
+                        VStack(spacing: 12) {
+                            Text("Text \(twinName) to see how your Bubbleprint replies.")
+                                .font(Quiet.text).foregroundStyle(Quiet.muted)
+                                .multilineTextAlignment(.center)
+                            VStack(spacing: 8) {
+                                ForEach(starters, id: \.self) { prompt in
+                                    Button { send(prompt) } label: {
+                                        Text(verbatim: prompt).font(Quiet.text)
+                                            .padding(.horizontal, 14).padding(.vertical, 10)
+                                            .background(Quiet.card, in: Capsule())
+                                    }
+                                }
+                            }
+                        }.padding(.top, 36).padding(.horizontal, 20)
+                    }
+                    ForEach(messages) { item in bubbleRow(item) }
+                    if pending != nil {
+                        HStack {
+                            ProgressView().padding(.vertical, 8).padding(.horizontal, 14)
+                                .background(Quiet.card, in: Capsule())
+                            Spacer()
+                        }.id("typing")
+                    }
+                    if let errorText {
+                        Text(errorText).font(Quiet.caption).foregroundStyle(Quiet.danger)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }.padding(16)
+            }
+            .background(Quiet.chat)
+            .onChange(of: messages.count) { _, _ in
+                if let last = messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
+            }
+            .onChange(of: pending) { _, value in
+                if value != nil { proxy.scrollTo("typing", anchor: .bottom) }
+            }
+        }
+    }
+
+    private var chatComposer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField("Message \(twinName)", text: $draft)
+                    .font(Quiet.sans(16)).focused($focus)
+                    .submitLabel(.send).onSubmit { send(draft) }
+                    .padding(.horizontal, 16).frame(minHeight: 44)
+                    .background(Quiet.card, in: Capsule())
+                    .accessibilityIdentifier("bubbleprint.input")
+                Button { send(draft) } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
+                        .frame(width: 44, height: 44).foregroundStyle(Quiet.paper)
+                        .background(Quiet.teal, in: Circle())
+                }
+                .disabled(!draft.hasVisibleText || pending != nil)
+                .opacity(draft.hasVisibleText && pending == nil ? 1 : 0.45)
+                .accessibilityLabel("Send")
+            }
+            Text(preview != nil
+                 ? "Sends this chat and selected patterns to OpenAI. It won’t change your keyboard."
+                 : "Sends this chat and relevant patterns to OpenAI.")
+                .font(Quiet.caption).foregroundStyle(Quiet.muted).padding(.leading, 6)
+        }
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
+        .background(Quiet.paper)
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    BubbleprintMark(seed: preview?.seed ?? "preview").frame(width: 36, height: 36)
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Text(verbatim: twinName).font(Tour.heading(17))
-                            Button {
-                                nameDraft = displayName
-                                editingName = true
-                            } label: {
-                                Text(displayName.isEmpty ? "Add your name" : "Edit")
-                                    .font(Quiet.caption).foregroundStyle(Quiet.deep)
-                            }
-                        }
-                        Text(preview != nil ? "Previewing Bubbleprint" : "Chatting with your Bubbleprint")
-                            .font(Quiet.caption).foregroundStyle(Quiet.muted)
-                    }
-                    Spacer()
-                    Picker("Choose a language", selection: $target) {
-                        Text("My language").tag(Optional<ChatLanguage>.none)
-                        ForEach(ChatLanguage.allCases) { lang in
-                            Text(verbatim: lang.displayName).tag(Optional(lang))
-                        }
-                    }.labelsHidden().pickerStyle(.menu)
-                }
-                .padding(.horizontal, 18).padding(.vertical, 10)
-                .background(Quiet.paper)
+                headerBar
                 Divider()
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(spacing: 10) {
-                            if messages.isEmpty {
-                                VStack(spacing: 12) {
-                                    Text("Text \(twinName) to see how your Bubbleprint replies.")
-                                        .font(Quiet.text).foregroundStyle(Quiet.muted)
-                                        .multilineTextAlignment(.center)
-                                    VStack(spacing: 8) {
-                                        ForEach(starters, id: \.self) { prompt in
-                                            Button { send(prompt) } label: {
-                                                Text(verbatim: prompt).font(Quiet.text)
-                                                    .padding(.horizontal, 14).padding(.vertical, 10)
-                                                    .background(Quiet.card, in: Capsule())
-                                            }
-                                        }
-                                    }
-                                }.padding(.top, 36).padding(.horizontal, 20)
-                            }
-                            ForEach(messages) { item in
-                                VStack(alignment: item.fromUser ? .trailing : .leading, spacing: 4) {
-                                    Text(verbatim: item.text).font(Quiet.sans(16))
-                                        .foregroundStyle(item.fromUser ? Quiet.paper : Quiet.ink)
-                                        .padding(.vertical, 10).padding(.horizontal, 14)
-                                        .background(item.fromUser ? Quiet.teal : Quiet.card,
-                                                    in: RoundedRectangle(cornerRadius: 18))
-                                        .accessibilityIdentifier(item.fromUser ? "bubbleprint.sent" : "bubbleprint.result")
-                                    if let meaning = item.meaning, meaning.hasVisibleText {
-                                        Text(verbatim: meaning).font(Tour.meaning(15)).foregroundStyle(Quiet.deep)
-                                            .padding(.horizontal, 6)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: item.fromUser ? .trailing : .leading)
-                                .id(item.id)
-                            }
-                            if pending != nil {
-                                HStack {
-                                    ProgressView().padding(.vertical, 8).padding(.horizontal, 14)
-                                        .background(Quiet.card, in: Capsule())
-                                    Spacer()
-                                }.id("typing")
-                            }
-                            if let errorText {
-                                Text(errorText).font(Quiet.caption).foregroundStyle(Quiet.danger)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }.padding(16)
-                    }
-                    .background(Quiet.chat)
-                    .onChange(of: messages.count) { _, _ in
-                        if let last = messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
-                    }
-                    .onChange(of: pending) { _, value in
-                        if value != nil { proxy.scrollTo("typing", anchor: .bottom) }
-                    }
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        TextField("Message \(twinName)", text: $draft)
-                            .font(Quiet.sans(16)).focused($focus)
-                            .submitLabel(.send).onSubmit { send(draft) }
-                            .padding(.horizontal, 16).frame(minHeight: 44)
-                            .background(Quiet.card, in: Capsule())
-                            .accessibilityIdentifier("bubbleprint.input")
-                        Button { send(draft) } label: {
-                            Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
-                                .frame(width: 44, height: 44).foregroundStyle(Quiet.paper)
-                                .background(Quiet.teal, in: Circle())
-                        }
-                        .disabled(!draft.hasVisibleText || pending != nil)
-                        .opacity(draft.hasVisibleText && pending == nil ? 1 : 0.45)
-                        .accessibilityLabel("Send")
-                    }
-                    Text(preview != nil
-                         ? "Sends this chat and selected patterns to OpenAI. It won’t change your keyboard."
-                         : "Sends this chat and relevant patterns to OpenAI.")
-                        .font(Quiet.caption).foregroundStyle(Quiet.muted).padding(.leading, 6)
-                }
-                .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
-                .background(Quiet.paper)
+                chatTranscript
+                chatComposer
             }
             .buttonStyle(.plain)
             .navigationTitle("Try my Bubbleprint")
