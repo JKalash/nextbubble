@@ -83,6 +83,7 @@ struct KeyboardSurface: View {
                 TypingKeys(compact: state.isCompact, type: state.type, delete: state.deleteCharacter,
                            offersCorrections: true, returnAction: state.returnAction) {
                     if state.needsKeyboardSwitch { globe }
+                    else if state.emojiSwitch { emojiSwitch }
                 }
                 .zIndex(1)
             }
@@ -407,6 +408,15 @@ struct KeyboardSurface: View {
             .background(Style.keyAlt, in: RoundedRectangle(cornerRadius: 8))
     }
 
+    // Same behaviour as the globe: tap for the next keyboard, hold for the list.
+    // Put Emoji right after NextBubble in Settings to reach it in one tap.
+    private var emojiSwitch: some View {
+        GlobeButton(owner: state.owner, symbol: "face.smiling", label: String(localized: "Next keyboard"))
+            .frame(width: 44, height: 36)
+            .background(Style.keyAlt, in: RoundedRectangle(cornerRadius: 8))
+            .accessibilityIdentifier("keyboard.emojiSwitch")
+    }
+
     private func learnButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon).font(.footnote.weight(.semibold)).lineLimit(1)
@@ -429,11 +439,13 @@ struct KeyboardSurface: View {
 
 private struct GlobeButton: UIViewRepresentable {
     weak var owner: UIInputViewController?
+    var symbol = "globe"
+    var label = String(localized: "Switch keyboard")
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "globe"), for: .normal)
-        button.accessibilityLabel = String(localized: "Switch keyboard")
+        button.setImage(UIImage(systemName: symbol), for: .normal)
+        button.accessibilityLabel = label
         button.tintColor = .secondaryLabel
         button.addTarget(owner, action: #selector(UIInputViewController.handleInputModeList(from:with:)), for: .allTouchEvents)
         return button

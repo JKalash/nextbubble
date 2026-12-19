@@ -81,7 +81,7 @@ import XCTest
         let origin = app.coordinate(withNormalizedOffset: .zero)
         origin.withOffset(CGVector(dx: 790.0/3, dy: 2218.0/3)).tap()
         XCTAssertEqual(field.value as? String, "h")
-        origin.withOffset(CGVector(dx: 254.0/3, dy: 2554.0/3)).tap()
+        origin.withOffset(CGVector(dx: 660.0/3, dy: 2554.0/3)).tap()
         XCTAssertEqual(field.value as? String, "h ")
         app.buttons["j"].tap()
         XCTAssertEqual(field.value as? String, "h j")

@@ -175,6 +175,14 @@ final class AccountFixture: URLProtocol {
             return
         }
         if host.hasPrefix("setupcheck-") || host.hasPrefix("freshsetup-") {
+            if ProcessInfo.processInfo.environment["VERIFY_MAYA_RELAUNCH"] == "1" {
+                precondition(host.hasPrefix("freshsetup-") && host.hasSuffix(".invalid"))
+                precondition(LiveSession.current()?.consent == true)
+                let stored = try! TypingStyle.load()
+                precondition(stored.enabled && stored.portrait?.enabled == true)
+                precondition(stored.portrait?.signature == "Your short replies end on a warm note.")
+                return
+            }
             // The simulator retains offline preferences and checks across test runs.
             precondition(LiveSession.current() == nil)
             let service = "NextBubble Setup Check"
@@ -376,6 +384,9 @@ final class AccountFixture: URLProtocol {
                 switch history.last?["text"] {
                 case nil:
                     precondition(history.isEmpty)
+                    if let scene = input["scene"] as? String, scene.hasPrefix("Maya, a friend.") {
+                        value = ["text1": scene.contains("favour") ? "can you cover for me tomorrow?" : "so i need your take on something", "meaning1":""]
+                    }
                 case "i cancelled it actually":
                     precondition(history.map { $0["speaker"] } == ["them", "me"])
                     precondition(history.map { $0["text"] } == ["ok don’t be mad", "i cancelled it actually"])
@@ -543,6 +554,9 @@ final class AccountFixture: URLProtocol {
             let answer: [String:Any] = ["read":"Cover needed","next_move":"Ask the group","replies":replies]
             let content = String(decoding:try! JSONSerialization.data(withJSONObject:answer),as:UTF8.self)
             send(["choices":[["message":["content":content]]]])
+        case ("DELETE", "/v1/bubbleprints") where authorized:
+            // "Forget all of it" revokes every shared link, as the service does.
+            send(["ok":true])
         case ("POST", "/v1/logout") where authorized && Self.host.hasPrefix("low-"):
             send(["ok":true])
         case ("DELETE", "/v1/account") where authorized && Self.host.hasPrefix("offlineerase-"):
@@ -560,7 +574,7 @@ final class AccountFixture: URLProtocol {
             if Self.deletionAttempts == 1 { send(["error":"not_available"],status:503) }
             else { send(["ok":true]) }
         default:
-            fatalError("Unexpected account request")
+            fatalError("Unexpected account request \(request.httpMethod ?? "?") \(url.path)")
         }
     }
 

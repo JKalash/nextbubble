@@ -66,19 +66,27 @@ import XCTest
     private func toggleConsent(_ enabled: Bool, approve: Bool = true) {
         if !consent.isHittable { app.swipeDown() }
         XCTAssertTrue(consent.isHittable)
-        consent.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         if enabled {
             let disclosure = app.staticTexts.matching(NSPredicate(format:
-                "label CONTAINS[c] 'drafts' AND label CONTAINS 'copies' AND label CONTAINS 'selected text' AND label CONTAINS 'screenshots' AND label CONTAINS 'OpenAI'")).firstMatch
+                "label CONTAINS[c] 'drafts' AND label CONTAINS 'copied' AND label CONTAINS 'selected text' AND label CONTAINS 'screenshots' AND label CONTAINS 'OpenAI'")).firstMatch
             XCTAssertTrue(disclosure.waitForExistence(timeout: 4))
-            XCTAssertTrue(app.buttons["Turn on"].waitForExistence(timeout: 4))
             shot("ConsentChoice")
-            tap(approve ? "Turn on" : "Not now")
-            XCTAssertTrue(disclosure.waitForNonExistence(timeout: 4))
         }
         let expected = enabled && approve ? "1" : "0"
         let changed = NSPredicate(format: "value == %@", expected)
-        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: consent)], timeout: 4)
+        var result = XCTWaiter.Result.timedOut
+        if !enabled || approve {
+            // The list can still be settling after returning from Privacy. A
+            // tap during that scroll is dropped, so retry once after it stops.
+            for _ in 0..<2 where result != .completed {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+                consent.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+                XCTAssertFalse(app.buttons["Turn on"].exists)
+                result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: consent)], timeout: 4)
+            }
+        } else {
+            result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: consent)], timeout: 4)
+        }
         guard result == .completed else { shot("SwitchFailure"); XCTFail(app.debugDescription); return }
     }
 

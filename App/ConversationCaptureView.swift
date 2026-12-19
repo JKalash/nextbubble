@@ -20,10 +20,12 @@ struct CaptureConversationView: View {
                     Label("Screenshot ready", systemImage: "text.viewfinder")
                         .foregroundStyle(Quiet.teal).font(Quiet.action)
                     Text(pending.title ?? "Conversation").font(.title2.bold()).lineLimit(1)
-                    Text("Check the messages and who sent them. Available until \(pending.capturedAt.addingTimeInterval(ChatCapture.lifetime).formatted(date: .omitted, time: .shortened)).")
+                    Text(pending.canSuggestAutomatically
+                         ? "Ready in the keyboard. Available until \(pending.capturedAt.addingTimeInterval(ChatCapture.lifetime).formatted(date: .omitted, time: .shortened))."
+                         : "Check the messages and who sent them. Available until \(pending.capturedAt.addingTimeInterval(ChatCapture.lifetime).formatted(date: .omitted, time: .shortened)).")
                         .font(Quiet.text).foregroundStyle(.secondary)
                     Button("Review screenshot") { openReview(pending) }
-                        .buttonStyle(CompanionPrimaryButtonStyle())
+                        .buttonStyle(CompanionPrimaryButtonStyle(prominent: !pending.canSuggestAutomatically))
                     Button("Discard capture", systemImage: "trash", role: .destructive) {
                         do {
                             let consumed = try ChatCaptureInbox.consume(pending)

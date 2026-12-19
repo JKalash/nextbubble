@@ -300,10 +300,10 @@ import XCTest
         XCTAssertFalse(app.staticTexts["Habits saved to this profile"].exists)
         app.buttons["voice.done"].tap()
         tap("Learning controls")
-        let edits = app.switches["voice.edits"].firstMatch
-        XCTAssertTrue(edits.waitForExistence(timeout: 5))
-        XCTAssertEqual(edits.value as? String, "1")
-        XCTAssertEqual(app.switches["voice.learning"].firstMatch.value as? String, "0")
+        tap("My Bubbleprint")
+        let learning = app.switches["style.learning"].firstMatch
+        XCTAssertTrue(learning.waitForExistence(timeout: 5))
+        XCTAssertEqual(learning.value as? String, "1")
         XCTAssertFalse(app.buttons["Forget practice patterns"].exists)
     }
 
@@ -354,7 +354,7 @@ import XCTest
     }
 
     private func openGuestHandoff(hostPrefix: String = "freshsetup-", learn: Bool = true,
-                                  live: Bool = true, filtered: Bool = false) {
+                                  filtered: Bool = false) {
         app.launchEnvironment["SETUP_FIXTURE"] = "allowed"
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = hostPrefix + UUID().uuidString.lowercased() + ".invalid"
         launch(false)
@@ -368,8 +368,8 @@ import XCTest
             button("maya.send")
             XCTAssertFalse(app.alerts.firstMatch.exists)
         }
-        XCTAssertTrue(app.staticTexts["Keep learning how you text?"].waitForExistence(timeout: 7))
-        if !filtered { XCTAssertTrue(app.staticTexts["Here’s you so far"].exists) }
+        XCTAssertTrue(app.staticTexts["Your Bubbleprint grows as you text."].waitForExistence(timeout: 7))
+        XCTAssertFalse(app.staticTexts["Here’s you so far"].exists)
         shot("VoicePractice")
         button(learn ? "maya.learn" : "maya.decline")
         XCTAssertTrue(app.staticTexts["Add the keyboard."].waitForExistence(timeout: 5))
@@ -377,22 +377,27 @@ import XCTest
         let composer = app.descendants(matching: .any)["live.field"].firstMatch
         XCTAssertTrue(composer.waitForExistence(timeout: 5))
         composer.tap()
-        if live {
-            button("Turn on")
-            composer.tap()
-            composer.typeText("yeah")
-            button("live.suggestion")
-            button("live.send")
-            button("Next")
-        } else {
-            button("Not now")
-        }
+        XCTAssertFalse(app.buttons["Turn on"].exists)
+        composer.typeText("yeah")
+        button("live.suggestion")
+        button("live.send")
+        button("Next")
         XCTAssertTrue(app.buttons["first.signIn.apple"].waitForExistence(timeout: 7))
     }
 
+    // Mirrors FirstRunCase.tryCopy: hold Lucía's last message, copy, insert,
+    // send, then the screenshot lesson before the paste check.
     private func finishCopyDemo() {
+        let message = app.buttons["paste.message"].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 7))
+        message.press(forDuration: 0.6)
         button("paste.copy")
         button("paste.insert")
+        button("paste.send")
+        button("Next")
+        button("Take a screenshot")
+        button("Screenshot preview")
+        button("NextBubble")
         button("Next")
         button("Later")
         button("Done")
@@ -407,24 +412,28 @@ import XCTest
         XCTAssertTrue(app.buttons["How your data is used"].waitForExistence(timeout: 5))
     }
 
-    private func checkGuestStayedSeparate(live: Bool) {
+    // No practice traits carry over. Learning follows the first-screen
+    // agreement after sign-in unless they chose "Don't learn from me".
+    private func checkGuestStayedSeparate(live: Bool, learning on: Bool = false) {
         let toggle = app.switches["AI help"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 6))
         XCTAssertEqual(toggle.value as? String, live ? "1" : "0")
         button("My Bubbleprint")
         XCTAssertTrue(app.buttons["Teach it how you text"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Forget all of it"].exists)
+        XCTAssertFalse(app.buttons["lowercase"].exists)
+        XCTAssertFalse(app.buttons["Arabizi"].exists)
+        if !on { XCTAssertFalse(app.buttons["Forget all of it"].exists) }
         let learning = app.switches.matching(NSPredicate(format: "label CONTAINS 'Learn from my activity'")).firstMatch
         XCTAssertTrue(learning.waitForExistence(timeout: 5))
-        XCTAssertEqual(learning.value as? String, "0")
+        XCTAssertEqual(learning.value as? String, on ? "1" : "0")
     }
 
     func testFilteredExerciseDoesNotOfferEmptyTransfer() {
-        openGuestHandoff(live: false, filtered: true)
+        openGuestHandoff(filtered: true)
         button("first.signIn.apple")
         finishCopyDemo()
         XCTAssertFalse(app.alerts["Keep this practice?"].exists)
-        checkGuestStayedSeparate(live: false)
+        checkGuestStayedSeparate(live: true, learning: true)
     }
 
     func testDecliningEditLearningDoesNotReofferGuestPractice() {
@@ -435,14 +444,13 @@ import XCTest
         checkGuestStayedSeparate(live: true)
     }
 
-    func testAllowAllStillNeedsPermissionToCopyPractice() {
+    func testApprovedPracticeTransfersWithoutAnotherQuestion() {
         openGuestHandoff()
         button("first.signIn.apple")
-        XCTAssertTrue(app.alerts["Keep this practice?"].waitForExistence(timeout: 5))
-        shot("PracticeAfterAllowAll")
-        button("Leave separate")
         finishCopyDemo()
-        checkGuestStayedSeparate(live: true)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        button("My Bubbleprint")
+        XCTAssertTrue(app.buttons["lowercase"].waitForExistence(timeout: 5))
     }
 
     func testEraseBeforeSignInDiscardsPracticeAndRefreshesSignIn() {
@@ -458,27 +466,27 @@ import XCTest
         checkGuestStayedSeparate(live: false)
     }
 
-    func testSignOutDropsPendingGuestPractice() {
+    // Practice moves to the account at sign-in. Signing out and back in to
+    // the same account asks nothing and keeps that Bubbleprint.
+    func testSignOutKeepsPracticeOnTheAccount() {
         openGuestHandoff(hostPrefix: "low-")
         button("first.signIn.apple")
-        button("Leave separate")
         finishCopyDemo()
         button("Sign out")
         button("Simulate sign-in")
-        XCTAssertFalse(app.alerts["Keep this practice?"].exists)
-        checkGuestStayedSeparate(live: false)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        button("My Bubbleprint")
+        XCTAssertTrue(app.buttons["lowercase"].waitForExistence(timeout: 5))
     }
 
     func testPersonalPractice() {
-        openGuestHandoff(live: false)
+        openGuestHandoff()
         button("first.signIn.apple")
-        XCTAssertTrue(app.alerts["Keep this practice?"].waitForExistence(timeout: 5))
-        shot("PracticeManualConsent")
-        button("Keep learning")
         finishCopyDemo()
+        XCTAssertFalse(app.alerts.firstMatch.exists)
         let ai = app.switches["AI help"].firstMatch
         XCTAssertTrue(ai.waitForExistence(timeout: 5))
-        XCTAssertEqual(ai.value as? String, "0")
+        XCTAssertEqual(ai.value as? String, "1")
         button("My Bubbleprint")
         let learned = app.buttons["lowercase"]
         XCTAssertTrue(learned.waitForExistence(timeout: 5))
@@ -602,15 +610,15 @@ import XCTest
         XCTAssertFalse(app.buttons["Review screenshot"].exists)
     }
 
-    func testKeyboardSignOutClosesReplayPractice() {
+    // Replaying practice needs live replies. Without them, say so and point to
+    // Account instead of opening a chat with prewritten replies.
+    func testReplayPracticeWithoutLiveRepliesPointsToAccount() {
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "saved-end-" + UUID().uuidString.lowercased() + ".invalid"
         launch(true)
         tap("Teach it how you text")
-        let field = app.descendants(matching: .any)["maya.message"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Account and plan"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Live replies are off"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["maya.message"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Account & plan"].exists)
     }
 
     func testKeyboardSignOutClosesSavedConversation() {

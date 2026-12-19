@@ -70,8 +70,8 @@ import XCTest
             XCTAssertFalse(app.alerts.firstMatch.exists)
             if i == 1 { shot("Chat", settle: 1.7) }
         }
-        see("Keep learning how you text?")
-        see("Here’s you so far")
+        see("Your Bubbleprint grows as you text.")
+        see("Sample complete.")
         shot("Learning")
     }
 
@@ -113,9 +113,7 @@ final class FirstRunTests: FirstRunCase {
         XCTAssertTrue(live.waitForExistence(timeout: 6))
         shot("Live")
         live.tap()
-        button("Turn on")
-        shot("Consent")
-        tap("Turn on")
+        XCTAssertFalse(app.buttons["Turn on"].exists)
         type("yeah", into: "live.field")
         tap("live.suggestion")
         button("live.send")

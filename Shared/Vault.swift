@@ -347,6 +347,7 @@ extension Vault {
         fileprivate let owner: String
         fileprivate let fingerprint: Data?
         fileprivate let epoch: UUID?
+        var practiceEpoch: UUID? { epoch }
         let consent: Bool
         fileprivate let consentID: UUID?
         var hasLogin: Bool { fingerprint != nil }
@@ -455,6 +456,11 @@ extension Vault {
     private static func removeItems(_ request: [String:Any]) throws {
         let status = SecItemDelete(request as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw issue(status) }
+    }
+
+    // Removes only the one-use Maya agreement receipt from guest storage.
+    static func removePracticeReceipt(account: String) throws {
+        try removeItems(rawQuery(service: offlineScope + defaultService, account: account))
     }
 
     // Pin the owner before the first deletion. Never look up the active user

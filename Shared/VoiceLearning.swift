@@ -787,6 +787,18 @@ struct EditMemory: Codable, Equatable, Sendable {
 /// The companion exposes a single choice. Keyboard writes still need their
 /// original per-store grant, so pausing also invalidates pending observations.
 enum ActivityLearning {
+    private static let declinedKey = "learning-declined"
+
+    /// "Don't learn from me" before sign-in. The agreement turns learning on
+    /// after sign-in only when this was never chosen.
+    static func recordChoice(_ learn: Bool, for owner: Vault.CaptureContext) throws {
+        try owner.withCurrent { try Vault.save(!learn, account: declinedKey) }
+    }
+
+    static func declined(_ owner: Vault.CaptureContext) -> Bool {
+        (try? owner.withCurrent { try Vault.load(Bool.self, account: declinedKey) }) == true
+    }
+
     static func set(_ enabled: Bool, for owner: Vault.CaptureContext, samples: [DraftStyle] = []) throws {
         try owner.withCurrent {
             try apply(enabled, typing: { enabled in

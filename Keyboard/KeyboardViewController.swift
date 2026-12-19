@@ -116,6 +116,11 @@ final class KeyboardState: ObservableObject {
     private var readingClipboard = false
     private var automaticPastePaused = false
     @Published private(set) var needsKeyboardSwitch = false
+    /// The smiley between 123 and Space. With NextBubble installed there are
+    /// always three or more keyboards, so Apple's own keyboard shows this key
+    /// too. It switches keyboards like the globe; there is no emoji picker of
+    /// our own. Hidden where Apple hides its emoji key.
+    @Published private(set) var emojiSwitch = true
     private var practiceField: UUID?
     private var draftJob: Task<Void, Never>?
     private var draftAnchor: DraftExcerpt?
@@ -733,6 +738,8 @@ final class KeyboardState: ObservableObject {
         if let owner, needsKeyboardSwitch != owner.needsInputModeSwitchKey {
             needsKeyboardSwitch = owner.needsInputModeSwitchKey
         }
+        let emoji = Self.offersEmojiSwitch(owner?.textDocumentProxy)
+        if emojiSwitch != emoji { emojiSwitch = emoji }
         let field = capture()
         // The host may change the kind of input without moving the caret,
         // or briefly expose no document at all. Never carry saved history
@@ -1040,6 +1047,15 @@ final class KeyboardState: ObservableObject {
     }
     @Published private(set) var highlight: Highlight?
     @Published private(set) var polishing = false
+
+    /// Apple hides its emoji key in email, web address and number fields.
+    static func offersEmojiSwitch(_ proxy: UITextDocumentProxy?) -> Bool {
+        guard proxy?.isSecureTextEntry != true else { return false }
+        switch proxy?.keyboardType ?? .default {
+        case .default, .asciiCapable, .twitter, .webSearch: return true
+        default: return false
+        }
+    }
 
     private func selectionFieldAllowed() -> Bool {
         guard let proxy = owner?.textDocumentProxy, proxy.isSecureTextEntry != true else { return false }

@@ -13,7 +13,7 @@ struct PlansIntroduction: View {
     }
 
     let finish: () -> Void
-    private enum Stage: String { case welcome, practice, signIn, plans, keyboard, verify, consent }
+    private enum Stage: String { case welcome, practice, signIn, plans, keyboard, verify }
     @AppStorage(FirstRun.key("qa.plans.stage")) private var checkpoint = Stage.welcome
     // An interrupted checkout loses its requesting account and action. Never
     // infer a request to load offers from a stored screen (including old builds).
@@ -140,12 +140,6 @@ struct PlansIntroduction: View {
                 }
             case .plans: plans
             case .keyboard, .verify: keyboard
-            case .consent:
-                VStack {
-                    Spacer()
-                    LiveHelpPrompt(accept: enable, decline: complete)
-                    if let issue { Text(issue).font(Quiet.caption) }
-                }
             }
         }
         .font(Quiet.text).foregroundStyle(Quiet.ink).background(Quiet.paper.ignoresSafeArea())
@@ -409,24 +403,9 @@ struct PlansIntroduction: View {
             .font(Quiet.label).frame(maxWidth: .infinity, minHeight: 44)
     }
 
-    private func proceed() {
-        if let live = LiveSession.current(), live.account.paid, !live.account.needsPlanRefresh(),
-           !live.consent, live.pendingDeletion != true {
-            session = live
-            stage = .consent
-        } else { complete() }
-    }
-
-    private func enable() {
-        do {
-            guard let session, let owner = checks.owner, owner.hasLogin,
-                  let active = try? StoreAccess.current(session), active.account.paid,
-                  !active.account.needsPlanRefresh(), active.pendingDeletion != true,
-                  try Vault.captureContext() == owner else { throw TranslateIssue(LiveService.signIn) }
-            try LiveHelpChoice.save(true, for: owner)
-            complete()
-        } catch { issue = error.localizedDescription }
-    }
+    // AI was agreed on the first screen. Never ask again here; the AI help
+    // switch in Account is the only place to change it.
+    private func proceed() { complete() }
 
     private var keyboard: some View {
         FirstPage {

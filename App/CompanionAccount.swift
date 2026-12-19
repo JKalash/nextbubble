@@ -4,7 +4,6 @@ struct CompanionAccount: View {
     #if NEXTBUBBLE_HOSTED
     var body: some View { AccountView() }
     #else
-    @State private var confirmAI = false
     @State private var active = false
     @State private var connected = false
     @State private var issue: String?
@@ -19,20 +18,20 @@ struct CompanionAccount: View {
                 }
             }.padding(20).background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
             Toggle("AI help", isOn: Binding(get: { active }, set: { on in
-                if on { confirmAI = true } else { save(false) }
+                save(on)
             }))
             .disabled(owner == nil || (!connected && !active))
             .font(Quiet.sans(16)).padding(.horizontal, 18).frame(minHeight: 60).tint(Quiet.teal)
             .background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
+            if !active {
+                Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI.")
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
+            }
             if let issue { Text(issue).font(Quiet.text) }
             ExplanationLanguagePicker()
             CompanionAccountLinks()
         }
         .onAppear { reload() }
-        .sheet(isPresented: $confirmAI) {
-            LiveHelpPrompt(accept: { confirmAI = false; save(true) }, decline: { confirmAI = false })
-                .presentationDetents([.medium, .large])
-        }
     }
 
     private func reload() {

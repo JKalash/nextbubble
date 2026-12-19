@@ -33,7 +33,10 @@ enum Rehearsal {
             #else
             let intro = Bundle.main.object(forInfoDictionaryKey: "NBSponsoredPractice") as? String == "YES"
             #endif
-            if intro && PracticeAttestation.supported { return .sponsored }
+            // Signed-in practice belongs to the account, even on a build that
+            // also has an introductory allowance. Never exhaust a first-run
+            // device allowance by returning from My Bubbleprint.
+            if !context.hasLogin && intro && PracticeAttestation.supported { return .sponsored }
             guard LiveSession.approvedToken != nil, let current = LiveSession.current(),
                   !current.account.requiresPro || current.account.billingVerificationPending == true else { return .offline }
             return .account
@@ -220,6 +223,23 @@ struct PracticeDialogue {
 
     static func current() -> Self {
         lesson((try? Vault.load().primary) ?? Preferences().primary)
+    }
+
+    /// These are situations, never conclusions about the writer. Rotate the
+    /// constraint, letting the partner invent the actual opening in their language.
+    static func practiceScene(_ index: Int) -> String {
+        let moments = [
+            "Ask a slightly inconvenient favour.",
+            "Admit to a harmless misunderstanding and ask how to fix it.",
+            "Share surprising good news and ask for a reaction.",
+            "Tease me about changing my mind over a plan.",
+            "Ask for an honest opinion about an awkward text you just sent.",
+            "Try to reschedule something we both looked forward to.",
+            "Ask how to say no to a mutual friend.",
+            "Check in after an unusually quiet week."
+        ]
+        return "Maya, a friend. " + moments[max(index, 0) % moments.count] +
+            " Invent a detail. Follow my lead. No birthdays or Sam."
     }
 
     static func lesson(_ language: ChatLanguage) -> Self {

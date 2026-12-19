@@ -23,6 +23,7 @@ struct MayaStart: View {
     let start: () -> Void
     let skip: () -> Void
     var resume = false
+    var needsAgreement = true
 
     private var mark: some View {
         ZStack(alignment: .topLeading) {
@@ -64,8 +65,16 @@ struct MayaStart: View {
                 hero
                 ScrollView { hero }
             }.frame(maxHeight: .infinity)
+            if needsAgreement {
+                Text("OpenAI uses this chat to create your Bubbleprint. Live help automatically shares paused drafts, copied or selected text and text from screenshots you share.")
+                    .font(Quiet.sans(13, relativeTo: .caption)).foregroundStyle(Quiet.muted)
+                    .fixedSize(horizontal: false, vertical: true).padding(.bottom, 12)
+                    .accessibilityIdentifier("maya.agreement")
+                    .modifier(MayaEntrance(delay: 0.6))
+            }
             Button(action: start) {
-                Text(resume ? String(localized: "Continue") : String(localized: "Start")).font(Tour.heading(17))
+                Text(needsAgreement ? String(localized: "Agree & start") :
+                    (resume ? String(localized: "Continue") : String(localized: "Start"))).font(Tour.heading(17))
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .foregroundStyle(Quiet.paper).background(Quiet.ink, in: Capsule())
             }.accessibilityIdentifier("maya.start")
@@ -87,11 +96,14 @@ struct MayaStart: View {
     }
 }
 
-/// The fictional transcript exists only while this chapter is on screen.
-/// First-send permission covers this chat alone. Practice patterns and future
-/// keyboard learning have their own opt-in after three authored messages.
+/// The first-run agreement covers practice and live help. Keeping a writing
+/// profile is a separate, deliberate action at the end of the exercise.
 struct MayaChat: View {
     let finish: () -> Void
+    var returning = false
+    @AppStorage(FirstRun.key("practiceScene")) private var sceneIndex = 0
+    @State private var newScene: String?
+    @State private var readyToBegin = false
     @Environment(PracticeCarry.self) private var carry
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var phase
@@ -103,6 +115,9 @@ struct MayaChat: View {
     @State private var localOnly = false
     @State private var typing = false
     @State private var review = false
+    @State private var partnerFailed = false
+    @State private var studyFailed = false
+    @State private var retry = 0
     @State private var sketching = false
     @State private var sketch: PracticeBubbleprint?
     @State private var route = Rehearsal.Route.offline
@@ -113,6 +128,8 @@ struct MayaChat: View {
     private struct ReplyID: Equatable {
         let session: UUID
         let sent: UUID?
+        let retry: Int
+        let started: Bool
     }
 
     private let divider = Quiet.pair(0xECE5D9, 0x302D35)
@@ -150,8 +167,13 @@ struct MayaChat: View {
         .onChange(of: session, initial: true) { _, _ in
             owner = try? Vault.captureContext()
             route = owner == nil ? .offline : Rehearsal.Route.current()
+            if returning && online {
+                newScene = PracticeDialogue.practiceScene(sceneIndex)
+                sceneIndex = (max(0, sceneIndex) % 8) + 1
+            } else { newScene = nil }
+            readyToBegin = true
         }
-        .task(id: ReplyID(session: session, sent: history.last(where: { $0.mine })?.id)) { await reply() }
+        .task(id: ReplyID(session: session, sent: history.last(where: { $0.mine })?.id, retry: retry, started: readyToBegin)) { if readyToBegin { await reply() } }
         .onChange(of: phase) { _, value in
             if value == .active, owner != (try? Vault.captureContext()) { reset() }
         }
@@ -180,7 +202,22 @@ struct MayaChat: View {
                 .modifier(MayaEntrance(delay: 0, distance: 0, duration: 0.6))
             divider.frame(height: 1)
             transcript
-            if review {
+            if returning && !online && history.count <= 1 {
+                VStack(spacing: 10) {
+                    Text(String(localized: "Live replies are off", table: "Data")).font(Quiet.headline)
+                    NavigationLink(value: CompanionRoute.account) {
+                        Text("Account & plan").companionCapsule()
+                    }
+                }.padding(18)
+            } else if partnerFailed {
+                VStack(spacing: 10) {
+                    Text("Maya couldn’t reply. Your message is still here.").font(Quiet.text)
+                    Button("Try again") { partnerFailed = false; retry += 1 }
+                        .buttonStyle(FirstButton()).accessibilityIdentifier("maya.retry")
+                    Button("Continue without a reply") { partnerFailed = false; review = true }
+                        .frame(minHeight: 44)
+                }.padding(18)
+            } else if review {
                 ViewThatFits(in: .vertical) {
                     summary.fixedSize(horizontal: false, vertical: true)
                     ScrollView { summary }
@@ -199,10 +236,18 @@ struct MayaChat: View {
 
     private func sketchPractice() async {
         #if NEXTBUBBLE_HOSTED
-        if let owner, route == .sponsored {
-            let result = try? await PracticeBubbleprint.sketch(safeAnswers, language: lesson.language, owner: owner)
-            guard !Task.isCancelled, sketching, owner == (try? Vault.captureContext()) else { return }
-            sketch = result
+        if let owner, online {
+            let lines = safeAnswers.filter(EditMemory.safe)
+            if Set(lines).count == 3 {
+                do {
+                    let result = try await PracticeBubbleprint.sketch(lines, language: lesson.language, owner: owner, route: route)
+                    guard !Task.isCancelled, sketching, owner == (try? Vault.captureContext()) else { return }
+                    sketch = result
+                } catch {
+                    guard !Task.isCancelled, sketching, owner == (try? Vault.captureContext()) else { return }
+                    studyFailed = true
+                }
+            }
         }
         #endif
         sketching = false
@@ -210,8 +255,11 @@ struct MayaChat: View {
     }
 
     private func reset() {
+        readyToBegin = false
         failed = false
         requestedLearning = false
+        partnerFailed = false
+        studyFailed = false
         history = []
         draft = ""
         localOnly = false
@@ -252,7 +300,14 @@ struct MayaChat: View {
     }
 
     private var composer: some View {
-        let firstShare = online && answers.isEmpty && !localOnly
+        // A standalone session launched after skipping setup still needs a
+        // clear action. Returning account owners and the tour already agreed.
+        #if NEXTBUBBLE_HOSTED
+        let agreed = owner?.consent == true || (owner != nil && carry.agreedOwner == owner)
+        #else
+        let agreed = carry.agreedOwner != nil
+        #endif
+        let firstShare = online && !agreed && answers.isEmpty && !localOnly
         let label = localOnly ? String(localized: "Send offline") : String(localized: "Send to OpenAI")
         return VStack(alignment: .leading, spacing: 6) {
             let field = TextField("Reply like you would", text: $draft)
@@ -291,7 +346,7 @@ struct MayaChat: View {
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, 6)
                     .accessibilityIdentifier("maya.disclosure")
             } else if !online {
-                Text("Offline. Maya’s lines are pre-written.")
+                Text("Sample chat. Maya’s replies are prewritten.")
                     .font(Quiet.sans(12, relativeTo: .caption)).foregroundStyle(Quiet.muted).padding(.leading, 6)
             }
         }.padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 14)
@@ -331,20 +386,27 @@ struct MayaChat: View {
         if answers.count >= 3 { focus = false }
     }
 
-    private func partner(_ turn: Int) async -> String {
-        guard turn > 0, online, let owner else { return lesson.lines[turn] }
+    private func partner(_ turn: Int) async -> String? {
+        guard (turn > 0 || newScene != nil), online, let owner else { return lesson.lines[turn] }
         do {
-            let options = try await Rehearsal.generate(.partner, scene: lesson.scene, language: lesson.language,
+            let options = try await Rehearsal.generate(.partner, scene: newScene ?? lesson.scene, language: lesson.language,
                 base: lesson.language, lines: history, draft: "", cues: [], route: route, owner: owner)
             if let message = options.first { return message.text }
-        } catch { if Task.isCancelled { return "" } }
-        route = .offline
-        return lesson.lines[turn]
+        } catch { return nil }
+        return nil
     }
 
     private func reply() async {
-        if history.isEmpty { lesson = .current() }
+        if history.isEmpty {
+            lesson = .current()
+            if returning && !online { return }
+        }
         let turn = answers.count
+        if returning && !online { review = true; focus = false; return }
+        if returning && turn == 3 {
+            sketching = true
+            return
+        }
         guard turn <= 3 else { return }
         guard history.isEmpty || history.last?.mine == true else {
             if turn == 3 { review = true }
@@ -358,10 +420,15 @@ struct MayaChat: View {
             let message = await result
             try Task.checkCancellation()
             typing = false
+            guard let message else {
+                if turn == 3 { sketching = true }
+                else { partnerFailed = true }
+                return
+            }
             history.append(.init(mine: false, text: message))
             if turn == 3 {
                 if !reduce { try await Task.sleep(for: .seconds(1)) }
-                if route == .sponsored { sketching = true }
+                if route == .sponsored || route == .account { sketching = true }
                 else { review = true }
             }
         } catch { return }
@@ -375,54 +442,52 @@ struct MayaChat: View {
 
     private var decline: some View {
         Button { decide(false) } label: {
-            Text("No thanks").frame(maxWidth: .infinity, minHeight: 54)
-                .background(Quiet.stone, in: Capsule())
+            Text("Don’t learn from me").font(Quiet.text).foregroundStyle(Quiet.muted)
+                .frame(maxWidth: .infinity, minHeight: 44)
         }.accessibilityIdentifier("maya.decline")
     }
 
     private var accept: some View {
         Button { decide(true) } label: {
-            Text("Keep learning").frame(maxWidth: .infinity, minHeight: 54)
+            Text("Continue").frame(maxWidth: .infinity, minHeight: 54)
                 .foregroundStyle(Quiet.paper).background(Quiet.ink, in: Capsule())
         }.accessibilityIdentifier("maya.learn")
     }
 
     private var choices: some View {
-        Group {
-            if size > .xLarge {
-                VStack(spacing: 8) { decline; accept }
-            } else {
-                GeometryReader { proxy in
-                    HStack(spacing: 8) {
-                        decline.frame(width: max(0, proxy.size.width - 8) / 2.4)
-                        accept
-                    }
-                }.frame(height: 54)
-            }
-        }.font(Tour.heading(16))
+        VStack(spacing: 4) { accept; decline }.font(Tour.heading(16))
     }
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let answer = safeAnswers.last {
-                Text("Here’s you so far").font(Tour.heading(13)).foregroundStyle(Quiet.muted)
-                Text(verbatim: answer).font(Tour.meaning(22)).foregroundStyle(Quiet.deep)
-                    .lineLimit(3).padding(14)
-                    .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 20))
-                    .modifier(MayaEntrance(delay: 0.4))
+            if studyFailed {
+                Text("Your Bubbleprint couldn’t load.").font(Quiet.headline)
+                Button("Try again") {
+                    studyFailed = false
+                    review = false
+                    sketching = true
+                }.buttonStyle(FirstButton()).accessibilityIdentifier("maya.retryStudy")
+            } else {
+                Text(online ? String(localized: "No clear pattern yet.") :
+                     String(localized: "Sample complete.")).font(Tour.heading(22))
+                    .accessibilityIdentifier("maya.summary")
             }
-            Text("Keep learning how you text?").font(Tour.heading(20)).tracking(-0.2)
-                .modifier(MayaEntrance(delay: 1.3))
+            // Learning is part of the agreement on the first screen. This is a
+            // continue step with a quiet opt-out, never another permission question.
+            Text("Your Bubbleprint grows as you text.").font(Tour.heading(20)).tracking(-0.2)
+                .accessibilityIdentifier("maya.learningNote")
             choices.modifier(MayaEntrance(delay: 1.5))
         }.padding(.horizontal, 22).padding(.top, 22).padding(.bottom, 18)
     }
 
     private func decide(_ learn: Bool) {
+        if returning && !learn { finish(); return }
         requestedLearning = learn
         guard let owner else { reset(); return }
         let samples = learn ? safeAnswers.compactMap(DraftStyle.practice) : []
         do {
             try ActivityLearning.set(learn, for: owner, samples: samples)
+            try ActivityLearning.recordChoice(learn, for: owner)
             carry.clear()
             guard learn else { finish(); return }
             carry.owner = owner
@@ -431,18 +496,12 @@ struct MayaChat: View {
             #if NEXTBUBBLE_HOSTED
             carry.authored = safeAnswers.filter(EditMemory.safe)
             if let sketch {
-                let cloud = try owner.withCurrent {
-                    try owner.hasLogin && owner.consent && TypingStyle.load().portrait?.enabled == true
-                }
+                let cloud = owner.hasLogin && owner.consent
                 try sketch.save(for: owner, cloud: cloud)
                 carry.bubbleprint = sketch
-            } else if owner.hasLogin && owner.consent {
-                try TypingStyle.update(owner: owner) { style in
-                    guard style.portrait?.enabled == true else { return }
-                    for answer in carry.authored { style.portrait?.collect(answer) }
-                }
             }
             carry.guest = !owner.hasLogin && !samples.isEmpty
+            if carry.guest { try carry.checkpoint(sketch, for: owner) }
             #endif
             finish()
         } catch { failed = true }
@@ -497,11 +556,8 @@ private struct MayaReveal: View {
                 if let first = report.moves.first {
                     Text(verbatim: report.signature ?? first.pattern)
                         .font(Tour.meaning(23)).foregroundStyle(Quiet.deep).firstArrival(0.5)
-                    if let evidence = first.evidence {
-                        Text(verbatim: "“" + evidence + "”").font(Quiet.text)
-                            .padding(.horizontal, 14).padding(.vertical, 10)
-                            .background(Quiet.bubble, in: RoundedRectangle(cornerRadius: 16))
-                            .firstArrival(0.8)
+                    if report.signature != nil && first.pattern != report.signature {
+                        Text(verbatim: first.pattern).font(Quiet.text).firstArrival(0.8)
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
@@ -517,7 +573,7 @@ private struct MayaReveal: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(18)
                 .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22)).firstArrival(1.05)
                 if confirmed {
-                    Text("Save these patterns, short quotes and your edits on this iPhone. Learn from typing and edits here.")
+                    Text("Keep this Bubbleprint on your iPhone when you sign in. Learn from typing and edits on this device.")
                         .font(Quiet.caption).foregroundStyle(Quiet.muted)
                     Button("Keep my Bubbleprint") {
                         var result = sketch

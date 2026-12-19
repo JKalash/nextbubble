@@ -65,7 +65,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         var avoid: [Word] = []
     }
     struct Report: Codable, Sendable {
-        let moves: [Move]
+        var moves: [Move]
         let plain, styled: String
         var signature: String?
         var contexts: [Context]?
@@ -756,18 +756,23 @@ extension VoicePortrait {
     /// Build the exact request from an eligible batch. Never accept arbitrary
     /// lines here, even from a caller that already filtered its snapshot.
     func practiceStudy(language: String) -> (lines: [String], input: [String:Any])? {
-        var copy = practiceSnapshot()
-        let lines = copy.batch()
+        let lines = practiceSnapshot().batch()
         guard !lines.isEmpty else { return nil }
+        return (lines, practiceRequest(lines: lines, language: language))
+    }
+
+    /// The caller supplies only the new practice replies. Reuse earlier traits
+    /// only when their evidence is eligible, never the older messages themselves.
+    func practiceRequest(lines: [String], language: String) -> [String:Any] {
+        var copy = self
         let eligible = Set((history ?? []).filter(Self.isPractice).compactMap(\.key))
         copy.moves.removeAll { move in
             if move.custom == true { return false }
             guard let references = move.references, !references.isEmpty else { return true }
             return !references.allSatisfy(eligible.contains)
         }
-        let input: [String:Any] = ["kind":"guidance","primary":language,"language":language,
-                                   "voiceStudy":lines,"existing":copy.studyContext(lines: lines),
-                                   "forgotten":Array(forgotten)]
-        return (lines, input)
+        return ["kind":"guidance","primary":language,"language":language,
+                "voiceStudy":lines,"existing":enabled ? copy.studyContext(lines: lines) : [],
+                "forgotten":Array(forgotten)]
     }
 }

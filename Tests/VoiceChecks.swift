@@ -869,8 +869,20 @@ struct VoiceChecks {
             check(excluded.allSatisfy { !json.contains($0) },
                   "Neither side of an edit appears anywhere in a practice request")
         }
+        let known = portrait.history!.last!.key!
+        portrait.moves.append(.init(topic:"question", pattern:"Ends with a question", references:[known]))
+        portrait.forgotten.insert("oldhabit")
+        let fresh = ["where next", "let me check", "brb"]
+        let again = portrait.practiceRequest(lines: fresh, language: "en")
+        let context = again["existing"] as? [[String:Any]]
+        check(context?.count == 1 && context?.first?["topic"] as? String == "question"
+              && again["forgotten"] as? [String] == ["oldhabit"] && again["voiceStudy"] as? [String] == fresh,
+              "Returning practice carries eligible patterns and exclusions without older messages")
         portrait.enabled = false
         check(portrait.practiceStudy(language: "en") == nil, "Pausing excludes previously collected practice")
+        let paused = portrait.practiceRequest(lines: fresh, language: "en")
+        check((paused["existing"] as? [[String:Any]])?.isEmpty == true,
+              "Paused traits cannot steer a new practice session")
     }
 
     static func checkBubbleprintDocument() throws {

@@ -65,11 +65,7 @@ struct SettingsView: View {
     @State private var liveAvailable = false
     @State private var settingsOwner: Vault.CaptureContext?
     @State private var loaded = false
-    @State private var edits = false
-    @State private var typing = false
-    @State private var learningLoaded = false
     @State private var error: String?
-    @State private var learningError: String?
 
     private var availability: String {
         if !loaded { return "Check what the keyboard can send and what it can keep." }
@@ -110,21 +106,9 @@ struct SettingsView: View {
                 }
                 .disabled(!loaded)
                 if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
-                CompanionSection("Learn on this iPhone", color: Quiet.teal) {
-                    CompanionSwitch(title: "Learn from my edits",
-                        detail: "Keeps up to 40 suggestions and your changes for up to 90 days, even if unsent. Learn with OpenAI can also share both versions of your edits.",
-                        isOn: Binding(get: { edits }, set: setEdits))
-                        .accessibilityIdentifier("voice.edits")
-                    Divider()
-                    CompanionSwitch(title: "Learn from my typing",
-                        detail: "With Full Access, counts habits in typing and corrections, even if unsent. Only counts are stored. Style hints can go with AI writing requests.",
-                        isOn: Binding(get: { typing }, set: setTyping))
-                        .accessibilityIdentifier("voice.learning")
-                    Text("Turning either off pauses learning and use. See or delete saved patterns in What it knows.")
-                        .font(Quiet.caption).foregroundStyle(Quiet.muted)
-                }
-                .disabled(!learningLoaded)
-                if let learningError { Text(learningError).font(Quiet.caption).foregroundStyle(.red) }
+                NavigationLink(value: CompanionRoute.style) {
+                    CompanionAction(title: "My Bubbleprint", detail: "Learn from my activity")
+                }.buttonStyle(.plain)
                 CompanionSection("Sharing and diagnostics") {
                     #if NEXTBUBBLE_HOSTED
                     NavigationLink(value: CompanionRoute.connection) {
@@ -150,9 +134,7 @@ struct SettingsView: View {
 
     private func refresh() {
         loaded = false
-        learningLoaded = false
         settingsOwner = nil
-        learningError = nil
         do {
             let context = try Vault.captureContext()
             let prefs = try context.withCurrent { try Vault.load() }
@@ -163,43 +145,12 @@ struct SettingsView: View {
             liveAvailable = prefs.liveRepliesAvailable
             loaded = true
             error = nil
-            // A damaged learning store must not prevent someone from disabling
-            // automatic network requests.
-            do {
-                try context.withCurrent {
-                    edits = try EditMemory.load().enabled
-                    typing = try TypingStyle.load().enabled
-                }
-                learningLoaded = true
-            } catch {
-                edits = false
-                typing = false
-                learningError = error.localizedDescription
-            }
         } catch {
             automatic = false
             automaticScreens = false
             automaticSelections = false
-            edits = false
-            typing = false
             self.error = error.localizedDescription
         }
-    }
-
-    private func setEdits(_ enabled: Bool) {
-        guard let settingsOwner, learningLoaded else { return }
-        do {
-            edits = try EditMemory.update(owner: settingsOwner) { $0.setEnabled(enabled) }.enabled
-            learningError = nil
-        } catch { learningError = error.localizedDescription }
-    }
-
-    private func setTyping(_ enabled: Bool) {
-        guard let settingsOwner, learningLoaded else { return }
-        do {
-            typing = try TypingStyle.update(owner: settingsOwner) { $0.setEnabled(enabled) }.enabled
-            learningError = nil
-        } catch { learningError = error.localizedDescription }
     }
 
     // The Settings sheet can outlive a login or sharing grant. A switch
@@ -820,7 +771,7 @@ struct CompanionPrivacyView: View {
                 detail(String(localized: "Automatic help", table: "Data"), String(localized: "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account.", table: "Data"))
                 #endif
                 #if NEXTBUBBLE_HOSTED
-                detail(String(localized: "Learn with OpenAI"), String(localized: "Learn with OpenAI keeps your writing and edits on this iPhone. Up to 200 selected samples, including unsent drafts, can go to OpenAI daily to update your Bubbleprint."))
+                detail(String(localized: "Learn from my activity"), String(localized: "Practice replies and patterns can go to OpenAI. Typing counts and saved edits stay on this iPhone."))
                 #else
                 detail(String(localized: "Writing style", table: "Data"), String(localized: "With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.", table: "Data"))
                 #endif

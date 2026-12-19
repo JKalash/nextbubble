@@ -224,7 +224,12 @@ enum LiveService {
             .flatMap(AllowanceKind.init(rawValue:))
         switch (http.statusCode, error) {
         case (503, "capacity"):
-            throw TranslateIssue("NextBubble is busy. Try again shortly.")
+            // The service uses this for both a full daily beta budget and a burst
+            // of simultaneous requests. Say both rather than guess.
+            throw TranslateIssue("NextBubble is busy or today’s beta allowance is used up. Try again later.")
+        case (400, "invalid_input"):
+            // An app newer than the deployed service. Never blame the person's text.
+            throw TranslateIssue("NextBubble’s server is being updated. Try again later.", retryable: false)
         case (400, "invalid_json") where request?.url?.path == "/v1/assist":
             throw TranslateIssue("The message couldn’t be read. Copy it again.", retryable: false)
         case (400, "empty_text"):

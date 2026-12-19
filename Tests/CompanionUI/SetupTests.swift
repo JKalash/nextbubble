@@ -6,7 +6,7 @@ final class SetupTests: FirstRunCase {
     private func live(_ fixture: String = "interactive") {
         start(fixture, from: .live)
         focusLive()
-        button("Turn on")
+        XCTAssertFalse(app.buttons["Turn on"].exists)
     }
 
     private func finishCopy() {
@@ -121,7 +121,6 @@ final class SetupTests: FirstRunCase {
 
     func testOfflineMaybePreservesUncertaintyAndNeverOverwritesAnEdit() {
         live()
-        tap("Turn on")
         see("Try “yes”, “no” or “maybe”.")
         type("maybe", into: "live.field")
         let sample = button("live.suggestion")
@@ -139,7 +138,6 @@ final class SetupTests: FirstRunCase {
 
     func testOfflineNoDoesNotBecomeAPlan() {
         live()
-        tap("Turn on")
         type("no", into: "live.field")
         tap("live.suggestion")
         tap("live.send")
@@ -149,7 +147,6 @@ final class SetupTests: FirstRunCase {
 
     func testDraftCanBeEditedBeforeSend() {
         live()
-        tap("Turn on")
         type("yeah", into: "live.field")
         tap("live.suggestion")
         see("In the box. Nothing sent.")
@@ -168,14 +165,13 @@ final class SetupTests: FirstRunCase {
         start(from: .keyboard)
         tap("Open Settings")
         focusLive()
-        button("Turn on")
+        XCTAssertFalse(app.buttons["Turn on"].exists)
         app.terminate()
         app.launch()
         see("Welcome back.")
         tap("maya.start")
         XCTAssertFalse(app.buttons["live.send"].exists)
         focusLive()
-        tap("Turn on")
         type("yeah", into: "live.field")
         tap("live.suggestion")
         tap("live.send")
@@ -191,18 +187,16 @@ final class SetupTests: FirstRunCase {
         XCTAssertFalse(app.buttons["maya.start"].exists)
     }
 
-    func testDecliningHelpKeepsAccountHelpOff() {
-        live()
-        tap("Not now")
-        tap("first.signIn.apple")
-        finishCopy()
+    func testSkippingWelcomeDoesNotOptIn() {
+        start()
+        tap("tour.skip")
         tap("Account and plan")
+        tap("Simulate sign-in")
         verifyHelp(false)
     }
 
-    func testAcceptingHelpDoesNotEnableLearningAfterSignIn() {
+    func testAgreementTurnsOnLearningAfterSignIn() {
         live()
-        tap("Turn on")
         type("yeah", into: "live.field")
         tap("live.send")
         tap("Next")
@@ -213,12 +207,11 @@ final class SetupTests: FirstRunCase {
         openFeature("My Bubbleprint")
         let learning = app.switches.matching(NSPredicate(format: "label CONTAINS 'Learn from my activity'")).firstMatch
         XCTAssertTrue(learning.waitForExistence(timeout: 5))
-        XCTAssertEqual(learning.value as? String, "0")
+        XCTAssertEqual(learning.value as? String, "1")
     }
 
-    func testIndividualChoicesNeedExplicitConsentAfterRelaunch() {
+    func testWelcomeAgreementSurvivesBriefRelaunch() {
         live()
-        tap("Turn on")
         type("yeah", into: "live.field")
         tap("live.send")
         tap("Next")
@@ -229,52 +222,46 @@ final class SetupTests: FirstRunCase {
         tap("first.signIn.apple")
         finishCopy()
         tap("Account and plan")
-        verifyHelp(false)
+        verifyHelp(true)
     }
 
-    func testAutomaticChoiceStillNeedsConsent() {
-        live("switched")
-        see("live.disclosure")
-        let field = app.descendants(matching: .any)["live.field"].firstMatch
-        XCTAssertTrue(field.isEnabled)
-        field.typeText("maybe later")
-        XCTAssertEqual(field.value as? String, "maybe later")
-        shot("LiveInline")
+    func testAgreementOnlyAppearsBeforeFirstSend() {
+        start()
+        see("maya.agreement")
+        tap("maya.start")
+        XCTAssertFalse(app.staticTexts["maya.agreement"].exists)
+        XCTAssertFalse(app.staticTexts["maya.disclosure"].exists)
         XCTAssertFalse(app.alerts.firstMatch.exists)
-        let disclosure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'OpenAI' AND label CONTAINS 'selected text'")).firstMatch
-        XCTAssertTrue(disclosure.waitForExistence(timeout: 4))
-        XCTAssertFalse(app.buttons["live.suggestion"].exists)
-        XCTAssertFalse(app.buttons["live.send"].exists)
-        tap("Not now")
-        see("Keep it going.")
     }
 
-    func testTurningHelpBackOnCanBeCancelled() {
-        start("switched", from: .save)
+    func testTurningHelpBackOnNeedsNoDialog() {
+        start("interactive", from: .save)
         tap("first.signIn.apple")
         finishCopy()
         tap("Account and plan")
-        verifyHelp(false)
+        verifyHelp(true)
         let control = app.switches["AI help"].firstMatch
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        tap("Not now")
-        verifyHelp(false)
+        for expected in [false, true] {
+            control.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            verifyHelp(expected)
+            XCTAssertFalse(app.alerts.firstMatch.exists)
+        }
     }
 
-    func testSignInAfterPracticeRequiresSeparateTransferChoice() {
+    func testSignInAfterPracticePreservesChoice() {
         start()
         practice()
         tap("maya.learn")
         tap("Open Settings")
         focusLive()
-        tap("Not now")
+        type("yeah", into: "live.field")
+        tap("live.send")
+        tap("Next")
         tap("first.signIn.apple")
-        XCTAssertTrue(app.alerts["Keep this practice?"].waitForExistence(timeout: 6))
-        tap("Leave separate")
         finishCopy()
-        openFeature("Teach it how you text")
-        see("Maya")
-        XCTAssertFalse(app.staticTexts["lowercase"].exists)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        openFeature("My Bubbleprint")
+        XCTAssertTrue(app.buttons["lowercase"].waitForExistence(timeout: 5))
     }
 
     func testReadyHasNoSetupReminder() {

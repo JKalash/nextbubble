@@ -508,11 +508,9 @@ struct CompanionStyle: View {
                     }.padding(.horizontal, 18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
                 }
             }.padding(.top, 8)
-            if labels.isEmpty && typing.portrait?.moves.isEmpty != false {
-                NavigationLink(value: CompanionRoute.teach) {
-                    Text("Teach it how you text").companionCapsule(height: 54)
-                }
-            }
+            NavigationLink(value: CompanionRoute.teach) {
+                Text("Teach it how you text").companionCapsule(height: 54)
+            }.accessibilityIdentifier("bubbleprint.teach")
             Toggle(isOn: Binding(get: { typing.enabled || memory.enabled }, set: setLearning)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Learn from my activity").font(Quiet.headline)

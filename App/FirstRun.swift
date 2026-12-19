@@ -141,6 +141,7 @@ struct FirstRun: View {
         settingsTrip = 0
         pasteTrip = 0
         if entry == .hello { saved = 0 }
+        carry.endAgreement()
         carry.clear()
         finish()
     }
@@ -169,13 +170,13 @@ struct FirstRun: View {
             Group {
                 switch step {
                 case .hello:
-                    MayaStart(start: { go(resuming ? Step(rawValue: saved) ?? .learn : .learn) },
-                              skip: done, resume: resuming)
+                    MayaStart(start: start, skip: done, resume: resuming,
+                              needsAgreement: agreement == nil && !checks.live)
                 case .learn:
                     MayaChat(finish: { go(.keyboard) })
                 case .keyboard: keyboard
                 case .live:
-                    FirstLive(checks: checks, opened: { fieldOpened = Date() },
+                    FirstLive(checks: checks, agreement: agreement, opened: { fieldOpened = Date() },
                               accept: approve, back: { go(.keyboard) }, next: { go(.save) })
                 case .save:
                     FirstSignIn(checks: checks, agreement: agreement, next: { go(.paste) })
@@ -195,6 +196,10 @@ struct FirstRun: View {
                 step = entry
                 resuming = entry == .hello && saved > 0 && Step(rawValue: saved) != nil
                 introOwner = checks.owner
+                if let owner = checks.owner {
+                    if saved > 0 { carry.restore(owner) }
+                    if checks.live || carry.agreedOwner == owner { agreement = owner }
+                }
                 if resuming, saved == Step.paste.rawValue,
                    Self.recentTrip(pasteTrip) {
                     step = .paste
@@ -216,6 +221,20 @@ struct FirstRun: View {
         .alert("Couldn't save that choice", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") { problem = nil }
         } message: { Text(problem ?? "") }
+    }
+
+    private func start() {
+        let target = resuming ? Step(rawValue: saved) ?? .learn : .learn
+        if agreement == nil {
+            guard let granted = approve() else { return }
+            do { try carry.agree(granted) }
+            catch {
+                agreement = nil
+                problem = error.localizedDescription
+                return
+            }
+        }
+        go(target)
     }
 
     private func approve() -> Vault.CaptureContext? {

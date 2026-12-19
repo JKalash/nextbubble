@@ -34,6 +34,7 @@ struct FirstBubble: View {
 
 struct FirstLive: View {
     let checks: SetupDetection
+    let agreement: Vault.CaptureContext?
     let opened: () -> Void
     let accept: () -> Vault.CaptureContext?
     let back: () -> Void
@@ -43,7 +44,10 @@ struct FirstLive: View {
     @State private var draft = ""
     @State private var activated = false
     @State private var approvedOwner: Vault.CaptureContext?
-    private var allowed: Bool { approvedOwner != nil && approvedOwner == checks.owner }
+    private var allowed: Bool {
+        guard activated, checks.switched, let current = checks.owner else { return false }
+        return current == approvedOwner || current == agreement || checks.live
+    }
     @State private var sent = ""
     @State private var inserted = false
     private struct Preview {
@@ -129,7 +133,7 @@ struct FirstLive: View {
             lesson = .current()
             // A switch before the first approval leaves allowed false on both
             // sides. Never carry the previous person's draft into a new grant.
-            guard current == nil || current != approvedOwner else { return }
+            guard current == nil || (current != approvedOwner && current != agreement) else { return }
             approvedOwner = nil
             draft = ""
             sent = ""

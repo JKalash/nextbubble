@@ -1,7 +1,7 @@
 import XCTest
 
 final class OpeningTests: FirstRunCase {
-    func testDecliningPracticePausesExistingLearning() {
+    func testUnavailableExtraPracticePreservesExistingLearning() {
         start("ready")
         tap("tour.skip")
         tap("Account and plan")
@@ -14,13 +14,26 @@ final class OpeningTests: FirstRunCase {
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: toggle)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
         openFeature("Teach it how you text")
-        practice(open: false)
-        tap("maya.decline")
-        tap("Account and plan")
-        openFeature("My Bubbleprint")
+        see("Live replies are off")
+        XCTAssertFalse(app.textFields["maya.message"].exists)
+        XCTAssertFalse(app.staticTexts["Maya, i kind of told sam about your birthday thing 🙈"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(toggle.waitForExistence(timeout: 6))
-        XCTAssertEqual(toggle.value as? String, "0")
-        XCTAssertFalse(app.buttons["Forget all of it"].exists)
+        XCTAssertEqual(toggle.value as? String, "1")
+    }
+
+    func testExtraPracticeOpensWithANewSituation() {
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        start()
+        tap("tour.skip")
+        openFeature("Teach it how you text")
+        see("Maya, can you cover for me tomorrow?")
+        XCTAssertFalse(app.staticTexts["Maya, ok don’t be mad"].exists)
+        app.terminate()
+        app.launch()
+        openFeature("Teach it how you text")
+        see("Maya, so i need your take on something")
+        XCTAssertFalse(app.staticTexts["Maya, can you cover for me tomorrow?"].exists)
     }
 
     func testOneInvitationWithoutAChoiceOfSituations() {
@@ -47,8 +60,9 @@ final class OpeningTests: FirstRunCase {
             tap("maya.send")
             XCTAssertFalse(app.alerts.firstMatch.exists)
         }
-        see("Keep learning how you text?")
-        see("Here’s you so far")
+        see("Your Bubbleprint grows as you text.")
+        see("Sample complete.")
+        XCTAssertFalse(app.staticTexts["Here’s you so far"].exists)
         XCTAssertFalse(app.textFields["maya.message"].exists)
         tap("maya.decline")
         see("Add the keyboard.")
@@ -85,7 +99,7 @@ final class OpeningTests: FirstRunCase {
             tap("maya.send")
             XCTAssertFalse(app.alerts.firstMatch.exists)
         }
-        see("Keep learning how you text?")
+        see("Your Bubbleprint grows as you text.")
         XCTAssertFalse(app.staticTexts["Here’s you so far"].exists)
         tap("maya.decline")
         see("Add the keyboard.")
@@ -137,10 +151,12 @@ extension OpeningTests {
     func testSponsoredMayaReceivesOnlyThisThreadInSpeakerOrder() {
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
         start()
+        see("maya.agreement")
+        XCTAssertEqual(button("maya.start").label, "Agree & start")
         tap("maya.start")
         type("i cancelled it actually", into: "maya.message")
-        see("maya.disclosure")
-        XCTAssertEqual(button("maya.send").label, "Send to OpenAI")
+        XCTAssertFalse(app.staticTexts["maya.disclosure"].exists)
+        XCTAssertEqual(button("maya.send").label, "Send")
         XCTAssertFalse(app.staticTexts["Maya, oh no, should i tell sam?"].exists)
         shot("MayaFirstSend")
         tap("maya.send")
@@ -171,6 +187,37 @@ extension OpeningTests {
         see("Your version")
         tap("maya.learn")
         see("Add the keyboard.")
+        // Adding a keyboard can kill the app. Simulate this before sign-in.
+        app.terminate()
+        app.launch()
+        see("Welcome back.")
+        XCTAssertFalse(app.staticTexts["maya.agreement"].exists)
+        tap("maya.start")
+        tap("Open Settings")
+        focusLive()
+        type("yeah", into: "live.field")
+        tap("live.suggestion")
+        XCTAssertFalse(app.buttons["Turn on"].exists)
+        tap("live.send")
+        tap("Next")
+        see("Your Bubbleprint is on this iPhone.")
+        tap("first.signIn.apple")
+        button("paste.message")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        tryCopy()
+        tap("Later")
+        tap("Done")
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Your short replies end on a warm note.'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 7), app.debugDescription)
+        shot("SignedInBubbleprint")
+        card.tap()
+        XCTAssertTrue(app.buttons["bubbleprint.try"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.switches["Learn with OpenAI"].exists)
+        XCTAssertFalse(app.staticTexts["Still getting to know you"].exists)
+        app.terminate()
+        app.launchEnvironment["VERIFY_MAYA_RELAUNCH"] = "1"
+        app.launch()
+        XCTAssertTrue(card.waitForExistence(timeout: 6))
     }
 
     func testOfflinePracticeShowsNoOnlinePrompt() {
@@ -179,7 +226,7 @@ extension OpeningTests {
         type("what happened", into: "maya.message")
         tap("maya.send")
         XCTAssertFalse(app.staticTexts["maya.disclosure"].exists)
-        see("Offline. Maya’s lines are pre-written.")
+        see("Sample chat. Maya’s replies are prewritten.")
         see("Maya, i kind of told sam about your birthday thing 🙈")
         type("its a surprise", into: "maya.message")
         tap("maya.send")

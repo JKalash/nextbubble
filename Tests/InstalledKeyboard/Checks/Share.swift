@@ -143,8 +143,8 @@ import XCTest
         let field = companion.descendants(matching: .any)["live.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()
-        // The AI prompt is gated on an actual, current Full Access receipt.
-        let switched = companion.buttons["Turn on"]
+        // The practice tip requires a current Full Access receipt.
+        let switched = companion.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Try “'")).firstMatch
         if !switched.waitForExistence(timeout: 3) {
             dismissTutorial(in: companion)
             try chooseKeyboard(in: companion)
@@ -156,7 +156,7 @@ import XCTest
             XCTAssertTrue(switched.waitForExistence(timeout: 10))
         }
         try capture("SystemLiveHelp")
-        tap("Turn on")
+        XCTAssertFalse(companion.buttons["Turn on"].exists)
         // Type with the installed extension, not XCTest's system keyboard.
         for key in ["y", "e", "a", "h"] {
             let letter = companion.buttons.matching(NSPredicate(format: "label ==[c] %@", key)).firstMatch

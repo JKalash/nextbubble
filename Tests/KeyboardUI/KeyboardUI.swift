@@ -965,21 +965,23 @@ import XCTest
         tap("Replace selection with translation")
         XCTAssertEqual(app.staticTexts["composer"].label,"Are you free tomorrow?")
     }
-    func testSpaceReplacesCustomEmojiKey() {
+    func testEmojiKeySwitchesKeyboardsWithoutOwnPicker() {
         launch("grid")
         XCTAssertTrue(app.buttons["h"].waitForExistence(timeout: 5))
         app.buttons["h"].tap()
         let space = app.buttons["space"]
+        let next = app.buttons["Next keyboard"]
+        XCTAssertTrue(next.exists)
         XCTAssertFalse(app.buttons["Emoji"].exists)
-        XCTAssertLessThan(space.frame.minX, app.frame.width * 0.18)
-        let point = app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: app.frame.width * 254 / 1320, dy: space.frame.midY))
-        point.tap()
+        // Apple's order: 123, emoji, then Space.
+        XCTAssertLessThan(next.frame.maxX, space.frame.minX + 1)
+        space.tap()
         app.buttons["j"].tap()
         XCTAssertEqual(app.staticTexts["composer"].label, "h j")
         for key in ["Numbers", "Symbols", "Letters"] {
             tap(key)
             XCTAssertFalse(app.buttons["Emoji"].exists)
+            XCTAssertTrue(next.exists)
             XCTAssertTrue(space.exists)
         }
     }

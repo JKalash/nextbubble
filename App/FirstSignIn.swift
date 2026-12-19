@@ -15,7 +15,7 @@ struct FirstSignIn: View {
     @State private var request = UUID()
     @State private var working = false
     @State private var issue: String?
-    @State private var transfer: Vault.CaptureContext?
+    @State private var retryTransfer: Vault.CaptureContext?
     #endif
 
     private var subtitle: String {
@@ -55,23 +55,6 @@ struct FirstSignIn: View {
         #if NEXTBUBBLE_HOSTED
         .task(id: request) { await prepare() }
         .onDisappear { challenge = nil; authorizing = nil }
-        .alert("Keep this practice?", isPresented: Binding(
-            get: { transfer != nil }, set: { if !$0 { transfer = nil } }
-        ), presenting: transfer) { owner in
-            if owner.consent {
-                Button("Learn with OpenAI") { copyPractice(owner, deeper: true) }
-            }
-            Button("Keep learning") { copyPractice(owner) }
-            Button("Leave separate", role: .cancel, action: leave)
-        } message: { owner in
-            if owner.consent {
-                Text("Keep learning stores this practice on your iPhone. Learn with OpenAI also sends samples of practice and unsent drafts, both versions of edits and patterns to personalise your writing.")
-            } else if carry.bubbleprint != nil {
-                Text("Keep these patterns, quotes and edits with your account on this iPhone.")
-            } else {
-                Text("Copy only this chat’s patterns to your signed-in profile and learn from typing and edits on this iPhone.")
-            }
-        }
         #endif
     }
 
@@ -79,6 +62,7 @@ struct FirstSignIn: View {
         #if NEXTBUBBLE_HOSTED
         challenge = nil
         #endif
+        carry.endAgreement()
         carry.clear()
         next()
     }
@@ -88,7 +72,9 @@ struct FirstSignIn: View {
         if let issue {
             Text(issue).font(Quiet.caption).foregroundStyle(Quiet.muted).padding(.bottom, 12)
         }
-        if working {
+        if let retryTransfer {
+            Button("Try again") { copyPractice(retryTransfer) }.buttonStyle(FirstButton())
+        } else if working {
             SignInProgress().frame(maxWidth: .infinity, minHeight: 56)
         } else if checks.pendingDeletion {
             connection
@@ -151,6 +137,7 @@ struct FirstSignIn: View {
         defer { working = false; challenge = nil }
         do {
             let guest = try Vault.captureContext()
+            let declined = ActivityLearning.declined(guest)
             let approved = agreement == guest && !guest.hasLogin &&
                 attempt.proposedMode(from: (guest, true)) == true
             let session = try await attempt.exchange(code: code) { challenge == attempt }
@@ -162,25 +149,35 @@ struct FirstSignIn: View {
             if approved && current.canOfferAll {
                 try LiveHelpChoice.save(true, for: owner)
                 carry.advance(from: owner, to: LiveSession.current())
+                // The first-screen agreement covers learning too, unless they
+                // chose "Don't learn from me". Never ask again after sign-in;
+                // "Learn from my activity" can change it.
+                if !declined, let agreed = try? Vault.captureContext(), agreed.hasLogin, agreed.consent {
+                    try ActivityLearning.set(true, for: agreed)
+                    try PortraitLearning.enable(agreed)
+                }
             }
             if carry.guest, !carry.samples.isEmpty, let target = carry.owner,
                target.hasLogin, target == (try Vault.captureContext()) {
-                transfer = target
+                copyPractice(target)
             } else { leave() }
         } catch {
             if challenge == attempt { issue = error.localizedDescription }
         }
     }
 
-    private func copyPractice(_ owner: Vault.CaptureContext, deeper: Bool = false) {
+    private func copyPractice(_ owner: Vault.CaptureContext) {
         guard carry.guest, carry.owner == owner, owner.hasLogin else { leave(); return }
         do {
             try ActivityLearning.set(true, for: owner, samples: carry.samples)
             if let sketch = carry.bubbleprint {
-                try sketch.save(for: owner, cloud: deeper && owner.consent)
-            } else if deeper { try PortraitLearning.enable(owner, practice: carry.authored) }
+                try sketch.save(for: owner, cloud: owner.consent)
+            }
             leave()
-        } catch { issue = String(localized: "Couldn’t copy this practice. Your profiles stayed separate.") }
+        } catch {
+            retryTransfer = owner
+            issue = String(localized: "Couldn’t copy this practice. Your profiles stayed separate.")
+        }
     }
     #endif
 }

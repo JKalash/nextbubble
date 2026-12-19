@@ -211,8 +211,6 @@ struct AccountView: View {
     @State private var sources: AutomaticSources?
     @State private var message: String?
     @State private var busy = false
-    @State private var approvalOwner: Vault.CaptureContext?
-    @State private var showConsent = false
     @State private var confirmDelete = false
     @State private var deleteTarget: LiveSession?
     @State private var deletionUnconfirmed = false
@@ -246,7 +244,6 @@ struct AccountView: View {
                 session = active
                 attempt = nil
                 carry.clear()
-                showConsent = false
                 confirmErase = false
                 confirmDelete = false
                 deleteTarget = nil
@@ -296,7 +293,7 @@ struct AccountView: View {
                     ExplanationLanguagePicker().id(session?.consentID ?? session?.account.accountID).disabled(busy)
                 }
                 if let current = session { accountActions(current) }
-                NavigationLink(accountText("How you text"), value: CompanionRoute.style)
+                NavigationLink(accountText("My Bubbleprint"), value: CompanionRoute.style)
                     .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)
                 if #available(iOS 18.0, *) {
                     NavigationLink("Capture with Back Tap", value: CompanionRoute.shortcut)
@@ -318,14 +315,6 @@ struct AccountView: View {
         .refreshable { await perform { try await load() } }
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .top, spacing: 0) { CompanionBack(label: setupChoice == nil ? accountText("Home") : accountText("Back")) }
-        .sheet(isPresented: $showConsent) {
-            LiveHelpPrompt(accept: {
-                showConsent = false
-                if let owner = approvalOwner { changeHelp(true, owner: owner) }
-                approvalOwner = nil
-            }, decline: { showConsent = false; approvalOwner = nil })
-                .presentationDetents([.medium, .large])
-        }
         .task(id: watchedToken) { await watchLogin() }
         .onChange(of:session?.token, initial:true) { previous, current in
             if previous != nil && previous != current {
@@ -644,19 +633,18 @@ struct AccountView: View {
         }
     }
 
-    private var liveControls: some View {
+    @ViewBuilder private var liveControls: some View {
         Toggle(accountText("AI help"), isOn: Binding(get: { session?.consent == true }, set: { enabled in
             do {
                 let owner = try Vault.captureContext()
-                if enabled {
-                    approvalOwner = owner
-                    showConsent = true
-                } else {
-                    changeHelp(false, owner: owner)
-                }
+                changeHelp(enabled, owner: owner)
             } catch { message = error.localizedDescription }
         }))
         .font(Quiet.sans(16)).disabled(busy && session?.consent != true)
+        if session?.consent != true {
+            Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI.")
+                .font(Quiet.caption).foregroundStyle(Quiet.muted)
+        }
     }
 
     private func changeHelp(_ enabled: Bool, owner: Vault.CaptureContext) {

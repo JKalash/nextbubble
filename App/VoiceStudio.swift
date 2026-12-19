@@ -3,8 +3,8 @@ import SwiftUI
 // Ephemeral until the user chooses to keep this exercise. Only the user's
 // three replies support the sketch. Neither side of the demonstration is a
 // writing sample. A correction is recorded separately as an explicit edit.
-struct PracticeBubbleprint {
-    let initial = VoicePortrait()
+struct PracticeBubbleprint: Codable {
+    private(set) var initial = VoicePortrait()
     let report: VoicePortrait.Report
     let lines: [String]
     var correction: EditMemory.Pair?
@@ -18,12 +18,11 @@ struct PracticeBubbleprint {
             var portrait = style.portrait ?? initial
             portrait.enabled = true
             if cloud {
-                for line in lines { portrait.collect(line) }
+                for line in lines { portrait.collect(line, practice: true) }
             }
             portrait.merge(report, lines: lines)
             if let correction {
                 if portrait.plain == report.plain && portrait.styled == report.styled { portrait.styled = correction.after }
-                if cloud { portrait.collect(correction.after, correctionFrom: correction.before, receipt: correction.id) }
             }
             portrait.enabled = cloud
             if !cloud { portrait.discardPending() }
@@ -32,14 +31,31 @@ struct PracticeBubbleprint {
     }
 
     #if NEXTBUBBLE_HOSTED
-    static func sketch(_ lines: [String], language: ChatLanguage, owner: Vault.CaptureContext) async throws -> Self? {
+    static func sketch(_ lines: [String], language: ChatLanguage, owner: Vault.CaptureContext, route: Rehearsal.Route) async throws -> Self? {
         guard lines.count == 3, Set(lines).count == 3, lines.allSatisfy(EditMemory.safe),
               ClipboardFilter.privateExampleIndices(lines).isEmpty,
               !ClipboardFilter.containsPrivateValue(lines.joined(separator: "\n")) else { return nil }
-        let payload: AIClient.Object = ["kind":"reply", "practice":"bubbleprint", "language":language.rawValue,
-                                        "primary":language.rawValue, "voiceStudy":lines]
-        let bytes = try JSONSerialization.data(withJSONObject: payload)
-        let data = try await PracticeAttestation.shared.submit(bytes, owner: owner)
+        let data: Data
+        if route == .sponsored {
+            let payload: AIClient.Object = ["kind":"reply", "practice":"bubbleprint", "language":language.rawValue,
+                                            "primary":language.rawValue, "voiceStudy":lines]
+            data = try await PracticeAttestation.shared.submit(JSONSerialization.data(withJSONObject: payload), owner: owner)
+        } else {
+            guard route == .account, owner.hasLogin, owner.consent else { return nil }
+            let client = try owner.withCurrent { AIClient(settings: try Vault.load(), voice: nil) }
+            let proof = try await client.renewedAccess()
+            let request = try owner.withCurrent {
+                let style = try TypingStyle.load()
+                var prior = style.portrait ?? VoicePortrait()
+                if !style.enabled { prior.enabled = false }
+                let input = prior.practiceRequest(lines: lines, language: language.rawValue)
+                return try client.approvedRequest(input, proof: proof)
+            }
+            let (body, response) = try await client.session.data(for: request)
+            try client.check(response, body: body, request: request)
+            try client.verifySession()
+            data = body
+        }
         try Task.checkCancellation()
         struct Envelope: Decodable {
             struct Choice: Decodable {
@@ -51,7 +67,10 @@ struct PracticeBubbleprint {
         return try owner.withCurrent {
             guard data.count <= 262144,
                   let raw = try JSONDecoder().decode(Envelope.self, from: data).choices.first?.message.content else { return nil }
-            let report = try JSONDecoder().decode(VoicePortrait.Report.self, from: Data(raw.utf8))
+            var report = try JSONDecoder().decode(VoicePortrait.Report.self, from: Data(raw.utf8))
+            // A maintenance operation on an older trait is not a discovery
+            // from these three answers. Leave it to a full refresh.
+            report.moves.removeAll { $0.operation == "retire" || $0.operation == "weaken" }
             guard !report.moves.isEmpty, report.moves.allSatisfy({ move in
                 guard let quote = move.evidence, quote.hasVisibleText, move.custom == nil else { return false }
                 return lines.contains(where: { $0.contains(quote) })
@@ -65,6 +84,67 @@ struct PracticeBubbleprint {
 // This walkthrough alone may cross the sign-in boundary. Never load a
 // guest archive into an account or carry over a signed-in user's practice.
 @MainActor @Observable final class PracticeCarry {
+    // A one-use receipt for this walkthrough. Store only an opaque ID in
+    // defaults. The approved sketch lives in the same protected guest scope
+    // as the other writing data. Never restore an unrelated guest archive.
+    private struct Receipt: Codable {
+        let id: String
+        let date: Date
+        let epoch: UUID?
+        var sketch: PracticeBubbleprint?
+    }
+    private static let key = "maya-agreement-v1"
+    private var receiptKey: String { FirstRun.key("mayaReceipt") }
+    private var receipt: Receipt?
+    var agreedOwner: Vault.CaptureContext?
+    func agree(_ owner: Vault.CaptureContext) throws {
+        #if NEXTBUBBLE_HOSTED
+        guard !owner.hasLogin else { agreedOwner = owner; return }
+        let fresh = Receipt(id: UUID().uuidString, date: Date(), epoch: owner.practiceEpoch)
+        try owner.withCurrent { try Vault.save(fresh, account: Self.key) }
+        receipt = fresh
+        UserDefaults.standard.set(fresh.id, forKey: receiptKey)
+        #endif
+        agreedOwner = owner
+    }
+
+    func checkpoint(_ sketch: PracticeBubbleprint?, for guest: Vault.CaptureContext) throws {
+        guard var current = receipt, agreedOwner == guest else { return }
+        current.sketch = sketch
+        try guest.withCurrent { try Vault.save(current, account: Self.key) }
+        receipt = current
+    }
+
+    func restore(_ guest: Vault.CaptureContext) {
+        #if NEXTBUBBLE_HOSTED
+        guard !guest.hasLogin, let id = UserDefaults.standard.string(forKey: receiptKey),
+              let stored = try? guest.withCurrent({ try Vault.load(Receipt.self, account: Self.key) }),
+              stored.id == id else { return }
+        guard stored.epoch == guest.practiceEpoch,
+              (0...1800).contains(Date().timeIntervalSince(stored.date)) else {
+            endAgreement()
+            return
+        }
+        receipt = stored
+        agreedOwner = guest
+        guard let sketch = stored.sketch else { return }
+        owner = guest
+        self.guest = true
+        bubbleprint = sketch
+        authored = sketch.lines
+        samples = authored.compactMap(DraftStyle.practice)
+        #endif
+    }
+
+    func endAgreement() {
+        UserDefaults.standard.removeObject(forKey: receiptKey)
+        receipt = nil
+        agreedOwner = nil
+        #if NEXTBUBBLE_HOSTED
+        try? Vault.removePracticeReceipt(account: Self.key)
+        #endif
+    }
+
     var bubbleprint: PracticeBubbleprint?
     var authored: [String] = []
     var sample: String?
@@ -154,6 +234,7 @@ struct VoiceStudio: View {
     @State private var addingOther = false
     @State private var request: Rehearsal.Help?
     @State private var issue: String?
+    @State private var retryPartner = false
     @State private var kept = false
     @State private var choice: Int?
     @State private var allowLearning = false
@@ -196,7 +277,14 @@ struct VoiceStudio: View {
                 } else { TourMark(size: 24).frame(width: 44) }
             }.padding(.horizontal, 12).padding(.top, 8)
             if let issue {
-                Text(issue).font(Tour.body(13)).foregroundStyle(Tour.peach).padding(10)
+                HStack {
+                    Text(issue).font(Tour.body(13)).foregroundStyle(Tour.peach)
+                    if retryPartner {
+                        Button("Try again") { retryPartner = false; self.issue = nil; request = .partner }
+                            .font(Tour.body(13, .bold)).frame(minHeight: 44)
+                            .accessibilityIdentifier("voice.retry")
+                    }
+                }.padding(.horizontal, 10).padding(.vertical, retryPartner ? 0 : 10)
                     .frame(maxWidth: .infinity).background(Tour.peachWash)
             }
             switch page {
@@ -520,6 +608,7 @@ struct VoiceStudio: View {
 
     private func ask(_ help: Rehearsal.Help) {
         writing = false
+        retryPartner = false
         issue = nil
         practiceKind = help
         request = help
@@ -591,9 +680,9 @@ struct VoiceStudio: View {
                 let message = reason == .limit ? "The free practice limit was reached." : "Free practice is unavailable."
                 issue = message + (action == .compare ? " Here’s what you wrote." : " Keep going offline. You write both sides.")
             } else if action == .partner {
-                route = .offline
-                if lines.isEmpty { fallbackOpening() }
-                issue = "OpenAI couldn’t reply. You’re now offline. Write either side or close to retry."
+                // Stay live. A failed reply is retried, never a switch to offline.
+                retryPartner = true
+                issue = "The reply didn’t arrive. Try again."
             } else if action == .compare {
                 issue = "Couldn’t compare the two versions. Here’s what you wrote."
             } else {

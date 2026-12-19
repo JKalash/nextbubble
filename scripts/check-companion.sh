@@ -91,6 +91,8 @@ fi
 xcodegen generate --spec ui.yml
 result=0
 set --
+# ONLY_TESTS="Class/testName Class/testName" reruns specific cases.
+for case in ${ONLY_TESTS:-}; do set -- "$@" "-only-testing:CompanionUITests/$case"; done
 if [[ "${FIRST_RUN_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/FirstRunTests -only-testing:CompanionUITests/OpeningTests; fi
 if [[ "${ACCOUNT_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/AccountTests; fi
 if [[ "${SETUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests; fi
@@ -98,9 +100,9 @@ if [[ "${GROUP_ONLY:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/Acco
 if [[ "${PRACTICE_ONLY:-}" == 1 ]]; then
   set -- -only-testing:CompanionUITests/UX/testPersonalPractice \
     -only-testing:CompanionUITests/UX/testDecliningEditLearningDoesNotReofferGuestPractice \
-    -only-testing:CompanionUITests/UX/testAllowAllStillNeedsPermissionToCopyPractice \
+    -only-testing:CompanionUITests/UX/testApprovedPracticeTransfersWithoutAnotherQuestion \
     -only-testing:CompanionUITests/UX/testEraseBeforeSignInDiscardsPracticeAndRefreshesSignIn \
-    -only-testing:CompanionUITests/UX/testSignOutDropsPendingGuestPractice \
+    -only-testing:CompanionUITests/UX/testSignOutKeepsPracticeOnTheAccount \
     -only-testing:CompanionUITests/UX/testPracticeRewritesStayWithTheirOwnChoice \
     -only-testing:CompanionUITests/UX/testBrowsePracticeIdeasBeforeInserting \
     -only-testing:CompanionUITests/UX/testBrowsePracticeIdeasWithLargerText \
@@ -134,6 +136,12 @@ xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
     "$@" test > "$out/ui.log" 2>&1 || result=$?
 grep -E 'error:|failed|Test Case|TEST SUCCEEDED' "$out/ui.log" | cut -c1-220 | tail -25 || true
+if [[ -n "${KEEP_UI_LOG:-}" ]]; then cp "$out/ui.log" "$KEEP_UI_LOG"; fi
+# Always list every failure, even when the tail above scrolls past it.
+if [[ "${result:-0}" != 0 ]]; then
+  echo '--- Failures'
+  grep -E "error: |' failed \(" "$out/ui.log" | cut -c1-400 || true
+fi
 if [[ -n "${SCREENSHOT_DIR:-}" ]]; then
   xcrun xcresulttool export attachments --path "$out/UI.xcresult" --output-path "$SCREENSHOT_DIR" >/dev/null
   if [[ "$result" != 0 ]]; then

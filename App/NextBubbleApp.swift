@@ -279,7 +279,7 @@ struct HomeView: View {
         case .people: CompanionPeople()
         case .account: CompanionAccount()
         case .teach:
-            MayaChat(finish: { practiceCarry.clear(); path = [] })
+            MayaChat(finish: { practiceCarry.clear(); path = [] }, returning: true)
                 .onDisappear { practiceCarry.clear() }
         case .shareDemo: DiscoveryShare()
         case .shortcut: CaptureShortcutView()

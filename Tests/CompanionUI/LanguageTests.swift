@@ -4,7 +4,7 @@ final class LanguageTests: FirstRunCase {
     func testSpanishReaderOnEnglishPhone() {
         app.launchArguments = ["-AppleLanguages", "(en, es)", "-AppleLocale", "en_ES"]
         start()
-        XCTAssertEqual(button("maya.start").label, "Start")
+        XCTAssertEqual(button("maya.start").label, "Agree & start")
         tap("account.explanationLanguage")
         tap("Español")
         tap("maya.start")
@@ -15,7 +15,7 @@ final class LanguageTests: FirstRunCase {
     func testSpanishFirstRunReadsEnglishAndInsertsOnlyEnglish() {
         app.launchArguments = ["-AppleLanguages", "(es, en)", "-AppleLocale", "es_ES"]
         start()
-        XCTAssertEqual(button("maya.start").label, "Empezar")
+        XCTAssertEqual(button("maya.start").label, "Aceptar y empezar")
         shot("SpanishWelcome", settle: 1.6)
         tap("maya.start")
         see("Maya, vale no te enfades")
@@ -24,13 +24,13 @@ final class LanguageTests: FirstRunCase {
             tap("maya.send")
             XCTAssertFalse(app.alerts.firstMatch.exists)
         }
-        see("¿Seguimos aprendiendo cómo escribes?")
+        see("Tu Bubbleprint crece mientras escribes.")
         shot("SpanishLearning")
         tap("maya.decline")
         tap("Abrir Ajustes")
         see("oye sigues libre el sábado?")
         focusLive()
-        tap("Activar")
+        XCTAssertFalse(app.buttons["Activar"].exists)
         type("si", into: "live.field")
         let suggestion = button("live.suggestion")
         XCTAssertTrue(suggestion.label.contains("el sábado me va bien"))
