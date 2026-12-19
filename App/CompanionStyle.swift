@@ -771,9 +771,9 @@ private struct PrintTry: View {
                     guard pending == id, revision == (try owner.withCurrent { try TypingStyle.load().portrait?.revision }) else { return }
                     if let first = coaching.replies.first {
                         let meaning = replyLang == preferences.primary ? nil : first.meaning
-                        messages.append(ChatBubble(fromUser: false, text: first.text, meaning: meaning))
-                    } else if let note = coaching.read, note.hasVisibleText {
-                        messages.append(ChatBubble(fromUser: false, text: note, meaning: nil))
+                        messages.append(ChatBubble(fromUser: false, text: first.reply, meaning: meaning))
+                    } else if coaching.read.hasVisibleText {
+                        messages.append(ChatBubble(fromUser: false, text: coaching.read, meaning: nil))
                     }
                 } catch is CancellationError {} catch {
                     if pending == id && !Task.isCancelled { errorText = error.localizedDescription }
