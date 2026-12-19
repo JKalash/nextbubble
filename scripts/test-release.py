@@ -32,7 +32,7 @@ class ArchiveTests(unittest.TestCase):
                           CFBundleVersion="3", NBSourceRevision=revision, TranslateAccessGroup=group, NBSERVICE_HOST=host,
                           NBPRIVACY_URL="https://privacy.nextbubble.internal/policy")
             if not suffix:
-                fields["NBDailyAllowance"] = "10 reply requests, 2 second opinions and 40 translation or Polish requests. Resets at midnight UTC"
+                fields["NBDailyAllowance"] = "60 reply requests, 15 second opinions and 200 translation or Polish requests. Resets at midnight UTC"
             if suffix:
                 kind = "com.apple.share-services" if suffix == ".capture" else "com.apple.keyboard-service"
                 entry, attrs = ("ScreenshotShareViewController",
