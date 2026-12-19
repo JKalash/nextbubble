@@ -137,7 +137,7 @@ struct AIClient {
             let chunk = try JSONDecoder().decode(Chunk.self, from: Data(data.utf8))
             guard let choice = chunk.choices.first else { continue }
             if choice.delta.refusal?.isEmpty == false {
-                throw TranslateIssue(polish ? "OpenAI declined this edit." : "OpenAI declined this translation.", retryable: false)
+                throw TranslateIssue(polish ? "AI declined this edit." : "AI declined this translation.", retryable: false)
             }
             if let part = choice.delta.content, !part.isEmpty {
                 #if NEXTBUBBLE_HOSTED
@@ -499,7 +499,7 @@ struct AIClient {
         #if NEXTBUBBLE_HOSTED
         try LiveService.check(response, body, request: request)
         #else
-        guard let http = response as? HTTPURLResponse else { throw TranslateIssue("No response from OpenAI. Try again.") }
+        guard let http = response as? HTTPURLResponse else { throw TranslateIssue("No response from AI. Try again.") }
         if (200..<300).contains(http.statusCode) { return }
         struct Failure: Decodable {
             struct Detail: Decodable { let message: String?; let type: String?; let code: String? }

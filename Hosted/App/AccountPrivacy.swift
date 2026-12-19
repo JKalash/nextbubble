@@ -91,9 +91,9 @@ struct AutomaticSources: Equatable {
         if sources.isEmpty {
             return copies == nil
                 ? NSLocalizedString("Turn on AI help in Account to get automatic suggestions.", tableName: "Account", comment: "")
-                : NSLocalizedString("Only text you ask the keyboard to use goes to OpenAI.", tableName: "Account", comment: "")
+                : NSLocalizedString("Only text you ask the keyboard to use goes to AI.", tableName: "Account", comment: "")
         }
-        return String(format: NSLocalizedString("With live replies on, the keyboard can automatically send %@ to OpenAI. Turn off AI help in Account.", tableName: "Account", comment: ""),
+        return String(format: NSLocalizedString("With live replies on, the keyboard can automatically send %@ to AI. Turn off AI help in Account.", tableName: "Account", comment: ""),
                       sources.formatted(.list(type:.and)))
     }
 }

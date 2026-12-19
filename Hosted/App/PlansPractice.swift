@@ -245,12 +245,12 @@ struct PlansPractice: View {
                 }.accessibilityAddTraits(line == draft ? .isSelected : [])
             }
             Text(sponsored
-                 ? t("One free try. Tap ↑ to send this reply to OpenAI for translation. Use fictional details.",
-                     "Una prueba gratis. Toca ↑ para enviar tu respuesta a OpenAI y traducirla. Usa datos ficticios.",
-                     "Ein Versuch gratis. Tippe auf ↑, um deine Antwort zur Übersetzung an OpenAI zu senden. Nutze erfundene Angaben.",
-                     "Un essai gratuit. Touche ↑ pour envoyer ta réponse à OpenAI pour traduction. Utilise des détails fictifs.",
-                     "Una prova gratuita. Tocca ↑ per inviare la risposta a OpenAI per la traduzione. Usa dati inventati.",
-                     "Um teste grátis. Toque em ↑ para enviar a resposta à OpenAI para tradução. Use dados fictícios.")
+                 ? t("One free try. Tap ↑ to send this reply to AI for translation. Use fictional details.",
+                     "Una prueba gratis. Toca ↑ para enviar tu respuesta a la IA y traducirla. Usa datos ficticios.",
+                     "Ein Versuch gratis. Tippe auf ↑, um deine Antwort zur Übersetzung an die KI zu senden. Nutze erfundene Angaben.",
+                     "Un essai gratuit. Touche ↑ pour envoyer ta réponse à l’IA pour traduction. Utilise des détails fictifs.",
+                     "Una prova gratuita. Tocca ↑ per inviare la risposta all’IA per la traduzione. Usa dati inventati.",
+                     "Um teste grátis. Toque em ↑ para enviar a resposta à IA para tradução. Use dados fictícios.")
                  : t("Offline example. Nothing is sent.", "Ejemplo sin conexión. No se envía nada.",
                     "Offline-Beispiel. Es wird nichts gesendet.",
                     "Exemple hors ligne. Rien n’est envoyé.",

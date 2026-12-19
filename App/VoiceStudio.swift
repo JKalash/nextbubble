@@ -15,13 +15,17 @@ struct PracticeBubbleprint: Codable {
         }
         try TypingStyle.update(owner: owner) { style in
             guard style.enabled else { return }
-            let hadExisting = !(style.portrait?.moves.isEmpty ?? true)
+            let basicTopics: Set<String> = ["lowercase_starts", "sentence_case", "short_replies", "omit_periods", "final_periods", "conversational_rhythm"]
+            let existingMoves = style.portrait?.moves ?? []
+            let onlyBasicExisting = !existingMoves.isEmpty && existingMoves.allSatisfy { basicTopics.contains($0.topic) }
+            let incomingHasRicher = report.moves.contains { !basicTopics.contains($0.topic) }
+            let preserveSignature = !existingMoves.isEmpty && !(onlyBasicExisting && incomingHasRicher)
             var portrait = style.portrait ?? initial
             portrait.enabled = true
             if cloud {
                 for line in lines { portrait.collect(line, practice: true) }
             }
-            portrait.merge(report, lines: lines, preservingSignature: hadExisting)
+            portrait.merge(report, lines: lines, preservingSignature: preserveSignature)
             if let correction {
                 if portrait.plain == report.plain && portrait.styled == report.styled { portrait.styled = correction.after }
             }
@@ -372,9 +376,9 @@ struct VoiceStudio: View {
                 }
                 Text(route.disclosure).font(Tour.body(13)).foregroundStyle(Tour.muted)
                 if live {
-                    Text("Starting shares your scene, practice messages and style hints with OpenAI. Drafts go when you ask for help. No saved chats. Use fictional details.")
+                    Text("Starting shares your scene, practice messages and style hints with AI. Drafts go when you ask for help. No saved chats. Use fictional details.")
                         .font(Tour.body(13)).foregroundStyle(Tour.muted)
-                    Button("Start with OpenAI") {
+                    Button("Start with AI") {
                         page = .chat
                         request = .partner
                     }.buttonStyle(TourPill()).disabled(!role.hasVisibleText).accessibilityIdentifier("voice.begin")
@@ -430,7 +434,7 @@ struct VoiceStudio: View {
         VStack(spacing: 10) {
             VStack(spacing: 4) {
                 Text(role).font(Tour.heading(22)).lineLimit(2)
-                Text(live ? "Practice · \(language.name) · OpenAI" : "Practice · You write both sides")
+                Text(live ? "Practice · \(language.name) · AI" : "Practice · You write both sides")
                     .font(Tour.body(12)).foregroundStyle(Tour.muted)
             }
             ScrollViewReader { reader in
@@ -781,7 +785,7 @@ struct VoiceStudio: View {
                 } else {
                     Toggle("Learn from my edits", isOn: $allowLearning).font(Tour.body(15, .bold))
                         .accessibilityIdentifier("voice.optin")
-                    Text("Keep practice patterns, preferences and up to 40 suggestions with your edits on this iPhone for up to 90 days, even if unsent. Style hints can go to OpenAI for replies and Rewrite. Pause in What it does or delete in What it knows.")
+                    Text("Keep practice patterns, preferences and up to 40 suggestions with your edits on this iPhone for up to 90 days, even if unsent. Style hints can go to AI for replies and Rewrite. Pause in What it does or delete in What it knows.")
                         .font(Tour.body(13)).foregroundStyle(Tour.muted)
                     if allowLearning {
                         Button(hasPracticeData ? "Save habits and turn on learning" : "Turn on edit learning", action: save)

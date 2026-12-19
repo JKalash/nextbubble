@@ -24,7 +24,7 @@ struct CompanionAccount: View {
             .font(Quiet.sans(16)).padding(.horizontal, 18).frame(minHeight: 60).tint(Quiet.teal)
             .background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
             if !active {
-                Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI.")
+                Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to AI.")
                     .font(Quiet.caption).foregroundStyle(Quiet.muted)
             }
             if let issue { Text(issue).font(Quiet.text) }

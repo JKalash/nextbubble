@@ -87,7 +87,7 @@
 "Open Settings again" = "Open Settings again";
 "Otherwise iOS asks every time." = "Otherwise iOS asks every time.";
 "Paste from Other Apps" = "Paste from Other Apps";
-"Paused drafts, new copies, selected text and text from screenshots you share can go to OpenAI automatically. Turn it off any time in Account." = "Paused drafts, new copies, selected text and text from screenshots you share can go to OpenAI automatically. Turn it off any time in Account.";
+"Paused drafts, new copies, selected text and text from screenshots you share can go to AI automatically. Turn it off any time in Account." = "Paused drafts, new copies, selected text and text from screenshots you share can go to AI automatically. Turn it off any time in Account.";
 "People" = "People";
 "Personal build" = "Personal build";
 "Pick up where you left off." = "Pick up where you left off.";
@@ -189,7 +189,7 @@
 "Clear sample" = "Clear sample";
 "Edit" = "Edit";
 "Save" = "Save";
-"Used with OpenAI when writing for you." = "Used with OpenAI when writing for you.";
+"Used with AI when writing for you." = "Used with AI when writing for you.";
 "Local counts and saved edits." = "Local counts and saved edits.";
 "My Bubbleprint" = "My Bubbleprint";
 "Explore my patterns" = "Explore my patterns";
@@ -199,7 +199,7 @@
 "Choose a language" = "Choose a language";
 "Write it my way" = "Write it my way";
 "Type a message" = "Type a message";
-"Sends this draft and relevant patterns to OpenAI." = "Sends this draft and relevant patterns to OpenAI.";
+"Sends this draft and relevant patterns to AI." = "Sends this draft and relevant patterns to AI.";
 "Copy my style" = "Copy my style";
 "Share card" = "Share card";
 "Edit the words on your card" = "Edit the words on your card";
@@ -248,7 +248,7 @@
 "Paste a link or code" = "Paste a link or code";
 "Open" = "Open";
 "View only" = "View only";
-"Trying this sends the draft and selected patterns to OpenAI. It won’t change your keyboard." = "Trying this sends the draft and selected patterns to OpenAI. It won’t change your keyboard.";
+"Trying this sends the draft and selected patterns to AI. It won’t change your keyboard." = "Trying this sends the draft and selected patterns to AI. It won’t change your keyboard.";
 "Encrypted link" = "Encrypted link";
 "Anyone with the link can read this copy. Revoking stops new downloads." = "Anyone with the link can read this copy. Revoking stops new downloads.";
 "Create link" = "Create link";
@@ -277,14 +277,14 @@
 "Words to avoid" = "Words to avoid";
 "Add a word to avoid" = "Add a word to avoid";
 "Word or phrase" = "Word or phrase";
-"Send to OpenAI" = "Send to OpenAI";
+"Send to AI" = "Send to AI";
 "Send offline" = "Send offline";
 "Maya uses this chat to reply and sketch your Bubbleprint. Use fictional details." = "Maya uses this chat to reply and sketch your Bubbleprint. Use fictional details.";
 "Maya uses this chat to reply. Practice counts toward your daily replies." = "Maya uses this chat to reply. Practice counts toward your daily replies.";
 "Maya uses this chat to reply. Use fictional details." = "Maya uses this chat to reply. Use fictional details.";
-"Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI." = "Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI.";
+"Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to AI." = "Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to AI.";
 "Agree & start" = "Agree & start";
-"OpenAI uses this chat to create your Bubbleprint. Live help automatically shares paused drafts, copied or selected text and text from screenshots you share." = "OpenAI uses this chat to create your Bubbleprint. Live help automatically shares paused drafts, copied or selected text and text from screenshots you share.";
+"AI uses this chat to create your Bubbleprint. Live help automatically shares paused drafts, copied or selected text and text from screenshots you share." = "AI uses this chat to create your Bubbleprint. Live help automatically shares paused drafts, copied or selected text and text from screenshots you share.";
 "Maya couldn’t reply. Your message is still here." = "Maya couldn’t reply. Your message is still here.";
 "Continue without a reply" = "Continue without a reply";
 "Sample chat. Maya’s replies are prewritten." = "Sample chat. Maya’s replies are prewritten.";
@@ -297,7 +297,7 @@
 "Keep this Bubbleprint on your iPhone when you sign in. Learn from typing and edits on this device." = "Keep this Bubbleprint on your iPhone when you sign in. Learn from typing and edits on this device.";
 "Talk to Maya for a first impression." = "Talk to Maya for a first impression.";
 "Couldn’t update your Bubbleprint." = "Couldn’t update your Bubbleprint.";
-"Practice replies and patterns can go to OpenAI. Typing counts and saved edits stay on this iPhone." = "Practice replies and patterns can go to OpenAI. Typing counts and saved edits stay on this iPhone.";
+"Practice replies and patterns can go to AI. Typing counts and saved edits stay on this iPhone." = "Practice replies and patterns can go to AI. Typing counts and saved edits stay on this iPhone.";
 "Typing habits and saved edits stay on this iPhone." = "Typing habits and saved edits stay on this iPhone.";
 "Restoring replaces your patterns and clears pending drafts." = "Restoring replaces your patterns and clears pending drafts.";
 "Tap Add Shortcut. If asked for an image, set the input to the screenshot from the first action." = "Tap Add Shortcut. If asked for an image, set the input to the screenshot from the first action.";

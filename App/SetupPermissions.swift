@@ -77,11 +77,11 @@ struct SetupPermissionChoice: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Automatic help & learning").font(Quiet.headline)
             #if NEXTBUBBLE_HOSTED
-            Text("While open, the keyboard can automatically send new copies, foreign-language selections, paused drafts for translation and text from clear screenshots you share for replies through our service to OpenAI.")
+            Text("While open, the keyboard can automatically send new copies, foreign-language selections, paused drafts for translation and text from clear screenshots you share for replies through our service to AI.")
             #else
-            Text("While open, the keyboard can automatically send new copies, foreign-language selections, paused drafts for translation and text from clear screenshots you share for replies to OpenAI.")
+            Text("While open, the keyboard can automatically send new copies, foreign-language selections, paused drafts for translation and text from clear screenshots you share for replies to AI.")
             #endif
-            Text("Images, typing patterns and reply counts stay on this iPhone. It keeps up to 40 suggestions with your edits for up to 90 days, even if unsent. Style hints and examples you add can go to OpenAI.")
+            Text("Images, typing patterns and reply counts stay on this iPhone. It keeps up to 40 suggestions with your edits for up to 90 days, even if unsent. Style hints and examples you add can go to AI.")
             if SetupPermissions.offerCrashes {
                 Text("Sentry gets app crashes and device details and may infer approximate location.")
             }

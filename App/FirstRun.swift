@@ -65,7 +65,7 @@ struct LiveHelpPrompt: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Turn on AI help?").font(Quiet.sans(22, .semibold)).tracking(-0.22).firstArrival(0.4)
-            Text("Paused drafts, new copies, selected text and text from screenshots you share can go to OpenAI automatically. Turn it off any time in Account.")
+            Text("Paused drafts, new copies, selected text and text from screenshots you share can go to AI automatically. Turn it off any time in Account.")
                 .font(Quiet.sans(14.5)).lineSpacing(3).fixedSize(horizontal: false, vertical: true).firstArrival(0.8)
             Spacer(minLength: 4)
             HStack(spacing: 8) {

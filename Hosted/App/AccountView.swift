@@ -402,10 +402,18 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func signedIn(_ current: LiveSession) -> some View {
+        let savedName = (try? Vault.captureContext().withCurrent { try Vault.load().displayName }) ?? ""
         HStack(spacing: 14) {
             Image(systemName: "person").font(.system(size: 22, weight: .medium))
                 .frame(width: 56, height: 56).background(Quiet.stone, in: Circle()).accessibilityHidden(true)
-            Text(accountText("Signed in with Apple")).font(Quiet.sans(20, .semibold)).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 2) {
+                if savedName.hasVisibleText {
+                    Text(verbatim: savedName).font(Quiet.sans(22, .semibold)).accessibilityAddTraits(.isHeader)
+                    Text(accountText("Signed in with Apple")).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                } else {
+                    Text(accountText("Signed in with Apple")).font(Quiet.sans(20, .semibold)).accessibilityAddTraits(.isHeader)
+                }
+            }
         }.padding(.bottom, 6)
         // During setup, let people see the proposal before any plan or meter.
         let settingUp = setupChoice != nil || offerAll
@@ -635,7 +643,7 @@ struct AccountView: View {
         }))
         .font(Quiet.sans(16)).disabled(busy && session?.consent != true)
         if session?.consent != true {
-            Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI.")
+            Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to AI.")
                 .font(Quiet.caption).foregroundStyle(Quiet.muted)
         }
     }

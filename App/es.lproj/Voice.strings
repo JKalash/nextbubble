@@ -21,7 +21,7 @@
 "Examples you added yourself" = "Ejemplos que añadiste";
 "What would you text back?" = "¿Qué responderías?";
 "Noor asks “are you still coming tonight??” You’re exhausted. Write what you’d actually send, in any mix of languages." = "Noor te pregunta «al final vienes esta noche??» y no te queda energía. Escribe lo que le mandarías. Puedes mezclar idiomas.";
-"Saved examples can go to OpenAI with live replies and draft translations. Use wording that fits any chat. Add up to 40 messages, one per line. Leave out passwords and codes." = "Los ejemplos guardados pueden enviarse a OpenAI para sugerir respuestas y traducir borradores. Usa frases que te sirvan en cualquier chat. Añade hasta 40 mensajes, uno por línea. Omite contraseñas y códigos.";
+"Saved examples can go to AI with live replies and draft translations. Use wording that fits any chat. Add up to 40 messages, one per line. Leave out passwords and codes." = "Los ejemplos guardados pueden enviarse a IA para sugerir respuestas y traducir borradores. Usa frases que te sirvan en cualquier chat. Añade hasta 40 mensajes, uno por línea. Omite contraseñas y códigos.";
 "Your own wording" = "Tus propias palabras";
 "Delete my examples" = "Eliminar mis ejemplos";
 "Delete the examples you added for every chat?" = "¿Eliminar los ejemplos que añadiste para todos los chats?";

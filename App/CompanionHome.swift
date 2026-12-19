@@ -227,7 +227,7 @@ struct QuietHome<Capture: View, Balance: View>: View {
                     NavigationLink(value: route) { Text(LocalizedStringKey(action)).companionCapsule() }
                 } else {
                     if checks.added && checks.access {
-                        Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI.")
+                        Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to AI.")
                             .font(Quiet.caption).foregroundStyle(Quiet.muted)
                     }
                     Button {
@@ -269,6 +269,7 @@ struct QuietHome<Capture: View, Balance: View>: View {
                     }
                     if summary.style.hasVisibleText {
                         Text(verbatim: summary.style).font(Tour.meaning(26)).foregroundStyle(Quiet.teal)
+                            .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     } else {
                         Text("Talk to Maya for a first impression.").font(Quiet.text).foregroundStyle(Quiet.muted)
                     }

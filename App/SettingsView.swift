@@ -70,7 +70,7 @@ struct SettingsView: View {
     private var availability: String {
         if !loaded { return "Check what the keyboard can send and what it can keep." }
         if liveAvailable {
-            return "When you ask for help, the messages you choose go to OpenAI. Choose what else the keyboard may send or learn."
+            return "When you ask for help, the messages you choose go to AI. Choose what else the keyboard may send or learn."
         }
         #if NEXTBUBBLE_HOSTED
         return "Live replies are unavailable. Check Account & plan. These choices apply when you turn on live replies."
@@ -83,7 +83,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 QuietHeader(title: "What it does", detail: availability, color: Quiet.mint)
-                CompanionSection("Automatically sent to OpenAI", color: Quiet.clay) {
+                CompanionSection("Automatically sent to AI", color: Quiet.clay) {
                     CompanionSwitch(title: "Help when I copy or pause a draft",
                         detail: "While the keyboard is open, it sends new copies for replies and paused drafts for translation in chats in another language.",
                         isOn: Binding(get: { automatic }, set: setAutomatic))
@@ -447,7 +447,7 @@ struct VoiceSettingsView: View {
                         .font(Quiet.text).foregroundStyle(Quiet.muted)
                 }
             }
-            Text(voiceLabel("Saved examples can go to OpenAI with live replies and draft translations. Use wording that fits any chat. Add up to 40 messages, one per line. Leave out passwords and codes."))
+            Text(voiceLabel("Saved examples can go to AI with live replies and draft translations. Use wording that fits any chat. Add up to 40 messages, one per line. Leave out passwords and codes."))
                 .font(Quiet.caption).foregroundStyle(Quiet.muted)
                 .fixedSize(horizontal: false, vertical: true)
             TextField(voiceLabel("Your own wording"), text: $examples, axis: .vertical)
@@ -657,7 +657,7 @@ struct ChatVoiceView: View {
                 Text("How you text \(chat.name)")
             } footer: {
                 Text(cleaned.count > 600 ? "Use up to 600 characters." :
-                    "Only used when you choose this conversation. The latest eight examples can go to OpenAI with a reply request.")
+                    "Only used when you choose this conversation. The latest eight examples can go to AI with a reply request.")
             }
             if let error { Text(error).font(Quiet.caption).foregroundStyle(.red) }
             if let examples = chat.wording, !examples.isEmpty {

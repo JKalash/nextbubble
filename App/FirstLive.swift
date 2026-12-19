@@ -159,7 +159,7 @@ struct FirstLive: View {
     // until the user grants live help for this owner, separately from practice.
     private var liveNotice: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI.")
+            Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to AI.")
                 .font(Quiet.sans(13, relativeTo: .caption)).foregroundStyle(Quiet.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("live.disclosure")

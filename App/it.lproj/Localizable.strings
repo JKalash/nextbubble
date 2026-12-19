@@ -87,7 +87,7 @@
 "Open Settings again" = "Riapri Impostazioni";
 "Otherwise iOS asks every time." = "Altrimenti iOS lo chiederà ogni volta.";
 "Paste from Other Apps" = "Incolla da altre app";
-"Paused drafts, new copies, selected text and text from screenshots you share can go to OpenAI automatically. Turn it off any time in Account." = "Le bozze in pausa, i testi copiati o selezionati e quelli degli screenshot condivisi possono essere inviati automaticamente a OpenAI. Puoi disattivare la funzione in Account.";
+"Paused drafts, new copies, selected text and text from screenshots you share can go to AI automatically. Turn it off any time in Account." = "Le bozze in pausa, i testi copiati o selezionati e quelli degli screenshot condivisi possono essere inviati automaticamente a IA. Puoi disattivare la funzione in Account.";
 "People" = "Persone";
 "Personal build" = "Versione personale";
 "Pick up where you left off." = "Riprendi da dove eri rimasto.";
@@ -189,7 +189,7 @@
 "Clear sample" = "Cancella campione";
 "Edit" = "Modifica";
 "Save" = "Salva";
-"Used with OpenAI when writing for you." = "Condivisa con OpenAI per scrivere per te.";
+"Used with AI when writing for you." = "Condivisa con IA per scrivere per te.";
 "Local counts and saved edits." = "Conteggi e modifiche locali.";
 "My Bubbleprint" = "Il mio Bubbleprint";
 "Explore my patterns" = "Esplora le mie abitudini";
@@ -199,7 +199,7 @@
 "Choose a language" = "Scegli una lingua";
 "Write it my way" = "Scrivi a modo mio";
 "Type a message" = "Scrivi un messaggio";
-"Sends this draft and relevant patterns to OpenAI." = "Invia a OpenAI questa bozza e le abitudini pertinenti.";
+"Sends this draft and relevant patterns to AI." = "Invia a IA questa bozza e le abitudini pertinenti.";
 "Copy my style" = "Copia il mio stile";
 "Share card" = "Condividi la scheda";
 "Edit the words on your card" = "Modifica il testo della scheda";
@@ -248,7 +248,7 @@
 "Paste a link or code" = "Incolla un link o codice";
 "Open" = "Apri";
 "View only" = "Sola lettura";
-"Trying this sends the draft and selected patterns to OpenAI. It won’t change your keyboard." = "La prova invia la bozza e alcune abitudini a OpenAI. La tastiera non cambierà.";
+"Trying this sends the draft and selected patterns to AI. It won’t change your keyboard." = "La prova invia la bozza e alcune abitudini a IA. La tastiera non cambierà.";
 "Encrypted link" = "Link cifrato";
 "Anyone with the link can read this copy. Revoking stops new downloads." = "Chi ha il link può leggere questa copia. Revocarlo blocca nuovi download.";
 "Create link" = "Crea link";
@@ -277,14 +277,14 @@
 "Words to avoid" = "Parole da evitare";
 "Add a word to avoid" = "Aggiungi una parola da evitare";
 "Word or phrase" = "Parola o espressione";
-"Send to OpenAI" = "Invia a OpenAI";
+"Send to AI" = "Invia a IA";
 "Send offline" = "Invia offline";
 "Maya uses this chat to reply and sketch your Bubbleprint. Use fictional details." = "Maya usa questa chat per risponderti e creare il tuo primo Bubbleprint. Inventa i dettagli.";
 "Maya uses this chat to reply. Practice counts toward your daily replies." = "Maya usa questa chat per risponderti. La prova conta per il limite giornaliero di risposte.";
 "Maya uses this chat to reply. Use fictional details." = "Maya usa questa chat per risponderti. Inventa i dettagli.";
-"Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to OpenAI." = "L’aiuto in tempo reale invia automaticamente a OpenAI le bozze quando fai una pausa, il testo copiato o selezionato e il testo degli screenshot che condividi.";
+"Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to AI." = "L’aiuto in tempo reale invia automaticamente a IA le bozze quando fai una pausa, il testo copiato o selezionato e il testo degli screenshot che condividi.";
 "Agree & start" = "Accetta e inizia";
-"OpenAI uses this chat to create your Bubbleprint. Live help automatically shares paused drafts, copied or selected text and text from screenshots you share." = "OpenAI usa questa chat per creare il tuo Bubbleprint. L’aiuto in tempo reale invia automaticamente a OpenAI le bozze quando fai una pausa, il testo copiato o selezionato e il testo degli screenshot che condividi.";
+"AI uses this chat to create your Bubbleprint. Live help automatically shares paused drafts, copied or selected text and text from screenshots you share." = "IA usa questa chat per creare il tuo Bubbleprint. L’aiuto in tempo reale invia automaticamente a IA le bozze quando fai una pausa, il testo copiato o selezionato e il testo degli screenshot che condividi.";
 "Maya couldn’t reply. Your message is still here." = "Maya non ha potuto rispondere. Il tuo messaggio è ancora qui.";
 "Continue without a reply" = "Continua senza risposta";
 "Sample chat. Maya’s replies are prewritten." = "Chat di esempio. Le risposte di Maya sono già scritte.";
@@ -297,7 +297,7 @@
 "Keep this Bubbleprint on your iPhone when you sign in. Learn from typing and edits on this device." = "Mantieni questo Bubbleprint sul tuo iPhone quando accedi. NextBubble impara da ciò che scrivi e modifichi su questo dispositivo.";
 "Talk to Maya for a first impression." = "Parla con Maya per una prima impressione.";
 "Couldn’t update your Bubbleprint." = "Impossibile aggiornare il tuo Bubbleprint.";
-"Practice replies and patterns can go to OpenAI. Typing counts and saved edits stay on this iPhone." = "Le risposte di prova e i tuoi schemi di scrittura possono essere inviati a OpenAI. Le statistiche di digitazione e le modifiche salvate restano su questo iPhone.";
+"Practice replies and patterns can go to AI. Typing counts and saved edits stay on this iPhone." = "Le risposte di prova e i tuoi schemi di scrittura possono essere inviati a IA. Le statistiche di digitazione e le modifiche salvate restano su questo iPhone.";
 "Typing habits and saved edits stay on this iPhone." = "Le tue abitudini di scrittura e le modifiche salvate restano su questo iPhone.";
 "Restoring replaces your patterns and clears pending drafts." = "Il ripristino sostituisce i tuoi schemi di scrittura e cancella le bozze in sospeso.";
 "Tap Add Shortcut. If asked for an image, set the input to the screenshot from the first action." = "Tocca «Aggiungi comando rapido». Se ti viene chiesta un’immagine, usa come input lo screenshot della prima azione.";

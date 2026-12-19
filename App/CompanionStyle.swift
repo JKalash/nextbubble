@@ -349,7 +349,7 @@ struct CompanionStyle: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Learn from my activity").font(Quiet.headline)
                     #if NEXTBUBBLE_HOSTED
-                    Text("Practice replies and patterns can go to OpenAI. Typing counts and saved edits stay on this iPhone.")
+                    Text("Practice replies and patterns can go to AI. Typing counts and saved edits stay on this iPhone.")
                         .font(Quiet.sans(13, relativeTo: .caption)).foregroundStyle(Quiet.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     #else
@@ -652,20 +652,10 @@ private struct PrintTry: View {
             ScrollView {
                 VStack(spacing: 10) {
                     if messages.isEmpty {
-                        VStack(spacing: 12) {
-                            Text("Text \(twinName) to see how your Bubbleprint replies.")
-                                .font(Quiet.text).foregroundStyle(Quiet.muted)
-                                .multilineTextAlignment(.center)
-                            VStack(spacing: 8) {
-                                ForEach(starters, id: \.self) { prompt in
-                                    Button { send(prompt) } label: {
-                                        Text(verbatim: prompt).font(Quiet.text)
-                                            .padding(.horizontal, 14).padding(.vertical, 10)
-                                            .background(Quiet.card, in: Capsule())
-                                    }
-                                }
-                            }
-                        }.padding(.top, 36).padding(.horizontal, 20)
+                        Text("Send a message to \(twinName) to see how your Bubbleprint replies.")
+                            .font(Quiet.text).foregroundStyle(Quiet.muted)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 48).padding(.horizontal, 24)
                     }
                     ForEach(messages) { item in bubbleRow(item) }
                     if pending != nil {
@@ -710,8 +700,8 @@ private struct PrintTry: View {
                 .accessibilityLabel("Send")
             }
             Text(preview != nil
-                 ? "Sends this chat and selected patterns to OpenAI. It won’t change your keyboard."
-                 : "Sends this chat and relevant patterns to OpenAI.")
+                 ? "Sends this chat and selected patterns to AI. It won’t change your keyboard."
+                 : "Sends this chat and relevant patterns to AI.")
                 .font(Quiet.caption).foregroundStyle(Quiet.muted).padding(.leading, 6)
         }
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)

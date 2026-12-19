@@ -102,8 +102,8 @@
 "text from clear screenshots you share" = "le texte des captures lisibles que tu partages";
 "highlighted text in another language" = "le texte sélectionné dans une autre langue";
 "Turn on AI help in Account to get automatic suggestions." = "Active l’aide IA dans Compte pour recevoir des suggestions automatiques.";
-"Only text you ask the keyboard to use goes to OpenAI." = "Seul le texte que tu demandes au clavier d’utiliser est envoyé à OpenAI.";
-"With live replies on, the keyboard can automatically send %@ to OpenAI. Turn off AI help in Account." = "Avec les réponses en direct, le clavier peut envoyer automatiquement à OpenAI %@. Désactive l’aide IA dans Compte.";
+"Only text you ask the keyboard to use goes to AI." = "Seul le texte que tu demandes au clavier d’utiliser est envoyé à IA.";
+"With live replies on, the keyboard can automatically send %@ to AI. Turn off AI help in Account." = "Avec les réponses en direct, le clavier peut envoyer automatiquement à IA %@. Désactive l’aide IA dans Compte.";
 "Use the NextBubble account you purchased with, then restore purchases." = "Connecte-toi au compte NextBubble utilisé pour l’achat, puis restaure les achats.";
 "The App Store couldn’t verify this purchase. Try restoring it later." = "L’App Store n’a pas pu vérifier cet achat. Essaie de le restaurer plus tard.";
 "Can’t load the subscription right now. Check your connection and try again." = "Impossible de charger l’abonnement. Vérifie ta connexion et réessaie.";

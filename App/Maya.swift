@@ -66,7 +66,7 @@ struct MayaStart: View {
                 ScrollView { hero }
             }.frame(maxHeight: .infinity)
             if needsAgreement {
-                Text("OpenAI uses this chat to create your Bubbleprint. Live help automatically shares paused drafts, copied or selected text and text from screenshots you share.")
+                Text("AI uses this chat to create your Bubbleprint. Live help automatically shares paused drafts, copied or selected text and text from screenshots you share.")
                     .font(Quiet.sans(13, relativeTo: .caption)).foregroundStyle(Quiet.muted)
                     .fixedSize(horizontal: false, vertical: true).padding(.bottom, 12)
                     .accessibilityIdentifier("maya.agreement")
@@ -406,7 +406,7 @@ struct MayaChat: View {
         let agreed = carry.agreedOwner != nil
         #endif
         let firstShare = online && !agreed && answers.isEmpty && !localOnly
-        let label = localOnly ? String(localized: "Send offline") : String(localized: "Send to OpenAI")
+        let label = localOnly ? String(localized: "Send offline") : String(localized: "Send to AI")
         return VStack(alignment: .leading, spacing: 6) {
             let field = TextField("Reply like you would", text: $draft)
                 .focused($focus).textInputAutocapitalization(.never).autocorrectionDisabled()

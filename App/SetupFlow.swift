@@ -609,7 +609,7 @@ struct SetupFlow: View {
                 permissionChoice
                 #endif
             } else if helpMode.automatic {
-                Text("With live replies on, new copies and paused drafts in another language can go to OpenAI while the keyboard is open.")
+                Text("With live replies on, new copies and paused drafts in another language can go to AI while the keyboard is open.")
                     .font(Tour.body(13)).lineSpacing(2).foregroundStyle(Tour.muted)
             }
             Spacer(minLength: 0)
@@ -701,9 +701,9 @@ struct SetupFlow: View {
             #endif
             VStack(alignment: .leading, spacing: 16) {
                 #if NEXTBUBBLE_HOSTED
-                bullet("With your permission, our service sends text to OpenAI. Automatic mode can include new copies and paused drafts in another language.")
+                bullet("With your permission, our service sends text to AI. Automatic mode can include new copies and paused drafts in another language.")
                 #else
-                bullet("This build sends your requests directly to OpenAI.")
+                bullet("This build sends your requests directly to AI.")
                 #endif
                 bullet("Saved chats and your wording live on this iPhone. A request can include the context you choose and relevant examples of how you write.")
                 #if NEXTBUBBLE_REVENUECAT
@@ -784,7 +784,7 @@ struct SetupFlow: View {
                 do { learn = try EditMemory.update(owner: owner) { $0.setEnabled(value) }.enabled }
                 catch { self.error = error.localizedDescription }
             })).font(Tour.body(16, .bold))
-            note("Keep up to 40 suggestions and your edits on this iPhone for up to 90 days, even if unsent. Style hints from these edits can go to OpenAI for replies and Rewrite. Pause in What it does or delete in What it knows.")
+            note("Keep up to 40 suggestions and your edits on this iPhone for up to 90 days, even if unsent. Style hints from these edits can go to AI for replies and Rewrite. Pause in What it does or delete in What it knows.")
         }.padding(16).tourCard().task(id: owner) {
             learn = (try? owner.withCurrent { try EditMemory.load().enabled }) ?? false
         }
@@ -827,7 +827,7 @@ private struct PracticeTransfer: View {
             if loaded {
                 Text("Copy just this chat’s patterns, choices and edits to your signed-in profile on this iPhone. Your signed-out profile stays separate.")
                 if permission == nil {
-                    Text("This also turns on learning from future edits. Up to 40 edits stay here for up to 90 days, even if unsent. Style hints can go to OpenAI.")
+                    Text("This also turns on learning from future edits. Up to 40 edits stay here for up to 90 days, even if unsent. Style hints can go to AI.")
                 }
                 Button(permission == nil ? "Turn on learning and copy" : "Keep my voice", action: copy)
                     .buttonStyle(TourPill(teal: true)).accessibilityIdentifier("setup.practice.copy")
