@@ -213,15 +213,93 @@ class Shipping(unittest.TestCase):
             probe.assert_not_called()
 
     def test_beta_upload_waits_for_the_automatic_api_deploy(self):
-        self.stub(deploy, "target", return_value=("srv", "nextbubble-api", "main", "url"))
-        self.stub(deploy, "deployments", return_value=[{"status": "live", "commit": {"id": OLD}}])
+        client = self.stub(ship.http.client, "HTTPSConnection").return_value
+        response = client.getresponse.return_value
+        response.status = 200
         promote = self.stub(deploy, "service")
+        self.stub(ship, "revision", side_effect=lambda ref: ref)
+        ancestry = self.stub(ship, "is_ancestor", side_effect=lambda a, b: (a, b) == (OLD, SHA))
         diff = self.stub(ship, "read", return_value="")
-        REAL_SYNC(SHA)
-        diff.return_value = "Service/http.mjs"
-        with self.assertRaisesRegex(SystemExit, "deploys it automatically"):
+
+        # Older server without a deployed commit on /health is blocked.
+        response.read.return_value = b'{"ok":true}'
+        with self.assertRaisesRegex(SystemExit, "does not report a deployed commit"):
             REAL_SYNC(SHA)
+        response.read.return_value = b'{"ok":true,"commit":null}'
+        with self.assertRaisesRegex(SystemExit, "does not report a deployed commit"):
+            REAL_SYNC(SHA)
+
+        # Older server with unchanged Service/ and render.yaml passes.
+        response.read.return_value = json.dumps({"ok": True, "commit": OLD}).encode()
+        REAL_SYNC(SHA)
+
+        # Older server behind a Service/ change is blocked without triggering deploy.
+        diff.side_effect = lambda *cmd: "40" if "rev-list" in cmd else "Service/http.mjs"
+        with self.assertRaisesRegex(SystemExit, r"40 commits behind.*deploys it automatically"):
+            REAL_SYNC(SHA)
+        diff.side_effect = None
+        diff.return_value = ""
+
+        # Diverged branch is blocked.
+        ancestry.side_effect = lambda a, b: False
+        with self.assertRaisesRegex(SystemExit, "not in this build's history"):
+            REAL_SYNC(SHA)
+
+        # Newer server already containing this build's commit passes.
+        ancestry.side_effect = lambda a, b: (a, b) == (SHA, OLD)
+        REAL_SYNC(SHA)
+
+        # Exact commit match passes immediately.
+        response.read.return_value = json.dumps({"ok": True, "commit": SHA}).encode()
+        REAL_SYNC(SHA)
         promote.assert_not_called()
+
+    def test_check_server_verifies_health_capabilities_and_readiness(self):
+        client = self.stub(ship.http.client, "HTTPSConnection").return_value
+        self.stub(ship, "sync_server", side_effect=REAL_SYNC)
+        self.stub(ship, "revision", side_effect=lambda ref: ref)
+
+        def result(status, **body):
+            r = Mock(status=status)
+            r.read.return_value = json.dumps(body).encode()
+            return r
+
+        with self.assertRaisesRegex(SystemExit, "valid server hostname"):
+            ship.check_server(SHA, host="bad host/path")
+        with self.assertRaisesRegex(SystemExit, "1 to 9999"):
+            ship.check_server(SHA, build="0")
+
+        client.getresponse.side_effect = [
+            result(200, ok=True, commit=SHA),
+            result(404, error="unknown_route"),
+        ]
+        with self.assertRaisesRegex(SystemExit, "returned 404"):
+            ship.check_server(SHA)
+
+        client.getresponse.side_effect = [
+            result(200, ok=True, commit=SHA),
+            result(200, voiceStudy=1, sponsoredPractice=False),
+            result(503, ok=False),
+        ]
+        with self.assertRaisesRegex(SystemExit, "returned 503"):
+            ship.check_server(SHA)
+
+        client.getresponse.side_effect = [
+            result(200, ok=True, commit=SHA),
+            result(200, voiceStudy=1, sponsoredPractice=False),
+            result(200, ok=True),
+        ]
+        with self.assertRaisesRegex(SystemExit, "Live Maya \\(build 305\\): off"):
+            ship.check_server(SHA, build="305", require_maya=True)
+
+        client.getresponse.side_effect = [
+            result(200, ok=True, commit=SHA),
+            result(200, voiceStudy=1, sponsoredPractice=True),
+            result(200, ok=True),
+        ]
+        ship.check_server(SHA, build="305", require_maya=True)
+        self.assertEqual([call.args[:2] for call in client.request.call_args_list[-3:]],
+                         [("GET", "/health"), ("GET", "/v1/capabilities?build=305"), ("GET", "/ready")])
 
     def test_submit_rechecks_live_build_after_signing(self):
         self.stub(ship,"read",return_value="")

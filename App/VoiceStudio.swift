@@ -30,6 +30,11 @@ struct PracticeBubbleprint: Codable {
         }
     }
 
+    static func local(_ lines: [String], language: ChatLanguage) -> Self? {
+        guard let report = VoicePortrait.localSketch(lines: lines, language: language) else { return nil }
+        return Self(report: report, lines: lines)
+    }
+
     #if NEXTBUBBLE_HOSTED
     static func sketch(_ lines: [String], language: ChatLanguage, owner: Vault.CaptureContext, route: Rehearsal.Route) async throws -> Self? {
         guard lines.count == 3, Set(lines).count == 3, lines.allSatisfy(EditMemory.safe),

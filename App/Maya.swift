@@ -117,7 +117,6 @@ struct MayaChat: View {
     @State private var typing = false
     @State private var review = false
     @State private var partnerFailed = false
-    @State private var studyFailed = false
     @State private var retry = 0
     @State private var sketching = false
     @State private var sketch: PracticeBubbleprint?
@@ -155,7 +154,16 @@ struct MayaChat: View {
                 VStack(spacing: 18) {
                     ProgressView()
                     Text("Creating your Bubbleprint…").font(Quiet.headline)
-                    Button("Continue") { sketching = false; review = true }
+                    Button("Continue") {
+                        #if NEXTBUBBLE_HOSTED
+                        let lines = safeAnswers.filter(EditMemory.safe)
+                        if Set(lines).count == 3 {
+                            sketch = PracticeBubbleprint.local(lines, language: lesson.language)
+                        }
+                        #endif
+                        sketching = false
+                        review = true
+                    }
                         .buttonStyle(FirstButton(secondary: true)).padding(.top, 12)
                         .modifier(MayaEntrance(delay: 3))
                 }.padding(26).frame(maxHeight: .infinity)
@@ -240,14 +248,9 @@ struct MayaChat: View {
         if let owner, online {
             let lines = safeAnswers.filter(EditMemory.safe)
             if Set(lines).count == 3 {
-                do {
-                    let result = try await PracticeBubbleprint.sketch(lines, language: lesson.language, owner: owner, route: route)
-                    guard !Task.isCancelled, sketching, owner == (try? Vault.captureContext()) else { return }
-                    sketch = result
-                } catch {
-                    guard !Task.isCancelled, sketching, owner == (try? Vault.captureContext()) else { return }
-                    studyFailed = true
-                }
+                let result = try? await PracticeBubbleprint.sketch(lines, language: lesson.language, owner: owner, route: route)
+                guard !Task.isCancelled, sketching, owner == (try? Vault.captureContext()) else { return }
+                sketch = result ?? PracticeBubbleprint.local(lines, language: lesson.language)
             }
         }
         #endif
@@ -260,7 +263,6 @@ struct MayaChat: View {
         failed = false
         requestedLearning = false
         partnerFailed = false
-        studyFailed = false
         history = []
         revealed = [:]
         draft = ""
@@ -490,18 +492,9 @@ struct MayaChat: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if studyFailed {
-                Text("Your Bubbleprint couldn’t load.").font(Quiet.headline)
-                Button("Try again") {
-                    studyFailed = false
-                    review = false
-                    sketching = true
-                }.buttonStyle(FirstButton()).accessibilityIdentifier("maya.retryStudy")
-            } else {
-                Text(online ? String(localized: "No clear pattern yet.") :
-                     String(localized: "Sample complete.")).font(Tour.heading(22))
-                    .accessibilityIdentifier("maya.summary")
-            }
+            Text(online ? String(localized: "No clear pattern yet.") :
+                 String(localized: "Sample complete.")).font(Tour.heading(22))
+                .accessibilityIdentifier("maya.summary")
             // Learning is part of the agreement on the first screen. This is a
             // continue step with a quiet opt-out, never another permission question.
             Text("Your Bubbleprint grows as you text.").font(Tour.heading(20)).tracking(-0.2)

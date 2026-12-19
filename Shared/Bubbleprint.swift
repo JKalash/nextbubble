@@ -775,4 +775,281 @@ extension VoicePortrait {
                 "voiceStudy":lines,"existing":enabled ? copy.studyContext(lines: lines) : [],
                 "forgotten":Array(forgotten)]
     }
+
+    /// Build a grounded first-impression Bubbleprint on-device when the server
+    /// is unreachable or cannot complete the study. Every observation cites a
+    /// verbatim excerpt from the three safe replies; never invents text.
+    static func localSketch(lines: [String], language: ChatLanguage) -> Report? {
+        guard lines.count == 3, Set(lines).count == 3, lines.allSatisfy(EditMemory.safe),
+              ClipboardFilter.privateExampleIndices(lines).isEmpty,
+              !ClipboardFilter.containsPrivateValue(lines.joined(separator: "\n")) else { return nil }
+        let paired = lines.compactMap { line -> (line: String, style: DraftStyle)? in
+            guard let style = DraftStyle(line) else { return nil }
+            return (line, style)
+        }
+        guard paired.count == 3 else { return nil }
+        var summary = TypingStyle()
+        for item in paired { summary.record(item.style) }
+        let cues = summary.cues
+
+        func quote(from line: String) -> String {
+            guard line.utf16.count > 60 else { return line }
+            var prefix = ""
+            for word in line.split(separator: " ") {
+                let next = prefix.isEmpty ? String(word) : prefix + " " + word
+                if next.utf16.count > 60 { break }
+                prefix = next
+            }
+            if !prefix.isEmpty, line.contains(prefix) { return prefix }
+            return String(line.prefix(40))
+        }
+
+        func evidence(for cue: WritingCue) -> String? {
+            let match: (line: String, style: DraftStyle)? = switch cue {
+            case .lowercase: paired.first { $0.style.lowercase == true }
+            case .sentenceCase: paired.first { $0.style.lowercase == false }
+            case .brief: paired.min { $0.line.count < $1.line.count }
+            case .noPeriod: paired.first { $0.style.period == false }
+            case .periods: paired.first { $0.style.period == true }
+            case .shorthand: paired.first { $0.style.shorthand }
+            case .emphatic: paired.first { $0.style.emphatic }
+            case .emoji: paired.first { $0.style.emoji }
+            case .arabizi: paired.first { $0.style.arabizi }
+            case .noEmoji: nil
+            }
+            return match.map { quote(from: $0.line) }
+        }
+
+        let order: [WritingCue] = [.shorthand, .emphatic, .emoji, .arabizi, .lowercase, .sentenceCase, .noPeriod, .periods, .brief]
+        var moves: [Move] = []
+        for cue in order where cues.contains(cue) && moves.count < 3 {
+            guard let excerpt = evidence(for: cue),
+                  let (topic, pattern) = localMove(for: cue, language: language) else { continue }
+            moves.append(Move(topic: topic, pattern: pattern, evidence: excerpt, language: language.rawValue))
+        }
+        if moves.isEmpty {
+            let fallback = localFallbackPattern(language: language)
+            moves.append(Move(topic: "conversational_rhythm", pattern: fallback,
+                              evidence: quote(from: lines[0]), language: language.rawValue))
+        }
+
+        let signature = localSignature(for: cues, language: language)
+        let (plain, styled) = localExample(for: cues, language: language)
+        return Report(moves: moves, plain: plain, styled: styled, signature: signature)
+    }
+
+    private static func localMove(for cue: WritingCue, language: ChatLanguage) -> (topic: String, pattern: String)? {
+        let pattern: String
+        let topic: String
+        switch cue {
+        case .lowercase:
+            topic = "lowercase_starts"
+            switch language {
+            case .en: pattern = "You start messages in lowercase, keeping things relaxed."
+            case .es: pattern = "Empiezas tus mensajes en minúscula, con un tono relajado."
+            case .fr: pattern = "Tu commences tes messages en minuscule, sur un ton détendu."
+            case .it: pattern = "Inizi i messaggi in minuscolo, con un tono rilassato."
+            case .pt: pattern = "Você começa as mensagens em minúscula, num tom descontraído."
+            case .de: pattern = "Du startest Nachrichten klein und hältst den Ton entspannt."
+            }
+        case .sentenceCase:
+            topic = "sentence_case"
+            switch language {
+            case .en: pattern = "You capitalize your openings, giving your texts a neat rhythm."
+            case .es: pattern = "Empiezas con mayúscula, lo que da claridad a tus mensajes."
+            case .fr: pattern = "Tu mets une majuscule au début, ce qui donne un ton soigné."
+            case .it: pattern = "Inizi con la maiuscola, dando un ritmo curato ai messaggi."
+            case .pt: pattern = "Você começa com maiúscula, deixando as mensagens mais organizadas."
+            case .de: pattern = "Du schreibst den Satzanfang groß, das wirkt klar und ordentlich."
+            }
+        case .brief:
+            topic = "short_replies"
+            switch language {
+            case .en: pattern = "You keep replies short and get straight to the point."
+            case .es: pattern = "Respondes en pocas palabras y vas directo al grano."
+            case .fr: pattern = "Tu réponds court et tu vas droit au but."
+            case .it: pattern = "Scrivi risposte brevi e vai subito al punto."
+            case .pt: pattern = "Você responde de forma curta e vai direto ao ponto."
+            case .de: pattern = "Du antwortest kurz und kommst direkt auf den Punkt."
+            }
+        case .noPeriod:
+            topic = "omit_periods"
+            switch language {
+            case .en: pattern = "You skip final full stops so replies feel conversational."
+            case .es: pattern = "Evitas el punto final para sonar más cercano."
+            case .fr: pattern = "Tu omets le point final pour garder un ton naturel."
+            case .it: pattern = "Eviti il punto finale per restare più spontaneo."
+            case .pt: pattern = "Você deixa de fora o ponto final para soar mais natural."
+            case .de: pattern = "Du lässt den Schlusspunkt weg, damit es locker klingt."
+            }
+        case .periods:
+            topic = "final_periods"
+            switch language {
+            case .en: pattern = "You close messages with a full stop for a crisp finish."
+            case .es: pattern = "Cierras tus mensajes con punto final, con un tono claro."
+            case .fr: pattern = "Tu termines tes messages par un point, pour un rendu net."
+            case .it: pattern = "Chiudi i messaggi con il punto, dando un tono deciso."
+            case .pt: pattern = "Você fecha as mensagens com ponto final, de forma bem clara."
+            case .de: pattern = "Du beendest Nachrichten mit einem Punkt, das wirkt bestimmt."
+            }
+        case .shorthand:
+            topic = "casual_shorthand"
+            switch language {
+            case .en: pattern = "You use casual texting shorthand to keep things moving."
+            case .es: pattern = "Usas abreviaturas de chat para escribir más rápido."
+            case .fr: pattern = "Tu utilises des abréviations de chat pour aller plus vite."
+            case .it: pattern = "Usi abbreviazioni da chat per scrivere in modo scorrevole."
+            case .pt: pattern = "Você usa abreviações de chat para deixar tudo mais leve."
+            case .de: pattern = "Du nutzt lockere Chat-Abkürzungen für ein schnelles Tempo."
+            }
+        case .emphatic:
+            topic = "expressive_punctuation"
+            switch language {
+            case .en: pattern = "You lean on expressive punctuation to show energy."
+            case .es: pattern = "Usas puntuación expresiva para marcar el entusiasmo."
+            case .fr: pattern = "Tu appuies ton enthousiasme avec une ponctuation expressive."
+            case .it: pattern = "Usi una punteggiatura espressiva per mostrare energia."
+            case .pt: pattern = "Você usa pontuação expressiva para passar mais energia."
+            case .de: pattern = "Du zeigst mit ausdrucksstarker Zeichensetzung viel Energie."
+            }
+        case .emoji:
+            topic = "uses_emoji"
+            switch language {
+            case .en: pattern = "You drop in emoji to carry the mood of a message."
+            case .es: pattern = "Añades emojis para marcar el tono de tus mensajes."
+            case .fr: pattern = "Tu ajoutes des emojis pour faire passer l’humeur du message."
+            case .it: pattern = "Aggiungi emoji per trasmettere il tono del messaggio."
+            case .pt: pattern = "Você usa emojis para deixar claro o clima da mensagem."
+            case .de: pattern = "Du setzt Emojis ein, um die Stimmung mitzuschicken."
+            }
+        case .arabizi:
+            topic = "arabizi_style"
+            switch language {
+            case .en: pattern = "You mix in Arabizi spellings naturally in Latin script."
+            case .es: pattern = "Mezclas expresiones en arabizi de forma natural en alfabeto latino."
+            case .fr: pattern = "Tu intègres naturellement l’arabizi en écriture latine."
+            case .it: pattern = "Mescoli espressioni in arabizi in modo naturale in caratteri latini."
+            case .pt: pattern = "Você mistura expressões em arabizi naturalmente no alfabeto latino."
+            case .de: pattern = "Du mischst Arabizi ganz natürlich in lateinischer Schrift ein."
+            }
+        case .noEmoji:
+            return nil
+        }
+        return (topic, pattern)
+    }
+
+    private static func localFallbackPattern(language: ChatLanguage) -> String {
+        switch language {
+        case .en: "You adapt your phrasing to the moment in a relaxed, natural way."
+        case .es: "Adaptas tu forma de escribir al momento con un tono natural."
+        case .fr: "Tu adaptes ton ton au moment, de façon naturelle et détendue."
+        case .it: "Adatti il tuo stile al momento in modo naturale e spontaneo."
+        case .pt: "Você adapta o jeito de escrever ao momento, de forma natural."
+        case .de: "Du passt deinen Stil ganz natürlich dem jeweiligen Moment an."
+        }
+    }
+
+    private static func localSignature(for cues: [WritingCue], language: ChatLanguage) -> String {
+        if cues.contains(.lowercase) && cues.contains(.brief) {
+            return switch language {
+            case .en: "Quick, lowercase replies that keep things effortless."
+            case .es: "Respuestas cortas en minúscula, directas y sin vueltas."
+            case .fr: "Des réponses courtes en minuscule, simples et naturelles."
+            case .it: "Risposte brevi in minuscolo, dirette e naturali."
+            case .pt: "Respostas curtas em minúscula, leves e diretas."
+            case .de: "Kurze, kleingeschriebene Antworten, locker und direkt."
+            }
+        }
+        if cues.contains(.sentenceCase) && cues.contains(.periods) {
+            return switch language {
+            case .en: "Clear, neatly punctuated replies with a calm tone."
+            case .es: "Mensajes claros, bien puntuados y con un tono sereno."
+            case .fr: "Des messages clairs, bien ponctués et posés."
+            case .it: "Messaggi chiari, curati nella punteggiatura e pacati."
+            case .pt: "Mensagens claras, bem pontuadas e num tom tranquilo."
+            case .de: "Klare, sauber gesetzte Nachrichten mit ruhigem Ton."
+            }
+        }
+        if cues.contains(.brief) {
+            return switch language {
+            case .en: "Short, direct messages that get straight to the point."
+            case .es: "Mensajes breves y directos, sin rodeos."
+            case .fr: "Des messages courts et directs, droit au but."
+            case .it: "Messaggi brevi e diretti, subito al punto."
+            case .pt: "Mensagens curtas e diretas, sem enrolação."
+            case .de: "Kurze, direkte Nachrichten ohne Umwege."
+            }
+        }
+        if cues.contains(.lowercase) || cues.contains(.noPeriod) {
+            return switch language {
+            case .en: "Relaxed, conversational texting with a light touch."
+            case .es: "Un estilo relajado y cercano, muy de conversación."
+            case .fr: "Un style détendu et naturel, proche de la vraie conversation."
+            case .it: "Uno stile rilassato e spontaneo, molto naturale."
+            case .pt: "Um jeito descontraído e próximo de conversar."
+            case .de: "Ein entspannter, lockerer Chat-Stil ganz ohne Steifheit."
+            }
+        }
+        if cues.contains(.sentenceCase) {
+            return switch language {
+            case .en: "Clear, thoughtful replies with a steady rhythm."
+            case .es: "Respuestas claras y cuidadas con un ritmo tranquilo."
+            case .fr: "Des réponses claires et posées, au rythme fluide."
+            case .it: "Risposte chiare e curate, con un ritmo equilibrato."
+            case .pt: "Respostas claras e cuidadosas, num ritmo leve."
+            case .de: "Klare, durchdachte Antworten in einem ruhigen Rhythmus."
+            }
+        }
+        return switch language {
+        case .en: "Natural, flexible texting that shifts with the moment."
+        case .es: "Un estilo natural y flexible que se adapta a cada charla."
+        case .fr: "Un style naturel et souple qui s’adapte à chaque échange."
+        case .it: "Uno stile naturale e flessibile che si adatta a ogni chat."
+        case .pt: "Um estilo natural e flexível que acompanha cada conversa."
+        case .de: "Ein natürlicher, flexibler Stil, der sich dem Moment anpasst."
+        }
+    }
+
+    private static func localExample(for cues: [WritingCue], language: ChatLanguage) -> (plain: String, styled: String) {
+        let plain: String = switch language {
+        case .en: "Sounds good, let me check and get back to you."
+        case .es: "Suena bien, déjame comprobarlo y te digo."
+        case .fr: "Ça marche, laisse-moi vérifier et je te redis."
+        case .it: "Va bene, lasciami controllare e ti faccio sapere."
+        case .pt: "Tudo bem, deixa eu ver aqui e já te aviso."
+        case .de: "Klingt gut, lass mich kurz schauen und ich melde mich."
+        }
+        let briefStyled: String = switch language {
+        case .en: "Sounds good, let me check."
+        case .es: "Suena bien, ahora lo miro."
+        case .fr: "Ça marche, je vérifie."
+        case .it: "Va bene, controllo subito."
+        case .pt: "Beleza, já vou ver."
+        case .de: "Klingt gut, ich schau kurz."
+        }
+        var styled = cues.contains(.brief) ? briefStyled : plain
+        if cues.contains(.shorthand) {
+            switch language {
+            case .en:
+                styled = styled.replacingOccurrences(of: "let me", with: "lemme")
+                    .replacingOccurrences(of: "you", with: "u")
+            case .fr:
+                styled = styled.replacingOccurrences(of: "je te", with: "j’te")
+            default: break
+            }
+        }
+        if cues.contains(.lowercase), let first = styled.first {
+            styled = first.lowercased() + styled.dropFirst()
+        }
+        if cues.contains(.emphatic) {
+            if styled.hasSuffix(".") { styled.removeLast() }
+            styled += "!!"
+        } else if cues.contains(.noPeriod), styled.hasSuffix(".") {
+            styled.removeLast()
+        }
+        if cues.contains(.emoji) {
+            styled += " 😊"
+        }
+        return (plain, styled)
+    }
 }

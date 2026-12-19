@@ -225,17 +225,109 @@ def finish(channel, number):
         deliver("draft", channel, number)
 
 
-def sync_server(sha):
-    """The beta API deploys itself after CI passes on main and stays backward
-    compatible. An app build must still never reach testers before the API
-    code it was built with is live, so wait for that deploy; never trigger one."""
-    import deploy  # deploy imports ship
-    sid, app, _, _ = deploy.target("beta")
-    live = next(r for r in deploy.deployments(sid) if r["status"] == "live")["commit"]["id"]
-    behind = live != sha and read("git", "diff", "--name-only", live, sha, "--", "Service", "render.yaml")
-    require(not behind, f"{app} still runs {live[:12]}, older than this build's service code. "
-                        "Render deploys it automatically once CI passes on main. Retry after it is live.")
-    print(app, "serves this build's service code from", live[:12], flush=True)
+def is_ancestor(older, newer):
+    return subprocess.run(["git", "merge-base", "--is-ancestor", older, newer],
+                          cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def sync_server(sha, host=CHANNELS["beta"][3]):
+    """Confirm the live server already runs this build's service code before
+    signing or installing an app build. Reads public /health over HTTPS so it
+    works on any Mac without Render credentials and never triggers a deploy."""
+    client = http.client.HTTPSConnection(host, timeout=15)
+    try:
+        client.request("GET", "/health")
+        response = client.getresponse()
+        require(response.status == 200,
+                f"FAIL  {host}/health returned {response.status}. Check that the server is live before installing.")
+        payload = response.read(4097)
+        require(len(payload) <= 4096, f"FAIL  Oversized health response from {host}/health")
+        data = json.loads(payload)
+        require(isinstance(data, dict) and data.get("ok") is True,
+                f"FAIL  Invalid health response from {host}/health")
+        live = data.get("commit")
+    except (OSError, http.client.HTTPException, ValueError) as error:
+        raise SystemExit(f"FAIL  Cannot reach {host}/health to verify the live server. Retry when connected.") from error
+    finally:
+        client.close()
+    require(isinstance(live, str) and re.fullmatch(r"[a-f0-9]{40}", live),
+            f"FAIL  {host} does not report a deployed commit on /health (older than this build's service code). "
+            "Deploy the latest commit on Render and turn on Auto-Deploy before installing.")
+    behind_count = None
+    if live != sha:
+        try:
+            known = revision(live) == live
+        except subprocess.CalledProcessError:
+            known = False
+        require(known, f"FAIL  {host} runs unknown commit {live[:12]}. Fetch origin/main or deploy this commit on Render.")
+        if not is_ancestor(sha, live):
+            require(is_ancestor(live, sha),
+                    f"FAIL  {host} runs {live[:12]}, which is not in this build's history ({sha[:12]}). "
+                    "Check the deployed branch on Render.")
+            behind = read("git", "diff", "--name-only", live, sha, "--", "Service", "render.yaml")
+            if behind:
+                try:
+                    raw_count = read("git", "rev-list", "--count", f"{live}..{sha}")
+                    if raw_count.isdigit():
+                        behind_count = int(raw_count)
+                except subprocess.CalledProcessError:
+                    behind_count = None
+                lag = (f" ({behind_count} commit{'s' if behind_count != 1 else ''} behind {sha[:12]})"
+                       if behind_count is not None else "")
+                raise SystemExit(
+                    f"FAIL  {host} still runs {live[:12]}{lag}, older than this build's service code. "
+                    "Render deploys it automatically once CI passes on main — deploy first and retry after it is live."
+                )
+    print(host, "serves this build's service code from", live[:12], flush=True)
+    return live
+
+
+def check_server(sha, host=CHANNELS["beta"][3], build=None, require_maya=False):
+    """Plain pass/fail live-server check used by phone installs and preflight."""
+    require(re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,63}", host), "FAIL  Specify a valid server hostname")
+    build_num = "1" if build is None else str(build)
+    require(re.fullmatch(r"[1-9][0-9]{0,3}", build_num), "FAIL  Build number must be 1 to 9999")
+    live = sync_server(sha, host=host)
+    cap_path = f"/v1/capabilities?build={build_num}"
+    cap_data = None
+    for path, label in ((cap_path, "capabilities"), ("/ready", "database readiness")):
+        client = http.client.HTTPSConnection(host, timeout=15)
+        try:
+            client.request("GET", path)
+            response = client.getresponse()
+            require(response.status == 200,
+                    f"FAIL  {host}{path} returned {response.status}. Check the deployed revision at {host}.")
+            payload = response.read(4097)
+            require(len(payload) <= 4096, f"FAIL  Oversized response from {host}{path}")
+            data = json.loads(payload)
+            require(isinstance(data, dict), f"FAIL  Invalid JSON from {host}{path}")
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            raise SystemExit(f"FAIL  Cannot verify {label} at {host}{path}.") from error
+        finally:
+            client.close()
+        if path == cap_path:
+            cap_data = data
+            require(type(data.get("voiceStudy")) is int and data["voiceStudy"] == 1,
+                    f"FAIL  {host} does not support Bubbleprint voiceStudy v1. Deploy the latest commit on Render first.")
+        else:
+            require(data.get("ok") is True,
+                    f"FAIL  {host} failed database readiness check (/ready). Check Render service health.")
+    maya = cap_data.get("sponsoredPractice") is True
+    match_note = "matches target" if live == sha else f"compatible with {sha[:12]}"
+    print(f"PASS  Commit: {live[:12]} ({match_note})", flush=True)
+    print("PASS  Ready: database connected", flush=True)
+    print("PASS  Bubbleprint: voiceStudy v1 enabled", flush=True)
+    maya_scope = f"build {build_num}" if build is not None else "pre-sign-in"
+    if maya:
+        print(f"PASS  Live Maya ({maya_scope}): enabled before sign-in", flush=True)
+    elif require_maya:
+        raise SystemExit(
+            f"FAIL  Live Maya ({maya_scope}): off on {host}. "
+            "Set NB_BETA_PRACTICE, MAX_DAILY_PRACTICE and PRACTICE_BUILDS in Render."
+        )
+    else:
+        print(f"INFO  Live Maya ({maya_scope}): off before sign-in (works after sign-in)", flush=True)
+    print(host, "verified ready with Bubbleprint v1 for", sha[:12], flush=True)
 
 
 def probe_maya(number):
@@ -298,6 +390,7 @@ def deliver(action, channel, number):
         return
     green(sha)
     if public:
+        sync_server(sha)
         probe_beta(number)
     if action == "check":
         return
@@ -347,6 +440,12 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("probe-beta").add_argument(
         "number", nargs="?", help="Also verify live Maya and Bubbleprint for this beta build before signing.")
+    cs = sub.add_parser("check-server", help="Verify the live server matches this commit's service code.")
+    cs.add_argument("ref", nargs="?", default="HEAD")
+    cs.add_argument("--host", default=CHANNELS["beta"][3])
+    cs.add_argument("--build", help="Check whether this build number is allowed live Maya before sign-in.")
+    cs.add_argument("--require-maya", action="store_true",
+                    help="Fail if live Maya before sign-in is off for the given build.")
     sub.add_parser("plan")
     sub.add_parser("version").add_argument("new")
     for action in ("build", "verify", "check", "upload", "tag", "draft", "submit", "finish"):
@@ -361,6 +460,8 @@ def main():
     args = parser.parse_args()
     if args.action == "probe-beta":
         probe_beta(args.number)
+    elif args.action == "check-server":
+        check_server(revision(args.ref), host=args.host, build=args.build, require_maya=args.require_maya)
     elif args.action == "plan":
         print("Version", versions()[2], "at", revision())
         if not os.environ.get("GITHUB_ACTIONS"):

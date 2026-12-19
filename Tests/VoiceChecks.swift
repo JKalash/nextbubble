@@ -885,6 +885,53 @@ struct VoiceChecks {
               "Paused traits cannot steer a new practice session")
     }
 
+    static func checkLocalBubbleprint() throws {
+        // Reject unsafe, duplicate, or incomplete inputs.
+        for bad in [["one", "two"], ["same", "same", "other"],
+                    ["i cancelled it", "code: 1234", "all good thanks"],
+                    ["ok", "password:", "fictional"]] {
+            check(VoicePortrait.localSketch(lines: bad, language: .en) == nil,
+                  "Local Bubbleprint refuses incomplete, duplicate or private replies")
+        }
+
+        // Grounded local Bubbleprint across all 6 languages and style combinations.
+        let cases: [(ChatLanguage, [String], [String])] = [
+            (.en, ["i cancelled it actually", "yes please", "all good thanks"], ["lowercase_starts", "omit_periods", "short_replies"]),
+            (.en, ["Sounds great.", "I can make Friday work.", "Looking forward to it."], ["sentence_case", "final_periods", "short_replies"]),
+            (.en, ["omg pls wait!!", "can u check??", "yesss pls 😂"], ["casual_shorthand", "expressive_punctuation", "lowercase_starts"]),
+            (.es, ["que guay jaja", "si claro dime", "vale nos vemos"], ["lowercase_starts", "omit_periods", "short_replies"]),
+            (.fr, ["trop bien merci", "oui carrement", "a plus tard"], ["lowercase_starts", "omit_periods", "short_replies"]),
+            (.it, ["che bello grazie", "si certo dimmi", "a dopo ciao"], ["lowercase_starts", "omit_periods", "short_replies"]),
+            (.pt, ["que legal valeu", "sim claro pode ser", "ate logo"], ["lowercase_starts", "omit_periods", "short_replies"]),
+            (.de, ["klingt super danke", "ja klar gern", "bis dann"], ["lowercase_starts", "omit_periods", "short_replies"]),
+            (.en, ["Wait what happened over there on the rooftop yesterday afternoon.",
+                   "honestly that sounds pretty wild and unexpected to me",
+                   "Maybe we should double check everything before deciding!"], ["sentence_case"])
+        ]
+        for (language, lines, expectedTopics) in cases {
+            guard let report = VoicePortrait.localSketch(lines: lines, language: language) else {
+                check(false, "Local Bubbleprint builds for \(language.rawValue)")
+                continue
+            }
+            check(report.moves.map(\.topic) == expectedTopics,
+                  "Local Bubbleprint topics match observed style in \(language.rawValue)")
+            check(report.moves.allSatisfy { move in
+                guard let quote = move.evidence, quote.hasVisibleText else { return false }
+                return lines.contains(where: { $0.contains(quote) })
+            }, "Every local Bubbleprint move cites a verbatim reply excerpt in \(language.rawValue)")
+            check(EditMemory.safe(report.styled) && report.signature?.hasVisibleText == true,
+                  "Local Bubbleprint demo is editable and has a signature in \(language.rawValue)")
+            var portrait = VoicePortrait()
+            for line in lines { portrait.collect(line, practice: true) }
+            portrait.merge(report, lines: lines)
+            check(portrait.moves.count == expectedTopics.count && portrait.pending.isEmpty,
+                  "Local Bubbleprint merges cleanly into VoicePortrait in \(language.rawValue)")
+            let restored = try VoicePortrait.importData(portrait.exportData())
+            check(restored.moves.count == expectedTopics.count,
+                  "Local Bubbleprint survives export/import round trip in \(language.rawValue)")
+        }
+    }
+
     static func checkBubbleprintDocument() throws {
         let start = Date(timeIntervalSince1970:1_750_000_000)
         var profile = VoicePortrait()
@@ -1068,6 +1115,7 @@ struct VoiceChecks {
     static func checkTypingStyle() throws {
         try checkPortrait()
         try checkPracticeStudy()
+        try checkLocalBubbleprint()
         try checkBubbleprintDocument()
         var style = TypingStyle()
         check(!style.enabled && style.activeCues.isEmpty, "Typed style is opt-in")
@@ -1193,6 +1241,13 @@ struct VoiceChecks {
             return try Rehearsal.decode(data,action:.partner,language:.es,base:.en)
         }
         check(try read(answer) == [.init(text:"a las 9?",meaning:"at 9?")], "Preserve the meaning and strip generated opening marks")
+        check(try read(["text1":"¡espera!\n¿en serio?\nno me lo creo", "meaning1":"wait, really, i can't believe it"]) ==
+              [.init(text:"espera!\nen serio?\nno me lo creo", meaning:"wait, really, i can't believe it")],
+              "Partner replies allow up to three newline-separated bubbles")
+        check((try? read(["text1":"one\ntwo\nthree\nfour", "meaning1":"four lines"])) == nil,
+              "Partner replies reject more than three bubbles")
+        check((try? practiceText(.translate, .fr, "wait\nreally", "attends\nvraiment")) == nil,
+              "Non-partner practice replies still reject newlines")
         check((try? read(answer,finish:"length")) == nil && (try? read(["text1":"a las 9?", "meaning1":""])) == nil,
               "Reject incomplete practice replies and missing translations")
     }

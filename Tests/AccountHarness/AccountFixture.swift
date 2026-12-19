@@ -337,6 +337,10 @@ final class AccountFixture: URLProtocol {
                 precondition(Set(input.keys) == ["kind","practice","primary","language","voiceStudy"])
                 precondition(input["kind"] as? String == "reply" && input["language"] as? String == "en" && input["primary"] as? String == "en")
                 precondition(input["voiceStudy"] as? [String] == ["i cancelled it actually", "yes please", "all good thanks"])
+                if ProcessInfo.processInfo.environment["FIXTURE_BUBBLEPRINT_ERROR"] == "1" {
+                    send(["error":"invalid_input"], status: 400)
+                    return
+                }
                 let report: [String:Any] = [
                     "signature":"Your short replies end on a warm note.",
                     "moves":[["topic":"warm_close","pattern":"You soften a quick yes with please.",

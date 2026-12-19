@@ -220,6 +220,28 @@ extension OpeningTests {
         XCTAssertTrue(card.waitForExistence(timeout: 6))
     }
 
+    func testBubbleprintBuildsLocallyWhenServerRejectsStudy() {
+        app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
+        app.launchEnvironment["FIXTURE_BUBBLEPRINT_ERROR"] = "1"
+        start()
+        tap("maya.start")
+        for (reply, expected) in [("i cancelled it actually", "Maya, oh no, should i tell sam?"),
+                                  ("yes please", "Maya, will do. anything else?"),
+                                  ("all good thanks", "Maya, sorted, i told him")] {
+            type(reply, into: "maya.message")
+            tap("maya.send")
+            see(expected)
+        }
+        see("Meet your Bubbleprint.")
+        XCTAssertFalse(app.staticTexts["Your Bubbleprint couldn’t load."].exists)
+        XCTAssertFalse(app.buttons["maya.retryStudy"].exists)
+        see("Quick, lowercase replies that keep things effortless.")
+        see("sounds good, let me check")
+        tap("bubbleprint.yes")
+        tap("maya.learn")
+        see("Add the keyboard.")
+    }
+
     func testOfflinePracticeShowsNoOnlinePrompt() {
         start()
         tap("maya.start")

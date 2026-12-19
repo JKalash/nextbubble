@@ -146,8 +146,16 @@ enum Rehearsal {
             guard var text = raw["text\(i)"]?.trimmingCharacters(in: .whitespacesAndNewlines),
                   let meaning = raw["meaning\(i)"]?.trimmingCharacters(in: .whitespacesAndNewlines),
                   text.unicodeScalars.count <= 400, meaning.unicodeScalars.count <= 600,
-                  !text.contains(where: \.isNewline),
                   language == base || action == .polish || meaning.hasVisibleText else { throw failure }
+            if action == .partner {
+                let burst = text.components(separatedBy: .newlines)
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                guard (1...3).contains(burst.count), burst.allSatisfy(\.hasVisibleText) else { throw failure }
+                text = burst.joined(separator: "\n")
+            } else if text.contains(where: \.isNewline) {
+                throw failure
+            }
             if (action == .translate || action == .polish) &&
                 reversesAbility(draft, text, translatingToFrench: action == .translate && language == .fr) {
                 throw TranslateIssue("This may have changed who was speaking. Keep your draft.")

@@ -1081,36 +1081,54 @@ struct PortraitRefresh: View {
         }
         running = true
         defer { running = false }
-        let client = AIClient(settings: settings)
-        let proof = try await client.renewedAccess()
-        let request = try owner.withCurrent {
-            let current = try TypingStyle.load()
-            guard current.permission == grant, current.portrait == original,
-                  snapshot.batch() == lines else { throw CancellationError() }
-            return try client.approvedRequest(input, proof: proof)
-        }
-        try Task.checkCancellation()
-        cooldown = (grant, original.revision, Date().addingTimeInterval(600))
-        let (data, response) = try await client.session.data(for: request)
-        try LiveService.check(response, data, request: request)
-        try Task.checkCancellation()
-        try client.verifySession()
-        struct Result: Decodable {
-            struct Choice: Decodable {
-                struct Message: Decodable { let content: String }
-                let message: Message
+        let report: VoicePortrait.Report
+        let usedLines: [String]
+        do {
+            let client = AIClient(settings: settings)
+            let proof = try await client.renewedAccess()
+            let request = try owner.withCurrent {
+                let current = try TypingStyle.load()
+                guard current.permission == grant, current.portrait == original,
+                      snapshot.batch() == lines else { throw CancellationError() }
+                return try client.approvedRequest(input, proof: proof)
             }
-            let choices: [Choice]
+            try Task.checkCancellation()
+            cooldown = (grant, original.revision, Date().addingTimeInterval(600))
+            let (data, response) = try await client.session.data(for: request)
+            try LiveService.check(response, data, request: request)
+            try Task.checkCancellation()
+            try client.verifySession()
+            struct Result: Decodable {
+                struct Choice: Decodable {
+                    struct Message: Decodable { let content: String }
+                    let message: Message
+                }
+                let choices: [Choice]
+            }
+            guard let raw = try JSONDecoder().decode(Result.self, from: data).choices.first?.message.content else {
+                throw TranslateIssue("Couldn’t read the reply. Try again.")
+            }
+            report = try JSONDecoder().decode(VoicePortrait.Report.self, from: Data(raw.utf8))
+            usedLines = lines
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // If this profile has no Bubbleprint yet and the server is unreachable
+            // or outdated, build a grounded first impression on the phone instead
+            // of leaving the user with an error.
+            let sample = Array(lines.prefix(3))
+            guard original.moves.isEmpty, !rebuilding,
+                  let local = VoicePortrait.localSketch(lines: sample, language: settings.primary) else {
+                throw error
+            }
+            report = local
+            usedLines = sample
         }
-        guard let raw = try JSONDecoder().decode(Result.self, from: data).choices.first?.message.content else {
-            throw TranslateIssue("Couldn’t read the reply. Try again.")
-        }
-        let report = try JSONDecoder().decode(VoicePortrait.Report.self, from: Data(raw.utf8))
         try TypingStyle.update(owner: owner, permission: grant) { latest in
             guard latest.portrait == original else { return }
             // Apply the rebuild only after a successful, grounded review.
             var result = snapshot
-            result.merge(report, lines: lines)
+            result.merge(report, lines: usedLines)
             if !rebuilding || result.moves.contains(where: { !$0.protected }) { latest.portrait = result }
         }
         cooldown = nil
