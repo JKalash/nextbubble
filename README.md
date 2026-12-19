@@ -15,7 +15,7 @@
 
 | Channel | Latest record | Source |
 | --- | --- | --- |
-| TestFlight beta | [1.0 (297)](https://github.com/JKalash/nextbubble/releases/tag/ios/v1.0-beta.297) | [`e3d59f1`](https://github.com/JKalash/nextbubble/tree/e3d59f1022059393d7ec40a32c278c45dcd14e41) |
+| TestFlight beta | [1.0 (319)](https://github.com/JKalash/nextbubble/tree/ios/v1.0-beta.319) | [`6d09294`](https://github.com/JKalash/nextbubble/tree/6d092946ca4a6c4d4e8759343b9cfd2fb9ebf4c9) |
 | Internal purchase QA | [1.0 (300)](https://github.com/JKalash/nextbubble/tree/ios/v1.0-qa.300) | [`c90998f`](https://github.com/JKalash/nextbubble/tree/c90998f2e2b1bc2eb32dc21c9c82ce6020344ec0) |
 | Production release | No stable release yet | — |
 | Beta API | [Last verified deployment](https://github.com/JKalash/nextbubble/deployments/nextbubble-api) | [`ab87994`](https://github.com/JKalash/nextbubble/tree/ab87994feedbfc11c2b46ac0a0971bc294e0b5a6) |
