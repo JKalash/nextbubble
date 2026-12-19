@@ -58,7 +58,7 @@ struct CompanionStyle: View {
     @State private var activeSheet: ActiveSheet?
     private var portrait: VoicePortrait { typing.portrait ?? VoicePortrait() }
     private var learning: Bool { typing.enabled && typing.portrait?.enabled == true }
-    private var canShare: Bool { !portrait.moves.isEmpty || !labels.isEmpty }
+    private var canShare: Bool { !portrait.moves.isEmpty }
     #endif
 
     private struct Undo {
@@ -125,7 +125,7 @@ struct CompanionStyle: View {
         }
         let genericTopics: Set<String> = ["lowercase_starts", "sentence_case", "short_replies", "omit_periods", "final_periods", "conversational_rhythm"]
         let fresh = Set(portrait.newTopics ?? [])
-        return baseMoves.sorted { a, b in
+        let sorted = baseMoves.sorted { a, b in
             let aNew = fresh.contains(a.topic)
             let bNew = fresh.contains(b.topic)
             if aNew != bNew { return aNew }
@@ -134,6 +134,14 @@ struct CompanionStyle: View {
             if aScore != bScore { return aScore > bScore }
             return false
         }
+        let quoted = sorted.filter { $0.evidence?.hasVisibleText == true }
+        return quoted.isEmpty ? sorted : quoted
+    }
+
+    private var visibleVocabulary: [VoicePortrait.Word] {
+        guard let lex = portrait.lexicon else { return [] }
+        let all = lex.phrases + lex.substitutions + lex.emoji
+        return all.filter { $0.applies(to: activeLanguage) && $0.value.hasVisibleText }
     }
 
     private var heroSentence: String {
@@ -180,15 +188,12 @@ struct CompanionStyle: View {
             #if NEXTBUBBLE_HOSTED
             if canShare {
                 Button { activeSheet = .sharePrint } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text("Share").font(Quiet.sans(14, .semibold))
-                    }
-                    .foregroundStyle(Quiet.teal)
-                    .padding(.horizontal, 14).frame(minHeight: 40)
-                    .background(Quiet.card, in: Capsule())
-                    .shadow(color: Quiet.divider, radius: 0, y: 1)
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Quiet.teal)
+                        .frame(width: 44, height: 44)
+                        .background(Quiet.card, in: Circle())
+                        .shadow(color: Quiet.divider, radius: 0, y: 1)
                 }
                 .accessibilityLabel("Share my Bubbleprint")
                 .accessibilityIdentifier("bubbleprint.share")
@@ -203,8 +208,7 @@ struct CompanionStyle: View {
     #if NEXTBUBBLE_HOSTED
     @ViewBuilder private var heroCard: some View {
         let hasMoves = !portrait.moves.isEmpty
-        if hasMoves || !labels.isEmpty {
-            let summaryLine = hasMoves ? heroSentence : labels.prefix(4).map(\.title).joined(separator: " · ")
+        if hasMoves {
             VStack(spacing: 16) {
                 BubbleprintMark(seed: portrait.seed, details: portrait.markDetails)
                     .frame(width: 176, height: 176)
@@ -230,14 +234,30 @@ struct CompanionStyle: View {
                     .padding(4)
                     .background(Quiet.deep.opacity(0.08), in: Capsule())
                 }
-                if summaryLine.hasVisibleText {
-                    Text(verbatim: summaryLine)
+                if heroSentence.hasVisibleText {
+                    Text(verbatim: heroSentence)
                         .font(Tour.meaning(22))
                         .foregroundStyle(Quiet.deep)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 6)
                 }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 24)
+            .frame(maxWidth: .infinity)
+            .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 28))
+        } else {
+            VStack(spacing: 14) {
+                BubbleprintMark(seed: portrait.seed, details: 0)
+                    .frame(width: 120, height: 120)
+                    .accessibilityHidden(true)
+                Text(portrait.pending.count >= 3
+                     ? "Reading your writing with AI…"
+                     : "Chat with someone or send a few texts to build your Bubbleprint.")
+                    .font(Quiet.text)
+                    .foregroundStyle(Quiet.deep)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 20).padding(.vertical, 24)
             .frame(maxWidth: .infinity)
@@ -259,7 +279,9 @@ struct CompanionStyle: View {
                     HStack(alignment: .top, spacing: 8) {
                         VStack(alignment: .leading, spacing: 6) {
                             if fresh.contains(item.topic) {
-                                Text("New")
+                                let chipText = item.sourcePersona.flatMap { $0.hasVisibleText ? String(localized: "New · from your chat with \($0)") : nil }
+                                    ?? String(localized: "New")
+                                Text(verbatim: chipText)
                                     .font(Quiet.sans(12, .semibold)).foregroundStyle(Quiet.deep)
                                     .padding(.horizontal, 9).padding(.vertical, 3)
                                     .background(Quiet.mint, in: Capsule())
@@ -286,6 +308,34 @@ struct CompanionStyle: View {
                         }
                         .accessibilityLabel("Remove")
                         .accessibilityValue(Text(verbatim: item.pattern))
+                    }
+                    .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+                    .shadow(color: Quiet.divider, radius: 0, y: 1)
+                }
+
+                ForEach(Array(visibleVocabulary.enumerated()), id: \.offset) { _, word in
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Words that are yours: \(word.label)")
+                                .font(Quiet.sans(16, .semibold))
+                                .foregroundStyle(Quiet.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let use = word.use, use.hasVisibleText {
+                                Text(verbatim: "“\(use)”")
+                                    .font(Tour.meaning(17))
+                                    .foregroundStyle(Quiet.clay)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 16).padding(.vertical, 14)
+
+                        Button { removeVocabulary(word) } label: {
+                            Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Quiet.muted).frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Remove")
+                        .accessibilityValue(Text(verbatim: word.label))
                     }
                     .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
                     .shadow(color: Quiet.divider, radius: 0, y: 1)
@@ -333,7 +383,7 @@ struct CompanionStyle: View {
                         }.accessibilityIdentifier("bubbleprint.try")
                     }
 
-                    if !visibleMoves.isEmpty {
+                    if !visibleMoves.isEmpty || !visibleVocabulary.isEmpty {
                         conclusionList
                     }
 
@@ -342,7 +392,6 @@ struct CompanionStyle: View {
                     NavigationLink(value: CompanionRoute.teach) {
                         Text("Start with a chat").companionCapsule(height: 56)
                     }.accessibilityIdentifier("bubbleprint.teach")
-                    #endif
 
                     if !labels.isEmpty {
                         VStack(spacing: 8) {
@@ -364,6 +413,7 @@ struct CompanionStyle: View {
                             }
                         }
                     }
+                    #endif
 
                     let isLearningOn = typing.enabled || memory.enabled
                     Toggle(isOn: Binding(get: { isLearningOn }, set: setLearning)) {
@@ -453,6 +503,25 @@ struct CompanionStyle: View {
             try TypingStyle.update(owner: owner) { current in
                 guard var currentPortrait = current.portrait else { return }
                 currentPortrait.change(item.topic, to: nil)
+                current.portrait = currentPortrait
+            }
+            undo = backup
+            message = nil
+        } catch { message = error.localizedDescription }
+        reload()
+    }
+
+    private func removeVocabulary(_ word: VoicePortrait.Word) {
+        guard let owner else { return }
+        undo = nil
+        do {
+            let oldTyping = try owner.withCurrent { try TypingStyle.load() }
+            let oldEdits = try owner.withCurrent { try EditMemory.load() }
+            let backup = Undo(title: String(localized: "Removed. It won’t be used again."),
+                              typing: oldTyping, edits: oldEdits, examples: nil)
+            try TypingStyle.update(owner: owner) { current in
+                guard var currentPortrait = current.portrait else { return }
+                currentPortrait.removeWord(word, negative: false)
                 current.portrait = currentPortrait
             }
             undo = backup
@@ -743,6 +812,7 @@ private struct PrintTry: View {
                 .padding(.horizontal, 16).frame(minHeight: 44)
                 .background(Quiet.card, in: Capsule())
                 .overlay(Capsule().strokeBorder(Quiet.divider, lineWidth: 1))
+                .background(SetupKeyboardAccess())
                 .accessibilityIdentifier("bubbleprint.input")
             Button { send(draft) } label: {
                 Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
@@ -1018,11 +1088,7 @@ private struct PrintShare: View {
             errorText = String(localized: "Share this card directly instead.")
         } catch {
             linkUnavailable = true
-            if let cardImage {
-                presentSystemShare(items: [cardImage])
-            } else {
-                errorText = error.localizedDescription
-            }
+            errorText = String(localized: "Encrypted links aren’t enabled on the server yet. You can share the card image below for now.")
         }
     }
 
@@ -1403,64 +1469,44 @@ struct PortraitRefresh: View {
         guard owner.consent else { return }
         let style = try owner.withCurrent { try TypingStyle.load() }
         guard let grant = style.permission, let original = style.portrait, original.enabled else { return }
-        let snapshot = original.practiceSnapshot(rebuilding: rebuilding)
+        let snapshot = original.liveStudySnapshot(rebuilding: rebuilding)
         guard !snapshot.pending.isEmpty else { return }
         let settings = try owner.withCurrent { try Vault.load() }
-        guard let (lines, input) = snapshot.practiceStudy(language: settings.primary.rawValue) else { return }
+        guard let (lines, input) = snapshot.liveStudy(language: settings.primary.rawValue) else { return }
         if !retry, !rebuilding, let cooldown, cooldown.grant == grant,
            cooldown.revision == original.revision, cooldown.until > Date() {
             throw TranslateIssue("Couldn’t update your Bubbleprint.")
         }
         running = true
         defer { running = false }
-        let report: VoicePortrait.Report
-        let usedLines: [String]
-        do {
-            let client = AIClient(settings: settings)
-            let proof = try await client.renewedAccess()
-            let request = try owner.withCurrent {
-                let current = try TypingStyle.load()
-                guard current.permission == grant, current.portrait == original,
-                      snapshot.batch() == lines else { throw CancellationError() }
-                return try client.approvedRequest(input, proof: proof)
-            }
-            try Task.checkCancellation()
-            cooldown = (grant, original.revision, Date().addingTimeInterval(600))
-            let (data, response) = try await client.session.data(for: request)
-            try LiveService.check(response, data, request: request)
-            try Task.checkCancellation()
-            try client.verifySession()
-            struct Result: Decodable {
-                struct Choice: Decodable {
-                    struct Message: Decodable { let content: String }
-                    let message: Message
-                }
-                let choices: [Choice]
-            }
-            guard let raw = try JSONDecoder().decode(Result.self, from: data).choices.first?.message.content else {
-                throw TranslateIssue("Couldn’t read the reply. Try again.")
-            }
-            report = try JSONDecoder().decode(VoicePortrait.Report.self, from: Data(raw.utf8))
-            usedLines = lines
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            // If this profile has no Bubbleprint yet and the server is unreachable
-            // or outdated, build a grounded first impression on the phone instead
-            // of leaving the user with an error.
-            let sample = Array(lines.prefix(3))
-            guard original.moves.isEmpty, !rebuilding,
-                  let local = VoicePortrait.localSketch(lines: sample, language: settings.primary) else {
-                throw error
-            }
-            report = local
-            usedLines = sample
+        let client = AIClient(settings: settings)
+        let proof = try await client.renewedAccess()
+        let request = try owner.withCurrent {
+            let current = try TypingStyle.load()
+            guard current.permission == grant, current.portrait == original else { throw CancellationError() }
+            return try client.approvedRequest(input, proof: proof)
         }
+        try Task.checkCancellation()
+        cooldown = (grant, original.revision, Date().addingTimeInterval(600))
+        let (data, response) = try await client.session.data(for: request)
+        try LiveService.check(response, data, request: request)
+        try Task.checkCancellation()
+        try client.verifySession()
+        struct Result: Decodable {
+            struct Choice: Decodable {
+                struct Message: Decodable { let content: String }
+                let message: Message
+            }
+            let choices: [Choice]
+        }
+        guard let raw = try JSONDecoder().decode(Result.self, from: data).choices.first?.message.content else {
+            throw TranslateIssue("Couldn’t read the reply. Try again.")
+        }
+        let report = try JSONDecoder().decode(VoicePortrait.Report.self, from: Data(raw.utf8))
         try TypingStyle.update(owner: owner, permission: grant) { latest in
             guard latest.portrait == original else { return }
-            // Apply the rebuild only after a successful, grounded review.
             var result = snapshot
-            result.merge(report, lines: usedLines)
+            result.merge(report, lines: lines)
             if !rebuilding || result.moves.contains(where: { !$0.protected }) { latest.portrait = result }
         }
         cooldown = nil

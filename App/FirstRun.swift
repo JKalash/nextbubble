@@ -113,6 +113,7 @@ struct FirstRun: View {
     }
 
     let entry: Step
+    var canClose = false
     let finish: () -> Void
     @AppStorage(FirstRun.key("chapter")) private var saved = 0
     @Environment(PracticeCarry.self) private var carry
@@ -159,13 +160,47 @@ struct FirstRun: View {
     var body: some View {
         VStack(spacing: 0) {
             if step != .hello && step != .ready {
-                HStack(spacing: 6) {
-                    ForEach(1...5, id: \.self) { n in
-                        Capsule().fill(n <= step.rawValue ? Quiet.ink : Quiet.line)
-                            .frame(width: n == step.rawValue ? 22 : 6, height: 6)
+                ZStack {
+                    HStack(spacing: 6) {
+                        ForEach(1...5, id: \.self) { n in
+                            Capsule().fill(n <= step.rawValue ? Quiet.ink : Quiet.line)
+                                .frame(width: n == step.rawValue ? 22 : 6, height: 6)
+                        }
+                    }.accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Step \(step.rawValue) of 5")
+                    if canClose {
+                        HStack {
+                            Button(action: done) {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Quiet.muted)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Close setup")
+                            .accessibilityIdentifier("setup.close")
+                            Spacer()
+                        }
                     }
-                }.frame(height: 22).accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Step \(step.rawValue) of 5")
+                }
+                .padding(.horizontal, 12)
+                .frame(height: canClose ? 44 : 22)
+            } else if canClose && step == .hello {
+                HStack {
+                    Button(action: done) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Quiet.muted)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close setup")
+                    .accessibilityIdentifier("setup.close")
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
             }
             Group {
                 switch step {

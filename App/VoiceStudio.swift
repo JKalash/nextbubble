@@ -17,7 +17,7 @@ struct PracticeBubbleprint: Codable {
     }
 
     @discardableResult
-    func save(for owner: Vault.CaptureContext, cloud: Bool = false, additiveOnly: Bool = false, language: ChatLanguage? = nil) throws -> SaveOutcome {
+    func save(for owner: Vault.CaptureContext, cloud: Bool = false, additiveOnly: Bool = false, language: ChatLanguage? = nil, personaName: String? = nil) throws -> SaveOutcome {
         if let correction {
             try EditMemory.update(owner: owner) { $0.learn(correction) }
         }
@@ -42,6 +42,11 @@ struct PracticeBubbleprint: Codable {
             if let lang = language?.rawValue {
                 for i in taggedReport.moves.indices where taggedReport.moves[i].language == nil {
                     taggedReport.moves[i].language = lang
+                }
+            }
+            if let personaName, personaName.hasVisibleText {
+                for i in taggedReport.moves.indices {
+                    taggedReport.moves[i].sourcePersona = personaName
                 }
             }
             portrait.merge(taggedReport, lines: lines, preservingSignature: preserveSignature, additiveOnly: additiveOnly)

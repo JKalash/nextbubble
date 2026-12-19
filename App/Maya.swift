@@ -439,7 +439,7 @@ struct MayaChat: View {
                 let samples = safeAnswers.compactMap(DraftStyle.practice)
                 try? ActivityLearning.set(true, for: owner, samples: samples)
                 let cloud = owner.hasLogin && owner.consent
-                if let built, let outcome = try? built.save(for: owner, cloud: cloud, additiveOnly: true, language: chatLanguage) {
+                if let built, let outcome = try? built.save(for: owner, cloud: cloud, additiveOnly: true, language: chatLanguage, personaName: activePersona?.name) {
                     addedOutcome = outcome
                     sketching = false
                     return
@@ -555,6 +555,7 @@ struct MayaChat: View {
                 .font(Quiet.sans(16)).padding(.horizontal, 16).frame(minHeight: 44)
                 .background(Quiet.card, in: Capsule())
                 .overlay(Capsule().strokeBorder(divider, lineWidth: 1))
+                .background(SetupKeyboardAccess())
                 .accessibilityIdentifier("maya.message")
             let action = Button(action: send) {
                 if firstShare || localOnly {
@@ -670,6 +671,9 @@ struct MayaChat: View {
                 return
             }
             try await appendMaya(message)
+            if turn < 3 && returning {
+                focus = true
+            }
             if turn == 3 {
                 if !reduce { try await Task.sleep(for: .seconds(1)) }
                 if route == .sponsored || route == .account { sketching = true }

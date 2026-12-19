@@ -757,27 +757,27 @@ struct CompanionPrivacyView: View {
             Section {
                 DisclosureGroup(String(localized: "What NextBubble keeps", table: "Data")) {
                     detail(String(localized: "Sign-in attempts", table: "Data"), String(localized: "To limit repeated attempts, we count requests by network address. The counter uses a code that changes every minute. Cleanup normally removes old counters within 10 minutes.", table: "Data"))
-                    detail(String(localized: "Free practice", table: "Data"), String(localized: "Apple verifies the app. Our service keeps a public key, app build and counter for 30 days after the last accepted request. Coded usage counts last 30 days per installation and two days per network. These records are separate from your account and never go to OpenAI.", table: "Data"))
+                    detail(String(localized: "Free practice", table: "Data"), String(localized: "Apple verifies the app. Our service keeps a public key, app build and counter for 30 days after the last accepted request. Coded usage counts last 30 days per installation and two days per network. These records are separate from your account and never go to AI.", table: "Data"))
                     detail(String(localized: "Daily allowance", table: "Data"), String(localized: "We keep the time, type and status of each request with your account ID until cleanup after 48 hours. These records exclude your messages. Daily totals across all accounts last about a month.", table: "Data"))
                     detail(String(localized: "Your account", table: "Data"), String(localized: "We keep a coded account ID and an encrypted Apple token. Deleting your account removes your usage records. The token and a coded ID can stay until Apple disconnects or cleanup runs after seven days of retries. Backups can last longer.", table: "Data"))
                 }
             }
             #endif
-            Section(String(localized: "What goes to OpenAI", table: "Data")) {
+            Section(String(localized: "What goes to AI", table: "Data")) {
                 #if NEXTBUBBLE_HOSTED
-                detail(String(localized: "Replies", table: "Data"), String(localized: "Our service passes the selected messages and relevant writing examples to OpenAI. Asking for guidance sends that context again.", table: "Data"))
+                detail(String(localized: "Replies", table: "Data"), String(localized: "Our service passes the selected messages and relevant writing examples to AI. Asking for guidance sends that context again.", table: "Data"))
                 #else
-                detail(String(localized: "Replies", table: "Data"), String(localized: "OpenAI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.", table: "Data"))
+                detail(String(localized: "Replies", table: "Data"), String(localized: "AI receives the selected messages and relevant writing examples. Asking for guidance sends that context again.", table: "Data"))
                 detail(String(localized: "Automatic help", table: "Data"), String(localized: "AI help can send new copies, paused drafts, selected text and text from screenshots you share. Turn it off in Account.", table: "Data"))
                 #endif
                 #if NEXTBUBBLE_HOSTED
-                detail(String(localized: "Learn from my activity"), String(localized: "Practice replies and patterns can go to OpenAI. Typing counts and saved edits stay on this iPhone."))
+                detail(String(localized: "Learn from my activity"), String(localized: "Practice replies and typing patterns can go to AI. Saved edits stay on this iPhone."))
                 #else
-                detail(String(localized: "Writing style", table: "Data"), String(localized: "With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to OpenAI.", table: "Data"))
+                detail(String(localized: "Writing style", table: "Data"), String(localized: "With learning on, replies and Rewrite can include style hints like lowercase starts. Saved edits stay on this iPhone. Examples you add manually can go to AI.", table: "Data"))
                 #endif
-                detail(String(localized: "Practice", table: "Data"), String(localized: "If you choose OpenAI for Maya, it receives the practice scene and messages. Offline practice stays on this iPhone.", table: "Data"))
+                detail(String(localized: "Practice", table: "Data"), String(localized: "If you choose AI for practice, it receives the practice scene and messages. Offline practice stays on this iPhone.", table: "Data"))
                 detail(String(localized: "Drafts", table: "Data"), String(localized: "Translate and Rewrite use the words you highlight. Without a selection, they use the part of the current line the keyboard can see before the cursor.", table: "Data"))
-                Link(String(localized: "OpenAI API data controls", table: "Data"), destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
+                Link(String(localized: "AI provider data controls", table: "Data"), destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             }
             Section {
                 Toggle(String(localized: "Share crash reports", table: "Data"), isOn: $shareCrashes)

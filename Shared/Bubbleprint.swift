@@ -19,6 +19,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         var first, last: String?
         var level: String?
         var distinctiveness: Double?
+        var sourcePersona: String?
         var languages, audiences: [String]?
         var id: String { topic }
         var protected: Bool { custom == true || locked == true }
@@ -790,6 +791,37 @@ extension VoicePortrait {
         return ["kind":"guidance","primary":language,"language":language,
                 "voiceStudy":lines,"existing":enabled ? copy.studyContext(lines: lines) : [],
                 "forgotten":Array(forgotten)]
+    }
+
+    /// Live AI study including both practice chats and everyday keyboard messages
+    /// (excluding private credentials and keeping automatic edit pairs local).
+    func liveStudySnapshot(rebuilding: Bool = false) -> Self {
+        var copy = self
+        if rebuilding { copy.rebuild() }
+        copy.pending = copy.pending.filter { $0.before == nil && $0.receipt == nil }
+        return copy
+    }
+
+    func liveStudy(language: String, now: Date = Date()) -> (lines: [String], input: [String:Any])? {
+        let snapshot = liveStudySnapshot()
+        let cooldown: TimeInterval = moves.isEmpty ? 0 : 600
+        guard now.timeIntervalSince(lastRun ?? .distantPast) >= cooldown else { return nil }
+        let samples = snapshot.nextSamples(now: now)
+        let needed = moves.isEmpty ? 3 : 5
+        guard samples.count >= needed else { return nil }
+        let lines = samples.map(\.text)
+        guard Set(lines).count >= 3,
+              ClipboardFilter.privateExampleIndices(lines).isEmpty,
+              !ClipboardFilter.containsPrivateValue(lines.joined(separator: "\n")) else { return nil }
+        let input: [String:Any] = [
+            "kind": "guidance",
+            "primary": language,
+            "language": language,
+            "voiceStudy": lines,
+            "existing": enabled ? studyContext(lines: lines) : [],
+            "forgotten": Array(forgotten)
+        ]
+        return (lines, input)
     }
 
     /// Build a grounded first-impression Bubbleprint on-device when the server

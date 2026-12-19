@@ -126,7 +126,11 @@ struct QuietSummary {
                     if let signature = portrait.signature, signature.hasVisibleText { summary.style = signature }
                     else { summary.style = first.pattern }
                 } else {
+                    #if NEXTBUBBLE_HOSTED
+                    summary.style = ""
+                    #else
                     summary.style = summary.labels.prefix(4).map(\.title).joined(separator: " · ")
+                    #endif
                 }
                 var counts: [String] = []
                 if !edits.pairs.isEmpty {

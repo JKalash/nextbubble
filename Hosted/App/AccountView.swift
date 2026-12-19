@@ -219,6 +219,9 @@ struct AccountView: View {
     @State private var confirmOlderErase = false
     @State private var showPrivacySummary = false
     @State private var showMoveBackup = false
+    @State private var editingName = false
+    @State private var nameDraft = ""
+    @State private var savedDisplayName = ""
     #if NEXTBUBBLE_SALES || NEXTBUBBLE_REVENUECAT
     @State private var manage = false
     #endif
@@ -371,6 +374,7 @@ struct AccountView: View {
         }
         .task {
             unassignedData = (try? Vault.hasUnassignedData()) == true
+            savedDisplayName = (try? Vault.captureContext().withCurrent { try Vault.load().displayName }) ?? ""
             if LiveService.ready { await perform { try await load() } }
         }
         #if NEXTBUBBLE_SALES || NEXTBUBBLE_REVENUECAT
@@ -411,10 +415,40 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func signedIn(_ current: LiveSession) -> some View {
-        let savedName = (try? Vault.captureContext().withCurrent { try Vault.load().displayName }) ?? ""
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: savedName.hasVisibleText ? savedName : accountText("Your account"))
-                .companionTitle()
+        let shownName = savedDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 10) {
+                Text(verbatim: shownName.hasVisibleText ? shownName : accountText("Your account"))
+                    .companionTitle()
+                Spacer(minLength: 4)
+                Button {
+                    nameDraft = shownName
+                    editingName.toggle()
+                } label: {
+                    Text(shownName.hasVisibleText ? "Edit name" : "Add name")
+                        .font(Quiet.sans(13.5, .semibold))
+                        .foregroundStyle(Quiet.deep)
+                        .padding(.horizontal, 12).frame(minHeight: 34)
+                        .background(Quiet.mint, in: Capsule())
+                }
+                .accessibilityIdentifier("account.editName")
+            }
+            if editingName {
+                HStack(spacing: 8) {
+                    TextField("First name", text: $nameDraft)
+                        .font(Quiet.sans(15))
+                        .submitLabel(.done).onSubmit { saveDisplayName(nameDraft) }
+                        .padding(.horizontal, 14).frame(minHeight: 40)
+                        .background(Quiet.card, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Quiet.divider, lineWidth: 1))
+                    Button("Save") { saveDisplayName(nameDraft) }
+                        .font(Quiet.sans(14, .semibold)).foregroundStyle(Quiet.onTeal)
+                        .padding(.horizontal, 16).frame(minHeight: 40)
+                        .background(Quiet.teal, in: Capsule())
+                        .disabled(!nameDraft.hasVisibleText)
+                        .opacity(nameDraft.hasVisibleText ? 1 : 0.45)
+                }
+            }
             Text(accountText("Signed in with Apple")).font(Quiet.text).foregroundStyle(Quiet.muted)
         }.padding(.bottom, 6)
         // During setup, let people see the proposal before any plan or meter.
@@ -986,21 +1020,45 @@ struct AccountView: View {
         awaitingDelivery = false
         #endif
         carry.advance(from: guest, to: current)
-        if let given = item.fullName?.givenName?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !given.isEmpty, let activeOwner = try? Vault.captureContext(), activeOwner.hasLogin {
-            try? activeOwner.withCurrent {
-                var prefs = try Vault.load()
-                if prefs.displayName.isEmpty {
-                    prefs.displayName = String(given.prefix(40))
-                    try Vault.save(prefs)
+        if let activeOwner = try? Vault.captureContext(), activeOwner.hasLogin {
+            if let given = item.fullName?.givenName?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !given.isEmpty {
+                try? activeOwner.withCurrent {
+                    var prefs = try Vault.load()
+                    if prefs.displayName.isEmpty {
+                        prefs.displayName = String(given.prefix(40))
+                        try Vault.save(prefs)
+                    }
+                }
+            }
+            savedDisplayName = (try? activeOwner.withCurrent { try Vault.load().displayName }) ?? ""
+            // Keep AI help and Bubbleprint learning on automatically after signing in
+            // (outside initial setup where SetupChoice handles explicit setup flow).
+            if setupChoice == nil {
+                try? LiveHelpChoice.save(true, for: activeOwner)
+                if let consentedOwner = try? Vault.captureContext(), consentedOwner.hasLogin && consentedOwner.consent {
+                    try? PortraitLearning.enable(consentedOwner)
                 }
             }
         }
         proposedMode = challenge.proposedMode(from: setupChoice.map { ($0.owner,$0.mode.automatic) })
         offerAll = proposedMode == true && setupChoice?.mode == .full
-        checkedPilot = false
-        session = current
-        try await load()
+        checkedPilot = current.account.isFreePilot
+        session = LiveSession.current() ?? current
+        sources = try? automaticSources()
+        message = nil
+    }
+
+    private func saveDisplayName(_ value: String) {
+        let clean = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !clean.isEmpty, let activeOwner = try? Vault.captureContext() else { return }
+        savedDisplayName = clean
+        editingName = false
+        try? activeOwner.withCurrent {
+            var prefs = try Vault.load()
+            prefs.displayName = clean
+            try Vault.save(prefs)
+        }
     }
 
     private func disconnect(_ current: LiveSession, delete: Bool) async throws {

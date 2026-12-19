@@ -293,9 +293,9 @@ struct HomeView: View {
     @ViewBuilder private func destination(_ route: CompanionRoute) -> some View {
         switch route {
         case .demo:
-            FirstRun(entry: .hello) { path = [] }
+            FirstRun(entry: .hello, canClose: true) { path = [] }
         case .setup:
-            FirstRun(entry: .keyboard) { path = [] }
+            FirstRun(entry: .keyboard, canClose: seenDemo) { path = [] }
                 .safeAreaInset(edge: .top) { pendingShortcut }
         case .style: CompanionStyle()
         case .people: CompanionPeople()

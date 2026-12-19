@@ -711,10 +711,24 @@ final class KeyboardState: ObservableObject {
               let sample = DraftStyle(field.source) else { return }
         let baseline = styleEdit
         if let baseline, baseline.match(field.source) == nil { return }
+        let authored = field.source.trimmingCharacters(in: .whitespacesAndNewlines)
+        #if NEXTBUBBLE_HOSTED
+        let collectForAI = baseline == nil && scope.hasLogin && scope.consent
+            && EditMemory.safe(authored) && ClipboardFilter.allows(authored)
+        #endif
         Task.detached(priority: .utility) {
             _ = try? TypingStyle.update(owner: scope, permission: grant) {
                 if let baseline { $0.recordEdit(from: baseline.before, to: sample) }
                 else { $0.record(sample) }
+                #if NEXTBUBBLE_HOSTED
+                if collectForAI {
+                    var portrait = $0.portrait ?? VoicePortrait()
+                    if portrait.enabled {
+                        portrait.collect(authored, practice: false)
+                        $0.portrait = portrait
+                    }
+                }
+                #endif
             }
         }
     }
