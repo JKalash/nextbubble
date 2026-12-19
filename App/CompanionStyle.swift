@@ -65,30 +65,18 @@ struct CompanionStyle: View {
     @State private var signedFile: Data?
     @State private var readOnly = false
     @State private var previewPrint = false
-    @State private var editSignature = false
-    @State private var clearWriting = false
-    @State private var rebuild = false
-    @State private var avoiding = false
-    @State private var avoidDraft = ""
 
     @ViewBuilder private var overview: some View {
         if let print = typing.portrait, !print.moves.isEmpty {
-            VStack(spacing: 12) {
+            VStack(spacing: 14) {
                 BubbleprintMark(seed: print.seed, details: print.markDetails)
-                    .frame(width: 108, height: 108)
+                    .frame(width: 100, height: 100)
                     .scaleEffect(print.newTopics?.isEmpty == false ? 1.06 : 1)
                     .animation(reduce ? nil : .spring(duration: 0.6), value: print.newTopics)
                     .accessibilityHidden(true)
                 if let signature = print.signature, signature.hasVisibleText {
                     Text(verbatim: signature).font(Tour.meaning(22)).foregroundStyle(Quiet.deep)
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                }
-                Button {
-                    edit = print.signature ?? ""
-                    editSignature = true
-                } label: {
-                    Label("Edit signature", systemImage: "pencil").font(Quiet.action).foregroundStyle(Quiet.deep)
-                        .frame(minHeight: 44)
                 }
                 if let plain = print.plain, let styled = print.styled {
                     VStack(alignment: .leading, spacing: 6) {
@@ -105,218 +93,62 @@ struct CompanionStyle: View {
                     Text("Try my Bubbleprint").companionCapsule()
                 }.accessibilityIdentifier("bubbleprint.try")
             }
-            Button { sharePrint = true } label: {
-                Label("Share my Bubbleprint", systemImage: "square.and.arrow.up")
-                    .font(Quiet.action).foregroundStyle(Quiet.deep)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }.accessibilityIdentifier("bubbleprint.share")
-            Button {
-                withAnimation(reduce ? nil : .easeInOut(duration: 0.22)) { showAll.toggle() }
-            } label: {
-                HStack {
-                    if print.newTopics?.isEmpty == false {
-                        Text("New in your Bubbleprint").font(Quiet.headline)
-                    } else { Text("Explore my patterns").font(Quiet.headline) }
-                    Spacer()
-                    Text(print.moves.count, format: .number).font(Quiet.label).foregroundStyle(Quiet.muted)
-                    Image(systemName: showAll ? "chevron.up" : "chevron.down")
-                        .foregroundStyle(Quiet.deep).font(.footnote.weight(.semibold))
-                }.padding(.horizontal, 16).frame(minHeight: 52)
-                    .background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
-            }.accessibilityValue(Text(showAll ? String(localized: "Expanded") : String(localized: "Collapsed")))
         }
     }
 
     private var patternList: some View {
-        LazyVStack(alignment: .leading, spacing: 8) {
-            ForEach(portrait.moves) { item in
-                HStack(alignment: .top, spacing: 4) {
-                    Button {
-                        edit = item.pattern
-                        editing = item
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
+            if !portrait.moves.isEmpty {
+                Text("What it noticed").font(Quiet.headline).padding(.top, 4)
+            }
+            LazyVStack(alignment: .leading, spacing: 8) {
+                ForEach(portrait.moves) { item in
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 4) {
                             let language = item.codes.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }.joined(separator: ", ")
                             let context = [language.isEmpty ? nil : language, item.scope]
                                 .compactMap { $0 }.joined(separator: " · ")
-                            if !context.isEmpty { Text(verbatim: context).font(Quiet.label).foregroundStyle(Quiet.clay) }
-                            HStack {
-                                if portrait.newTopics?.contains(item.topic) == true {
-                                    Text("New").font(Quiet.label).foregroundStyle(Quiet.deep)
-                                }
-                                if item.custom != true {
-                                    Text(item.strength == "habit" ? String(localized: "Habit") :
-                                         (item.strength == "emerging" ? String(localized: "Emerging") : String(localized: "Once")))
-                                        .font(Quiet.caption).foregroundStyle(Quiet.muted)
-                                }
+                            if !context.isEmpty {
+                                Text(verbatim: context).font(Quiet.label).foregroundStyle(Quiet.clay)
                             }
-                            Text(verbatim: item.pattern).font(Quiet.headline).multilineTextAlignment(.leading)
-                            if let quote = item.evidence {
-                                Text(verbatim: "“" + quote + "”").font(Tour.meaning(18)).foregroundStyle(Quiet.deep)
-                            }
-                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .padding(.leading, 16).padding(.vertical, 12).contentShape(Rectangle())
-                    }.accessibilityHint("Edit")
-                    if item.custom != true {
-                        Button {
-                            updatePortrait { $0.setLocked(item.topic, item.locked != true) }
-                        } label: {
-                            Image(systemName: item.locked == true ? "lock.fill" : "lock.open")
-                                .font(.footnote.weight(.medium)).frame(width: 44, height: 44)
-                        }.accessibilityLabel(Text(item.locked == true ? String(localized: "Unlock") : String(localized: "Lock")))
-                            .accessibilityValue(Text(verbatim: item.pattern))
-                    }
-                    Button { change(item.topic, to: nil) } label: {
-                        Image(systemName: "xmark").font(.footnote.weight(.medium)).frame(width: 44, height: 44)
-                    }.accessibilityLabel("Forget").accessibilityValue(Text(verbatim: item.pattern))
-                }.background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
-            }
-            if learning {
-                Button {
-                    edit = ""
-                    editing = .init(topic: UUID().uuidString, pattern: "")
-                } label: {
-                    Label("Add a preference", systemImage: "plus").font(Quiet.action).frame(minHeight: 44)
-                }.foregroundStyle(Quiet.deep)
+                            Text(verbatim: item.pattern).font(Quiet.text).multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 16).padding(.vertical, 14)
+                        Button { change(item.topic, to: nil) } label: {
+                            Image(systemName: "xmark").font(.footnote.weight(.semibold))
+                                .foregroundStyle(Quiet.muted).frame(width: 44, height: 44)
+                        }.accessibilityLabel("Forget").accessibilityValue(Text(verbatim: item.pattern))
+                    }.background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+                }
             }
         }
-    }
-
-    private func vocabularyRows(_ words: [VoicePortrait.Word], negative: Bool) -> some View {
-        ForEach(Array(words.enumerated()), id: \.offset) { _, word in
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: word.label).font(Quiet.text)
-                    if let use = word.use, use.hasVisibleText {
-                        Text(verbatim: use).font(Quiet.caption).foregroundStyle(Quiet.muted)
-                    }
-                    if !word.languageCodes.isEmpty {
-                        let languages = word.languageCodes.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }
-                        Text(verbatim: languages.joined(separator: ", ")).font(Quiet.caption).foregroundStyle(Quiet.clay)
-                    }
-                }
-                Spacer()
-                Button {
-                    updatePortrait { $0.removeWord(word, negative: negative) }
-                } label: {
-                    Image(systemName: "xmark").frame(width: 44, height: 44)
-                }.accessibilityLabel("Forget").accessibilityValue(Text(verbatim: word.label))
-            }
-        }
-    }
-
-    private var vocabulary: some View {
-        let lex = portrait.lexicon ?? VoicePortrait.Lexicon()
-        return DisclosureGroup("Words and phrases") {
-            VStack(alignment: .leading, spacing: 8) {
-                vocabularyRows(lex.substitutions + lex.phrases + lex.emoji, negative: false)
-                if !lex.avoid.isEmpty {
-                    Text("Words to avoid").font(Quiet.headline)
-                    vocabularyRows(lex.avoid, negative: true)
-                }
-                if learning {
-                    Button { avoidDraft = ""; avoiding = true } label: {
-                        Label("Add a word to avoid", systemImage: "plus").frame(minHeight: 44)
-                    }
-                }
-            }
-        }.font(Quiet.action).tint(Quiet.deep)
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
-            .alert("Add a word to avoid", isPresented: $avoiding) {
-                TextField("Word or phrase", text: $avoidDraft)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button("Save") {
-                    let entry = avoidDraft
-                    updatePortrait { $0.avoidWord(entry) }
-                    avoidDraft = ""
-                }.disabled(!VoicePortrait.canAvoid(avoidDraft.trimmingCharacters(in: .whitespacesAndNewlines)))
-                Button("Cancel", role: .cancel) { avoidDraft = "" }
-            }
     }
 
     private var portraitSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             overview
-            if showAll || portrait.moves.isEmpty {
+            NavigationLink(value: CompanionRoute.teach) {
+                HStack(spacing: 10) {
+                    Image(systemName: "bubble.left.and.bubble.right.fill").font(.system(size: 15, weight: .medium))
+                    Text(portrait.moves.isEmpty ? "Teach it how you text" : "Refine with a chat")
+                }
+                .font(Quiet.sans(16, .semibold))
+                .foregroundStyle(portrait.moves.isEmpty ? Quiet.paper : Quiet.ink)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(portrait.moves.isEmpty ? Quiet.ink : Quiet.card, in: Capsule())
+            }.accessibilityIdentifier("bubbleprint.teach")
+            if !portrait.moves.isEmpty {
                 patternList
-                if learning || portrait.lexicon != nil { vocabulary }
             }
             if refreshing { ProgressView() }
             if learning { PortraitRefresh(owner: owner, onFinish: reload) }
-            if let count = portrait.history?.count, count > 0 {
-                DisclosureGroup {
-                    if learning && !portrait.practiceSnapshot(rebuilding: true).batch().isEmpty {
-                        Button("Rebuild from my writing") { rebuild = true }.frame(minHeight: 44)
-                    }
-                    Button("Clear evidence", role: .destructive) { clearWriting = true }
-                        .frame(minHeight: 44).foregroundStyle(Quiet.danger)
-                } label: {
-                    HStack { Text("Evidence on this iPhone"); Text(count, format: .number) }.font(Quiet.action)
-                }
-                .confirmationDialog("Keep my patterns and delete the writing behind them", isPresented: $clearWriting, titleVisibility: .visible) {
-                    Button("Clear evidence", role: .destructive) { updatePortrait { $0.clearEvidence() } }
-                }
-                .confirmationDialog("Rebuild from my writing", isPresented: $rebuild, titleVisibility: .visible) {
-                    Button("Rebuild from my writing") {
-                        Task {
-                            refreshing = true
-                            defer { refreshing = false; reload() }
-                            do { try await PortraitLearning.refresh(rebuilding: true) }
-                            catch { message = error.localizedDescription }
-                        }
-                    }
-                }
-            }
-            let samples = portrait.practiceSnapshot().nextSamples()
-            if learning && !samples.isEmpty {
-                DisclosureGroup("Next sample") {
-                    ForEach(samples, id: \.text) { sample in
-                        Text(verbatim: sample.text).font(Quiet.text)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
-                    }
-                    Button("Clear sample") {
-                        updatePortrait { $0.discardPending() }
-                    }.frame(minHeight: 44)
-                }.font(Quiet.caption)
-            }
         }
         .sheet(isPresented: $tryPrint) {
             if let owner { PrintTry(owner: owner) }
         }
         .sheet(isPresented: $sharePrint) {
             if let print = typing.portrait, let owner { PrintShare(portrait: print, owner: owner) }
-        }
-        .sheet(isPresented: $editSignature) {
-            PrintPage(title: "Edit signature") {
-                TextField("Edit signature", text: $edit, axis: .vertical)
-                    .lineLimit(2...5).padding(14).background(Quiet.card, in: RoundedRectangle(cornerRadius: 16))
-                Text(verbatim: "\(edit.utf16.count)/140").font(Quiet.caption).foregroundStyle(Quiet.muted)
-                Button {
-                    updatePortrait { $0.setSignature(edit) }
-                    editSignature = false
-                } label: { Text("Save").companionCapsule() }
-                    .disabled(edit.utf16.count > 140 || edit.contains(where: \.isNewline) || ClipboardFilter.containsPrivateValue(edit))
-            }
-        }
-        .sheet(item: $editing) { item in
-            NavigationStack {
-                Form {
-                    TextField("Add a preference", text: $edit, axis: .vertical).lineLimit(2...5)
-                    Text("Used with OpenAI when writing for you.").font(Quiet.caption)
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = nil } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            change(item.topic, to: edit.trimmingCharacters(in: .whitespacesAndNewlines))
-                            editing = nil
-                        }.disabled(!edit.hasVisibleText || edit.utf16.count > 240 ||
-                            edit.contains(where: \.isNewline) || ClipboardFilter.containsPrivateValue(edit) ||
-                            VoiceLearning.scrub(edit) != edit)
-                    }
-                }
-            }.presentationDetents([.medium, .large])
         }
     }
 
@@ -508,9 +340,11 @@ struct CompanionStyle: View {
                     }.padding(.horizontal, 18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
                 }
             }.padding(.top, 8)
+            #if !NEXTBUBBLE_HOSTED
             NavigationLink(value: CompanionRoute.teach) {
                 Text("Teach it how you text").companionCapsule(height: 54)
             }.accessibilityIdentifier("bubbleprint.teach")
+            #endif
             Toggle(isOn: Binding(get: { typing.enabled || memory.enabled }, set: setLearning)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Learn from my activity").font(Quiet.headline)
@@ -525,13 +359,26 @@ struct CompanionStyle: View {
                 }
             }
             .accessibilityIdentifier("style.learning").disabled(owner == nil).tint(Quiet.teal).padding(.horizontal, 18).padding(.vertical, 14)
-            .frame(minHeight: 64).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20)).padding(.top, 14)
-            NavigationLink("Saved edits and examples", value: CompanionRoute.voice)
-                .font(Quiet.action).foregroundStyle(Quiet.deep).frame(minHeight: 44)
-            #if NEXTBUBBLE_HOSTED
-            restoreLink
-            if let owner, owner.hasLogin { BubbleprintLinkList(owner: owner).id(sharePrint) }
-            #endif
+            .frame(minHeight: 64).background(Quiet.card, in: RoundedRectangle(cornerRadius: 20)).padding(.top, 8)
+            DisclosureGroup("More") {
+                VStack(alignment: .leading, spacing: 4) {
+                    #if NEXTBUBBLE_HOSTED
+                    if typing.portrait?.moves.isEmpty == false {
+                        Button { sharePrint = true } label: {
+                            Label("Share my Bubbleprint", systemImage: "square.and.arrow.up")
+                                .font(Quiet.action).foregroundStyle(Quiet.deep)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }.accessibilityIdentifier("bubbleprint.share")
+                    }
+                    restoreLink
+                    #endif
+                    NavigationLink("Saved edits and examples", value: CompanionRoute.voice)
+                        .font(Quiet.action).foregroundStyle(Quiet.deep)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }.padding(.top, 6)
+            }
+            .font(Quiet.action).tint(Quiet.deep).padding(.horizontal, 18).padding(.vertical, 12)
+            .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
             if count > 0 || hasExamples || memory.hasPracticePreference || typing.portrait != nil {
                 Button("Forget all of it") { forget(nil) }.font(Quiet.sans(14, .semibold)).foregroundStyle(Quiet.danger)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -549,9 +396,6 @@ struct CompanionStyle: View {
         .onAppear { reload() }
         #if NEXTBUBBLE_HOSTED
         .onChange(of: owner) {
-            avoiding = false
-            avoidDraft = ""
-            editSignature = false
             previewPrint = false
             tryPrint = false
             sharePrint = false
@@ -895,9 +739,9 @@ private struct PrintTry: View {
                     guard owner.consent, owner.hasLogin, preview != nil || revision != nil else {
                         throw TranslateIssue(LiveService.signIn)
                     }
-                    var thread = ChatThread(name: twinName, app: "NextBubble")
+                    var thread = ChatThread()
                     for item in messages {
-                        thread.append(Turn(speaker: item.fromUser ? .them : .me, text: item.text))
+                        thread.add(item.fromUser ? .them : .me, item.text, language: nil)
                     }
                     let latest = messages.last?.text
                     var client = AIClient(settings: preferences)
@@ -975,13 +819,12 @@ private struct PrintCard: View {
 private struct PrintShare: View {
     let portrait: VoicePortrait
     let owner: Vault.CaptureContext
-    @State private var words: String
-    @State private var name = ""
-    @State private var details: [String]
+    let words: String
+    let name: String
+    let details: [String]
     private var card: PrintCard {
         PrintCard(seed: portrait.seed, rings: portrait.markDetails, words: words, name: name, details: details)
     }
-    private var cardText: [String] { [name, words] + details }
     @State private var picture: UIImage?
     @State private var copied = false
     @State private var approvedQuotes = Set<String>()
@@ -995,41 +838,22 @@ private struct PrintShare: View {
     init(portrait: VoicePortrait, owner: Vault.CaptureContext) {
         self.owner = owner
         self.portrait = portrait
+        self.name = (try? owner.withCurrent { try Vault.load().displayName }) ?? ""
         // Never construct a public card from examples or saved edits.
         let signature = portrait.signature ?? ""
         let quoted = portrait.moves.compactMap(\.evidence).contains { signature.localizedCaseInsensitiveContains($0) }
-        _words = State(initialValue: quoted ? "" : signature)
+        self.words = quoted ? "" : signature
         let quotes = portrait.moves.compactMap(\.evidence)
         let statements = portrait.moves.lazy.filter { move in
             move.custom != true && move.pattern.count <= 100 &&
                 !quotes.contains(where: { move.pattern.localizedCaseInsensitiveContains($0) })
         }.prefix(4).map(\.pattern)
-        _details = State(initialValue: Array(statements))
+        self.details = Array(statements)
     }
 
     var body: some View {
         PrintPage(title: "Share my Bubbleprint") {
             card.clipShape(RoundedRectangle(cornerRadius: 28))
-            TextField("Edit the words on your card", text: $words, axis: .vertical)
-                .font(Quiet.text).lineLimit(2...5)
-                .padding(14).background(Quiet.card, in: RoundedRectangle(cornerRadius: 16))
-            DisclosureGroup("Card details") {
-                VStack(spacing: 10) {
-                    TextField("Your name (optional)", text: $name)
-                    ForEach(details.indices, id: \.self) { index in
-                        HStack {
-                            TextField("Edit the words on your card", text: $details[index], axis: .vertical)
-                            Button { details[index] = "" } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                                .accessibilityLabel("Forget")
-                        }
-                    }
-                    if details.count < 6 {
-                        Button { details.append("") } label: {
-                            Label("Add a preference", systemImage: "plus").frame(minHeight: 44)
-                        }
-                    }
-                }.font(Quiet.text).padding(14).background(Quiet.card, in: RoundedRectangle(cornerRadius: 16))
-            }.font(Quiet.action)
             if let picture {
                 let image = Image(uiImage: picture)
                 ShareLink(item: image, preview: SharePreview("My Bubbleprint", image: image)) {
@@ -1053,8 +877,6 @@ private struct PrintShare: View {
                     }
                 }.padding(.vertical, 12)
             }.font(Quiet.action)
-            Divider()
-            BubbleprintPublisher(portrait: portrait, owner: owner)
             Divider()
             DisclosureGroup("Private backup") {
                 VStack(alignment: .leading, spacing: 12) {
@@ -1108,17 +930,8 @@ private struct PrintShare: View {
             savedCode = false
             if case .failure(let issue) = outcome { errorText = issue.localizedDescription }
         }
-        .onChange(of: cardText) {
-            picture = nil
-            if words.count > 140 { words = String(words.prefix(140)) }
-            if name.count > 50 { name = String(name.prefix(50)) }
-            for index in details.indices where details[index].count > 100 {
-                details[index] = String(details[index].prefix(100))
-            }
-        }
-        .task(id: cardText) {
+        .task {
             guard words.hasVisibleText || details.contains(where: \.hasVisibleText) else { return }
-            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
             let renderer = ImageRenderer(content: card
                 .frame(width: 360).environment(\.dynamicTypeSize, .large).environment(\.colorScheme, .light))
             renderer.scale = 3

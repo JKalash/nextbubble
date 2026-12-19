@@ -126,6 +126,7 @@ struct MayaChat: View {
     @State private var requestedLearning = false
     @State private var session = UUID()
     @State private var activePersona: PracticeDialogue.Persona?
+    @State private var choosingPersona = false
     private struct ReplyID: Equatable {
         let session: UUID
         let sent: UUID?
@@ -146,7 +147,9 @@ struct MayaChat: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let sketch {
+            if choosingPersona {
+                personaPicker
+            } else if let sketch {
                 MayaReveal(sketch: sketch, language: lesson.language, adding: returning, decline: { decide(false) }) { accepted in
                     self.sketch = accepted
                     decide(true)
@@ -180,17 +183,22 @@ struct MayaChat: View {
             if returning && online {
                 #if ONBOARDING_TESTS
                 let chosen = max(0, sceneIndex)
-                #else
-                let count = PracticeDialogue.personas.count
-                var chosen = Int.random(in: 0..<count)
-                if chosen == sceneIndex % count { chosen = (chosen + 1) % count }
-                #endif
                 let picked = PracticeDialogue.practicePersona(chosen)
                 activePersona = picked
-                newScene = picked.scene
+                newScene = picked.scene(chosen / PracticeDialogue.personas.count)
                 sceneIndex = (chosen % PracticeDialogue.personas.count) + 1
-            } else { activePersona = nil; newScene = nil }
-            readyToBegin = true
+                choosingPersona = false
+                readyToBegin = true
+                #else
+                choosingPersona = true
+                readyToBegin = false
+                #endif
+            } else {
+                activePersona = nil
+                newScene = nil
+                choosingPersona = false
+                readyToBegin = true
+            }
         }
         .task(id: ReplyID(session: session, sent: history.last(where: { $0.mine })?.id, retry: retry, started: readyToBegin)) { if readyToBegin { await reply() } }
         .onChange(of: phase) { _, value in
@@ -212,12 +220,8 @@ struct MayaChat: View {
     private var conversation: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                let initial = activePersona?.initial ?? "M"
                 let partnerName = activePersona?.name ?? "Maya"
-                let tint = activePersona?.colorHex ?? 0xE8B4A0
-                Text(verbatim: initial).font(Quiet.sans(16, .bold)).foregroundStyle(Tour.color(0x1C1B20))
-                    .frame(width: 36, height: 36).background(Tour.color(tint), in: Circle())
-                    .accessibilityHidden(true)
+                PersonaAvatar(persona: activePersona ?? PracticeDialogue.personas[0], size: 38)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: partnerName).font(Tour.heading(17)).accessibilityAddTraits(.isHeader)
                     if let role = activePersona?.role {
@@ -259,6 +263,50 @@ struct MayaChat: View {
                 composer
             }
         }
+    }
+
+    private var personaPicker: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Who do you want to text?").companionTitle()
+                Text("Pick someone to chat with. Your replies add to your Bubbleprint across different relationships.")
+                    .font(Quiet.text).foregroundStyle(Quiet.muted)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    ForEach(PracticeDialogue.personas) { person in
+                        Button { startWith(person) } label: {
+                            VStack(spacing: 10) {
+                                PersonaAvatar(persona: person, size: 72)
+                                VStack(spacing: 2) {
+                                    Text(verbatim: person.name).font(Quiet.headline).foregroundStyle(Quiet.ink)
+                                    Text(LocalizedStringKey(person.role)).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                                }
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 16).padding(.horizontal, 10)
+                            .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
+                        }
+                        .accessibilityIdentifier("persona.\(person.id)")
+                    }
+                }
+                Button {
+                    let picked = PracticeDialogue.personas.randomElement() ?? PracticeDialogue.personas[0]
+                    startWith(picked)
+                } label: {
+                    Text("Surprise me").companionCapsule()
+                }.padding(.top, 4)
+            }
+            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 30)
+            .frame(maxWidth: 570).frame(maxWidth: .infinity)
+        }
+        .background(Quiet.paper)
+    }
+
+    private func startWith(_ person: PracticeDialogue.Persona) {
+        activePersona = person
+        let momentIdx = Int.random(in: 0..<person.moments.count)
+        newScene = person.scene(momentIdx)
+        sceneIndex += 1
+        choosingPersona = false
+        readyToBegin = true
     }
 
     private func sketchPractice() async {
@@ -549,6 +597,31 @@ struct MayaChat: View {
             #endif
             finish()
         } catch { failed = true }
+    }
+}
+
+private struct PersonaAvatar: View {
+    let persona: PracticeDialogue.Persona
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let image = UIImage(named: persona.imageName) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    Circle().fill(Tour.color(persona.colorHex))
+                    Text(verbatim: persona.initial)
+                        .font(Quiet.sans(size * 0.44, .bold))
+                        .foregroundStyle(Tour.color(0x1C1B20))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
     }
 }
 
