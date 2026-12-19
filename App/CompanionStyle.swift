@@ -843,7 +843,7 @@ private struct PrintShare: View {
     }
     @State private var picture: UIImage?
     @State private var copied = false
-    @State private var approvedQuotes = Set<String>()
+    @State private var includeQuotes = true
     @State private var recovery = BubbleprintRecovery.newCode()
     @State private var signed = false
     @State private var savedCode = false
@@ -897,16 +897,7 @@ private struct PrintShare: View {
             DisclosureGroup("Private backup") {
                 VStack(alignment: .leading, spacing: 12) {
                     if portrait.moves.contains(where: { $0.evidence != nil }) {
-                        DisclosureGroup("Include original quotes") {
-                            ForEach(portrait.moves) { move in
-                                if let evidence = move.evidence {
-                                    Toggle(isOn: Binding(get: { approvedQuotes.contains(move.topic) }, set: { include in
-                                        if include { approvedQuotes.insert(move.topic) }
-                                        else { approvedQuotes.remove(move.topic) }
-                                    })) { Text(verbatim: evidence).font(Quiet.text) }.tint(Quiet.teal)
-                                }
-                            }
-                        }
+                        Toggle("Include original quotes", isOn: $includeQuotes).tint(Quiet.teal)
                     }
                     Text("Anyone with the file can read it. Save it somewhere private.").font(Quiet.caption).foregroundStyle(Quiet.muted)
                     if owner.hasLogin {
@@ -920,7 +911,8 @@ private struct PrintShare: View {
                     }
                     Button {
                         do {
-                            let data = try portrait.exportData(including: approvedQuotes)
+                            let selectedQuotes = includeQuotes ? Set(portrait.moves.compactMap { $0.evidence != nil ? $0.topic : nil }) : []
+                            let data = try portrait.exportData(including: selectedQuotes)
                             guard data.count <= BubbleprintEnvelope.maxPlain else { throw BubbleprintEnvelope.Failure.tooLarge }
                             if signed {
                                 guard savedCode, let account = try owner.withCurrent({ LiveSession.current()?.account.accountID })
@@ -941,7 +933,6 @@ private struct PrintShare: View {
         .fileExporter(isPresented: $exporting, document: document, contentType: .bubbleprint,
                       defaultFilename: "My Bubbleprint") { outcome in
             document = nil
-            approvedQuotes.removeAll()
             recovery = BubbleprintRecovery.newCode()
             savedCode = false
             if case .failure(let issue) = outcome { errorText = issue.localizedDescription }
