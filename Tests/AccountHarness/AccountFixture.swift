@@ -388,8 +388,12 @@ final class AccountFixture: URLProtocol {
                 switch history.last?["text"] {
                 case nil:
                     precondition(history.isEmpty)
-                    if let scene = input["scene"] as? String, scene.hasPrefix("Maya, a friend.") {
-                        value = ["text1": scene.contains("favour") ? "can you cover for me tomorrow?" : "so i need your take on something", "meaning1":""]
+                    if let scene = input["scene"] as? String {
+                        if scene.hasPrefix("Maya,") {
+                            value = ["text1": "can you cover for me tomorrow?", "meaning1":""]
+                        } else if scene.hasPrefix("Sam,") {
+                            value = ["text1": "so i need your take on something", "meaning1":""]
+                        }
                     }
                 case "i cancelled it actually":
                     precondition(history.map { $0["speaker"] } == ["them", "me"])

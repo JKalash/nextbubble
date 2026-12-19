@@ -120,6 +120,8 @@ struct Preferences: Codable, Equatable {
     var plannerModel = Preferences.defaultPlannerModel
     var spanish = SpanishVariety.match
     var aboutMe = ""
+    /// Local first name for Try my Bubbleprint chat (from Apple Sign-In or edited locally; never sent to server).
+    var displayName = ""
     /// Real messages I've sent, one per line. Reply ideas and translations copy this voice.
     var myTexts = ""
     var mode = ChatMode.conversation
@@ -190,6 +192,7 @@ struct Preferences: Codable, Equatable {
         }
         spanish = (try? c.decodeIfPresent(SpanishVariety.self, forKey: .spanish)) ?? base.spanish
         aboutMe = (try? c.decodeIfPresent(String.self, forKey: .aboutMe)) ?? base.aboutMe
+        displayName = (try? c.decodeIfPresent(String.self, forKey: .displayName)) ?? base.displayName
         myTexts = (try? c.decodeIfPresent(String.self, forKey: .myTexts)) ?? base.myTexts
         #if NEXTBUBBLE_HOSTED
         // Never import a developer key, custom reply mode or private biography into the hosted flow.

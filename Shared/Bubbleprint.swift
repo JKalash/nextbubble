@@ -306,7 +306,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         pending = []
         revision = UUID()
     }
-    mutating func merge(_ report: Report, lines: [String], now: Date = Date()) {
+    mutating func merge(_ report: Report, lines: [String], now: Date = Date(), preservingSignature: Bool = false) {
         guard enabled else { return }
         let supplied = Set(lines)
         var samples = pending.filter { supplied.contains($0.text) }
@@ -377,9 +377,12 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         for topic in aging { weaken(topic) }
         newTopics = touched.sorted()
         if !touched.isEmpty {
-            if signatureEdited != true, let line = report.signature, Self.valid(line,140) { signature = line }
-            plain = report.plain != report.styled ? report.plain : nil
-            styled = plain != nil ? report.styled : nil
+            if signatureEdited != true && (!preservingSignature || signature == nil),
+               let line = report.signature, Self.valid(line,140) { signature = line }
+            if !preservingSignature || plain == nil || styled == nil {
+                plain = report.plain != report.styled ? report.plain : nil
+                styled = plain != nil ? report.styled : nil
+            }
         } else if !weakened.isEmpty || !aging.isEmpty {
             if signatureEdited != true { signature = nil }
             plain = nil; styled = nil

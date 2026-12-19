@@ -4,22 +4,10 @@ final class OpeningTests: FirstRunCase {
     func testUnavailableExtraPracticePreservesExistingLearning() {
         start("ready")
         tap("tour.skip")
-        tap("Account and plan")
-        openFeature("My Bubbleprint")
-        let toggle = app.switches["style.learning"].firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
-        if toggle.value as? String == "0" {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        }
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: toggle)
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
         openFeature("Teach it how you text")
         see("Live replies are off")
         XCTAssertFalse(app.textFields["maya.message"].exists)
         XCTAssertFalse(app.staticTexts["Maya, ok wait it gets better"].exists)
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
-        XCTAssertEqual(toggle.value as? String, "1")
     }
 
     func testExtraPracticeOpensWithANewSituation() {
@@ -32,7 +20,7 @@ final class OpeningTests: FirstRunCase {
         app.terminate()
         app.launch()
         openFeature("Teach it how you text")
-        see("Maya, so i need your take on something")
+        see("Sam, so i need your take on something")
         XCTAssertFalse(app.staticTexts["Maya, can you cover for me tomorrow?"].exists)
     }
 

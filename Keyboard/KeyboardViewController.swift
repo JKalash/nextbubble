@@ -293,9 +293,10 @@ final class KeyboardState: ObservableObject {
                       (2...35).contains(text.count), text.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) else { return }
                 options.append(text)
             }
-            // Preview the same deterministic correction that Space will apply.
+            // Preview the same deterministic + local UITextChecker correction that Space will apply.
             var probe = self.correction
-            if let change = probe.key(" ", at: field, language: self.preferences.primary), word.hasSuffix(change.remove) {
+            if let change = probe.key(" ", at: field, language: self.chatLanguage ?? self.preferences.primary,
+                                      lookup: { self.localAutocorrect($0) }), word.hasSuffix(change.remove) {
                 offer(String(word.dropLast(change.remove.count)) + change.insert.trimmingCharacters(in:.whitespaces))
             }
             let preferred = self.chatLanguage ?? self.preferences.primary
@@ -424,10 +425,39 @@ final class KeyboardState: ObservableObject {
         return current
     }
 
+    /// Fast, local, non-AI autocorrect backed by iOS's built-in UITextChecker.
+    /// Skips valid words in either active language, Arabizi/slang, and proper nouns.
+    private func localAutocorrect(_ word: String) -> String? {
+        guard word.count >= 3, word.allSatisfy(\.isLetter),
+              !LanguageDetector.preserveOriginalLanguage(word) else { return nil }
+        let available = UITextChecker.availableLanguages
+        let active = chatLanguage ?? preferences.primary
+        guard let primary = available.first(where: { $0.prefix(2) == active.rawValue })
+            ?? available.first(where: { $0.prefix(2) == preferences.primary.rawValue }) else { return nil }
+        let range = NSRange(word.startIndex..., in: word)
+        // If spelled properly as typed (including proper nouns), leave it alone.
+        guard checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: primary) == range else {
+            return nil
+        }
+        // Don't mangle a valid word in the user's other language (bilingual chats).
+        for other in [preferences.primary, preferences.partner] where other != active {
+            if let code = available.first(where: { $0.prefix(2) == other.rawValue }),
+               checker.rangeOfMisspelledWord(in: word, range: range, startingAt: 0, wrap: false, language: code).location == NSNotFound {
+                return nil
+            }
+        }
+        guard let guess = checker.guesses(forWordRange: range, in: word, language: primary)?.first,
+              guess.lowercased() != word.lowercased(),
+              (2...35).contains(guess.count),
+              guess.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) else { return nil }
+        return guess
+    }
+
     func type(_ text: String) {
         guard !enqueueDuringCorrection(.type(text)), let proxy = owner?.textDocumentProxy else { return }
         let current = keyContext(proxy)
-        if let change = correction.key(text, at: current, language: preferences.primary), let current {
+        if let change = correction.key(text, at: current, language: chatLanguage ?? preferences.primary,
+                                       lookup: { self.localAutocorrect($0) }), let current {
             applyKeyChange(change, to: current, proxy: proxy, fallback: .type(text))
             return
         }

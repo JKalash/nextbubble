@@ -214,7 +214,8 @@ struct TypingCorrection {
 
     /// Only finish a word typed here, at the end of the same unselected draft.
     /// A period might start a domain, so wait for the following space.
-    mutating func key(_ key: String, at draft: DraftExcerpt?, language: ChatLanguage = .en) -> Change? {
+    mutating func key(_ key: String, at draft: DraftExcerpt?, language: ChatLanguage = .en,
+                      lookup: ((String) -> String?)? = nil) -> Change? {
         receipt = nil
         let previous = word
         word = nil
@@ -230,12 +231,29 @@ struct TypingCorrection {
             guard !period || key == " " else { return nil }
             let original = String(before.suffix(count))
             let spelling = period ? String(original.dropLast()) : original
-            guard let corrected = Self.correction(for: spelling, language: language) else { return nil }
+            let lowered = spelling.lowercased()
+            let titleCase = spelling.first?.isUppercase == true && spelling.dropFirst() == lowered.dropFirst()
+            // Leave ALL-CAPS acronyms and mixed-case names alone.
+            guard spelling == lowered || titleCase else { return nil }
+            var candidate = spelling == lowered ? Self.correction(for: lowered, language: language) : nil
+            if candidate == nil, let lookup, spelling.count >= 3,
+               !Self.protected.contains(lowered),
+               !Self.englishWords.contains(lowered),
+               !Self.spanishWords.contains(lowered),
+               let guess = lookup(spelling),
+               guess.lowercased() != lowered {
+                candidate = guess
+            }
+            guard var corrected = candidate else { return nil }
+            if titleCase, let first = corrected.first, first.isLowercase {
+                corrected = first.uppercased() + corrected.dropFirst()
+            }
             return replacement(for: original, with: corrected + (period ? "." : ""), separator: key,
                                before: before, document: draft.document)
         }
+        let lowerKey = key.lowercased()
         guard count < 18, !before.hasSuffix("."),
-              "abcdefghijklmnopqrstuvwxyzáàâäãåæçéèêëíìîïñóòôöõøœúùûüßÿ".contains(key) || (count > 0 && key == ".") else { return nil }
+              "abcdefghijklmnopqrstuvwxyzáàâäãåæçéèêëíìîïñóòôöõøœúùûüßÿ".contains(lowerKey) || (count > 0 && key == ".") else { return nil }
         word = Word(document: draft.document, count: count + 1, expected: ExpectedText(before + key, growth:1))
         return nil
     }

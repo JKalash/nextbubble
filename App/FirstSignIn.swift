@@ -84,6 +84,7 @@ struct FirstSignIn: View {
             if let challenge {
                 SignInWithAppleButton(.signIn) { request in
                     authorizing = challenge
+                    request.requestedScopes = [.fullName]
                     request.nonce = challenge.nonce
                 } onCompletion: { result in
                     Task {
@@ -145,6 +146,16 @@ struct FirstSignIn: View {
             let current = SetupDetection.current()
             guard let owner = current.owner, current.signedIn, !current.pendingDeletion,
                   LiveSession.current()?.token == session.token else { throw TranslateIssue(LiveService.signIn) }
+            if let given = credential.fullName?.givenName?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !given.isEmpty {
+                try? owner.withCurrent {
+                    var prefs = try Vault.load()
+                    if prefs.displayName.isEmpty {
+                        prefs.displayName = String(given.prefix(40))
+                        try Vault.save(prefs)
+                    }
+                }
+            }
             onVerifiedLogin?(guest, owner)
             if approved && current.canOfferAll {
                 try LiveHelpChoice.save(true, for: owner)

@@ -293,14 +293,6 @@ struct AccountView: View {
                     ExplanationLanguagePicker().id(session?.consentID ?? session?.account.accountID).disabled(busy)
                 }
                 if let current = session { accountActions(current) }
-                NavigationLink(accountText("My Bubbleprint"), value: CompanionRoute.style)
-                    .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)
-                if #available(iOS 18.0, *) {
-                    NavigationLink("Capture with Back Tap", value: CompanionRoute.shortcut)
-                        .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)
-                }
-                NavigationLink(accountText("Replay setup"), value: CompanionRoute.demo)
-                    .font(Quiet.action).padding(.horizontal, 18).frame(minHeight: 44)
                 DisclosureGroup(accountText("Privacy and data")) {
                     policies
                     localData
@@ -469,6 +461,7 @@ struct AccountView: View {
                 if let challenge = attempt {
                     SignInWithAppleButton(.signIn) { request in
                         authorizing = challenge
+                        request.requestedScopes = [.fullName]
                         request.nonce = challenge.nonce
                     } onCompletion: { result in
                         run {
@@ -928,6 +921,16 @@ struct AccountView: View {
         awaitingDelivery = false
         #endif
         carry.advance(from: guest, to: current)
+        if let given = item.fullName?.givenName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !given.isEmpty, let activeOwner = try? Vault.captureContext(), activeOwner.hasLogin {
+            try? activeOwner.withCurrent {
+                var prefs = try Vault.load()
+                if prefs.displayName.isEmpty {
+                    prefs.displayName = String(given.prefix(40))
+                    try Vault.save(prefs)
+                }
+            }
+        }
         proposedMode = challenge.proposedMode(from: setupChoice.map { ($0.owner,$0.mode.automatic) })
         offerAll = proposedMode == true && setupChoice?.mode == .full
         checkedPilot = false

@@ -58,12 +58,7 @@ struct CompanionAccount: View {
 struct CompanionAccountLinks: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            row("My Bubbleprint", .style)
-            Divider()
             row("How your data is used", .privacy)
-            Divider()
-            if #available(iOS 18.0, *) { row("Capture with Back Tap", .shortcut); Divider() }
-            row("Replay setup", .demo)
         }
         .font(Quiet.sans(16)).padding(.horizontal, 18)
         .background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))

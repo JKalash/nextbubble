@@ -15,12 +15,13 @@ struct PracticeBubbleprint: Codable {
         }
         try TypingStyle.update(owner: owner) { style in
             guard style.enabled else { return }
+            let hadExisting = !(style.portrait?.moves.isEmpty ?? true)
             var portrait = style.portrait ?? initial
             portrait.enabled = true
             if cloud {
                 for line in lines { portrait.collect(line, practice: true) }
             }
-            portrait.merge(report, lines: lines)
+            portrait.merge(report, lines: lines, preservingSignature: hadExisting)
             if let correction {
                 if portrait.plain == report.plain && portrait.styled == report.styled { portrait.styled = correction.after }
             }

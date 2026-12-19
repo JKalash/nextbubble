@@ -728,80 +728,221 @@ private struct PrintPage<Content: View>: View {
 private struct PrintTry: View {
     let owner: Vault.CaptureContext
     var preview: VoicePortrait?
+    @Environment(\.dismiss) private var dismiss
+    @State private var displayName = ""
+    @State private var editingName = false
+    @State private var nameDraft = ""
     @State private var draft = ""
     @State private var target: ChatLanguage?
-    @State private var request: UUID?
-    @State private var result = ""
+    @State private var messages: [ChatBubble] = []
+    @State private var pending: UUID?
     @State private var errorText: String?
     @FocusState private var focus: Bool
 
-    var body: some View {
-        PrintPage(title: "Try my Bubbleprint") {
-            TextField("Type a message", text: $draft, axis: .vertical)
-                .font(Quiet.text).lineLimit(4...9).focused($focus)
-                .padding(18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
-                .accessibilityIdentifier("bubbleprint.input")
-            HStack {
-                Text("Choose a language").font(Quiet.action)
-                Spacer()
-                Picker("Choose a language", selection: $target) {
-                    Text("My words").tag(Optional<ChatLanguage>.none)
-                    ForEach(ChatLanguage.allCases) { lang in
-                        Text(verbatim: lang.displayName).tag(Optional(lang))
-                    }
-                }.labelsHidden().pickerStyle(.menu)
-            }
-            if !result.isEmpty {
-                Text(verbatim: result).font(Tour.meaning(23)).foregroundStyle(Quiet.deep)
-                    .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 20))
-                    .accessibilityIdentifier("bubbleprint.result")
-            }
-            if let errorText { Text(errorText).font(Quiet.text).foregroundStyle(Quiet.danger) }
-            Button {
-                focus = false
-                request = UUID()
-            } label: {
-                HStack {
-                    if request != nil { ProgressView().tint(Quiet.paper) }
-                    Text("Write it my way")
-                }.companionCapsule()
-            }.disabled(!draft.hasVisibleText || request != nil).opacity(draft.hasVisibleText ? 1 : 0.45)
-            if preview != nil {
-                Text("Trying this sends the draft and selected patterns to OpenAI. It won’t change your keyboard.")
-                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
-            } else { Text("Sends this draft and relevant patterns to OpenAI.").font(Quiet.caption).foregroundStyle(Quiet.muted) }
-        }
-        .onChange(of: draft) { invalidate() }
-        .onChange(of: target) { invalidate() }
-        .task(id: request) {
-            guard let id = request else { return }
-            defer { if request == id { request = nil } }
-            result = ""
-            errorText = nil
-            do {
-                let preferences = try owner.withCurrent { try Vault.load() }
-                let revision = try owner.withCurrent { try TypingStyle.load().portrait?.revision }
-                guard owner.consent, owner.hasLogin, preview != nil || revision != nil else { throw TranslateIssue(LiveService.signIn) }
-                var client = AIClient(settings: preferences)
-                client.writingDraft = true
-                client.tryBubbleprint = true
-                client.previewBubbleprint = preview
-                let direction = Direction(from: preferences.primary, to: target ?? preferences.primary)
-                let value = try await client.translate(draft, direction: direction, polish: target == nil) { _ in }
-                try Task.checkCancellation()
-                guard request == id, revision == (try owner.withCurrent { try TypingStyle.load().portrait?.revision }) else { return }
-                result = value
-            } catch is CancellationError {} catch {
-                if request == id && !Task.isCancelled { errorText = error.localizedDescription }
-            }
-        }
+    private struct ChatBubble: Identifiable {
+        let id = UUID()
+        let fromUser: Bool
+        let text: String
+        let meaning: String?
     }
 
-    private func invalidate() {
-        request = nil
-        result = ""
-        errorText = nil
+    private var twinName: String {
+        let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? String(localized: "Your Bubbleprint") : trimmed
+    }
+
+    private var starters: [String] {
+        ["Still free Friday?", "Wait what happened?", "Can you cover for me tomorrow?"]
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    BubbleprintMark(seed: preview?.seed ?? "preview").frame(width: 36, height: 36)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) {
+                            Text(verbatim: twinName).font(Tour.heading(17))
+                            Button {
+                                nameDraft = displayName
+                                editingName = true
+                            } label: {
+                                Text(displayName.isEmpty ? "Add your name" : "Edit")
+                                    .font(Quiet.caption).foregroundStyle(Quiet.deep)
+                            }
+                        }
+                        Text(preview != nil ? "Previewing Bubbleprint" : "Chatting with your Bubbleprint")
+                            .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                    }
+                    Spacer()
+                    Picker("Choose a language", selection: $target) {
+                        Text("My language").tag(Optional<ChatLanguage>.none)
+                        ForEach(ChatLanguage.allCases) { lang in
+                            Text(verbatim: lang.displayName).tag(Optional(lang))
+                        }
+                    }.labelsHidden().pickerStyle(.menu)
+                }
+                .padding(.horizontal, 18).padding(.vertical, 10)
+                .background(Quiet.paper)
+                Divider()
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 10) {
+                            if messages.isEmpty {
+                                VStack(spacing: 12) {
+                                    Text("Text \(twinName) to see how your Bubbleprint replies.")
+                                        .font(Quiet.text).foregroundStyle(Quiet.muted)
+                                        .multilineTextAlignment(.center)
+                                    VStack(spacing: 8) {
+                                        ForEach(starters, id: \.self) { prompt in
+                                            Button { send(prompt) } label: {
+                                                Text(verbatim: prompt).font(Quiet.text)
+                                                    .padding(.horizontal, 14).padding(.vertical, 10)
+                                                    .background(Quiet.card, in: Capsule())
+                                            }
+                                        }
+                                    }
+                                }.padding(.top, 36).padding(.horizontal, 20)
+                            }
+                            ForEach(messages) { item in
+                                VStack(alignment: item.fromUser ? .trailing : .leading, spacing: 4) {
+                                    Text(verbatim: item.text).font(Quiet.sans(16))
+                                        .foregroundStyle(item.fromUser ? Quiet.paper : Quiet.ink)
+                                        .padding(.vertical, 10).padding(.horizontal, 14)
+                                        .background(item.fromUser ? Quiet.teal : Quiet.card,
+                                                    in: RoundedRectangle(cornerRadius: 18))
+                                        .accessibilityIdentifier(item.fromUser ? "bubbleprint.sent" : "bubbleprint.result")
+                                    if let meaning = item.meaning, meaning.hasVisibleText {
+                                        Text(verbatim: meaning).font(Tour.meaning(15)).foregroundStyle(Quiet.deep)
+                                            .padding(.horizontal, 6)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: item.fromUser ? .trailing : .leading)
+                                .id(item.id)
+                            }
+                            if pending != nil {
+                                HStack {
+                                    ProgressView().padding(.vertical, 8).padding(.horizontal, 14)
+                                        .background(Quiet.card, in: Capsule())
+                                    Spacer()
+                                }.id("typing")
+                            }
+                            if let errorText {
+                                Text(errorText).font(Quiet.caption).foregroundStyle(Quiet.danger)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }.padding(16)
+                    }
+                    .background(Quiet.chat)
+                    .onChange(of: messages.count) { _, _ in
+                        if let last = messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
+                    }
+                    .onChange(of: pending) { _, value in
+                        if value != nil { proxy.scrollTo("typing", anchor: .bottom) }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        TextField("Message \(twinName)", text: $draft)
+                            .font(Quiet.sans(16)).focused($focus)
+                            .submitLabel(.send).onSubmit { send(draft) }
+                            .padding(.horizontal, 16).frame(minHeight: 44)
+                            .background(Quiet.card, in: Capsule())
+                            .accessibilityIdentifier("bubbleprint.input")
+                        Button { send(draft) } label: {
+                            Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
+                                .frame(width: 44, height: 44).foregroundStyle(Quiet.paper)
+                                .background(Quiet.teal, in: Circle())
+                        }
+                        .disabled(!draft.hasVisibleText || pending != nil)
+                        .opacity(draft.hasVisibleText && pending == nil ? 1 : 0.45)
+                        .accessibilityLabel("Send")
+                    }
+                    Text(preview != nil
+                         ? "Sends this chat and selected patterns to OpenAI. It won’t change your keyboard."
+                         : "Sends this chat and relevant patterns to OpenAI.")
+                        .font(Quiet.caption).foregroundStyle(Quiet.muted).padding(.leading, 6)
+                }
+                .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
+                .background(Quiet.paper)
+            }
+            .buttonStyle(.plain)
+            .navigationTitle("Try my Bubbleprint")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if !messages.isEmpty {
+                        Button("Clear") { messages = []; pending = nil; errorText = nil }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .alert("Your name", isPresented: $editingName) {
+                TextField("First name", text: $nameDraft)
+                Button("Save") { saveName(nameDraft) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Shown on your Bubbleprint chat. Stored only on this iPhone.")
+            }
+            .onAppear { loadName() }
+            .task(id: pending) {
+                guard let id = pending else { return }
+                defer { if pending == id { pending = nil } }
+                errorText = nil
+                do {
+                    let preferences = try owner.withCurrent { try Vault.load() }
+                    let revision = try owner.withCurrent { try TypingStyle.load().portrait?.revision }
+                    guard owner.consent, owner.hasLogin, preview != nil || revision != nil else {
+                        throw TranslateIssue(LiveService.signIn)
+                    }
+                    var thread = ChatThread(name: twinName, app: "NextBubble")
+                    for item in messages {
+                        thread.append(Turn(speaker: item.fromUser ? .them : .me, text: item.text))
+                    }
+                    let latest = messages.last?.text
+                    var client = AIClient(settings: preferences)
+                    client.writingDraft = true
+                    client.tryBubbleprint = true
+                    client.previewBubbleprint = preview
+                    let replyLang = target ?? preferences.primary
+                    let coaching = try await client.coaching(for: thread, language: replyLang, latest: latest,
+                                                             thinkFirst: false, guidance: false)
+                    try Task.checkCancellation()
+                    guard pending == id, revision == (try owner.withCurrent { try TypingStyle.load().portrait?.revision }) else { return }
+                    if let first = coaching.replies.first {
+                        let meaning = replyLang == preferences.primary ? nil : first.meaning
+                        messages.append(ChatBubble(fromUser: false, text: first.text, meaning: meaning))
+                    } else if let note = coaching.read, note.hasVisibleText {
+                        messages.append(ChatBubble(fromUser: false, text: note, meaning: nil))
+                    }
+                } catch is CancellationError {} catch {
+                    if pending == id && !Task.isCancelled { errorText = error.localizedDescription }
+                }
+            }
+        }.tint(Quiet.teal)
+    }
+
+    private func send(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasVisibleText, pending == nil else { return }
+        draft = ""
+        focus = false
+        messages.append(ChatBubble(fromUser: true, text: trimmed, meaning: nil))
+        pending = UUID()
+    }
+
+    private func loadName() {
+        displayName = (try? owner.withCurrent { try Vault.load().displayName }) ?? ""
+    }
+
+    private func saveName(_ value: String) {
+        let clean = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        displayName = clean
+        try? owner.withCurrent {
+            var prefs = try Vault.load()
+            prefs.displayName = clean
+            try Vault.save(prefs)
+        }
     }
 }
 

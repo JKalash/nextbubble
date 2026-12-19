@@ -125,6 +125,7 @@ struct MayaChat: View {
     @State private var failed = false
     @State private var requestedLearning = false
     @State private var session = UUID()
+    @State private var activePersona: PracticeDialogue.Persona?
     private struct ReplyID: Equatable {
         let session: UUID
         let sent: UUID?
@@ -146,7 +147,7 @@ struct MayaChat: View {
     var body: some View {
         VStack(spacing: 0) {
             if let sketch {
-                MayaReveal(sketch: sketch, language: lesson.language, decline: { decide(false) }) { accepted in
+                MayaReveal(sketch: sketch, language: lesson.language, adding: returning, decline: { decide(false) }) { accepted in
                     self.sketch = accepted
                     decide(true)
                 }
@@ -177,9 +178,18 @@ struct MayaChat: View {
             owner = try? Vault.captureContext()
             route = owner == nil ? .offline : Rehearsal.Route.current()
             if returning && online {
-                newScene = PracticeDialogue.practiceScene(sceneIndex)
-                sceneIndex = (max(0, sceneIndex) % 8) + 1
-            } else { newScene = nil }
+                #if ONBOARDING_TESTS
+                let chosen = max(0, sceneIndex)
+                #else
+                let count = PracticeDialogue.personas.count
+                var chosen = Int.random(in: 0..<count)
+                if chosen == sceneIndex % count { chosen = (chosen + 1) % count }
+                #endif
+                let picked = PracticeDialogue.practicePersona(chosen)
+                activePersona = picked
+                newScene = picked.scene
+                sceneIndex = (chosen % PracticeDialogue.personas.count) + 1
+            } else { activePersona = nil; newScene = nil }
             readyToBegin = true
         }
         .task(id: ReplyID(session: session, sent: history.last(where: { $0.mine })?.id, retry: retry, started: readyToBegin)) { if readyToBegin { await reply() } }
@@ -202,10 +212,18 @@ struct MayaChat: View {
     private var conversation: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text("M").font(Quiet.sans(16, .bold)).foregroundStyle(Tour.color(0x1C1B20))
-                    .frame(width: 36, height: 36).background(Tour.color(0xE8B4A0), in: Circle())
+                let initial = activePersona?.initial ?? "M"
+                let partnerName = activePersona?.name ?? "Maya"
+                let tint = activePersona?.colorHex ?? 0xE8B4A0
+                Text(verbatim: initial).font(Quiet.sans(16, .bold)).foregroundStyle(Tour.color(0x1C1B20))
+                    .frame(width: 36, height: 36).background(Tour.color(tint), in: Circle())
                     .accessibilityHidden(true)
-                Text("Maya").font(Tour.heading(17)).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: partnerName).font(Tour.heading(17)).accessibilityAddTraits(.isHeader)
+                    if let role = activePersona?.role {
+                        Text(LocalizedStringKey(role)).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                    }
+                }
                 Spacer()
             }.padding(.horizontal, 18).padding(.bottom, 10)
                 .modifier(MayaEntrance(delay: 0, distance: 0, duration: 0.6))
@@ -318,7 +336,7 @@ struct MayaChat: View {
                             .frame(maxWidth: max(1, proxy.size.width - 28) * 0.78,
                                    alignment: line.mine ? .trailing : .leading)
                             .frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
-                            .accessibilityLabel((line.mine ? String(localized: "You") + ", " : "Maya, ") + line.text)
+                            .accessibilityLabel((line.mine ? String(localized: "You") + ", " : "\(activePersona?.name ?? "Maya"), ") + line.text)
                             .modifier(MayaEntrance(delay: 0))
                     }
                     if typing && !reduce {
@@ -553,6 +571,7 @@ private struct MayaDots: View {
 private struct MayaReveal: View {
     let sketch: PracticeBubbleprint
     let language: ChatLanguage
+    var adding = false
     let decline: () -> Void
     let keep: (PracticeBubbleprint) -> Void
     @State private var confirmed = false
@@ -574,10 +593,10 @@ private struct MayaReveal: View {
                 HStack(spacing: 16) {
                     BubbleprintMark(seed: sketch.initial.seed).frame(width: 72, height: 72)
                         .accessibilityHidden(true)
-                    Text("Meet your Bubbleprint.").font(Tour.heading(29)).tracking(-0.7)
+                    Text(adding ? String(localized: "Add to your Bubbleprint.") : String(localized: "Meet your Bubbleprint.")).font(Tour.heading(29)).tracking(-0.7)
                         .accessibilityAddTraits(.isHeader)
                 }.firstArrival()
-                Text("A first impression from three messages.").font(Quiet.caption)
+                Text(adding ? String(localized: "New observations from this chat — added alongside what you already have.") : String(localized: "A first impression from three messages.")).font(Quiet.caption)
                     .foregroundStyle(Quiet.muted).firstArrival(0.25)
                 if let first = report.moves.first {
                     Text(verbatim: report.signature ?? first.pattern)
@@ -601,7 +620,7 @@ private struct MayaReveal: View {
                 if confirmed {
                     Text("Keep this Bubbleprint on your iPhone when you sign in. Learn from typing and edits on this device.")
                         .font(Quiet.caption).foregroundStyle(Quiet.muted)
-                    Button("Keep my Bubbleprint") {
+                    Button(adding ? String(localized: "Add to my Bubbleprint") : String(localized: "Keep my Bubbleprint")) {
                         var result = sketch
                         result.correction = correction
                         keep(result)

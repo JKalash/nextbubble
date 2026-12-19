@@ -233,21 +233,41 @@ struct PracticeDialogue {
         lesson((try? Vault.load().primary) ?? Preferences().primary)
     }
 
-    /// These are situations, never conclusions about the writer. Rotate the
-    /// constraint, letting the partner invent the actual opening in their language.
+    struct Persona: Equatable {
+        let name: String
+        let initial: String
+        let role: String
+        let colorHex: UInt32
+        let scene: String
+    }
+
+    static let personas: [Persona] = [
+        Persona(name: "Maya", initial: "M", role: "Close friend", colorHex: 0xE8B4A0,
+                scene: "Maya, a close friend. Ask a slightly inconvenient favour. Invent a detail. Follow my lead. No rooftop or password."),
+        Persona(name: "Sam", initial: "S", role: "Sibling", colorHex: 0xB8D4E3,
+                scene: "Sam, my sibling. Admit to a harmless misunderstanding and ask how to fix it. Invent a detail. Follow my lead. No rooftop or password."),
+        Persona(name: "Elena", initial: "E", role: "Coworker", colorHex: 0xC9DEC5,
+                scene: "Elena, a coworker. Try to reschedule a meeting or handoff we both need. Keep it realistic for work. Invent a detail. Follow my lead. No rooftop or password."),
+        Persona(name: "Nadia", initial: "N", role: "Family", colorHex: 0xE5C7B2,
+                scene: "Nadia, a family member. Share surprising good news and ask for a reaction. Invent a detail. Follow my lead. No rooftop or password."),
+        Persona(name: "Leo", initial: "L", role: "New match", colorHex: 0xD8C6E8,
+                scene: "Leo, someone I matched with recently. Tease me about changing my mind over a weekend plan. Invent a detail. Follow my lead. No rooftop or password."),
+        Persona(name: "Tariq", initial: "T", role: "Friend", colorHex: 0xE8D3A2,
+                scene: "Tariq, a friend. Ask for an honest opinion about an awkward text you just sent. Invent a detail. Follow my lead. No rooftop or password."),
+        Persona(name: "Claire", initial: "C", role: "Team lead", colorHex: 0xC2D4CE,
+                scene: "Claire, my team lead. Check whether I can take on an extra task this week. Keep it realistic for work. Invent a detail. Follow my lead. No rooftop or password."),
+        Persona(name: "Marco", initial: "M", role: "Old friend", colorHex: 0xDFC4B8,
+                scene: "Marco, an old friend. Check in after an unusually quiet week. Invent a detail. Follow my lead. No rooftop or password.")
+    ]
+
+    static func practicePersona(_ index: Int) -> Persona {
+        personas[max(index, 0) % personas.count]
+    }
+
+    /// These are situations, never conclusions about the writer. Rotate both
+    /// the persona and relationship so returning practice teaches more than one tone.
     static func practiceScene(_ index: Int) -> String {
-        let moments = [
-            "Ask a slightly inconvenient favour.",
-            "Admit to a harmless misunderstanding and ask how to fix it.",
-            "Share surprising good news and ask for a reaction.",
-            "Tease me about changing my mind over a plan.",
-            "Ask for an honest opinion about an awkward text you just sent.",
-            "Try to reschedule something we both looked forward to.",
-            "Ask how to say no to a mutual friend.",
-            "Check in after an unusually quiet week."
-        ]
-        return "Maya, a friend. " + moments[max(index, 0) % moments.count] +
-            " Invent a detail. Follow my lead. No rooftop or password."
+        practicePersona(index).scene
     }
 
     static func lesson(_ language: ChatLanguage) -> Self {

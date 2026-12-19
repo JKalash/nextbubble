@@ -143,11 +143,44 @@ struct QuietHome<Capture: View, Balance: View>: View {
                     }
                     let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) :
                         AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-                    layout {
-                        feature(false)
-                        feature(true)
+                    VStack(spacing: 12) {
+                        layout {
+                            tile(title: "What it can do", icon: "play.fill", tint: Quiet.deep,
+                                 wash: Quiet.mint, route: .help, badge: false)
+                            tile(title: "Share a screenshot", icon: "doc.plaintext", tint: Quiet.clay,
+                                 wash: Quiet.peach, route: .shareDemo, badge: !seenShare, markShare: true)
+                        }
+                        layout {
+                            if #available(iOS 18.0, *) {
+                                tile(title: "Capture with Back Tap", icon: "hand.tap", tint: Quiet.clay,
+                                     wash: Quiet.peach, route: .shortcut, badge: false)
+                            }
+                            tile(title: "Keyboard setup", icon: "keyboard", tint: Quiet.deep,
+                                 wash: Quiet.mint, route: .demo, badge: false)
+                        }
                     }
                     .firstArrival(0.3)
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(Quiet.ink).frame(width: 36, height: 36)
+                                .background(Quiet.stone, in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("iPhone Settings").font(Quiet.sans(16, .semibold)).foregroundStyle(Quiet.ink)
+                                Text("Keyboards, Full Access & Paste").font(Quiet.caption).foregroundStyle(Quiet.muted)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.up.forward").font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Quiet.muted)
+                        }
+                        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
+                    }
+                    .accessibilityIdentifier("home.systemSettings")
+                    .firstArrival(0.38)
                     if summary.people > 0 {
                         NavigationLink(value: CompanionRoute.people) {
                             HStack(spacing: 6) {
@@ -254,28 +287,29 @@ struct QuietHome<Capture: View, Balance: View>: View {
         }
     }
 
-    private func feature(_ shot: Bool) -> some View {
-        NavigationLink(value: shot ? CompanionRoute.shareDemo : .help) {
+    private func tile(title: String, icon: String, tint: Color, wash: Color,
+                      route: CompanionRoute, badge: Bool, markShare: Bool = false) -> some View {
+        NavigationLink(value: route) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 4) {
-                    Image(systemName: shot ? "doc.plaintext" : "play.fill")
-                        .font(.system(size: shot ? 15 : 12, weight: .medium))
-                        .foregroundStyle(shot ? Quiet.clay : Quiet.deep).frame(width: 36, height: 36)
-                        .background(shot ? Quiet.peach : Quiet.mint, in: RoundedRectangle(cornerRadius: 12))
+                    Image(systemName: icon)
+                        .font(.system(size: icon == "play.fill" ? 12 : 15, weight: .medium))
+                        .foregroundStyle(tint).frame(width: 36, height: 36)
+                        .background(wash, in: RoundedRectangle(cornerRadius: 12))
                     Spacer(minLength: 0)
-                    if shot && !seenShare {
+                    if badge {
                         Text("New").font(Quiet.sans(12, .semibold)).foregroundStyle(Quiet.clay)
                             .padding(.horizontal, 8).padding(.vertical, 2).background(Quiet.peach, in: Capsule())
                     }
                 }
                 Spacer(minLength: 0)
-                Text(LocalizedStringKey(shot ? "Share a screenshot" : "What it can do"))
+                Text(LocalizedStringKey(title))
                     .font(Quiet.sans(17, .semibold)).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, minHeight: 94, alignment: .leading)
             .padding(18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
         }
-        .simultaneousGesture(TapGesture().onEnded { if shot { seenShare = true } })
+        .simultaneousGesture(TapGesture().onEnded { if markShare { seenShare = true } })
     }
 }
 

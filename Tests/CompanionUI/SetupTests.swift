@@ -204,6 +204,7 @@ final class SetupTests: FirstRunCase {
         finishCopy()
         tap("Account and plan")
         verifyHelp(true)
+        tap("Home")
         openFeature("My Bubbleprint")
         let learning = app.switches.matching(NSPredicate(format: "label CONTAINS 'Learn from my activity'")).firstMatch
         XCTAssertTrue(learning.waitForExistence(timeout: 5))
@@ -278,8 +279,7 @@ final class SetupTests: FirstRunCase {
         start("ready")
         tap("tour.skip")
         shot("ReadyHome")
-        tap("Account and plan")
-        openFeature("Replay setup")
+        openFeature("Keyboard setup")
         button("maya.start")
         tap("tour.skip")
         button("Account and plan")
