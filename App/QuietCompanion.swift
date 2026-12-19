@@ -100,6 +100,9 @@ struct QuietSummary {
     var learning = false
     var hasSamples = false
     var mark: String?
+    var markDetails = 0
+    var displayName = ""
+    var newCount = 0
 
     @MainActor static func read(_ checks: SetupDetection) -> Self {
         var summary = Self()
@@ -112,9 +115,12 @@ struct QuietSummary {
                 let typing = try TypingStyle.load()
                 let chats = try SavedChatStore.keychain.count()
                 summary.people = chats
+                summary.displayName = preferences.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
                 summary.learning = typing.enabled || edits.enabled
                 summary.hasSamples = typing.portrait != nil || typing.samples > 0 || !edits.pairs.isEmpty || edits.hasPractice || !preferences.myTexts.isEmpty
                 summary.mark = typing.portrait?.seed
+                summary.markDetails = typing.portrait?.markDetails ?? 0
+                summary.newCount = typing.portrait?.newTopics?.count ?? 0
                 summary.labels = CompanionStyle.labels(typing, edits)
                 if let portrait = typing.portrait, let first = portrait.moves.first {
                     if let signature = portrait.signature, signature.hasVisibleText { summary.style = signature }

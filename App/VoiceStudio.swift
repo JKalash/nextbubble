@@ -9,14 +9,27 @@ struct PracticeBubbleprint: Codable {
     let lines: [String]
     var correction: EditMemory.Pair?
 
-    func save(for owner: Vault.CaptureContext, cloud: Bool = false) throws {
+    struct SaveOutcome {
+        let added: [VoicePortrait.Move]
+        let reinforced: [VoicePortrait.Move]
+        let seed: String
+        let details: Int
+    }
+
+    @discardableResult
+    func save(for owner: Vault.CaptureContext, cloud: Bool = false, additiveOnly: Bool = false, language: ChatLanguage? = nil) throws -> SaveOutcome {
         if let correction {
             try EditMemory.update(owner: owner) { $0.learn(correction) }
         }
+        var addedMoves: [VoicePortrait.Move] = []
+        var reinforcedMoves: [VoicePortrait.Move] = []
+        var resultSeed = initial.seed
+        var resultDetails = 0
         try TypingStyle.update(owner: owner) { style in
             guard style.enabled else { return }
             let basicTopics: Set<String> = ["lowercase_starts", "sentence_case", "short_replies", "omit_periods", "final_periods", "conversational_rhythm"]
             let existingMoves = style.portrait?.moves ?? []
+            let existingByTopic = Dictionary(uniqueKeysWithValues: existingMoves.map { ($0.topic, $0) })
             let onlyBasicExisting = !existingMoves.isEmpty && existingMoves.allSatisfy { basicTopics.contains($0.topic) }
             let incomingHasRicher = report.moves.contains { !basicTopics.contains($0.topic) }
             let preserveSignature = !existingMoves.isEmpty && !(onlyBasicExisting && incomingHasRicher)
@@ -25,18 +38,32 @@ struct PracticeBubbleprint: Codable {
             if cloud {
                 for line in lines { portrait.collect(line, practice: true) }
             }
-            portrait.merge(report, lines: lines, preservingSignature: preserveSignature)
+            var taggedReport = report
+            if let lang = language?.rawValue {
+                for i in taggedReport.moves.indices where taggedReport.moves[i].language == nil {
+                    taggedReport.moves[i].language = lang
+                }
+            }
+            portrait.merge(taggedReport, lines: lines, preservingSignature: preserveSignature, additiveOnly: additiveOnly)
+            let touched = Set(portrait.newTopics ?? [])
+            for move in portrait.moves where touched.contains(move.topic) {
+                if existingByTopic[move.topic] != nil { reinforcedMoves.append(move) }
+                else { addedMoves.append(move) }
+            }
             if let correction {
                 if portrait.plain == report.plain && portrait.styled == report.styled { portrait.styled = correction.after }
             }
             portrait.enabled = cloud
             if !cloud { portrait.discardPending() }
+            resultSeed = portrait.seed
+            resultDetails = portrait.markDetails
             style.portrait = portrait
         }
+        return SaveOutcome(added: addedMoves, reinforced: reinforcedMoves, seed: resultSeed, details: resultDetails)
     }
 
-    static func local(_ lines: [String], language: ChatLanguage) -> Self? {
-        guard let report = VoicePortrait.localSketch(lines: lines, language: language) else { return nil }
+    static func local(_ lines: [String], language: ChatLanguage, allowPartial: Bool = false) -> Self? {
+        guard let report = VoicePortrait.localSketch(lines: lines, language: language, allowPartial: allowPartial) else { return nil }
         return Self(report: report, lines: lines)
     }
 

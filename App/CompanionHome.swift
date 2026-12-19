@@ -118,8 +118,18 @@ struct QuietHome<Capture: View, Balance: View>: View {
                         }.frame(width: 30, height: 30).accessibilityLabel("NextBubble")
                         Spacer()
                         NavigationLink(value: CompanionRoute.account) {
-                            Image(systemName: "person").font(.system(size: 17, weight: .medium))
-                                .frame(width: 44, height: 44).background(Quiet.card, in: Circle())
+                            if let initial = summary.displayName.first {
+                                Text(verbatim: String(initial).uppercased())
+                                    .font(Quiet.sans(16, .semibold))
+                                    .foregroundStyle(Quiet.ink)
+                                    .frame(width: 44, height: 44)
+                                    .background(Quiet.card, in: Circle())
+                                    .shadow(color: Quiet.divider, radius: 0, y: 1)
+                            } else {
+                                Image(systemName: "person").font(.system(size: 17, weight: .medium))
+                                    .frame(width: 44, height: 44).background(Quiet.card, in: Circle())
+                                    .shadow(color: Quiet.divider, radius: 0, y: 1)
+                            }
                         }.accessibilityLabel("Account and plan")
                     }
                     capture
@@ -145,18 +155,26 @@ struct QuietHome<Capture: View, Balance: View>: View {
                         AnyLayout(HStackLayout(alignment: .top, spacing: 12))
                     VStack(spacing: 12) {
                         layout {
-                            tile(title: "What it can do", icon: "play.fill", tint: Quiet.deep,
-                                 wash: Quiet.mint, route: .help, badge: false)
-                            tile(title: "Share a screenshot", icon: "doc.plaintext", tint: Quiet.clay,
+                            tile(title: "Share a screenshot",
+                                 subtitle: "Several messages at once",
+                                 icon: "camera.viewfinder", tint: Quiet.clay,
                                  wash: Quiet.peach, route: .shareDemo, badge: !seenShare, markShare: true)
-                        }
-                        layout {
                             if #available(iOS 18.0, *) {
-                                tile(title: "Capture with Back Tap", icon: "hand.tap", tint: Quiet.clay,
+                                tile(title: "Back Tap",
+                                     subtitle: "Tap the back of your iPhone to capture",
+                                     icon: "hand.tap", tint: Quiet.clay,
                                      wash: Quiet.peach, route: .shortcut, badge: false)
                             }
-                            tile(title: "Keyboard setup", icon: "keyboard", tint: Quiet.deep,
-                                 wash: Quiet.mint, route: .demo, badge: false)
+                        }
+                        layout {
+                            tile(title: "What it can do",
+                                 subtitle: "Five short examples. Changes nothing.",
+                                 icon: "play.fill", tint: Quiet.deep,
+                                 wash: Quiet.mint, route: .help, badge: false)
+                            tile(title: "Keyboard setup",
+                                 subtitle: "Checks each step on this iPhone",
+                                 icon: "keyboard", tint: Quiet.deep,
+                                 wash: Quiet.mint, route: .needs, badge: false)
                         }
                     }
                     .firstArrival(0.3)
@@ -169,15 +187,16 @@ struct QuietHome<Capture: View, Balance: View>: View {
                                 .foregroundStyle(Quiet.ink).frame(width: 36, height: 36)
                                 .background(Quiet.stone, in: RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("iPhone Settings").font(Quiet.sans(16, .semibold)).foregroundStyle(Quiet.ink)
-                                Text("Keyboards, Full Access & Paste").font(Quiet.caption).foregroundStyle(Quiet.muted)
+                                Text("NextBubble in iPhone Settings").font(Quiet.sans(15.5, .semibold)).foregroundStyle(Quiet.ink)
+                                Text("Keyboards, Full Access, Paste").font(Quiet.caption).foregroundStyle(Quiet.muted)
                             }
                             Spacer()
                             Image(systemName: "arrow.up.forward").font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(Quiet.muted)
                         }
                         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
+                        .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+                        .shadow(color: Quiet.divider, radius: 0, y: 1)
                     }
                     .accessibilityIdentifier("home.systemSettings")
                     .firstArrival(0.38)
@@ -248,54 +267,75 @@ struct QuietHome<Capture: View, Balance: View>: View {
                 }
             }.padding(20).background(Quiet.amber, in: RoundedRectangle(cornerRadius: 24)).padding(.top, 22)
         } else {
-            let again = firstVisit > 0 && Date().timeIntervalSince1970 - firstVisit >= 6 * 86400
-            Text(LocalizedStringKey(again ? "Hi again." : "All set.")).font(Quiet.sans(40, .semibold, relativeTo: .largeTitle))
-                .tracking(-1.2).padding(.top, 34).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+            let greeting = summary.displayName.hasVisibleText
+                ? String(localized: "Hi \(summary.displayName).")
+                : String(localized: "Hi.")
+            Text(verbatim: greeting).font(Quiet.sans(40, .semibold, relativeTo: .largeTitle))
+                .tracking(-1.2).padding(.top, 28).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
         }
+    }
+
+    private var printTitle: String {
+        summary.displayName.hasVisibleText
+            ? String(localized: "\(summary.displayName)’s Bubbleprint")
+            : String(localized: "My Bubbleprint")
     }
 
     private var style: some View {
         NavigationLink(value: summary.hasSamples ? CompanionRoute.style : .teach) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 12) {
                 if summary.hasSamples {
-                    HStack {
-                        BubbleprintMark(seed: summary.mark ?? "preview").frame(width: 42, height: 42)
-                        Text("My Bubbleprint").font(Quiet.sans(18, .semibold))
-                        Spacer()
-                        if summary.learning && !updates.new.isEmpty {
-                            Text("\(updates.new.count) new").font(Quiet.sans(13, .semibold)).foregroundStyle(Quiet.deep)
-                                .padding(.horizontal, 8).padding(.vertical, 1).background(Quiet.mint, in: Capsule())
+                    HStack(spacing: 12) {
+                        BubbleprintMark(seed: summary.mark ?? "preview", details: summary.markDetails)
+                            .frame(width: 52, height: 52)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: printTitle).font(Quiet.sans(18, .semibold)).foregroundStyle(Quiet.ink)
+                            if !summary.learning {
+                                Text("Learning is paused").font(Quiet.sans(13)).foregroundStyle(Quiet.muted)
+                            }
                         }
+                        Spacer(minLength: 4)
+                        let freshCount = max(summary.newCount, updates.new.count)
+                        if summary.learning && freshCount > 0 {
+                            Text("\(freshCount) new").font(Quiet.sans(12.5, .semibold)).foregroundStyle(Quiet.deep)
+                                .padding(.horizontal, 9).padding(.vertical, 3).background(Quiet.mint, in: Capsule())
+                        }
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Quiet.muted)
                     }
                     if summary.style.hasVisibleText {
-                        Text(verbatim: summary.style).font(Tour.meaning(26)).foregroundStyle(Quiet.teal)
+                        Text(verbatim: summary.style).font(Tour.meaning(21)).foregroundStyle(Quiet.teal)
                             .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     } else {
-                        Text("Talk to Maya for a first impression.").font(Quiet.text).foregroundStyle(Quiet.muted)
+                        Text("Chat with someone to start your Bubbleprint.").font(Quiet.text).foregroundStyle(Quiet.muted)
                     }
-                    if !summary.learning { Text("Learning is off").font(Quiet.sans(13)).foregroundStyle(Quiet.muted) }
                 } else {
-                    HStack {
-                        BubbleprintMark(seed: "preview").frame(width: 42, height: 42)
-                        Text("Teach it how you text").font(Quiet.sans(18, .semibold))
+                    HStack(spacing: 12) {
+                        BubbleprintMark(seed: "preview").frame(width: 52, height: 52)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: printTitle).font(Quiet.sans(18, .semibold)).foregroundStyle(Quiet.ink)
+                            Text("Start with a quick chat").font(Quiet.caption).foregroundStyle(Quiet.muted)
+                        }
                         Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)).frame(width: 18)
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Quiet.muted)
                     }
                 }
             }
             .padding(20).frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
             .background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
+            .shadow(color: Quiet.divider, radius: 0, y: 1)
         }
     }
 
-    private func tile(title: String, icon: String, tint: Color, wash: Color,
+    private func tile(title: String, subtitle: String, icon: String, tint: Color, wash: Color,
                       route: CompanionRoute, badge: Bool, markShare: Bool = false) -> some View {
         NavigationLink(value: route) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 4) {
                     Image(systemName: icon)
-                        .font(.system(size: icon == "play.fill" ? 12 : 15, weight: .medium))
-                        .foregroundStyle(tint).frame(width: 36, height: 36)
+                        .font(.system(size: icon == "play.fill" ? 13 : 16, weight: .medium))
+                        .foregroundStyle(tint).frame(width: 38, height: 38)
                         .background(wash, in: RoundedRectangle(cornerRadius: 12))
                     Spacer(minLength: 0)
                     if badge {
@@ -303,12 +343,19 @@ struct QuietHome<Capture: View, Balance: View>: View {
                             .padding(.horizontal, 8).padding(.vertical, 2).background(Quiet.peach, in: Capsule())
                     }
                 }
-                Spacer(minLength: 0)
-                Text(LocalizedStringKey(title))
-                    .font(Quiet.sans(17, .semibold)).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(LocalizedStringKey(title))
+                        .font(Quiet.sans(16, .semibold)).foregroundStyle(Quiet.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(LocalizedStringKey(subtitle))
+                        .font(Quiet.sans(12.5)).foregroundStyle(Quiet.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 94, alignment: .leading)
-            .padding(18).background(Quiet.card, in: RoundedRectangle(cornerRadius: 24))
+            .frame(maxWidth: .infinity, minHeight: 122, alignment: .leading)
+            .padding(16).background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
+            .shadow(color: Quiet.divider, radius: 0, y: 1)
         }
         .simultaneousGesture(TapGesture().onEnded { if markShare { seenShare = true } })
     }
@@ -392,35 +439,197 @@ extension VoicePortrait {
     }
 }
 
+/// Print code: 3 data rings, clay finder dot, 6 fingerprint-like ridges, and the
+/// two NextBubble bubbles at centre. Deterministic from seed; never derived from message text.
 struct BubbleprintMark: View {
     let seed: String
     var details: Int = 0
+    var animated: Bool = true
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var spinning = false
+    @State private var breathing = false
+
+    private struct RNG {
+        var state: UInt64
+        init(seed: String) {
+            var h: UInt64 = 14695981039346656037
+            for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+            self.state = h == 0 ? 0x9E3779B97F4A7C15 : h
+        }
+        mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return z ^ (z >> 31)
+        }
+        mutating func unit() -> Double {
+            Double(next() >> 11) / Double(1 << 53)
+        }
+        mutating func int(in range: ClosedRange<Int>) -> Int {
+            let span = UInt64(range.upperBound - range.lowerBound + 1)
+            return range.lowerBound + Int(next() % span)
+        }
+    }
+
+    private struct Geometry {
+        struct ArcSeg { let r: Double; let a0: Double; let a1: Double }
+        let rings: [[ArcSeg]]
+        let loops: [[CGPoint]]
+
+        init(seed: String, details: Int) {
+            var rng = RNG(seed: seed)
+            let specs: [(Double, Int)] = [(93, 40), (82, 36), (71, 32)]
+            var builtRings: [[ArcSeg]] = []
+            for (r, n) in specs {
+                let step = 2.0 * .pi / Double(n)
+                var bits = (0..<n).map { _ in rng.unit() < 0.55 }
+                bits[0] = false
+                var segs: [ArcSeg] = []
+                var i = 1
+                while i < n {
+                    if bits[i] {
+                        var j = i
+                        while j + 1 < n && bits[j + 1] && (j - i) < 3 { j += 1 }
+                        let a0 = Double(i) * step + step * 0.22
+                        let a1 = Double(j + 1) * step - step * 0.22
+                        segs.append(ArcSeg(r: r, a0: a0, a1: a1))
+                        i = j + 1
+                    } else {
+                        i += 1
+                    }
+                }
+                builtRings.append(segs)
+            }
+            self.rings = builtRings
+
+            let k = [5, 6, 7][rng.int(in: 0...2)]
+            let ph = rng.unit() * 6.28 + Double(details) * 0.14
+            var builtLoops: [[CGPoint]] = []
+            for li in 0..<6 {
+                let r0 = 57.0 - Double(li) * 5.3
+                let amp = 0.9 + rng.unit() * 0.7
+                let kk = Double(k + (li % 2))
+                var pts: [CGPoint] = []
+                pts.reserveCapacity(121)
+                for t in 0...120 {
+                    let th = Double(t) / 120.0 * 2.0 * .pi
+                    let rr = r0 + amp * sin(kk * th + ph + Double(li) * 0.7) + 0.5 * sin(3.0 * th + Double(li))
+                    pts.append(CGPoint(x: 100.0 + rr * sin(th), y: 100.0 - rr * cos(th)))
+                }
+                let cut = rng.int(in: 8...110)
+                let gap = 7
+                var seq: [CGPoint] = []
+                if cut + gap < pts.count { seq.append(contentsOf: pts[(cut + gap)...]) }
+                if cut > 1 { seq.append(contentsOf: pts[1..<cut]) }
+                builtLoops.append(seq)
+            }
+            self.loops = builtLoops
+        }
+    }
+
+    private var shouldAnimate: Bool { animated && !reduceMotion }
+    private var inkColor: Color { scheme == .dark ? Tour.color(0xF6F2EA) : Tour.color(0x1B1A1F) }
+    private var paperColor: Color { scheme == .dark ? Tour.color(0x1B1A1F) : Tour.color(0xF6F2EA) }
+    private var ridgeColor: Color { scheme == .dark ? Tour.color(0x5FC3A8) : Tour.color(0x0D6B58) }
+    private var finderColor: Color { scheme == .dark ? Tour.color(0xE39A6E) : Tour.color(0xC96F43) }
+    private var bubbleAccent: Color { scheme == .dark ? Tour.color(0x0D6B58) : Tour.color(0x5FC3A8) }
 
     var body: some View {
-        let hash = seed.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }
-        let phase = Double(hash & 255) * .pi / 128
-        let tilt = Double((hash >> 8) & 255) / 512 - 0.25
-        let ripple = 3 + Double((hash >> 16) % 4)
-        Canvas { context, size in
-            let side = min(size.width, size.height)
-            context.translateBy(x: size.width / 2, y: size.height / 2)
-            context.scaleBy(x: side, y: side)
-            context.rotate(by: .radians(tilt))
-            let rings = 9 + details
-            for ring in 0..<rings {
-                let r = 0.066 + 0.376 * Double(ring) / Double(rings - 1)
-                let start = phase + 0.62 * Double(ring)
-                var path = Path()
-                for step in 0...124 {
-                    let a = start + Double(step) * .pi / 66
-                    let tail = pow(max(0, cos(a - 2.24)), 55) * 0.21 * r * r
-                    let wave = r * (0.91 + 0.06 * sin(a * ripple + phase + r * 3) + 0.03 * cos(a * 2 - phase))
-                    let point = CGPoint(x: wave * cos(a) - tail, y: wave * sin(a) * 0.92 + tail)
-                    if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
-                }
-                context.stroke(path, with: .color(ring == 0 ? Quiet.clay : Quiet.teal),
-                               style: StrokeStyle(lineWidth: 0.022 * 9 / CGFloat(rings), lineCap: .round))
+        let geom = Geometry(seed: seed, details: details)
+        let durations: [Double] = [90, 120, 150]
+        let directions: [Double] = [1, -1, 1]
+        ZStack {
+            ForEach(0..<3, id: \.self) { ri in
+                RingCanvas(segments: geom.rings[ri], color: inkColor)
+                    .rotationEffect(.degrees(shouldAnimate && spinning ? 360 * directions[ri] : 0))
+                    .animation(shouldAnimate ? .linear(duration: durations[ri]).repeatForever(autoreverses: false) : nil,
+                               value: spinning)
             }
-        }.accessibilityHidden(true)
+            RidgeCanvas(loops: geom.loops, color: ridgeColor)
+                .scaleEffect(shouldAnimate && breathing ? 1.035 : 1.0)
+                .animation(shouldAnimate ? .easeInOut(duration: 3.0).repeatForever(autoreverses: true) : nil,
+                           value: breathing)
+            StaticOverlayCanvas(ink: inkColor, paper: paperColor, finder: finderColor, accent: bubbleAccent)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
+        .onAppear {
+            guard shouldAnimate else { return }
+            spinning = true
+            breathing = true
+        }
+        .onChange(of: shouldAnimate) { _, active in
+            spinning = active
+            breathing = active
+        }
+    }
+
+    private struct RingCanvas: View {
+        let segments: [Geometry.ArcSeg]
+        let color: Color
+        var body: some View {
+            Canvas { context, size in
+                let scale = min(size.width, size.height) / 200.0
+                context.translateBy(x: (size.width - 200 * scale) / 2, y: (size.height - 200 * scale) / 2)
+                context.scaleBy(x: scale, y: scale)
+                var path = Path()
+                for seg in segments {
+                    var sub = Path()
+                    sub.addArc(center: CGPoint(x: 100, y: 100), radius: seg.r,
+                               startAngle: .radians(seg.a0 - .pi / 2),
+                               endAngle: .radians(seg.a1 - .pi / 2),
+                               clockwise: false)
+                    path.addPath(sub)
+                }
+                context.stroke(path, with: .color(color),
+                               style: StrokeStyle(lineWidth: 5.2, lineCap: .round))
+            }
+        }
+    }
+
+    private struct RidgeCanvas: View {
+        let loops: [[CGPoint]]
+        let color: Color
+        var body: some View {
+            Canvas { context, size in
+                let scale = min(size.width, size.height) / 200.0
+                context.translateBy(x: (size.width - 200 * scale) / 2, y: (size.height - 200 * scale) / 2)
+                context.scaleBy(x: scale, y: scale)
+                var path = Path()
+                for seq in loops where seq.count >= 2 {
+                    path.move(to: seq[0])
+                    for pt in seq.dropFirst() { path.addLine(to: pt) }
+                }
+                context.stroke(path, with: .color(color),
+                               style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+
+    private struct StaticOverlayCanvas: View {
+        let ink: Color
+        let paper: Color
+        let finder: Color
+        let accent: Color
+        var body: some View {
+            Canvas { context, size in
+                let scale = min(size.width, size.height) / 200.0
+                context.translateBy(x: (size.width - 200 * scale) / 2, y: (size.height - 200 * scale) / 2)
+                context.scaleBy(x: scale, y: scale)
+                // Finder dot at top of outer ring
+                context.fill(Path(ellipseIn: CGRect(x: 100 - 4.6, y: 7 - 4.6, width: 9.2, height: 9.2)),
+                             with: .color(finder))
+                // Centre ink circle
+                context.fill(Path(ellipseIn: CGRect(x: 100 - 21, y: 100 - 21, width: 42, height: 42)),
+                             with: .color(ink))
+                // Two app bubbles
+                context.fill(Path(roundedRect: CGRect(x: 87, y: 88.5, width: 17, height: 12), cornerRadius: 6),
+                             with: .color(paper))
+                context.fill(Path(roundedRect: CGRect(x: 96, y: 99.5, width: 17, height: 12), cornerRadius: 6),
+                             with: .color(accent))
+            }
+        }
     }
 }

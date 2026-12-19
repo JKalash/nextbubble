@@ -217,6 +217,8 @@ struct AccountView: View {
     @State private var confirmErase = false
     @State private var unassignedData = false
     @State private var confirmOlderErase = false
+    @State private var showPrivacySummary = false
+    @State private var showMoveBackup = false
     #if NEXTBUBBLE_SALES || NEXTBUBBLE_REVENUECAT
     @State private var manage = false
     #endif
@@ -290,6 +292,10 @@ struct AccountView: View {
                         .accessibilityIdentifier("account.betaPlans")
                         .sheet(isPresented: $previewPlans) { BetaPlansPreview() }
                     #endif
+                    accountNavigationRows
+                    if showPrivacySummary {
+                        whatLeavesCard
+                    }
                     ExplanationLanguagePicker().id(session?.consentID ?? session?.account.accountID).disabled(busy)
                 }
                 if let current = session { accountActions(current) }
@@ -300,6 +306,9 @@ struct AccountView: View {
             }
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 30)
             .frame(maxWidth: 570).frame(maxWidth: .infinity)
+        }
+        .sheet(isPresented: $showMoveBackup) {
+            BubbleprintBackupSheet()
         }
         .background(Quiet.paper.ignoresSafeArea())
         .foregroundStyle(Quiet.ink)
@@ -403,17 +412,10 @@ struct AccountView: View {
 
     @ViewBuilder private func signedIn(_ current: LiveSession) -> some View {
         let savedName = (try? Vault.captureContext().withCurrent { try Vault.load().displayName }) ?? ""
-        HStack(spacing: 14) {
-            Image(systemName: "person").font(.system(size: 22, weight: .medium))
-                .frame(width: 56, height: 56).background(Quiet.stone, in: Circle()).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                if savedName.hasVisibleText {
-                    Text(verbatim: savedName).font(Quiet.sans(22, .semibold)).accessibilityAddTraits(.isHeader)
-                    Text(accountText("Signed in with Apple")).font(Quiet.caption).foregroundStyle(Quiet.muted)
-                } else {
-                    Text(accountText("Signed in with Apple")).font(Quiet.sans(20, .semibold)).accessibilityAddTraits(.isHeader)
-                }
-            }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: savedName.hasVisibleText ? savedName : accountText("Your account"))
+                .companionTitle()
+            Text(accountText("Signed in with Apple")).font(Quiet.text).foregroundStyle(Quiet.muted)
         }.padding(.bottom, 6)
         // During setup, let people see the proposal before any plan or meter.
         let settingUp = setupChoice != nil || offerAll
@@ -634,18 +636,71 @@ struct AccountView: View {
         }
     }
 
+    private var accountNavigationRows: some View {
+        VStack(spacing: 0) {
+            Button { showMoveBackup = true } label: {
+                accountNavRow("Move to a new iPhone", "Back up or restore your Bubbleprint")
+            }
+            Divider().padding(.leading, 18)
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showPrivacySummary.toggle() }
+            } label: {
+                accountNavRow("What leaves your iPhone", "Plain answers, in one place",
+                              chevron: showPrivacySummary ? "chevron.down" : "chevron.right")
+            }
+            Divider().padding(.leading, 18)
+            NavigationLink(value: CompanionRoute.needs) {
+                accountNavRow("Help", "The keyboard stopped helping?")
+            }
+        }
+        .buttonStyle(.plain)
+        .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
+        .shadow(color: Quiet.divider, radius: 0, y: 1)
+    }
+
+    private func accountNavRow(_ title: String, _ detail: String, chevron: String = "chevron.right") -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(LocalizedStringKey(title)).font(Quiet.sans(16, .semibold)).foregroundStyle(Quiet.ink)
+                Text(LocalizedStringKey(detail)).font(Quiet.caption).foregroundStyle(Quiet.muted)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: chevron).font(.system(size: 13, weight: .semibold)).foregroundStyle(Quiet.muted)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var whatLeavesCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("What leaves your iPhone").font(Quiet.headline).foregroundStyle(Quiet.ink)
+            Text("Only what you ask help with, plus a few short notes from your Bubbleprint. Screenshots are read on this iPhone; only their text goes.")
+                .font(Quiet.sans(14)).foregroundStyle(Quiet.ink).lineSpacing(2)
+            Text("Your conversations, people and the examples behind your Bubbleprint stay here.")
+                .font(Quiet.sans(14)).foregroundStyle(Quiet.ink).lineSpacing(2)
+            Text("AI provider: OpenAI, through NextBubble’s service.")
+                .font(Quiet.sans(13.5)).foregroundStyle(Quiet.muted)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
+        .shadow(color: Quiet.divider, radius: 0, y: 1)
+    }
+
     @ViewBuilder private var liveControls: some View {
-        Toggle(accountText("AI help"), isOn: Binding(get: { session?.consent == true }, set: { enabled in
+        Toggle(isOn: Binding(get: { session?.consent == true }, set: { enabled in
             do {
                 let owner = try Vault.captureContext()
                 changeHelp(enabled, owner: owner)
             } catch { message = error.localizedDescription }
-        }))
-        .font(Quiet.sans(16)).disabled(busy && session?.consent != true)
-        if session?.consent != true {
-            Text("Live help automatically sends paused drafts, copied or selected text and text from shared screenshots to AI.")
-                .font(Quiet.caption).foregroundStyle(Quiet.muted)
+        })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(accountText("AI help")).font(Quiet.sans(16, .semibold))
+                Text("Off means it’s a normal keyboard.").font(Quiet.caption).foregroundStyle(Quiet.muted)
+            }
         }
+        .disabled(busy && session?.consent != true)
     }
 
     private func changeHelp(_ enabled: Bool, owner: Vault.CaptureContext) {
@@ -728,7 +783,7 @@ struct AccountView: View {
         #endif
         let trial = account.revenueCat?.period == .trial
         let title = showsBilling && account.paid ? paidName + (trial ? accountText(" · trial") : "") :
-            end == nil ? accountText("Free") : accountText("Tester allowance")
+            end == nil ? String(localized: "Free beta") : accountText("Tester allowance")
         return AccountCard {
             if stale {
                 Text(accountText("Daily allowance")).font(Quiet.headline)
@@ -736,15 +791,17 @@ struct AccountView: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(title).font(Quiet.sans(24, .semibold)).tracking(-0.24).fixedSize()
+                        Text(title).font(Quiet.sans(22, .semibold)).tracking(-0.22).fixedSize()
                         Spacer(minLength: 4)
                         resetTime(account).fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(Quiet.sans(24, .semibold)).tracking(-0.24)
+                        Text(title).font(Quiet.sans(22, .semibold)).tracking(-0.22)
                         resetTime(account)
                     }
                 }
+                Text("\(account.cap.reply) sets of replies, \(account.cap.guidance) second opinions and \(account.cap.translation) translations a day.")
+                    .font(Quiet.sans(14)).foregroundStyle(Quiet.muted).fixedSize(horizontal: false, vertical: true)
                 if let plan = account.revenueCat, account.paid, account.billingVerificationPending != true {
                     let date = plan.expiresAt.formatted(date: .abbreviated, time: .omitted)
                     Text(plan.period == .grace ? accountText("Check payment by %@", date) :

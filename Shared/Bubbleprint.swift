@@ -306,7 +306,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         pending = []
         revision = UUID()
     }
-    mutating func merge(_ report: Report, lines: [String], now: Date = Date(), preservingSignature: Bool = false) {
+    mutating func merge(_ report: Report, lines: [String], now: Date = Date(), preservingSignature: Bool = false, additiveOnly: Bool = false) {
         guard enabled else { return }
         let supplied = Set(lines)
         var samples = pending.filter { supplied.contains($0.text) }
@@ -326,7 +326,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
             guard old?.protected != true else { continue }
             let operation = move.operation ?? "refine"
             if operation == "weaken" || operation == "retire" {
-                guard old != nil else { continue }
+                guard !additiveOnly, old != nil else { continue }
                 if operation == "retire" { moves.removeAll { $0.topic == topic } }
                 else { weaken(topic) }
                 weakened.insert(topic)
@@ -344,7 +344,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
             }
             guard !cited.isEmpty else { continue }
             var sources = old.map { [$0] } ?? []
-            if operation == "merge" {
+            if operation == "merge" && !additiveOnly {
                 let retired = Set(move.replaces ?? []).subtracting([topic])
                 let matching = moves.filter { retired.contains($0.topic) }
                 guard !retired.isEmpty, retired.isDisjoint(with:ids), retired.count == matching.count,
@@ -354,6 +354,17 @@ struct VoicePortrait: Codable, Equatable, Sendable {
             }
             let references = Set(sources.flatMap { $0.references ?? [] })
             let additions = Set(cited.compactMap(\.key)).subtracting(references)
+            if additiveOnly, var existing = old {
+                existing.references = Array(references.union(additions))
+                existing.count = min(1_000_000_000, (existing.count ?? 1) + max(1, additions.count))
+                existing.last = (sources.compactMap(\.last) + cited.map(\.day)).max() ?? date
+                if existing.evidence == nil { existing.evidence = quote }
+                let count = existing.count ?? 1
+                existing.level = count >= 5 ? "habit" : count >= 2 ? "emerging" : "once"
+                if let idx = moves.firstIndex(where: { $0.topic == topic }) { moves[idx] = existing }
+                touched.insert(topic)
+                continue
+            }
             move.references = Array(references.union(additions))
             move.count = min(1_000_000_000,sources.reduce(0) { $0 + ($1.count ?? 1) } + additions.count)
             move.first = (sources.compactMap(\.first) + cited.map(\.day)).min() ?? date
@@ -372,7 +383,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
             moves.append(move)
             touched.insert(topic)
         }
-        let aging = moves.filter { !$0.protected && !touched.contains($0.topic) &&
+        let aging = additiveOnly ? [] : moves.filter { !$0.protected && !touched.contains($0.topic) &&
             !weakened.contains($0.topic) && ($0.last ?? date) < stale }.map(\.topic)
         for topic in aging { weaken(topic) }
         newTopics = touched.sorted()
@@ -782,15 +793,16 @@ extension VoicePortrait {
     /// Build a grounded first-impression Bubbleprint on-device when the server
     /// is unreachable or cannot complete the study. Every observation cites a
     /// verbatim excerpt from the three safe replies; never invents text.
-    static func localSketch(lines: [String], language: ChatLanguage) -> Report? {
-        guard lines.count == 3, Set(lines).count == 3, lines.allSatisfy(EditMemory.safe),
+    static func localSketch(lines: [String], language: ChatLanguage, allowPartial: Bool = false) -> Report? {
+        let validCount = allowPartial ? (!lines.isEmpty && lines.count <= 3) : (lines.count == 3 && Set(lines).count == 3)
+        guard validCount, lines.allSatisfy(EditMemory.safe),
               ClipboardFilter.privateExampleIndices(lines).isEmpty,
               !ClipboardFilter.containsPrivateValue(lines.joined(separator: "\n")) else { return nil }
         let paired = lines.compactMap { line -> (line: String, style: DraftStyle)? in
             guard let style = DraftStyle(line) else { return nil }
             return (line, style)
         }
-        guard paired.count == 3 else { return nil }
+        guard allowPartial ? !paired.isEmpty : paired.count == 3 else { return nil }
         var summary = TypingStyle()
         for item in paired { summary.record(item.style) }
         let cues = summary.cues

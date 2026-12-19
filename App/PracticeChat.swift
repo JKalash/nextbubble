@@ -238,59 +238,101 @@ struct PracticeDialogue {
         let name: String
         let initial: String
         let role: String
+        let language: ChatLanguage
         let imageName: String
         let colorHex: UInt32
         let intro: String
+        let openers: [String]
         let moments: [String]
 
+        func opener(_ visit: Int) -> String {
+            openers[abs(visit) % max(openers.count, 1)]
+        }
+
         func scene(_ turnIndex: Int) -> String {
-            let moment = moments[max(turnIndex, 0) % moments.count]
+            let moment = moments[abs(turnIndex) % max(moments.count, 1)]
             return "\(intro) \(moment) Invent a detail. Follow my lead. No rooftop or password."
         }
     }
 
     static let personas: [Persona] = [
-        Persona(id: "maya", name: "Maya", initial: "M", role: "Close friend", imageName: "PersonaMaya", colorHex: 0xE8B4A0,
-                intro: "Maya, a close friend.",
+        Persona(id: "maya", name: "Maya", initial: "M", role: "Close friend · London", language: .en,
+                imageName: "PersonaMaya", colorHex: 0xE8B4A0,
+                intro: "Maya, a close friend in London.",
+                openers: [
+                    "ok favour. can you feed my cat sat AND sun?? i’ll owe you forever 🙏",
+                    "be honest. i just texted my ex “hope you’re well”. too much??",
+                    "quick question — how do you tell a friend you’re skipping their birthday without sounding awful?"
+                ],
                 moments: [
-                    "Ask a slightly inconvenient favour.",
-                    "Ask for an honest opinion about an awkward text you just sent.",
-                    "Ask how to say no to a mutual friend."
+                    "Ask a slightly inconvenient favour about feeding your cat.",
+                    "Ask for an honest opinion about an awkward text you just sent your ex.",
+                    "Ask how to say no to a mutual friend’s birthday."
                 ]),
-        Persona(id: "sam", name: "Sam", initial: "S", role: "Sibling", imageName: "PersonaSam", colorHex: 0xB8D4E3,
-                intro: "Sam, my sibling.",
+        Persona(id: "sam", name: "Sam", initial: "S", role: "Your brother", language: .en,
+                imageName: "PersonaSam", colorHex: 0xB8D4E3,
+                intro: "Sam, my brother.",
+                openers: [
+                    "you forgot mum’s cake didn’t you 😂",
+                    "can i borrow your car tmrw. asking nicely for once",
+                    "wait did i tell you the wrong time for dinner or are you actually just late"
+                ],
                 moments: [
-                    "Admit to a harmless misunderstanding and ask how to fix it.",
-                    "Tease me about forgetting something small before a family dinner.",
-                    "Ask to borrow something at the last minute."
+                    "Tease me about forgetting mum’s cake before family dinner.",
+                    "Ask to borrow my car tomorrow at the last minute.",
+                    "Admit to a harmless misunderstanding about dinner timing."
                 ]),
-        Persona(id: "elena", name: "Elena", initial: "E", role: "Coworker", imageName: "PersonaElena", colorHex: 0xC9DEC5,
-                intro: "Elena, a coworker.",
+        Persona(id: "elena", name: "Elena", initial: "E", role: "Coworker · Barcelona · Spanish", language: .es,
+                imageName: "PersonaElena", colorHex: 0xC9DEC5,
+                intro: "Elena, a coworker in Barcelona texting in Spanish.",
+                openers: [
+                    "Oye, ¿podemos mover la reunión del jueves al viernes? Se me complica 😅",
+                    "¿Tienes un minuto para mirar un mail antes de que lo mande al cliente?",
+                    "¿Podrías cubrirme en la llamada de mañana a las 11? Me han metido otra a la misma hora"
+                ],
                 moments: [
-                    "Try to reschedule a meeting or handoff we both need. Keep it realistic for work.",
-                    "Check whether I can take on an extra task this week. Keep it realistic for work.",
-                    "Ask for quick feedback on a message to a client. Keep it realistic for work."
+                    "Try to reschedule Thursday’s meeting to Friday. Keep it realistic for work in Spanish.",
+                    "Ask for quick feedback on a client email in Spanish.",
+                    "Ask if I can cover a call tomorrow morning in Spanish."
                 ]),
-        Persona(id: "nadia", name: "Nadia", initial: "N", role: "Family", imageName: "PersonaNadia", colorHex: 0xE5C7B2,
-                intro: "Nadia, a close family member.",
+        Persona(id: "nadia", name: "Nadia", initial: "N", role: "Your aunt · Valencia · Spanish", language: .es,
+                imageName: "PersonaNadia", colorHex: 0xE5C7B2,
+                intro: "Nadia, my warm aunt in Valencia texting in Spanish.",
+                openers: [
+                    "¡¡Cariño!! Me ha tocado la lotería… bueno, 50 euros 😂 ¿Qué hago?",
+                    "¿Venís a comer el domingo? Hago paella",
+                    "Oye cielo, ¿qué le regalo a tu primo por su cumple? No se me ocurre nada"
+                ],
                 moments: [
-                    "Share surprising good news and ask for a reaction.",
-                    "Check in warmly about weekend plans and family news.",
-                    "Ask for advice on picking a gift for a relative."
+                    "Share surprising fun news about winning 50 euros in the lottery in Spanish.",
+                    "Invite me over for Sunday paella warmly in Spanish.",
+                    "Ask for advice on picking a birthday gift for my cousin in Spanish."
                 ]),
-        Persona(id: "leo", name: "Leo", initial: "L", role: "New match", imageName: "PersonaLeo", colorHex: 0xD8C6E8,
-                intro: "Leo, someone I matched with recently.",
+        Persona(id: "leo", name: "Leo", initial: "L", role: "New match · Madrid · Spanish", language: .es,
+                imageName: "PersonaLeo", colorHex: 0xD8C6E8,
+                intro: "Leo, someone I matched with recently in Madrid texting in Spanish.",
+                openers: [
+                    "Entonces… ¿ese café sigue en pie o te has rajado? 😏",
+                    "Te debo una recomendación de libro. Pero solo en persona",
+                    "Al final me he quedado sin planes hoy 👀 tú qué haces?"
+                ],
                 moments: [
-                    "Tease me about changing my mind over a weekend plan.",
-                    "Suggest a spontaneous coffee or drink this week.",
-                    "Playfully follow up after a great first conversation."
+                    "Playfully tease me about whether our coffee date is still on in Spanish.",
+                    "Suggest meeting in person over a book recommendation in Spanish.",
+                    "Mention plans fell through and ask what I’m doing tonight in Spanish."
                 ]),
-        Persona(id: "marco", name: "Marco", initial: "M", role: "Old friend", imageName: "PersonaMarco", colorHex: 0xDFC4B8,
-                intro: "Marco, an old friend.",
+        Persona(id: "marco", name: "Marco", initial: "M", role: "Old friend from school", language: .en,
+                imageName: "PersonaMarco", colorHex: 0xDFC4B8,
+                intro: "Marco, an old friend from school.",
+                openers: [
+                    "you’ve gone quiet. alive? 👀",
+                    "remember the camping disaster? 10 years this summer. reunion??",
+                    "wait are you still around next weekend? we need a proper catch-up"
+                ],
                 moments: [
                     "Check in after an unusually quiet week.",
-                    "Pitch a spontaneous weekend trip idea.",
-                    "Bring up a funny memory and suggest catching up soon."
+                    "Bring up an old camping disaster and pitch a reunion trip.",
+                    "Suggest catching up properly next weekend."
                 ])
     ]
 

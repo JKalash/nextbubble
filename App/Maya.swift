@@ -105,6 +105,7 @@ struct MayaChat: View {
     @State private var newScene: String?
     @State private var readyToBegin = false
     @Environment(PracticeCarry.self) private var carry
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var size
@@ -120,12 +121,15 @@ struct MayaChat: View {
     @State private var retry = 0
     @State private var sketching = false
     @State private var sketch: PracticeBubbleprint?
+    @State private var addedOutcome: PracticeBubbleprint.SaveOutcome?
     @State private var route = Rehearsal.Route.offline
     @State private var owner: Vault.CaptureContext?
     @State private var failed = false
     @State private var requestedLearning = false
     @State private var session = UUID()
     @State private var activePersona: PracticeDialogue.Persona?
+    @State private var activeOpener: String?
+    @State private var personaOrder: [Int] = Array(PracticeDialogue.personas.indices)
     @State private var choosingPersona = false
     private struct ReplyID: Equatable {
         let session: UUID
@@ -149,6 +153,26 @@ struct MayaChat: View {
         VStack(spacing: 0) {
             if choosingPersona {
                 personaPicker
+            } else if let addedOutcome, returning {
+                AddedBubbleprintView(
+                    outcome: addedOutcome,
+                    language: activePersona?.language ?? lesson.language,
+                    owner: owner,
+                    seePrint: finish,
+                    chatAnother: {
+                        sceneIndex += 1
+                        self.addedOutcome = nil
+                        self.sketch = nil
+                        self.history = []
+                        self.draft = ""
+                        self.review = false
+                        self.sketching = false
+                        self.activePersona = nil
+                        self.activeOpener = nil
+                        self.readyToBegin = false
+                        self.choosingPersona = true
+                    }
+                )
             } else if let sketch {
                 MayaReveal(sketch: sketch, language: lesson.language, adding: returning, decline: { decide(false) }) { accepted in
                     self.sketch = accepted
@@ -157,11 +181,19 @@ struct MayaChat: View {
             } else if sketching {
                 VStack(spacing: 18) {
                     ProgressView()
-                    Text("Creating your Bubbleprint…").font(Quiet.headline)
+                    Text(returning ? String(localized: "Adding to your Bubbleprint…") : String(localized: "Creating your Bubbleprint…")).font(Quiet.headline)
                     Button("Continue") {
                         #if NEXTBUBBLE_HOSTED
                         let lines = safeAnswers.filter(EditMemory.safe)
-                        if Set(lines).count == 3 {
+                        if returning, let owner, !lines.isEmpty,
+                           let local = PracticeBubbleprint.local(lines, language: lesson.language, allowPartial: true) {
+                            let cloud = owner.hasLogin && owner.consent
+                            if let saved = try? local.save(for: owner, cloud: cloud, additiveOnly: true, language: lesson.language) {
+                                addedOutcome = saved
+                                sketching = false
+                                return
+                            }
+                        } else if Set(lines).count == 3 {
                             sketch = PracticeBubbleprint.local(lines, language: lesson.language)
                         }
                         #endif
@@ -177,6 +209,7 @@ struct MayaChat: View {
             }
         }
         .background(Quiet.paper).foregroundStyle(Quiet.ink).buttonStyle(.plain)
+        .toolbar(returning ? .hidden : .automatic, for: .navigationBar)
         .onChange(of: session, initial: true) { _, _ in
             owner = try? Vault.captureContext()
             route = owner == nil ? .offline : Rehearsal.Route.current()
@@ -220,18 +253,57 @@ struct MayaChat: View {
     private var conversation: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
+                if returning {
+                    Button {
+                        history = []
+                        draft = ""
+                        typing = false
+                        partnerFailed = false
+                        readyToBegin = false
+                        choosingPersona = true
+                    } label: {
+                        Image(systemName: "chevron.left").font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Quiet.muted).frame(width: 36, height: 44)
+                    }.accessibilityLabel("Back")
+                }
                 let partnerName = activePersona?.name ?? "Maya"
                 PersonaAvatar(persona: activePersona ?? PracticeDialogue.personas[0], size: 38)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: partnerName).font(Tour.heading(17)).accessibilityAddTraits(.isHeader)
                     if let role = activePersona?.role {
-                        Text(LocalizedStringKey(role)).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                        Text(verbatim: role).font(Quiet.caption).foregroundStyle(Quiet.muted).lineLimit(1)
                     }
                 }
-                Spacer()
-            }.padding(.horizontal, 18).padding(.bottom, 10)
+                Spacer(minLength: 4)
+                if returning {
+                    let hasReply = !answers.isEmpty
+                    Button("Done") {
+                        focus = false
+                        if hasReply { sketching = true }
+                        else {
+                            history = []
+                            readyToBegin = false
+                            choosingPersona = true
+                        }
+                    }
+                    .font(Quiet.sans(14, .semibold))
+                    .foregroundStyle(hasReply ? Quiet.paper : Quiet.ink)
+                    .padding(.horizontal, 14).frame(minHeight: 34)
+                    .background(hasReply ? Quiet.ink : Quiet.stone, in: Capsule())
+                    .accessibilityIdentifier("maya.done")
+                }
+            }.padding(.horizontal, returning ? 12 : 18).padding(.top, returning ? 6 : 0).padding(.bottom, 10)
                 .modifier(MayaEntrance(delay: 0, distance: 0, duration: 0.6))
             divider.frame(height: 1)
+            if returning {
+                let remaining = max(0, 3 - answers.count)
+                Text(remaining == 0 ? String(localized: "That’s three. Wrapping up…")
+                     : (remaining == 1 ? String(localized: "1 reply to go · leave anytime")
+                        : String(localized: "\(remaining) replies to go · leave anytime")))
+                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                    .padding(.vertical, 8).frame(maxWidth: .infinity)
+                    .background(Quiet.chat)
+            }
             transcript
             if returning && !online && history.count <= 1 {
                 VStack(spacing: 10) {
@@ -266,58 +338,123 @@ struct MayaChat: View {
     }
 
     private var personaPicker: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Who do you want to text?").companionTitle()
-                Text("Pick someone to chat with. Your replies add to your Bubbleprint across different relationships.")
-                    .font(Quiet.text).foregroundStyle(Quiet.muted)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach(PracticeDialogue.personas) { person in
-                        Button { startWith(person) } label: {
-                            VStack(spacing: 10) {
-                                PersonaAvatar(persona: person, size: 72)
-                                VStack(spacing: 2) {
-                                    Text(verbatim: person.name).font(Quiet.headline).foregroundStyle(Quiet.ink)
-                                    Text(LocalizedStringKey(person.role)).font(Quiet.caption).foregroundStyle(Quiet.muted)
+        VStack(spacing: 0) {
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Quiet.ink).frame(width: 44, height: 44)
+                        .background(Quiet.card, in: Circle())
+                        .shadow(color: Quiet.divider, radius: 0, y: 1)
+                }.accessibilityLabel("Close")
+                Spacer()
+                Button {
+                    withAnimation(reduce ? nil : .easeInOut(duration: 0.22)) {
+                        personaOrder.shuffle()
+                        sceneIndex += 1
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 13, weight: .semibold))
+                        Text("New moments").font(Quiet.sans(14, .semibold))
+                    }
+                    .foregroundStyle(Quiet.deep)
+                    .padding(.horizontal, 14).frame(minHeight: 38)
+                    .background(Quiet.card, in: Capsule())
+                    .shadow(color: Quiet.divider, radius: 0, y: 1)
+                }.accessibilityIdentifier("persona.shuffle")
+            }
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 4)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Who’s texting you?").companionTitle()
+                        Text("They text first. Reply the way you really would. Three replies and you’re done.")
+                            .font(Quiet.text).foregroundStyle(Quiet.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }.padding(.bottom, 4)
+
+                    ForEach(personaOrder, id: \.self) { idx in
+                        let person = PracticeDialogue.personas[idx]
+                        let previewLine = person.opener(sceneIndex)
+                        Button { startWith(person, opener: previewLine) } label: {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(spacing: 12) {
+                                    PersonaAvatar(persona: person, size: 56)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(verbatim: person.name).font(Quiet.sans(17, .semibold)).foregroundStyle(Quiet.ink)
+                                        Text(verbatim: person.role).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                                    }
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Quiet.muted)
                                 }
+                                Text(verbatim: previewLine)
+                                    .font(Quiet.sans(14.5)).foregroundStyle(Quiet.ink)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.horizontal, 13).padding(.vertical, 9)
+                                    .background(Quiet.bubble,
+                                                in: UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 4,
+                                                                           bottomTrailingRadius: 16, topTrailingRadius: 16))
                             }
-                            .frame(maxWidth: .infinity).padding(.vertical, 16).padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
                             .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
+                            .shadow(color: Quiet.divider, radius: 0, y: 1)
                         }
                         .accessibilityIdentifier("persona.\(person.id)")
                     }
                 }
-                Button {
-                    let picked = PracticeDialogue.personas.randomElement() ?? PracticeDialogue.personas[0]
-                    startWith(picked)
-                } label: {
-                    Text("Surprise me").companionCapsule()
-                }.padding(.top, 4)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 30)
+                .frame(maxWidth: 570).frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 30)
-            .frame(maxWidth: 570).frame(maxWidth: .infinity)
         }
         .background(Quiet.paper)
     }
 
-    private func startWith(_ person: PracticeDialogue.Persona) {
+    private func startWith(_ person: PracticeDialogue.Persona, opener: String) {
         activePersona = person
-        let momentIdx = Int.random(in: 0..<person.moments.count)
-        newScene = person.scene(momentIdx)
-        sceneIndex += 1
+        activeOpener = opener
+        lesson = PracticeDialogue.lesson(person.language)
+        newScene = person.scene(sceneIndex)
         choosingPersona = false
         readyToBegin = true
     }
 
     private func sketchPractice() async {
         #if NEXTBUBBLE_HOSTED
-        if let owner, online {
+        if let owner {
             let lines = safeAnswers.filter(EditMemory.safe)
-            if Set(lines).count == 3 {
-                let result = try? await PracticeBubbleprint.sketch(lines, language: lesson.language, owner: owner, route: route)
-                guard !Task.isCancelled, sketching, owner == (try? Vault.captureContext()) else { return }
-                sketch = result ?? PracticeBubbleprint.local(lines, language: lesson.language)
+            let chatLanguage = activePersona?.language ?? lesson.language
+            var built: PracticeBubbleprint?
+            if online && Set(lines).count == 3 {
+                built = try? await PracticeBubbleprint.sketch(lines, language: chatLanguage, owner: owner, route: route)
             }
+            guard !Task.isCancelled, sketching, owner == (try? Vault.captureContext()) else { return }
+            if built == nil && !lines.isEmpty {
+                built = PracticeBubbleprint.local(lines, language: chatLanguage, allowPartial: returning)
+            }
+            if returning {
+                let samples = safeAnswers.compactMap(DraftStyle.practice)
+                try? ActivityLearning.set(true, for: owner, samples: samples)
+                let cloud = owner.hasLogin && owner.consent
+                if let built, let outcome = try? built.save(for: owner, cloud: cloud, additiveOnly: true, language: chatLanguage) {
+                    addedOutcome = outcome
+                    sketching = false
+                    return
+                }
+                let current = try? owner.withCurrent { try TypingStyle.load().portrait }
+                addedOutcome = PracticeBubbleprint.SaveOutcome(
+                    added: [],
+                    reinforced: Array((current?.moves ?? []).prefix(2)),
+                    seed: current?.seed ?? "preview",
+                    details: current?.markDetails ?? 0
+                )
+                sketching = false
+                return
+            }
+            sketch = built
         }
         #endif
         sketching = false
@@ -337,6 +474,8 @@ struct MayaChat: View {
         review = false
         sketching = false
         sketch = nil
+        addedOutcome = nil
+        activeOpener = nil
         carry.clear()
         session = UUID()
     }
@@ -407,8 +546,9 @@ struct MayaChat: View {
         #endif
         let firstShare = online && !agreed && answers.isEmpty && !localOnly
         let label = localOnly ? String(localized: "Send offline") : String(localized: "Send to AI")
+        let placeholder = activePersona.map { String(localized: "Reply to \($0.name)") } ?? String(localized: "Reply like you would")
         return VStack(alignment: .leading, spacing: 6) {
-            let field = TextField("Reply like you would", text: $draft)
+            let field = TextField(placeholder, text: $draft)
                 .focused($focus).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.send).onSubmit(send)
                 .onChange(of: draft) { localOnly = false }
@@ -485,10 +625,12 @@ struct MayaChat: View {
     }
 
     private func partner(_ turn: Int) async -> String? {
+        if turn == 0, let activeOpener { return activeOpener }
         guard (turn > 0 || newScene != nil), online, let owner else { return lesson.lines[turn] }
+        let chatLanguage = activePersona?.language ?? lesson.language
         do {
-            let options = try await Rehearsal.generate(.partner, scene: newScene ?? lesson.scene, language: lesson.language,
-                base: lesson.language, lines: history, draft: "", cues: [], route: route, owner: owner)
+            let options = try await Rehearsal.generate(.partner, scene: newScene ?? lesson.scene, language: chatLanguage,
+                base: chatLanguage, lines: history, draft: "", cues: [], route: route, owner: owner)
             if let message = options.first { return message.text }
         } catch { return nil }
         return nil
@@ -496,7 +638,11 @@ struct MayaChat: View {
 
     private func reply() async {
         if history.isEmpty {
-            lesson = .current()
+            if let persona = activePersona {
+                lesson = PracticeDialogue.lesson(persona.language)
+            } else {
+                lesson = .current()
+            }
             if returning && !online { return }
         }
         let turn = answers.count
@@ -597,6 +743,119 @@ struct MayaChat: View {
             #endif
             finish()
         } catch { failed = true }
+    }
+}
+
+private struct AddedBubbleprintView: View {
+    let outcome: PracticeBubbleprint.SaveOutcome
+    let language: ChatLanguage
+    let owner: Vault.CaptureContext?
+    let seePrint: () -> Void
+    let chatAnother: () -> Void
+    @State private var dropped: Set<String> = []
+
+    private var languageName: String {
+        Locale.current.localizedString(forLanguageCode: language.rawValue)?.capitalized ?? language.name
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                BubbleprintMark(seed: outcome.seed, details: outcome.details)
+                    .frame(width: 96, height: 96)
+                    .padding(.top, 12)
+                VStack(spacing: 6) {
+                    Text("Added to your Bubbleprint")
+                        .font(Quiet.sans(28, .semibold, relativeTo: .title))
+                        .tracking(-0.5)
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Nothing was replaced. Remove anything that isn’t you.")
+                        .font(Quiet.text).foregroundStyle(Quiet.muted)
+                        .multilineTextAlignment(.center)
+                }
+
+                if !outcome.added.isEmpty {
+                    VStack(spacing: 10) {
+                        ForEach(outcome.added) { move in
+                            if dropped.contains(move.topic) {
+                                Text("Removed. It won’t come back from this chat.")
+                                    .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(16)
+                                    .background(Quiet.stone, in: RoundedRectangle(cornerRadius: 20))
+                            } else {
+                                HStack(alignment: .top, spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text("New · \(languageName)")
+                                            .font(Quiet.sans(12, .semibold)).foregroundStyle(Quiet.deep)
+                                            .padding(.horizontal, 9).padding(.vertical, 3)
+                                            .background(Quiet.mint, in: Capsule())
+                                        Text(verbatim: move.pattern)
+                                            .font(Quiet.sans(16, .semibold)).foregroundStyle(Quiet.ink)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        if let quote = move.evidence, quote.hasVisibleText {
+                                            Text(verbatim: "“\(quote)”")
+                                                .font(Tour.meaning(17)).foregroundStyle(Quiet.clay)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    Button { remove(move.topic) } label: {
+                                        Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(Quiet.muted).frame(width: 44, height: 44)
+                                    }.accessibilityLabel("Remove")
+                                }
+                                .padding(.leading, 16).padding(.vertical, 14).padding(.trailing, 4)
+                                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
+                                .shadow(color: Quiet.divider, radius: 0, y: 1)
+                            }
+                        }
+                    }
+                }
+
+                if !outcome.reinforced.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("More sure now").font(Quiet.sans(14, .semibold)).foregroundStyle(Quiet.muted)
+                        ForEach(outcome.reinforced) { move in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(Quiet.teal)
+                                Text(verbatim: move.pattern).font(Quiet.sans(15)).foregroundStyle(Quiet.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(18)
+                    .background(Quiet.card, in: RoundedRectangle(cornerRadius: 22))
+                    .shadow(color: Quiet.divider, radius: 0, y: 1)
+                }
+
+                VStack(spacing: 8) {
+                    Button(action: seePrint) {
+                        Text("See my Bubbleprint").companionCapsule(height: 54)
+                    }.accessibilityIdentifier("added.seePrint")
+                    Button(action: chatAnother) {
+                        Text("Chat with someone else").font(Quiet.action).foregroundStyle(Quiet.deep)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.accessibilityIdentifier("added.another")
+                }.padding(.top, 8)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 16)
+            .frame(maxWidth: 570).frame(maxWidth: .infinity)
+        }
+        .background(Quiet.paper)
+    }
+
+    private func remove(_ topic: String) {
+        dropped.insert(topic)
+        guard let owner else { return }
+        try? TypingStyle.update(owner: owner) { style in
+            guard var portrait = style.portrait else { return }
+            portrait.change(topic, to: nil)
+            style.portrait = portrait
+        }
     }
 }
 
