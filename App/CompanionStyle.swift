@@ -51,10 +51,14 @@ struct CompanionStyle: View {
     @State private var undo: Undo?
 
     #if NEXTBUBBLE_HOSTED
-    @State private var tryPrint = false
-    @State private var sharePrint = false
+    private enum ActiveSheet: Identifiable {
+        case tryPrint, sharePrint
+        var id: Int { hashValue }
+    }
+    @State private var activeSheet: ActiveSheet?
     private var portrait: VoicePortrait { typing.portrait ?? VoicePortrait() }
     private var learning: Bool { typing.enabled && typing.portrait?.enabled == true }
+    private var canShare: Bool { !portrait.moves.isEmpty || !labels.isEmpty }
     #endif
 
     private struct Undo {
@@ -174,14 +178,17 @@ struct CompanionStyle: View {
             }
             Spacer()
             #if NEXTBUBBLE_HOSTED
-            if !portrait.moves.isEmpty {
-                Button { sharePrint = true } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Quiet.teal)
-                        .frame(width: 44, height: 44)
-                        .background(Quiet.card, in: Circle())
-                        .shadow(color: Quiet.divider, radius: 0, y: 1)
+            if canShare {
+                Button { activeSheet = .sharePrint } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("Share").font(Quiet.sans(14, .semibold))
+                    }
+                    .foregroundStyle(Quiet.teal)
+                    .padding(.horizontal, 14).frame(minHeight: 40)
+                    .background(Quiet.card, in: Capsule())
+                    .shadow(color: Quiet.divider, radius: 0, y: 1)
                 }
                 .accessibilityLabel("Share my Bubbleprint")
                 .accessibilityIdentifier("bubbleprint.share")
@@ -195,9 +202,11 @@ struct CompanionStyle: View {
 
     #if NEXTBUBBLE_HOSTED
     @ViewBuilder private var heroCard: some View {
-        if let print = typing.portrait, !print.moves.isEmpty {
+        let hasMoves = !portrait.moves.isEmpty
+        if hasMoves || !labels.isEmpty {
+            let summaryLine = hasMoves ? heroSentence : labels.prefix(4).map(\.title).joined(separator: " · ")
             VStack(spacing: 16) {
-                BubbleprintMark(seed: print.seed, details: print.markDetails)
+                BubbleprintMark(seed: portrait.seed, details: portrait.markDetails)
                     .frame(width: 176, height: 176)
                     .accessibilityHidden(true)
                 if availableLanguages.count > 1 {
@@ -221,8 +230,8 @@ struct CompanionStyle: View {
                     .padding(4)
                     .background(Quiet.deep.opacity(0.08), in: Capsule())
                 }
-                if heroSentence.hasVisibleText {
-                    Text(verbatim: heroSentence)
+                if summaryLine.hasVisibleText {
+                    Text(verbatim: summaryLine)
                         .font(Tour.meaning(22))
                         .foregroundStyle(Quiet.deep)
                         .multilineTextAlignment(.center)
@@ -314,7 +323,7 @@ struct CompanionStyle: View {
                     }.accessibilityIdentifier("bubbleprint.teach")
 
                     if learning && !portrait.moves.isEmpty {
-                        Button { tryPrint = true } label: {
+                        Button { activeSheet = .tryPrint } label: {
                             let linkTitle = displayName.hasVisibleText
                                 ? String(localized: "Try it: text \(displayName)")
                                 : String(localized: "Try it: text yourself")
@@ -393,11 +402,15 @@ struct CompanionStyle: View {
         .toolbar(.hidden, for: .navigationBar)
         .buttonStyle(.plain)
         #if NEXTBUBBLE_HOSTED
-        .sheet(isPresented: $tryPrint, onDismiss: reload) {
-            if let owner { PrintTry(owner: owner, seed: portrait.seed, details: portrait.markDetails) }
-        }
-        .sheet(isPresented: $sharePrint) {
-            if let print = typing.portrait, let owner { PrintShare(portrait: print, owner: owner) }
+        .sheet(item: $activeSheet, onDismiss: reload) { sheet in
+            if let owner {
+                switch sheet {
+                case .tryPrint:
+                    PrintTry(owner: owner, seed: portrait.seed, details: portrait.markDetails)
+                case .sharePrint:
+                    PrintShare(portrait: typing.portrait, fallbackLabels: labels, owner: owner)
+                }
+            }
         }
         #endif
         .safeAreaInset(edge: .bottom) {
@@ -411,8 +424,7 @@ struct CompanionStyle: View {
         .onAppear { reload() }
         #if NEXTBUBBLE_HOSTED
         .onChange(of: owner) {
-            tryPrint = false
-            sharePrint = false
+            activeSheet = nil
         }
         #endif
         .onDisappear {
@@ -870,8 +882,10 @@ private struct PrintShareCard: View {
 }
 
 private struct PrintShare: View {
-    let portrait: VoicePortrait
+    let portrait: VoicePortrait?
     let owner: Vault.CaptureContext
+    let seed: String
+    let details: Int
     let title: String
     let sentence: String
     let quotes: [String]
@@ -879,30 +893,37 @@ private struct PrintShare: View {
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
     @State private var shared: (BubbleprintLinks.Link, URL)?
-    @State private var fallbackImage: UIImage?
+    @State private var cardImage: UIImage?
+    @State private var linkUnavailable = false
     @State private var statusMessage: String?
     @State private var errorText: String?
 
-    init(portrait: VoicePortrait, owner: Vault.CaptureContext) {
+    init(portrait: VoicePortrait?, fallbackLabels: [WritingCue] = [], owner: Vault.CaptureContext) {
         self.portrait = portrait
         self.owner = owner
+        self.seed = portrait?.seed ?? "preview"
+        self.details = portrait?.markDetails ?? 0
         let name = ((try? owner.withCurrent { try Vault.load().displayName }) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         self.title = name.hasVisibleText
             ? String(localized: "\(name)’s Bubbleprint")
             : String(localized: "My Bubbleprint")
-        let signature = portrait.signature ?? portrait.moves.first?.pattern ?? ""
-        self.sentence = signature
-        let realQuotes = portrait.moves.compactMap(\.evidence).filter(\.hasVisibleText)
-        if !realQuotes.isEmpty {
-            self.quotes = Array(realQuotes.prefix(3))
+        if let portrait, !portrait.moves.isEmpty {
+            self.sentence = portrait.signature ?? portrait.moves.first?.pattern ?? ""
+            let realQuotes = portrait.moves.compactMap(\.evidence).filter(\.hasVisibleText)
+            self.quotes = Array((realQuotes.isEmpty ? portrait.moves.map(\.pattern) : realQuotes).prefix(3))
         } else {
-            self.quotes = Array(portrait.moves.map(\.pattern).prefix(3))
+            self.sentence = fallbackLabels.prefix(4).map(\.title).joined(separator: " · ")
+            self.quotes = Array(fallbackLabels.prefix(3).map(\.illustration))
         }
     }
 
+    private var canCreateLink: Bool {
+        owner.hasLogin && portrait?.moves.isEmpty == false && !linkUnavailable
+    }
+
     private var cardView: PrintShareCard {
-        PrintShareCard(seed: portrait.seed, details: portrait.markDetails,
+        PrintShareCard(seed: seed, details: details,
                        title: title, sentence: sentence, quotes: quotes)
     }
 
@@ -913,7 +934,9 @@ private struct PrintShare: View {
                 cardView
                 Text(shared != nil
                      ? "Your link is on. Anyone with it sees this card, never your messages."
-                     : "Sends a link to this card. Anyone with it sees the card, never your messages.")
+                     : (canCreateLink
+                        ? "Sends a link to this card. Anyone with it sees the card, never your messages."
+                        : "Share this card. Only what’s on the card is shared, never your messages."))
                     .font(Quiet.sans(14)).foregroundStyle(Quiet.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -934,7 +957,7 @@ private struct PrintShare: View {
                                 .shadow(color: Quiet.divider, radius: 0, y: 1)
                         }.disabled(busy)
                     }
-                } else {
+                } else if canCreateLink {
                     Button {
                         Task { await createAndShare() }
                     } label: {
@@ -944,25 +967,23 @@ private struct PrintShare: View {
                             Text("Share link")
                         }.companionCapsule(height: 54)
                     }
-                    .disabled(busy || !owner.hasLogin)
+                    .disabled(busy)
+                } else if let cardImage {
+                    let img = Image(uiImage: cardImage)
+                    ShareLink(item: img, preview: SharePreview(title, image: img)) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold))
+                            Text("Share card")
+                        }.companionCapsule(height: 54)
+                    }
                 }
 
                 if let statusMessage {
                     Text(statusMessage).font(Quiet.caption).foregroundStyle(Quiet.deep)
                 }
                 if let errorText {
-                    VStack(spacing: 10) {
-                        Text(errorText).font(Quiet.caption).foregroundStyle(Quiet.danger)
-                            .multilineTextAlignment(.center)
-                        if let fallbackImage {
-                            let img = Image(uiImage: fallbackImage)
-                            ShareLink(item: img, preview: SharePreview(title, image: img)) {
-                                Text("Share card image instead")
-                                    .font(Quiet.action).foregroundStyle(Quiet.deep)
-                                    .frame(minHeight: 44)
-                            }
-                        }
-                    }
+                    Text(errorText).font(Quiet.caption).foregroundStyle(Quiet.muted)
+                        .multilineTextAlignment(.center)
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 28)
@@ -977,11 +998,12 @@ private struct PrintShare: View {
                 .frame(width: 360).padding(16).background(Quiet.paper)
                 .environment(\.dynamicTypeSize, .large).environment(\.colorScheme, .light))
             renderer.scale = 3
-            fallbackImage = renderer.uiImage
+            cardImage = renderer.uiImage
         }
     }
 
     private func createAndShare() async {
+        guard let portrait else { linkUnavailable = true; return }
         busy = true
         defer { busy = false }
         errorText = nil
@@ -992,9 +1014,15 @@ private struct PrintShare: View {
             shared = result
             presentSystemShare(url: result.1)
         } catch BubbleprintEnvelope.Failure.tooLarge {
-            errorText = String(localized: "This Bubbleprint is too large to link right now.")
+            linkUnavailable = true
+            errorText = String(localized: "Share this card directly instead.")
         } catch {
-            errorText = error.localizedDescription
+            linkUnavailable = true
+            if let cardImage {
+                presentSystemShare(items: [cardImage])
+            } else {
+                errorText = error.localizedDescription
+            }
         }
     }
 
@@ -1012,11 +1040,15 @@ private struct PrintShare: View {
     }
 
     private func presentSystemShare(url: URL) {
+        presentSystemShare(items: [url])
+    }
+
+    private func presentSystemShare(items: [Any]) {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let root = scene.keyWindow?.rootViewController else { return }
         var top = root
         while let presented = top.presentedViewController { top = presented }
-        let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let activity = UIActivityViewController(activityItems: items, applicationActivities: nil)
         top.present(activity, animated: true)
     }
 }
