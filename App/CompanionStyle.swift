@@ -119,11 +119,15 @@ struct CompanionStyle: View {
         } else {
             baseMoves = portrait.moves
         }
+        let genericTopics: Set<String> = ["lowercase_starts", "sentence_case", "short_replies", "omit_periods", "final_periods", "conversational_rhythm"]
         let fresh = Set(portrait.newTopics ?? [])
         return baseMoves.sorted { a, b in
             let aNew = fresh.contains(a.topic)
             let bNew = fresh.contains(b.topic)
             if aNew != bNew { return aNew }
+            let aScore = a.distinctiveness ?? (genericTopics.contains(a.topic) ? 0.2 : 0.6)
+            let bScore = b.distinctiveness ?? (genericTopics.contains(b.topic) ? 0.2 : 0.6)
+            if aScore != bScore { return aScore > bScore }
             return false
         }
     }
@@ -1014,6 +1018,88 @@ private struct PrintShare: View {
         while let presented = top.presentedViewController { top = presented }
         let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         top.present(activity, animated: true)
+    }
+}
+
+/// Universal Link viewer for `https://nextbubble.app/p/<id>#<key>`.
+struct SharedBubbleprintSheet: View {
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+    @State private var portrait: VoicePortrait?
+    @State private var errorText: String?
+    @State private var loading = true
+    @State private var tryPreview = false
+
+    private var owner: Vault.CaptureContext? { try? Vault.captureContext() }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    if loading {
+                        ProgressView().padding(.top, 60)
+                        Text("Opening Bubbleprint…").font(Quiet.text).foregroundStyle(Quiet.muted)
+                    } else if let portrait {
+                        let quotes = portrait.moves.compactMap(\.evidence).filter(\.hasVisibleText)
+                        PrintShareCard(
+                            seed: portrait.seed,
+                            details: portrait.markDetails,
+                            title: String(localized: "Shared Bubbleprint"),
+                            sentence: portrait.signature ?? portrait.moves.first?.pattern ?? "",
+                            quotes: Array((quotes.isEmpty ? portrait.moves.map(\.pattern) : quotes).prefix(3))
+                        )
+                        if let owner, owner.hasLogin && owner.consent {
+                            Button { tryPreview = true } label: {
+                                Text("Try this Bubbleprint").companionCapsule(height: 54)
+                            }
+                            .sheet(isPresented: $tryPreview) {
+                                PrintTry(owner: owner, seed: portrait.seed, details: portrait.markDetails, preview: portrait)
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("What it’s learned").font(Quiet.headline)
+                            ForEach(portrait.moves) { move in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: move.pattern).font(Quiet.sans(15.5, .semibold))
+                                    if let quote = move.evidence, quote.hasVisibleText {
+                                        Text(verbatim: "“\(quote)”").font(Tour.meaning(16)).foregroundStyle(Quiet.clay)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
+                                .shadow(color: Quiet.divider, radius: 0, y: 1)
+                            }
+                        }
+                        Text("Read only. Nothing was added to your keyboard.")
+                            .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                    } else {
+                        Text(errorText ?? String(localized: "This link has expired or couldn’t be opened."))
+                            .font(Quiet.text).foregroundStyle(Quiet.muted)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 48)
+                    }
+                }
+                .padding(20).frame(maxWidth: 520).frame(maxWidth: .infinity)
+            }
+            .background(Quiet.paper.ignoresSafeArea())
+            .foregroundStyle(Quiet.ink)
+            .buttonStyle(.plain)
+            .navigationTitle("Shared Bubbleprint")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .tint(Quiet.teal)
+        .task(id: url) {
+            loading = true
+            errorText = nil
+            do {
+                portrait = try await BubbleprintLinks.read(url.absoluteString)
+            } catch {
+                errorText = String(localized: "This link has expired or couldn’t be opened.")
+            }
+            loading = false
+        }
     }
 }
 

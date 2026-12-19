@@ -524,6 +524,22 @@ test('expanded study accepts 200 new lines, retains the legacy reveal, bounds an
   assert.throws(()=>practiceCompletion({...large,kind:'reply',practice:'bubbleprint'}),/invalid_input/)
 })
 
+test('voiceStudy sorts moves by distinctiveness descending and validates 0-1 range',async()=>{
+  const ranked = await readStudy({
+    moves:[
+      {topic:'lowercase_starts',operation:'add',pattern:'Lowercase starts.',evidence:'nah sorry',distinctiveness:0.2},
+      {topic:'warm_laugh',operation:'add',pattern:'You soften a pause with laughter.',evidence:'haha',distinctiveness:0.92}
+    ],
+    signature:'Warm and playful pauses',plain:'Wait a second.',styled:'hold on haha'
+  })
+  assert.deepEqual(ranked.moves.map(m=>m.topic),['warm_laugh','lowercase_starts'])
+  assert.equal(ranked.moves[0].distinctiveness,0.92)
+  await assert.rejects(readStudy({
+    moves:[{topic:'bad_score',operation:'add',pattern:'Invalid.',evidence:'haha',distinctiveness:1.5}],
+    signature:'Test',plain:'Wait',styled:'wait haha'
+  }),/incomplete/)
+})
+
 test('only grounded operations on eligible topics survive a review',async()=>{
   const ids=['a','b','c','d','e','f','g','h']
   const request={...study,forgotten:['removed'],existing:ids.map(topic=>({topic,pattern:'A preference',locked:topic==='a'}))}

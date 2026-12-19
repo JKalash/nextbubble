@@ -1,0 +1,17 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "43S54AHEMG.com.jkalash.nextbubble"
+        ],
+        "components": [
+          {
+            "/": "/p/*",
+            "comment": "Open shared Bubbleprint cards in NextBubble"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -94,6 +94,9 @@ struct HomeView: View {
     }
     #endif
     @State private var pendingUntil: Date?
+    #if NEXTBUBBLE_HOSTED
+    @State private var incomingBubbleprintURL: URL?
+    #endif
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -112,6 +115,25 @@ struct HomeView: View {
         .environment(styleUpdates)
         .tint(Quiet.teal)
         .modifier(ConversationPrivacyCover())
+        #if NEXTBUBBLE_HOSTED
+        .onOpenURL { url in
+            if (try? BubbleprintEnvelope.parse(url.absoluteString)) != nil {
+                incomingBubbleprintURL = url
+            }
+        }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url = activity.webpageURL,
+               (try? BubbleprintEnvelope.parse(url.absoluteString)) != nil {
+                incomingBubbleprintURL = url
+            }
+        }
+        .sheet(isPresented: Binding(get: { incomingBubbleprintURL != nil },
+                                    set: { if !$0 { incomingBubbleprintURL = nil } })) {
+            if let url = incomingBubbleprintURL {
+                SharedBubbleprintSheet(url: url)
+            }
+        }
+        #endif
         .onAppear {
             if !didRestore {
                 didRestore = true

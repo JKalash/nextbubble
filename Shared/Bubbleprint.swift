@@ -18,6 +18,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         var count: Int?
         var first, last: String?
         var level: String?
+        var distinctiveness: Double?
         var languages, audiences: [String]?
         var id: String { topic }
         var protected: Bool { custom == true || locked == true }
@@ -359,6 +360,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
                 existing.count = min(1_000_000_000, (existing.count ?? 1) + max(1, additions.count))
                 existing.last = (sources.compactMap(\.last) + cited.map(\.day)).max() ?? date
                 if existing.evidence == nil { existing.evidence = quote }
+                if let score = move.distinctiveness { existing.distinctiveness = max(existing.distinctiveness ?? 0, score) }
                 let count = existing.count ?? 1
                 existing.level = count >= 5 ? "habit" : count >= 2 ? "emerging" : "once"
                 if let idx = moves.firstIndex(where: { $0.topic == topic }) { moves[idx] = existing }
