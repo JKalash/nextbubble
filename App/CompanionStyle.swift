@@ -694,6 +694,9 @@ private struct PrintTry: View {
     }
 
     private var twinName: String {
+        if let previewName = preview?.sharedName?.trimmingCharacters(in: .whitespacesAndNewlines), !previewName.isEmpty {
+            return previewName
+        }
         let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? String(localized: "You") : trimmed
     }
@@ -951,9 +954,98 @@ private struct PrintShareCard: View {
     }
 }
 
+/// Vertical 9:16 editorial poster (rendered at 3x -> 1080x1920) for Instagram Stories & WhatsApp Status.
+private struct StoryShareCard: View {
+    let seed: String
+    let details: Int
+    let title: String
+    let sentence: String
+    let quotes: [String]
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.965, green: 0.949, blue: 0.918), Color(red: 0.886, green: 0.941, blue: 0.918)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            VStack(spacing: 0) {
+                HStack(spacing: 7) {
+                    Circle().fill(Quiet.teal).frame(width: 8, height: 8)
+                    Text(verbatim: "NEXTBUBBLE")
+                        .font(Quiet.sans(11, .bold)).tracking(1.6)
+                        .foregroundStyle(Quiet.deep)
+                }
+                .padding(.top, 42)
+
+                Spacer(minLength: 16)
+
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack {
+                        Spacer()
+                        BubbleprintMark(seed: seed, details: details, animated: false)
+                            .frame(width: 136, height: 136)
+                        Spacer()
+                    }
+
+                    VStack(alignment: .center, spacing: 6) {
+                        Text(verbatim: title)
+                            .font(Quiet.sans(22, .bold)).tracking(-0.4)
+                            .foregroundStyle(Quiet.ink)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if sentence.hasVisibleText {
+                            Text(verbatim: sentence)
+                                .font(Tour.meaning(19))
+                                .foregroundStyle(Quiet.deep)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    if !quotes.isEmpty {
+                        VStack(alignment: .trailing, spacing: 8) {
+                            ForEach(quotes.indices, id: \.self) { i in
+                                if quotes[i].hasVisibleText {
+                                    Text(verbatim: quotes[i])
+                                        .font(Quiet.sans(14))
+                                        .foregroundStyle(Quiet.onTeal)
+                                        .padding(.horizontal, 13).padding(.vertical, 8)
+                                        .background(Quiet.teal,
+                                                    in: UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16,
+                                                                               bottomTrailingRadius: 5, topTrailingRadius: 16))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.top, 4)
+                    }
+                }
+                .padding(24)
+                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 28))
+                .shadow(color: .black.opacity(0.08), radius: 20, y: 10)
+                .padding(.horizontal, 22)
+
+                Spacer(minLength: 16)
+
+                VStack(spacing: 3) {
+                    Text("Find out how you text")
+                        .font(Quiet.sans(13, .semibold)).foregroundStyle(Quiet.deep)
+                    Text(verbatim: "nextbubble.app")
+                        .font(Quiet.sans(12, .medium)).foregroundStyle(Quiet.muted)
+                }
+                .padding(.bottom, 40)
+            }
+        }
+        .frame(width: 360, height: 640)
+    }
+}
+
 private struct PrintShare: View {
     let portrait: VoicePortrait?
     let owner: Vault.CaptureContext
+    let ownerName: String?
     let seed: String
     let details: Int
     let title: String
@@ -963,7 +1055,7 @@ private struct PrintShare: View {
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
     @State private var shared: (BubbleprintLinks.Link, URL)?
-    @State private var cardImage: UIImage?
+    @State private var storyImage: UIImage?
     @State private var linkUnavailable = false
     @State private var statusMessage: String?
     @State private var errorText: String?
@@ -975,6 +1067,7 @@ private struct PrintShare: View {
         self.details = portrait?.markDetails ?? 0
         let name = ((try? owner.withCurrent { try Vault.load().displayName }) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        self.ownerName = name.hasVisibleText ? name : nil
         self.title = name.hasVisibleText
             ? String(localized: "\(name)’s Bubbleprint")
             : String(localized: "My Bubbleprint")
@@ -997,16 +1090,21 @@ private struct PrintShare: View {
                        title: title, sentence: sentence, quotes: quotes)
     }
 
+    private var storyView: StoryShareCard {
+        StoryShareCard(seed: seed, details: details,
+                       title: title, sentence: sentence, quotes: quotes)
+    }
+
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 Capsule().fill(Quiet.line).frame(width: 40, height: 5).padding(.top, 10)
                 cardView
                 Text(shared != nil
-                     ? "Your link is on. Anyone with it sees this card, never your messages."
+                     ? "Your link is live. Friends can view this card or try texting your Bubbleprint — never your messages."
                      : (canCreateLink
-                        ? "Sends a link to this card. Anyone with it sees the card, never your messages."
-                        : "Share this card. Only what’s on the card is shared, never your messages."))
+                        ? "Send a link so friends can see this card and try texting your Bubbleprint. Never your messages."
+                        : "Share this card to Stories or chat. Only what’s on the card is shared, never your messages."))
                     .font(Quiet.sans(14)).foregroundStyle(Quiet.muted)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1014,19 +1112,47 @@ private struct PrintShare: View {
                 if let (record, url) = shared {
                     HStack(spacing: 10) {
                         ShareLink(item: url) {
-                            Text("Share again").companionCapsule(height: 54)
+                            HStack(spacing: 6) {
+                                Image(systemName: "link").font(.system(size: 15, weight: .semibold))
+                                Text("Share link")
+                            }.companionCapsule(height: 52)
                         }
                         Button {
-                            Task { await stopSharing(record.id) }
+                            UIPasteboard.general.url = url
+                            statusMessage = String(localized: "Link copied — paste it in a chat or Story sticker.")
                         } label: {
-                            Text("Stop sharing")
-                                .font(Quiet.sans(16, .semibold))
-                                .foregroundStyle(Quiet.danger)
-                                .frame(maxWidth: .infinity, minHeight: 54)
-                                .background(Quiet.card, in: Capsule())
-                                .shadow(color: Quiet.divider, radius: 0, y: 1)
-                        }.disabled(busy)
+                            HStack(spacing: 6) {
+                                Image(systemName: "doc.on.doc").font(.system(size: 14, weight: .semibold))
+                                Text("Copy link")
+                            }
+                            .font(Quiet.sans(15, .semibold))
+                            .foregroundStyle(Quiet.ink)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Quiet.card, in: Capsule())
+                            .shadow(color: Quiet.divider, radius: 0, y: 1)
+                        }
                     }
+                    if let storyImage {
+                        let img = Image(uiImage: storyImage)
+                        ShareLink(item: img, preview: SharePreview(title, image: img)) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "sparkles.rectangle.stack").font(.system(size: 15, weight: .semibold))
+                                Text("Share for Stories")
+                            }
+                            .font(Quiet.sans(15, .semibold))
+                            .foregroundStyle(Quiet.deep)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(Quiet.mint, in: Capsule())
+                        }
+                    }
+                    Button {
+                        Task { await stopSharing(record.id) }
+                    } label: {
+                        Text("Stop sharing")
+                            .font(Quiet.sans(14, .semibold))
+                            .foregroundStyle(Quiet.danger)
+                            .padding(.top, 4)
+                    }.disabled(busy)
                 } else if canCreateLink {
                     Button {
                         Task { await createAndShare() }
@@ -1038,18 +1164,32 @@ private struct PrintShare: View {
                         }.companionCapsule(height: 54)
                     }
                     .disabled(busy)
-                } else if let cardImage {
-                    let img = Image(uiImage: cardImage)
+                    if let storyImage {
+                        let img = Image(uiImage: storyImage)
+                        ShareLink(item: img, preview: SharePreview(title, image: img)) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "sparkles.rectangle.stack").font(.system(size: 15, weight: .semibold))
+                                Text("Share for Stories")
+                            }
+                            .font(Quiet.sans(15, .semibold))
+                            .foregroundStyle(Quiet.deep)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(Quiet.mint, in: Capsule())
+                        }
+                    }
+                } else if let storyImage {
+                    let img = Image(uiImage: storyImage)
                     ShareLink(item: img, preview: SharePreview(title, image: img)) {
                         HStack(spacing: 8) {
-                            Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold))
-                            Text("Share card")
+                            Image(systemName: "sparkles.rectangle.stack").font(.system(size: 16, weight: .semibold))
+                            Text("Share for Stories")
                         }.companionCapsule(height: 54)
                     }
                 }
 
                 if let statusMessage {
                     Text(statusMessage).font(Quiet.caption).foregroundStyle(Quiet.deep)
+                        .multilineTextAlignment(.center)
                 }
                 if let errorText {
                     Text(errorText).font(Quiet.caption).foregroundStyle(Quiet.muted)
@@ -1064,11 +1204,10 @@ private struct PrintShare: View {
         .buttonStyle(.plain)
         .presentationDetents([.large])
         .task {
-            let renderer = ImageRenderer(content: cardView
-                .frame(width: 360).padding(16).background(Quiet.paper)
+            let renderer = ImageRenderer(content: storyView
                 .environment(\.dynamicTypeSize, .large).environment(\.colorScheme, .light))
             renderer.scale = 3
-            cardImage = renderer.uiImage
+            storyImage = renderer.uiImage
         }
     }
 
@@ -1079,16 +1218,19 @@ private struct PrintShare: View {
         errorText = nil
         statusMessage = nil
         do {
-            let data = try portrait.exportData(including: Set(portrait.moves.compactMap { $0.evidence != nil ? $0.topic : nil }))
+            let data = try portrait.exportData(
+                including: Set(portrait.moves.compactMap { $0.evidence != nil ? $0.topic : nil }),
+                name: ownerName
+            )
             let result = try await BubbleprintLinks.create(data, days: 30, owner: owner)
             shared = result
             presentSystemShare(url: result.1)
         } catch BubbleprintEnvelope.Failure.tooLarge {
             linkUnavailable = true
-            errorText = String(localized: "Share this card directly instead.")
+            errorText = String(localized: "Share the Story card below instead.")
         } catch {
             linkUnavailable = true
-            errorText = String(localized: "Encrypted links aren’t enabled on the server yet. You can share the card image below for now.")
+            errorText = String(localized: "Encrypted links aren’t available right now. You can share the Story card below instead.")
         }
     }
 
@@ -1139,16 +1281,20 @@ struct SharedBubbleprintSheet: View {
                         Text("Opening Bubbleprint…").font(Quiet.text).foregroundStyle(Quiet.muted)
                     } else if let portrait {
                         let quotes = portrait.moves.compactMap(\.evidence).filter(\.hasVisibleText)
+                        let cardTitle = portrait.sharedName.map { String(localized: "\($0)’s Bubbleprint") }
+                            ?? String(localized: "Shared Bubbleprint")
+                        let tryLabel = portrait.sharedName.map { String(localized: "Try texting as \($0)") }
+                            ?? String(localized: "Try this Bubbleprint")
                         PrintShareCard(
                             seed: portrait.seed,
                             details: portrait.markDetails,
-                            title: String(localized: "Shared Bubbleprint"),
+                            title: cardTitle,
                             sentence: portrait.signature ?? portrait.moves.first?.pattern ?? "",
                             quotes: Array((quotes.isEmpty ? portrait.moves.map(\.pattern) : quotes).prefix(3))
                         )
                         if let owner, owner.hasLogin && owner.consent {
                             Button { tryPreview = true } label: {
-                                Text("Try this Bubbleprint").companionCapsule(height: 54)
+                                Text(tryLabel).companionCapsule(height: 54)
                             }
                             .sheet(isPresented: $tryPreview) {
                                 PrintTry(owner: owner, seed: portrait.seed, details: portrait.markDetails, preview: portrait)

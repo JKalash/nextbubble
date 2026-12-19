@@ -84,8 +84,9 @@ enum BubbleprintEnvelope {
     }
 
     static func parse(_ raw: String) throws -> (id: String, key: String) {
-        let prefix = "https://nextbubble.app/p/"
-        guard raw.hasPrefix(prefix), raw.utf8.count == prefix.utf8.count + 22 + 1 + 43 else { throw Failure.invalid }
+        let prefixes = ["https://nextbubble.app/p/", "nextbubble://p/"]
+        guard let prefix = prefixes.first(where: { raw.hasPrefix($0) }),
+              raw.utf8.count == prefix.utf8.count + 22 + 1 + 43 else { throw Failure.invalid }
         let parts = raw.dropFirst(prefix.count).split(separator: "#")
         guard parts.count == 2, validID(String(parts[0])), try decode(String(parts[1]), limit: 32).count == 32 else {
             throw Failure.invalid

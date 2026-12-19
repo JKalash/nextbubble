@@ -112,6 +112,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
     var examples: [Example]?
     var corrections: [Correction]?
     var revision = UUID()
+    var sharedName: String?
     private var markID: UUID? = UUID()
     private var importedID: String?
     private var importedBasis: Basis?
@@ -571,6 +572,7 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         var format = "bubbleprint"
         var version = 1
         let id, updated: String
+        var name: String?
         let basis: Basis
         let languages: [String]
         var signature: String?
@@ -589,13 +591,13 @@ struct VoicePortrait: Codable, Equatable, Sendable {
                      corrections:(importedBasis?.corrections ?? 0) + edits,
                      days:(importedBasis?.days ?? 0) + Set(all.map(\.day)).count)
     }
-    func compactData(limit: Int = 10) throws -> Data {
-        try document(approved:[], compact:min(10,max(0,limit)))
+    func compactData(limit: Int = 10, name: String? = nil) throws -> Data {
+        try document(approved:[], compact:min(10,max(0,limit)), name: name)
     }
-    func exportData(including approved: Set<String> = []) throws -> Data {
-        try document(approved:approved,compact:nil)
+    func exportData(including approved: Set<String> = [], name: String? = nil) throws -> Data {
+        try document(approved:approved,compact:nil, name: name)
     }
-    private func document(approved: Set<String>, compact: Int?) throws -> Data {
+    private func document(approved: Set<String>, compact: Int?, name: String? = nil) throws -> Data {
         let list = compact.map { Array(ranked("").prefix($0)) } ?? moves
         let date = Self.day(lastRun ?? Date())
         var twins = (examples ?? []).filter { $0.real != true }
@@ -612,7 +614,12 @@ struct VoicePortrait: Codable, Equatable, Sendable {
         let full = compact == nil
         let languages = Set(list.flatMap(\.codes) + (full ? twins.map(\.language) : []))
         let groups = Set(list.flatMap(\.contexts))
-        let doc = Document(id:seed,updated:Date().ISO8601Format(),basis:basis,languages:languages.sorted(),
+        let cleanName: String? = {
+            guard let raw = (name ?? sharedName)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  Self.valid(raw, 40) else { return nil }
+            return raw
+        }()
+        let doc = Document(id:seed,updated:Date().ISO8601Format(),name:cleanName,basis:basis,languages:languages.sorted(),
                            signature:safeSignature,traits:traits,lexicon:full ? lexicon : nil,
                            corrections:full ? corrections : nil,examples:full ? twins : nil,
                            contexts:contexts?.filter { full || groups.contains($0.id) },
@@ -666,13 +673,16 @@ struct VoicePortrait: Codable, Equatable, Sendable {
                   [doc.basis.messages,doc.basis.corrections,doc.basis.days].allSatisfy({ (0...1_000_000_000).contains($0) }),
                   doc.languages.allSatisfy(code) else { throw invalid }
             profile.importedID = doc.id; profile.importedBasis = doc.basis
+            if let rawName = doc.name?.trimmingCharacters(in: .whitespacesAndNewlines), valid(rawName, 40) {
+                profile.sharedName = rawName
+            }
             profile.signature = doc.signature; profile.signatureEdited = doc.signatureEdited
             profile.forgotten = Set(doc.forgotten ?? [])
             profile.lexicon = doc.lexicon; profile.contexts = doc.contexts
             profile.examples = doc.examples?.filter { $0.real != true }
             profile.corrections = doc.corrections
             var raw = try decoder.decode([String:JSONValue].self,from:data)
-            let fields = "format version id updated basis languages signature traits lexicon corrections examples contexts forgotten signatureEdited evidence history pending nextbubbleRestoreProof".split(separator:" ").map(String.init)
+            let fields = "format version id updated name basis languages signature traits lexicon corrections examples contexts forgotten signatureEdited evidence history pending nextbubbleRestoreProof".split(separator:" ").map(String.init)
             let source = raw["traits"]
             for key in fields { raw[key] = nil }
             profile.extensions = raw

@@ -376,13 +376,14 @@ extension AIClient {
         return try LiveService.assist(data, using: approvedSession, proof:proof)
     }
 
-    func addStyle(to input: inout Object, language: ChatLanguage? = nil, mixed: Bool = false, text: String = "") {
+    func addStyle(to input: inout Object, language: ChatLanguage? = nil, mixed: Bool = false, text: String = "", previewReply: Bool = false) {
         for key in ["voicePatterns", "voiceTwins", "voiceLexicon", "styleHints"] {
             input.removeValue(forKey: key)
         }
         if var preview = previewBubbleprint {
-            guard tryBubbleprint, input["kind"] as? String == "translation",
-                  input["tryBubbleprint"] as? Bool == true else { return }
+            let allowedTranslation = input["kind"] as? String == "translation" && input["tryBubbleprint"] as? Bool == true
+            let allowedReply = previewReply && input["kind"] as? String == "reply"
+            guard tryBubbleprint, allowedTranslation || allowedReply else { return }
             preview.enabled = true
             attach(preview, to: &input, mixed: mixed, text: text)
             return
@@ -421,7 +422,8 @@ extension AIClient {
     func hostedCoaching(_ context: ReplyContext, language: ChatLanguage, guidance: Bool) async throws -> Coaching {
         var input = hostedInput(kind: guidance ? "guidance" : "reply", language: language, mixed: context.mixed)
         addStyle(to: &input, language: language, mixed: context.mixed,
-                 text: context.turns.suffix(4).map(\.text).joined(separator: " "))
+                 text: context.turns.suffix(4).map(\.text).joined(separator: " "),
+                 previewReply: !guidance && tryBubbleprint && previewBubbleprint != nil)
         if context.mixed { input["mixed"] = true }
         let direction = [replyIntent, approvedChat?.addressForm?.instruction].compactMap { $0 }.joined(separator: "\n")
         if !direction.isEmpty && direction.unicodeScalars.count <= 600 { input["intent"] = direction }

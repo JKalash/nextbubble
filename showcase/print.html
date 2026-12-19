@@ -8,14 +8,14 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://nextbubble-api.onrender.com; base-uri 'none'; object-src 'none'; form-action 'none'">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NextBubble">
-<meta property="og:title" content="Bubbleprint · NextBubble">
-<meta property="og:description" content="An encrypted snapshot of how someone texts. Open to see their card, never their messages.">
+<meta property="og:title" content="See my Bubbleprint · NextBubble">
+<meta property="og:description" content="How I actually text — decoded by AI. Open to see the card, never my messages.">
 <meta property="og:image" content="https://nextbubble.app/og-bubbleprint.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Bubbleprint · NextBubble">
-<meta name="twitter:description" content="An encrypted snapshot of how someone texts. Open to see their card, never their messages.">
+<meta name="twitter:title" content="See my Bubbleprint · NextBubble">
+<meta name="twitter:description" content="How I actually text — decoded by AI. Open to see the card, never my messages.">
 <meta name="twitter:image" content="https://nextbubble.app/og-bubbleprint.png">
 <title>Bubbleprint · NextBubble</title>
 <link rel="stylesheet" href="/print.css">
@@ -24,7 +24,7 @@
 <body>
 <main>
 <header>
-  <div class="brand"><span class="glyph" aria-hidden="true"><i></i><b></b></span><strong>NextBubble</strong></div>
+  <a class="brand" href="/"><span class="glyph" aria-hidden="true"><i></i><b></b></span><strong>NextBubble</strong></a>
   <span class="pill">Shared card</span>
 </header>
 <article class="card">
@@ -32,13 +32,22 @@
     <div id="seal" class="seal" aria-hidden="true"></div>
     <div class="title-block">
       <div class="kicker">NEXTBUBBLE</div>
-      <h1>Bubbleprint</h1>
+      <h1 id="title">Bubbleprint</h1>
     </div>
   </div>
   <p id="status" role="status">Opening this encrypted link…</p>
   <noscript>Turn on JavaScript to decrypt this link in your browser.</noscript>
   <section id="profile" hidden></section>
 </article>
+<section id="cta" class="cta" hidden>
+  <div class="kicker">YOUR TURN</div>
+  <h2>Curious what yours says?</h2>
+  <p>Chat for 60 seconds on iPhone to get your own Bubbleprint — and a keyboard that texts in your voice.</p>
+  <div class="cta-actions">
+    <a class="btn-primary" href="/">Get your Bubbleprint</a>
+    <button id="open-app" class="btn-secondary" type="button" hidden>Open in NextBubble</button>
+  </div>
+</section>
 <footer>
   <p>Anyone with the link sees this card, never the messages behind it.</p>
   <a href="/privacy#bubbleprint">How sharing works</a>

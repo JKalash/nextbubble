@@ -22,6 +22,9 @@ import Foundation
         let parsed = try Envelope.parse(url.absoluteString)
         let unsealed = try Envelope.open(first.ciphertext, key: parsed.key)
         precondition(parsed.id == id && unsealed == input)
+        let appURL = "nextbubble://p/\(id)#\(first.key)"
+        let parsedApp = try Envelope.parse(appURL)
+        precondition(parsedApp.id == id && parsedApp.key == first.key)
         rejects { _ = try Envelope.open(first.ciphertext, key: second.key) }
         rejects { _ = try Envelope.open("Q" + first.ciphertext, key: first.key) }
         rejects { _ = try Envelope.parse(url.absoluteString + "&next=evil") }

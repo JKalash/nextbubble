@@ -44,7 +44,8 @@ out.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
     archive.writestr('index.html', html)
     archive.writestr('screens.html', screens)
-    for name in ['_headers','_redirects','print.html','print.js','print.css',
+    for name in ['_headers','_redirects','print.html','print.js','print.css','og-bubbleprint.png',
+                 '.well-known/apple-app-site-association',
                  'gallery.js','icon.svg','landing.css','landing.js','screens.js','style.css']:
         archive.write(site/name, name)
     for path in sorted((site/'screens').rglob('*.webp')):

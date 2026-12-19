@@ -58,6 +58,19 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.jkalash.nextbubble</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>nextbubble</string>
+			</array>
+		</dict>
+	</array>
 	<key>TranslateAccessGroup</key>
 	<string>$(AppIdentifierPrefix)$(TRANSLATE_BUNDLE_BASE).shared</string>
 	<key>CaptureShortcutURL</key>

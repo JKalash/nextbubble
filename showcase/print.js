@@ -147,23 +147,46 @@ if (typeof window !== 'undefined') {
   const statusLine=document.getElementById('status')
   const profile=document.getElementById('profile')
   const seal=document.getElementById('seal')
+  const titleEl=document.getElementById('title')
+  const cta=document.getElementById('cta')
+  const openApp=document.getElementById('open-app')
   renderPrintCode(seal, 'nextbubble-preview')
+  const rawMatch=/^https:\/\/nextbubble\.app\/p\/([A-Za-z0-9_-]{22})#([A-Za-z0-9_-]{43})$/.exec(location.href)
+  let appDeepLink=rawMatch ? ('nextbubble://p/' + rawMatch[1] + '#' + rawMatch[2]) : null
   let closed=false
   window.addEventListener('pagehide',()=>{
     closed=true
+    appDeepLink=null
     profile.replaceChildren()
+    if (cta) cta.hidden=true
     statusLine.textContent='Reopen the original link to view this copy.'
   })
   openBubbleprint(location.href,()=>history.replaceState(null,'',location.pathname),fetch)
     .then(data=>{
       if (closed) return
+      const name=typeof data.name==='string' && data.name.trim().length>0 && data.name.trim().length<=40 ? data.name.trim() : null
+      if (name && titleEl) {
+        titleEl.textContent=name + '’s Bubbleprint'
+        document.title=name + '’s Bubbleprint · NextBubble'
+      }
       renderPrintCode(seal, data.id || 'nextbubble-preview')
       renderBubbleprint(profile,data)
-      statusLine.textContent='Decrypted in this browser. Nothing was added to your keyboard.'
+      statusLine.textContent='Decrypted in your browser. Nothing was shared back.'
+      if (cta) cta.hidden=false
+      const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+      if (openApp && appDeepLink && isIOS) {
+        openApp.textContent=name ? ('Try texting as ' + name + ' in NextBubble') : 'Open in NextBubble'
+        openApp.hidden=false
+        openApp.addEventListener('click',()=>{
+          if (appDeepLink) location.href=appDeepLink
+        })
+      }
     })
     .catch(error=>{
       if (closed) return
+      appDeepLink=null
       profile.replaceChildren()
+      if (cta) cta.hidden=false
       statusLine.textContent=error.message==='expired' ? 'This link has expired or been revoked.' :
         'Couldn’t open this copy. Reopen the complete original link in an up-to-date browser.'
     })
