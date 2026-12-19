@@ -389,18 +389,18 @@ final class AccountFixture: URLProtocol {
                     }
                 case "i cancelled it actually":
                     precondition(history.map { $0["speaker"] } == ["them", "me"])
-                    precondition(history.map { $0["text"] } == ["ok don’t be mad", "i cancelled it actually"])
+                    precondition(history.map { $0["text"] } == ["ok sit down for a sec\nyou can’t tell ANYONE this\nyou know that rooftop with no sign? the one you only get into if you know someone\nwell. now i know someone 👀\nfriday. you and me. i got us on the list. you in??", "i cancelled it actually"])
                     value = ["text1":"oh no, should i tell sam?", "meaning1":""]
                 case "yes please":
                     precondition(history.map { $0["speaker"] } == ["them", "me", "them", "me"])
                     precondition(history.map { $0["text"] } == [
-                        "ok don’t be mad", "i cancelled it actually", "oh no, should i tell sam?", "yes please"
+                        "ok sit down for a sec\nyou can’t tell ANYONE this\nyou know that rooftop with no sign? the one you only get into if you know someone\nwell. now i know someone 👀\nfriday. you and me. i got us on the list. you in??", "i cancelled it actually", "oh no, should i tell sam?", "yes please"
                     ])
                     value = ["text1":"will do. anything else?", "meaning1":""]
                 case "all good thanks":
                     precondition(history.map { $0["speaker"] } == ["them", "me", "them", "me", "them", "me"])
                     precondition(history.map { $0["text"] } == [
-                        "ok don’t be mad", "i cancelled it actually", "oh no, should i tell sam?", "yes please",
+                        "ok sit down for a sec\nyou can’t tell ANYONE this\nyou know that rooftop with no sign? the one you only get into if you know someone\nwell. now i know someone 👀\nfriday. you and me. i got us on the list. you in??", "i cancelled it actually", "oh no, should i tell sam?", "yes please",
                         "will do. anything else?", "all good thanks"
                     ])
                     value = ["text1":"sorted, i told him", "meaning1":""]

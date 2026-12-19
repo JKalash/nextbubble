@@ -84,14 +84,30 @@ struct ChatCapture: Codable, Equatable, Identifiable, Sendable {
         }
         self.lines = Array(nonempty.suffix(Self.maxLines))
         if nonempty.count > Self.maxLines { omittedEarlier = nonempty.count - Self.maxLines }
-        if clearSharedScreen, lines.count == self.lines.count,
-           lines.allSatisfy({ $0.text.count <= Self.maxLineLength }) {
+        guard clearSharedScreen else { return }
+        // Decide by default, never ask: leave out lines with no clear sender,
+        // cut-off messages and anything with a code or link. Left-out text is
+        // never sent. The companion can still review and change the result.
+        let unclear = Set(self.lines.filter {
+            $0.speaker == .unknown || $0.shortened == true ||
+                ($0.text.rangeOfCharacter(from: .letters) != nil && !ClipboardFilter.allows($0.text))
+        }.map(\.id))
+        if unclear.isEmpty, omittedEarlier == nil {
             review = Review(eligible: true, excludedLines: false)
+            return
         }
+        // The newest message is what gets answered. Never skip past it.
+        guard let newest = self.lines.last, !unclear.contains(newest.id) else { return }
+        let gaps = breaks(excluding: unclear)
+        let kept = self.lines.filter { !unclear.contains($0.id) }
+        guard kept.last?.speaker == .them, kept.contains(where: { $0.speaker == .me }) else { return }
+        self.lines = kept
+        review = Review(eligible: true, excludedLines: true, afterGap: gaps)
     }
 
     private var hasShortenedLines: Bool { lines.contains { $0.shortened == true } }
-    private var withinSizeLimits: Bool { omittedEarlier == nil && !hasShortenedLines }
+    // Earlier messages beyond the limit are only older context.
+    private var withinSizeLimits: Bool { !hasShortenedLines }
 
     var sizeNotice: String? {
         var notices: [String] = []

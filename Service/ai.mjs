@@ -75,7 +75,7 @@ export function practiceCompletion(input) {
   }
   const target=languages[language], base=languages[primary]
   const tasks={
-    partner:'Be the fictional adult described in scene. If history is empty, open mid-conversation with a specific dilemma. Skip greetings and generic invitations. Otherwise respond naturally to my latest text. Never coach or speak for me. Follow my lead. Write in '+target+'.',
+    partner:'Be the fictional adult described in scene. If history is empty, open mid-conversation with a specific dilemma. Skip greetings and generic invitations. Otherwise respond naturally to my latest text. Text like a close friend: two or three short messages, one per line. Never coach or speak for me. Follow my lead. Write in '+target+'.',
     translate:'Translate only my draft into natural conversational '+target+'. Keep my casing, slang and emoji.',
     polish:'Fix obvious mistakes and accents in my draft. Preserve my original language mix, initial casing and final punctuation.',
     ideas:'Offer three genuinely different possible decisions in '+target+'. Do not assume I have committed to anything.',
@@ -111,7 +111,7 @@ function practiceResult(value,input) {
     const raw=value?.['text'+i],meaning=value?.['meaning'+i]
     if(!present(raw)||!wellFormed(meaning)||Array.from(raw).length>400||Array.from(meaning).length>600||
        (input.primary!==input.language && input.practice!=='polish' && !present(meaning))) throw incomplete()
-    const text=bubble(raw),key=choiceKey(text)
+    const text=bubble(raw,input.practice==='partner'?3:0),key=choiceKey(text)
     if ((input.practice==='translate' || input.practice==='polish') &&
         practiceReversesAbility(input,text)) throw incomplete()
     if(!present(key) || (input.practice==='ideas' && seen.has(key))) throw incomplete()
@@ -504,11 +504,13 @@ function parse(raw) {
 
 // Compare what the user can actually insert. Keep the original spelling, emoji,
 // accents, time separators and numbers in the message shown above the keys.
-function bubble(raw) {
-  return raw.split(/[\n\r\v\f\u0085\u2028\u2029]/u)
+// Practice partners may text a short burst. Older apps show the lines in one bubble.
+function bubble(raw, lines=0) {
+  const parts=raw.split(/[\n\r\v\f\u0085\u2028\u2029]/u)
     .map(line=>line.replace(/\[(?:photo|video|voice note|sticker|gif|document|contact|video note|file)\]/gi,'')
       .trim().replace(/^(?:me:\s*)+/i,'').trim())
-    .filter(line=>line && line !== '```').join(' ')
+    .filter(line=>line && line !== '```')
+  return lines ? parts.slice(0,lines).join('\n') : parts.join(' ')
 }
 
 function choiceKey(text) {

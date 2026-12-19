@@ -16,7 +16,7 @@ final class OpeningTests: FirstRunCase {
         openFeature("Teach it how you text")
         see("Live replies are off")
         XCTAssertFalse(app.textFields["maya.message"].exists)
-        XCTAssertFalse(app.staticTexts["Maya, i kind of told sam about your birthday thing 🙈"].exists)
+        XCTAssertFalse(app.staticTexts["Maya, ok wait it gets better"].exists)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(toggle.waitForExistence(timeout: 6))
         XCTAssertEqual(toggle.value as? String, "1")
@@ -28,7 +28,7 @@ final class OpeningTests: FirstRunCase {
         tap("tour.skip")
         openFeature("Teach it how you text")
         see("Maya, can you cover for me tomorrow?")
-        XCTAssertFalse(app.staticTexts["Maya, ok don’t be mad"].exists)
+        XCTAssertFalse(app.staticTexts["Maya, ok sit down for a sec"].exists)
         app.terminate()
         app.launch()
         openFeature("Teach it how you text")
@@ -111,7 +111,7 @@ extension OpeningTests {
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
         start()
         tap("maya.start")
-        see("Maya, ok don’t be mad")
+        see("Maya, ok sit down for a sec")
         let prefix = String(repeating: "maybe later ", count: 33) + "okay"
         let suffix = " actually no"
         type(prefix + suffix, into: "maya.message")
@@ -144,7 +144,7 @@ extension OpeningTests {
         XCTAssertEqual(app.textFields["maya.message"].value as? String, privateDraft)
         tap("maya.send")
         see("You, " + privateDraft)
-        see("Maya, i kind of told sam about your birthday thing 🙈")
+        see("Maya, ok wait it gets better")
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 
@@ -227,10 +227,10 @@ extension OpeningTests {
         tap("maya.send")
         XCTAssertFalse(app.staticTexts["maya.disclosure"].exists)
         see("Sample chat. Maya’s replies are prewritten.")
-        see("Maya, i kind of told sam about your birthday thing 🙈")
+        see("Maya, ok wait it gets better")
         type("its a surprise", into: "maya.message")
         tap("maya.send")
-        see("Maya, he wants to come. is that weird??")
+        see("Maya, also no phones inside. they literally take them at the door")
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 }

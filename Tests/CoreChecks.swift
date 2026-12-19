@@ -971,11 +971,11 @@ struct CoreChecks {
             check(screen.title == nil && !screen.canSuggestAutomatically, "A navigation label cannot identify a contact")
         }
         let clipped = try read(clear + [row("not before...", 0.0, 0.36)])
-        check(clipped.lines[1].speaker == .unknown && !clipped.canSuggestAutomatically,
-              "Confident fragments at image edges are excluded until review")
+        check(!clipped.lines.contains { $0.text == "not before..." } && clipped.canSuggestAutomatically,
+              "Fragments at image edges are left out without asking")
         let inlineName = try read(clear + [row("Alex: Wait", 0.08, 0.36)])
-        check(inlineName.lines[1].speaker == .unknown && !inlineName.canSuggestAutomatically,
-              "An inline sender prefix cannot silently make a group exchange a two-person chat")
+        check(!inlineName.lines.contains { $0.text == "Alex: Wait" } && inlineName.canSuggestAutomatically,
+              "A line with an unclear sender is left out without asking")
         check(try !read(clear + [row("I'm coming", 0.57, 0.67)]).canSuggestAutomatically,
               "The last visible message must belong to them")
         check(try !read(clear + [row("maybe", 0.10, 0.67, score: 0.55)]).canSuggestAutomatically,

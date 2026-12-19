@@ -8,8 +8,8 @@ final class LanguageTests: FirstRunCase {
         tap("account.explanationLanguage")
         tap("Español")
         tap("maya.start")
-        see("Maya, vale no te enfades")
-        XCTAssertFalse(app.staticTexts["Maya, ok don’t be mad"].exists)
+        see("Maya, vale siéntate un momento")
+        XCTAssertFalse(app.staticTexts["Maya, ok sit down for a sec"].exists)
     }
 
     func testSpanishFirstRunReadsEnglishAndInsertsOnlyEnglish() {
@@ -18,7 +18,7 @@ final class LanguageTests: FirstRunCase {
         XCTAssertEqual(button("maya.start").label, "Aceptar y empezar")
         shot("SpanishWelcome", settle: 1.6)
         tap("maya.start")
-        see("Maya, vale no te enfades")
+        see("Maya, vale siéntate un momento")
         for answer in ["que ha pasado", "jaja en serio", "que venga"] {
             type(answer, into: "maya.message")
             tap("maya.send")

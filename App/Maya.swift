@@ -110,6 +110,7 @@ struct MayaChat: View {
     @Environment(\.dynamicTypeSize) private var size
     @FocusState private var focus: Bool
     @State private var history: [Rehearsal.Line] = []
+    @State private var revealed: [UUID: Int] = [:]
     @State private var lesson = PracticeDialogue.lesson(Preferences().primary)
     @State private var draft = ""
     @State private var localOnly = false
@@ -140,7 +141,7 @@ struct MayaChat: View {
     // draft. Truncation can split an emoji or reverse the last clause.
     private var tooLong: Bool { draft.unicodeScalars.prefix(401).count > 400 }
     private var canSend: Bool { ready && !tooLong && text.hasVisibleText }
-    private var ready: Bool { history.last?.mine == false && answers.count < 3 }
+    private var ready: Bool { history.last?.mine == false && answers.count < 3 && revealed.isEmpty }
     private var online: Bool { route != .offline }
 
     var body: some View {
@@ -261,6 +262,7 @@ struct MayaChat: View {
         partnerFailed = false
         studyFailed = false
         history = []
+        revealed = [:]
         draft = ""
         localOnly = false
         typing = false
@@ -271,11 +273,39 @@ struct MayaChat: View {
         session = UUID()
     }
 
+    // Maya texts like a friend: each line of her turn is its own bubble,
+    // revealed one at a time. The turn stays one history entry for the server.
+    private struct Bubble { let id: String; let mine: Bool; let text: String }
+    private var bubbles: [Bubble] {
+        history.flatMap { line -> [Bubble] in
+            let parts = line.mine ? [line.text] : line.text.components(separatedBy: "\n")
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            return parts.prefix(revealed[line.id] ?? parts.count).enumerated().map {
+                Bubble(id: "\(line.id)-\($0.offset)", mine: line.mine, text: $0.element)
+            }
+        }
+    }
+
+    private func appendMaya(_ text: String) async throws {
+        let entry = Rehearsal.Line(mine: false, text: text)
+        let count = text.components(separatedBy: "\n").filter { $0.hasVisibleText }.count
+        guard count > 1, !reduce else { history.append(entry); return }
+        revealed[entry.id] = 1
+        history.append(entry)
+        for shown in 2...count {
+            typing = true
+            try await Task.sleep(for: .seconds(0.7 + 0.25 * Double(shown % 3)))
+            typing = false
+            revealed[entry.id] = shown
+        }
+        revealed[entry.id] = nil
+    }
+
     private var transcript: some View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(history) { line in
+                    ForEach(bubbles, id: \.id) { line in
                         Text(verbatim: line.text).font(Quiet.sans(16)).lineSpacing(2)
                             .foregroundStyle(line.mine ? onTeal : Quiet.ink)
                             .padding(.vertical, 9).padding(.horizontal, 13)
@@ -425,7 +455,7 @@ struct MayaChat: View {
                 else { partnerFailed = true }
                 return
             }
-            history.append(.init(mine: false, text: message))
+            try await appendMaya(message)
             if turn == 3 {
                 if !reduce { try await Task.sleep(for: .seconds(1)) }
                 if route == .sponsored || route == .account { sketching = true }
@@ -492,7 +522,10 @@ struct MayaChat: View {
             guard learn else { finish(); return }
             carry.owner = owner
             carry.samples = samples
-            carry.sample = history.last.flatMap { EditMemory.safe($0.text) ? $0.text : nil }
+            carry.sample = history.last.flatMap { line in
+                let last = line.text.components(separatedBy: "\n").last ?? line.text
+                return EditMemory.safe(last) ? last : nil
+            }
             #if NEXTBUBBLE_HOSTED
             carry.authored = safeAnswers.filter(EditMemory.safe)
             if let sketch {

@@ -239,16 +239,18 @@ struct PracticeDialogue {
             "Check in after an unusually quiet week."
         ]
         return "Maya, a friend. " + moments[max(index, 0) % moments.count] +
-            " Invent a detail. Follow my lead. No birthdays or Sam."
+            " Invent a detail. Follow my lead. No rooftop or password."
     }
 
     static func lesson(_ language: ChatLanguage) -> Self {
         switch language {
         case .en:
             return Self(language: language,
-                lines: ["ok don’t be mad", "i kind of told sam about your birthday thing 🙈",
-                        "he wants to come. is that weird??", "ok, thanks for telling me"],
-                scene: "You’re Maya. You told Sam about my birthday. He wants to come. Follow my lead, then wrap up after my third reply.",
+                lines: ["ok sit down for a sec\nyou can’t tell ANYONE this\nyou know that rooftop with no sign? the one you only get into if you know someone\nwell. now i know someone 👀\nfriday. you and me. i got us on the list. you in??",
+                        "ok wait it gets better\nthere’s a password at the door and they only send it on the day\nand i already have it 🤫",
+                        "also no phones inside. they literally take them at the door\nso it’s just us, the city and whatever happens\nshould i tell you the password now or make you wait 😏",
+                        "ok it’s happening. friday 9pm, wear something you can dance in. password comes at 8 🖤"],
+                scene: "You’re Maya, my best friend. You got us on a secret rooftop list Friday: password at the door, no phones. Tease a detail a turn. End after my 3rd reply.",
                 question: "wait are you still free saturday?", positive: ["ye", "y", "yes", "yeah", "yep", "sure", "yup"],
                 starters: ("yes", "no", "maybe"),
                 decline: "No, I can’t make it Saturday.", tentative: "Maybe, what time on Saturday?",
@@ -256,9 +258,11 @@ struct PracticeDialogue {
                 copyQuestion: "Does Saturday at 8 work for you?", copyReply: "Yes, perfect. See you!")
         case .es:
             return Self(language: language,
-                lines: ["vale no te enfades", "se me escapó lo de tu cumple con sam 🙈",
-                        "quiere venir. te parece raro??", "vale, gracias por decírmelo"],
-                scene: "Eres Maya. Le contaste a Sam lo de mi cumple y él quiere venir. Sigue mi hilo y cierra la conversación tras mi tercera respuesta.",
+                lines: ["vale siéntate un momento\nno se lo puedes contar a NADIE\nsabes la azotea esa sin cartel? la que solo entras si conoces a alguien\npues ahora conozco a alguien 👀\nel viernes. tú y yo. nos he metido en la lista. te apuntas??",
+                        "espera que hay más\nen la puerta piden una contraseña y no la mandan hasta ese mismo día\ny yo ya la tengo 🤫",
+                        "y dentro nada de móviles. te los quitan en la puerta, literal\nasí que solo nosotros, la ciudad y lo que pase\nte digo la contraseña ya o te hago esperar 😏",
+                        "hecho. viernes a las 9, ponte algo para bailar. la contraseña llega a las 8 🖤"],
+                scene: "Eres Maya, mi mejor amiga. Estamos en la lista secreta de una azotea el viernes: contraseña, sin móviles. Un detalle por turno. Cierra tras mi 3.ª respuesta.",
                 question: "oye sigues libre el sábado?", positive: ["sí", "si", "sii", "síí", "claro", "vale"],
                 starters: ("sí", "no", "quizá"),
                 decline: "No, el sábado no puedo.", tentative: "Puede ser, a qué hora el sábado?",
@@ -266,9 +270,11 @@ struct PracticeDialogue {
                 copyQuestion: "¿Te viene bien el sábado a las 8?", copyReply: "Sí, perfecto. ¡Nos vemos!")
         case .fr:
             return Self(language: language,
-                lines: ["ok m’en veux pas", "j’ai lâché le truc pour ton anniv à sam 🙈",
-                        "il veut venir. ça te ferait bizarre ??", "ok, merci de me l’avoir dit"],
-                scene: "Tu es Maya. Tu as parlé de mon anniv à Sam. Il veut venir. Suis mon fil et termine après ma troisième réponse.",
+                lines: ["ok assieds-toi deux secondes\ntu peux le dire à PERSONNE\ntu vois le rooftop sans enseigne ? celui où on entre que si on connaît quelqu’un\nben maintenant je connais quelqu’un 👀\nvendredi. toi et moi. je nous ai mis sur la liste. tu viens ??",
+                        "attends c’est encore mieux\nil y a un mot de passe à l’entrée et ils l’envoient que le jour même\net moi je l’ai déjà 🤫",
+                        "et pas de téléphones à l’intérieur. ils les prennent à l’entrée, vraiment\ndonc juste nous, la ville et ce qui se passe\nje te donne le mot de passe maintenant ou je te fais attendre 😏",
+                        "c’est fait. vendredi 21 h, mets un truc pour danser. le mot de passe arrive à 20 h 🖤"],
+                scene: "Tu es Maya, ma meilleure amie. On est sur la liste secrète d’un rooftop vendredi : mot de passe, sans téléphone. Un détail par tour. Finis après ma 3e réponse.",
                 question: "au fait t’es toujours libre samedi ?", positive: ["oui", "ouais", "ouii", "carrément"],
                 starters: ("oui", "non", "peut-être"),
                 decline: "Non, je peux pas samedi.", tentative: "Peut-être, à quelle heure samedi ?",
@@ -276,9 +282,11 @@ struct PracticeDialogue {
                 copyQuestion: "Samedi à 8 h, ça te va ?", copyReply: "Oui, parfait. À bientôt !")
         case .it:
             return Self(language: language,
-                lines: ["ok non ti arrabbiare", "mi è scappata la cosa del tuo compleanno con sam 🙈",
-                        "vuole venire. ti sembra strano??", "ok, grazie per avermelo detto"],
-                scene: "Sei Maya. Hai parlato a Sam del mio compleanno e lui vuole venire. Seguimi e chiudi dopo la mia terza risposta.",
+                lines: ["ok siediti un attimo\nnon puoi dirlo a NESSUNO\npresente la terrazza senza insegna? quella dove entri solo se conosci qualcuno\nbeh ora conosco qualcuno 👀\nvenerdì. io e te. ci ho messi in lista. ci stai??",
+                        "aspetta che c’è di meglio\nalla porta chiedono una password e la mandano solo quel giorno\ne io ce l’ho già 🤫",
+                        "e dentro niente telefoni. te li ritirano alla porta, davvero\nquindi solo noi, la città e quello che succede\nti dico la password adesso o ti faccio aspettare 😏",
+                        "deciso. venerdì alle 21, mettiti qualcosa per ballare. la password arriva alle 20 🖤"],
+                scene: "Sei Maya, la mia migliore amica. Siamo in lista per una terrazza segreta venerdì: password, niente telefoni. Un dettaglio a turno. Chiudi dopo la 3ª risposta.",
                 question: "ehi sabato ci sei ancora?", positive: ["sì", "si", "sii", "certo"],
                 starters: ("sì", "no", "forse"),
                 decline: "No, sabato non posso.", tentative: "Forse, a che ora sabato?",
@@ -286,9 +294,11 @@ struct PracticeDialogue {
                 copyQuestion: "Sabato alle 8 ti va bene?", copyReply: "Sì, perfetto. Ci vediamo!")
         case .pt:
             return Self(language: language,
-                lines: ["não fica com raiva", "acabei contando pro sam do seu aniversário 🙈",
-                        "ele quer ir. acha estranho??", "tá, valeu por me falar"],
-                scene: "Você é a Maya. Contou pro Sam do meu aniversário e ele quer ir. Siga a conversa e encerre depois da minha terceira resposta.",
+                lines: ["ok senta aí um segundo\nvocê não pode contar pra NINGUÉM\nsabe aquele terraço sem placa? aquele que só entra quem conhece alguém\npois agora eu conheço alguém 👀\nsexta. eu e você. coloquei a gente na lista. topa??",
+                        "pera que fica melhor\ntem uma senha na porta e eles só mandam no dia\ne eu já tenho 🤫",
+                        "e lá dentro nada de celular. eles recolhem na porta, sério\nentão é só a gente, a cidade e o que rolar\nte conto a senha agora ou te faço esperar 😏",
+                        "fechado. sexta às 21h, vai com uma roupa pra dançar. a senha chega às 20h 🖤"],
+                scene: "Você é a Maya, minha melhor amiga. Estamos na lista secreta de um terraço na sexta: senha, sem celular. Um detalhe por vez. Encerre após minha 3ª resposta.",
                 question: "ei ainda tá livre sábado?", positive: ["sim", "simm", "claro", "tô", "to"],
                 starters: ("sim", "não", "talvez"),
                 decline: "Não, sábado não dá pra mim.", tentative: "Talvez, que horas no sábado?",
@@ -296,9 +306,11 @@ struct PracticeDialogue {
                 copyQuestion: "Sábado às 8 tá bom pra você?", copyReply: "Sim, perfeito. Até lá!")
         case .de:
             return Self(language: language,
-                lines: ["ok sei mir nicht böse", "ich hab sam von deinem geburtstag erzählt 🙈",
-                        "er will kommen. wär das komisch??", "ok, danke, dass du’s mir sagst"],
-                scene: "Du bist Maya. Du hast Sam von meinem Geburtstag erzählt. Er will kommen. Geh auf mich ein und schließ nach meiner dritten Antwort ab.",
+                lines: ["ok setz dich mal kurz hin\ndu darfst es NIEMANDEM sagen\nkennst du die dachterrasse ohne schild? die, wo man nur reinkommt, wenn man jemanden kennt\ntja. jetzt kenn ich jemanden 👀\nfreitag. du und ich. ich hab uns auf die liste gesetzt. bist du dabei??",
+                        "warte es wird noch besser\nan der tür gibt’s ein passwort und das schicken sie erst am selben tag\nund ich hab es schon 🤫",
+                        "und drinnen keine handys. die sammeln sie an der tür ein, echt\nalso nur wir, die stadt und was auch immer passiert\nsoll ich dir das passwort jetzt sagen oder dich zappeln lassen 😏",
+                        "abgemacht. freitag um 21 uhr, zieh was zum tanzen an. das passwort kommt um 20 uhr 🖤"],
+                scene: "Du bist Maya, meine beste Freundin. Wir stehen Freitag auf einer geheimen Dachterrassen-Liste: Passwort, keine Handys. Ein Detail je Runde. Ende nach Antwort 3.",
                 question: "sag mal hast du samstag noch zeit?", positive: ["ja", "jaa", "klar", "jap"],
                 starters: ("ja", "nein", "vielleicht"),
                 decline: "Nein, Samstag kann ich nicht.", tentative: "Vielleicht, um wie viel Uhr am Samstag?",
