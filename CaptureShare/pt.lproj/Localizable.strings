@@ -21,7 +21,7 @@
 "Review in keyboard" = "Revisar no teclado";
 "Check who sent each message during review." = "Confira quem enviou cada mensagem.";
 "Only your messages are selected." = "Só as suas mensagens estão marcadas.";
-"Automatic replies are on. The keyboard may send these messages to OpenAI when you return." = "As sugestões automáticas estão ativas. Quando você voltar, o teclado poderá enviar estas mensagens à OpenAI.";
+"Automatic replies are on. The keyboard may send these messages to AI when you return." = "As sugestões automáticas estão ativas. Quando você voltar, o teclado poderá enviar estas mensagens à IA.";
 "Choose at least one message." = "Escolha pelo menos uma mensagem.";
 "Use in keyboard" = "Usar no teclado";
 "Review first" = "Revisar antes";

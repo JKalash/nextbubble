@@ -185,7 +185,7 @@ struct ScreenshotShareView: View {
                         .font(.subheadline.weight(.medium)).lineLimit(2)
                 }
                 Text(automatic
-                     ? String(localized: "Automatic replies are on. The keyboard may send these messages to OpenAI when you return.")
+                     ? String(localized: "Automatic replies are on. The keyboard may send these messages to AI when you return.")
                      : nextStep)
                     .font(.footnote).foregroundStyle(.secondary)
             } else {

@@ -63,5 +63,5 @@
 "Timed out. Try again shortly." = "Tempo esgotado. Tenta novamente daqui a pouco.";
 
 "Access check delayed. Retry shortly." = "A verificar o acesso. Tenta em breve.";
-"NextBubble is busy or today’s beta allowance is used up. Try again later." = "O NextBubble está ocupado ou a cota diária do beta acabou. Tente mais tarde.";
+"NextBubble is busy or today’s daily allowance is used up. Try again later." = "O NextBubble está ocupado ou a cota diária acabou. Tente mais tarde.";
 "NextBubble’s server is being updated. Try again later." = "O servidor do NextBubble está sendo atualizado. Tente mais tarde.";

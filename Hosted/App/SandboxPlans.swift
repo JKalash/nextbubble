@@ -67,7 +67,11 @@ struct SandboxPlans: View {
                     }
                     if let catalog {
                         Button(accountText("Restore purchases")) { restore(catalog) }.frame(minHeight: 44)
-                    } else { Text(accountText("This build is missing sandbox configuration.")) }
+                    } else {
+                        Text(RevenueCatSandbox.isProductionBuild
+                             ? accountText("Plans aren’t available right now.")
+                             : accountText("This build is missing sandbox configuration."))
+                    }
                     if !canShowOffer || notice != nil {
                         Button(accountText("Check purchase status")) { check() }.frame(minHeight: 44)
                     }
@@ -84,7 +88,7 @@ struct SandboxPlans: View {
             if !showing && canShowOffer && !busy && (!offers.isEmpty || offerProblem != nil) { close() }
         })) {
             Group {
-                if current.account.requiresPro {
+                if current.account.requiresPro || RevenueCatSandbox.isProductionBuild {
                     TrialOfferSheet(offers: offers, selectedSKU: $selectedSKU, cancelled: cancelled,
                                     confirming: confirming, changed: offerProblem == .changed, reset: current.account.reset,
                                     pick: { cancelled = false }, close: close, purchase: purchase,
@@ -136,19 +140,20 @@ struct SandboxPlans: View {
                     active = try await StoreAccess.refresh(current)
                     session = active
                     guard !active.account.paid, active.account.billingVerificationPending != true,
-                          active.account.requiresPro else {
+                          active.account.requiresPro || RevenueCatSandbox.isProductionBuild else {
                         offerProblem = nil
                         return
                     }
                 }
+                let usesOfferSheet = active.account.requiresPro || RevenueCatSandbox.isProductionBuild
                 let loaded = try await RevenueCatSandbox.shared.load(for: active, catalog: catalog,
-                                                                     verifyDisplay: active.account.requiresPro)
+                                                                     verifyDisplay: usesOfferSheet)
                 offers = loaded.sorted { $0.plan == .annual && $1.plan != .annual }
                 if offerProblem != .changed || !offers.contains(where: { $0.sku == selectedSKU }) {
                     selectedSKU = offers.first?.sku
                 }
                 offerProblem = nil
-            } catch RevenueCatSandbox.Issue.unavailable where current.account.requiresPro {
+            } catch RevenueCatSandbox.Issue.unavailable where current.account.requiresPro || RevenueCatSandbox.isProductionBuild {
                 offerProblem = .unavailable
             }
         }
@@ -175,19 +180,25 @@ struct SandboxPlans: View {
             }
             Text(accountText("RevenueCat links Apple purchases to a random ID for your account to verify access and measure subscription activity. Checking offers or restoring also shares device details, your vendor ID when available, language preferences and storefront. No chat text is included."))
                 .font(.footnote)
-            Text(accountText("Purchase updates can continue after sign-out while this app runs. Deleting your account flags this test ID for separate cleanup. RevenueCat’s records may remain."))
+            Text(RevenueCatSandbox.isProductionBuild
+                 ? accountText("Purchase updates can continue after sign-out while this app runs. Deleting your account queues removal of your billing ID. RevenueCat’s records may remain.")
+                 : accountText("Purchase updates can continue after sign-out while this app runs. Deleting your account flags this test ID for separate cleanup. RevenueCat’s records may remain."))
                 .font(.footnote)
             if let catalog {
                 if canShowOffer {
                     if offers.isEmpty {
                         Button(accountText("Try Pro")) { load(catalog) }
                         .buttonStyle(FirstButton(height: 52, size: 16))
-                        .accessibilityHint(accountText("Check sandbox offers. This won’t start a purchase."))
+                        .accessibilityHint(RevenueCatSandbox.isProductionBuild
+                                           ? accountText("View available plans. This won’t start a purchase.")
+                                           : accountText("Check sandbox offers. This won’t start a purchase."))
                     }
                 }
                 Button(accountText("Restore purchases")) { restore(catalog) }
             } else {
-                Text(accountText("This build is missing sandbox configuration."))
+                Text(RevenueCatSandbox.isProductionBuild
+                     ? accountText("Plans aren’t available right now.")
+                     : accountText("This build is missing sandbox configuration."))
             }
             Button(accountText("Check purchase status")) { check() }
             Button(accountText("Manage subscription")) { manage = true }
@@ -445,6 +456,8 @@ import SwiftUI
 private struct PlanChoice: View {
     let name, detail: String
     let annual, selected: Bool
+    var planID: String? = nil
+    var weeklyComparison: Bool = false
     let savings: Int?
     let pick: () -> Void
     @Environment(\.locale) private var locale
@@ -467,11 +480,17 @@ private struct PlanChoice: View {
                                            "Économisez \(n) %", "Risparmia il \(n)%", "Economize \(n)%"))
                                 .font(Quiet.sans(12, .bold)).padding(.vertical, 3).padding(.horizontal, 8)
                                 .foregroundStyle(Quiet.onTeal).background(Quiet.teal, in: Capsule())
-                                .accessibilityHint(copy.text("Compared with 12 monthly payments",
-                                                             "Frente a 12 pagos mensuales", "Im Vergleich zu 12 Monatszahlungen",
-                                                             "Par rapport à 12 paiements mensuels",
-                                                             "Rispetto a 12 pagamenti mensili",
-                                                             "Em relação a 12 pagamentos mensais"))
+                                .accessibilityHint(weeklyComparison
+                                    ? copy.text("Compared with 52 weekly payments",
+                                                "Frente a 52 pagos semanales", "Im Vergleich zu 52 Wochenzahlungen",
+                                                "Par rapport à 52 paiements hebdomadaires",
+                                                "Rispetto a 52 pagamenti settimanali",
+                                                "Em relação a 52 pagamentos semanais")
+                                    : copy.text("Compared with 12 monthly payments",
+                                                "Frente a 12 pagos mensuales", "Im Vergleich zu 12 Monatszahlungen",
+                                                "Par rapport à 12 paiements mensuels",
+                                                "Rispetto a 12 pagamenti mensili",
+                                                "Em relação a 12 pagamentos mensais"))
                         }
                     }
                     Text(detail).font(Quiet.sans(14.5)).lineSpacing(2).foregroundStyle(Quiet.muted)
@@ -483,7 +502,7 @@ private struct PlanChoice: View {
                                                                     lineWidth: selected ? 2 : 1))
             .contentShape(Rectangle())
         }
-        .accessibilityIdentifier(annual ? "plan.year" : "plan.month")
+        .accessibilityIdentifier(planID ?? (annual ? "plan.year" : "plan.month"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -705,8 +724,11 @@ private struct TrialOfferSheet: View {
 
     private func option(_ offer: RevenueCatSandbox.Offer, _ terms: PlansCopy.Terms) -> some View {
         let comparison = offers.first { $0.plan == .monthly } ?? offers.first { $0.plan == .weekly }
+        let id = offer.plan == .annual ? "plan.year" : (offer.plan == .weekly ? "plan.week" : "plan.month")
         return PlanChoice(name: terms.name, detail: terms.row, annual: offer.plan == .annual,
                           selected: offer.sku == selectedSKU,
+                          planID: id,
+                          weeklyComparison: comparison?.plan == .weekly,
                           savings: comparison.flatMap { offer.annualSavingsPercent(comparedWith: $0) }) {
             selectedSKU = offer.sku
             pick()

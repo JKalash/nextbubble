@@ -21,7 +21,7 @@
 "Review in keyboard" = "In Tastatur prüfen";
 "Check who sent each message during review." = "Prüfe, wer welche Nachricht gesendet hat.";
 "Only your messages are selected." = "Nur deine Nachrichten sind ausgewählt.";
-"Automatic replies are on. The keyboard may send these messages to OpenAI when you return." = "Automatische Vorschläge sind aktiv. Wenn du zurückkehrst, kann die Tastatur diese Nachrichten an OpenAI senden.";
+"Automatic replies are on. The keyboard may send these messages to AI when you return." = "Automatische Vorschläge sind aktiv. Wenn du zurückkehrst, kann die Tastatur diese Nachrichten an die KI senden.";
 "Choose at least one message." = "Wähle mindestens eine Nachricht aus.";
 "Use in keyboard" = "In Tastatur verwenden";
 "Review first" = "Erst prüfen";

@@ -57,6 +57,7 @@ VoiceBank.json
 node_modules/
 /NextBubbleHosted.xcodeproj/
 /NextBubblePurchaseQA.xcodeproj/
+/NextBubbleProduction.xcodeproj/
 
 # Synthetic evaluation results and Promptfoo local state
 /Evaluation/promptfoo/generated/

@@ -9,6 +9,7 @@ struct FirstSignIn: View {
     var onVerifiedLogin: ((Vault.CaptureContext, Vault.CaptureContext) -> Void)? = nil
     let next: () -> Void
     @Environment(PracticeCarry.self) private var carry
+    @Environment(\.colorScheme) private var colorScheme
     #if NEXTBUBBLE_HOSTED
     @State private var authorizing: AccountSignIn?
     @State private var challenge: AccountSignIn?
@@ -92,7 +93,7 @@ struct FirstSignIn: View {
                         await complete(result, challenge)
                     }
                 }
-                .signInWithAppleButtonStyle(.black)
+                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                 .frame(maxWidth: .infinity).frame(height: 56).clipShape(Capsule())
                 .accessibilityIdentifier("first.signIn.apple")
                 .task(id: challenge) {

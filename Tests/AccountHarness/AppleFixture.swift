@@ -8,6 +8,7 @@ import SwiftUI
 // Exercise the same button callbacks and nonce handling without touching an Apple ID.
 struct ASAuthorizationAppleIDCredential {
     let authorizationCode: Data?
+    var fullName: PersonNameComponents? = nil
 }
 struct ASAuthorization {
     let credential: Any

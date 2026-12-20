@@ -816,8 +816,13 @@ struct AccountView: View {
         let paidName = "NextBubble Plus"
         #endif
         let trial = account.revenueCat?.period == .trial
+        #if NEXTBUBBLE_REVENUECAT_PRODUCTION
+        let freeTitle = String(localized: "Free plan")
+        #else
+        let freeTitle = String(localized: "Free beta")
+        #endif
         let title = showsBilling && account.paid ? paidName + (trial ? accountText(" · trial") : "") :
-            end == nil ? String(localized: "Free beta") : accountText("Tester allowance")
+            end == nil ? freeTitle : accountText("Tester allowance")
         return AccountCard {
             if stale {
                 Text(accountText("Daily allowance")).font(Quiet.headline)

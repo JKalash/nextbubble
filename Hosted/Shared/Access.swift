@@ -224,9 +224,9 @@ enum LiveService {
             .flatMap(AllowanceKind.init(rawValue:))
         switch (http.statusCode, error) {
         case (503, "capacity"):
-            // The service uses this for both a full daily beta budget and a burst
+            // The service uses this for both a full daily budget and a burst
             // of simultaneous requests. Say both rather than guess.
-            throw TranslateIssue("NextBubble is busy or today’s beta allowance is used up. Try again later.")
+            throw TranslateIssue("NextBubble is busy or today’s daily allowance is used up. Try again later.")
         case (400, "invalid_input"):
             // An app newer than the deployed service. Never blame the person's text.
             throw TranslateIssue("NextBubble’s server is being updated. Try again later.", retryable: false)

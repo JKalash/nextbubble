@@ -15,7 +15,7 @@
   // through, clay = their meaning. The rest extend the same family.
   const FIELD = {
     1: ['#0D6B58', 'dark'], 2: ['#F2C14E', 'light'], 3: ['#B4582A', 'dark'], 4: ['#1C1B20', 'dark'],
-    5: ['#F3C6AC', 'light'], 6: ['#9ED9C3', 'light'], 7: ['#0B4F41', 'dark']
+    5: ['#F3C6AC', 'light'], 6: ['#A7D3C2', 'light'], 7: ['#0B4F41', 'dark']
   };
   const PAPER = '#F7F3EC', INK = '#1C1B20';
   const K = {
@@ -170,32 +170,67 @@
       </div>${keys(SW)}`
   };
 
-  // Companion › My Bubbleprint (App/CompanionStyle.swift): Instrument Sans, Fraunces italic cues, white cards on paper.
+  // The Print Code, ported from BubbleprintMark (App/CompanionHome.swift): same
+  // seeded generator, three ink data rings, six teal ridges, finder dot, app bubbles.
+  function printMark(seed, details, size) {
+    const M = (1n << 64n) - 1n;
+    let st = 14695981039346656037n;
+    for (const b of new TextEncoder().encode(seed)) st = ((st ^ BigInt(b)) * 1099511628211n) & M;
+    if (st === 0n) st = 0x9E3779B97F4A7C15n;
+    const next = () => { st = (st + 0x9E3779B97F4A7C15n) & M; let z = st;
+      z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & M; z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & M; return z ^ (z >> 31n); };
+    const unit = () => Number(next() >> 11n) / 2 ** 53;
+    const int = (lo, hi) => lo + Number(next() % BigInt(hi - lo + 1));
+    const pt = (r, a) => (100 + r * Math.sin(a)).toFixed(2) + ' ' + (100 - r * Math.cos(a)).toFixed(2);
+    let rings = '';
+    for (const [r, n] of [[93, 40], [82, 36], [71, 32]]) {
+      const step = 2 * Math.PI / n, bits = Array.from({ length: n }, () => unit() < 0.55);
+      bits[0] = false;
+      for (let i = 1; i < n;) {
+        if (!bits[i]) { i++; continue; }
+        let j = i; while (j + 1 < n && bits[j + 1] && j - i < 3) j++;
+        rings += `M${pt(r, i * step + step * 0.22)}A${r} ${r} 0 0 1 ${pt(r, (j + 1) * step - step * 0.22)}`;
+        i = j + 1;
+      }
+    }
+    const k = [5, 6, 7][int(0, 2)], ph = unit() * 6.28 + details * 0.14;
+    let ridges = '';
+    for (let li = 0; li < 6; li++) {
+      const r0 = 57 - li * 5.3, amp = 0.9 + unit() * 0.7, kk = k + (li % 2), pts = [];
+      for (let t = 0; t <= 120; t++) { const th = t / 120 * 2 * Math.PI; pts.push(pt(r0 + amp * Math.sin(kk * th + ph + li * 0.7) + 0.5 * Math.sin(3 * th + li), th)); }
+      const cut = int(8, 110), seq = pts.slice(cut + 7).concat(pts.slice(1, cut));
+      ridges += 'M' + seq.join('L');
+    }
+    return `<svg width="${size}" height="${size}" viewBox="0 0 200 200" style="display:block;margin:auto;flex:none">
+      <path d="${rings}" fill="none" stroke="#1B1A1F" stroke-width="5.2" stroke-linecap="round"/>
+      <path d="${ridges}" fill="none" stroke="#0D6B58" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="100" cy="7" r="4.6" fill="#C96F43"/><circle cx="100" cy="100" r="21" fill="#1B1A1F"/>
+      <rect x="87" y="88.5" width="17" height="12" rx="6" fill="#F6F2EA"/><rect x="96" y="99.5" width="17" height="12" rx="6" fill="#5FC3A8"/></svg>`;
+  }
+
+  // Companion › My Bubbleprint (App/CompanionStyle.swift, hosted build): title, meta line,
+  // mint hero card with the Print Code and signature, Refine, then removable conclusions.
   function companion(ui) {
-    const SERIF = "'Fraunces', Georgia, serif";
-    const mark = Array.from({length:9}, (_,i)=>{
-      const r=6+i*4.6;
-      const pts=Array.from({length:125},(_,j)=>{
-        const a=1+i*.62+j*Math.PI/66, t=Math.pow(Math.max(0, Math.cos(a-2.24)),55)*.0021*r*r;
-        const w=r*(.91+.06*Math.sin(a*4+1+r*.03)+.03*Math.cos(a*2-1));
-        return (50+w*Math.cos(a)-t).toFixed(2)+','+(50+w*Math.sin(a)*.92+t).toFixed(2);
-      });
-      return '<polyline fill="none" stroke="'+(i?'#0D6B58':'#9A4A22')+'" stroke-width="2.2" stroke-linecap="round" points="'+pts.join(' ')+'"/>';
-    }).join('');
+    const SERIF = "'Fraunces', Georgia, serif", MUT = '#55515C';
+    const shareIcon = `<span style="width:44px;height:44px;border-radius:22px;background:#fff;box-shadow:0 1px 0 #ECE5D9;display:flex;align-items:center;justify-content:center"><svg width="17" height="21" viewBox="0 0 17 21"><path d="M8.5 13V1.5M4.5 5.2l4-3.7 4 3.7M4.5 9H2.8a1.3 1.3 0 0 0-1.3 1.3v7.9a1.3 1.3 0 0 0 1.3 1.3h11.4a1.3 1.3 0 0 0 1.3-1.3v-7.9A1.3 1.3 0 0 0 14.2 9h-1.7" fill="none" stroke="#0D6B58" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+    const card = ([pattern, quote]) => `<div style="background:#fff;border-radius:20px;box-shadow:0 1px 0 #ECE5D9;display:flex;align-items:flex-start;gap:8px">
+        <div style="flex:1;padding:14px 0 14px 16px;display:flex;flex-direction:column;gap:6px">
+          <span style="font-size:16px;font-weight:600;line-height:1.25">${esc(pattern)}</span>
+          <span style="font:italic 400 17px/1.25 ${SERIF};color:#9A4A22">“${esc(quote)}”</span></div>
+        <span style="width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center">${icon.x(MUT)}</span></div>`;
     return `<div style="flex:1;min-height:0;width:100%;max-width:570px;margin:0 auto;box-sizing:border-box;background:${PAPER};font-family:'Instrument Sans',sans-serif;display:flex;flex-direction:column;overflow:hidden">
-      <div style="display:flex;align-items:center;gap:6px;padding:14px 20px 4px;color:#55515C;font-size:17px;font-weight:600">${icon.back('#55515C')}<span>${esc(ui.home)}</span></div>
-      <div style="padding:12px 20px 30px;display:flex;flex-direction:column;gap:12px">
-        <span style="font-size:32px;font-weight:600;letter-spacing:-.64px;line-height:1.15">${esc(ui.style)}</span>
-        <div style="background:#DDEFE8;border-radius:26px;padding:20px;display:grid;gap:12px">
-          <svg width="108" height="108" viewBox="0 0 100 100" style="margin:auto">${mark}</svg>
-          <div style="font:italic 400 22px/1.2 ${SERIF};color:#0B5A49;text-align:center">${esc(ui.signature)}</div>
-          <div style="border-top:1px solid #0B5A4933;padding-top:16px;font-weight:600">${esc(ui.same)}</div>
-          <div style="color:#55515C;font-size:17px">${esc(ui.plain)}</div>
-          <div style="font:italic 400 20px/1.2 ${SERIF};color:#0B5A49">${esc(ui.styled)}</div>
+      <div style="height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px"><span style="display:flex;align-items:center;gap:8px;color:${MUT};font-size:15px;font-weight:600"><svg width="8" height="14" viewBox="0 0 8 14"><path d="M6.5 1.5 1.5 7l5 5.5" fill="none" stroke="${MUT}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(ui.home)}</span>${shareIcon}</div>
+      <div style="padding:8px 20px 30px;display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:32px;font-weight:600;letter-spacing:-.64px;line-height:1.15">${esc(ui.style)}</span><span style="font-size:13.5px;color:${MUT}">${esc(ui.meta)}</span></div>
+        <div style="background:#DDEFE8;border-radius:28px;padding:24px 20px;display:flex;flex-direction:column;gap:16px">
+          ${printMark('joe', 3, 176)}
+          <div style="font:italic 400 22px/1.2 ${SERIF};color:#0B5A49;text-align:center;padding:0 6px">${esc(ui.signature)}</div>
         </div>
-        <div style="border-radius:36px;background:${INK};color:white;padding:18px;text-align:center;font-weight:600">${esc(ui.tryIt)}</div>
-        <div style="color:#0B5A49;text-align:center;padding:12px;font-weight:600">${esc(ui.share)}</div>
-        <div style="background:white;border-radius:18px;padding:18px;font-weight:600">${esc(ui.explore)}　　5　⌄</div>
+        <div style="height:56px;flex:none;border-radius:28px;background:${INK};color:${PAPER};display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600">${esc(ui.refine)}</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;padding-top:6px"><span style="font-size:16px;font-weight:600">${esc(ui.learned)}</span><span style="font-size:13.5px;color:${MUT}">${esc(ui.mostYou)}</span></div>
+          ${ui.conclusions.map(card).join('')}
+        </div>
       </div></div>`;
   }
 
@@ -243,7 +278,7 @@
       if (fits) break;
     }
     const headBottom = head.offsetTop + head.offsetHeight;
-    const top = Math.max(M.minTop, headBottom + M.gap);
+    const top = n === 6 ? headBottom + M.gap : Math.max(M.minTop, headBottom + M.gap);
     frame.style.top = top + 'px';
 
     // Lift the hero element out of the screen, larger, in its own place.

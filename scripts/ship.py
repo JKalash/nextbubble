@@ -117,6 +117,7 @@ def build(channel, number, *, sponsored_practice=False):
         require(env.get("NEXTBUBBLE_RC_PUBLIC_KEY", "").startswith("appl_"),
                 "Set NEXTBUBBLE_RC_PUBLIC_KEY=appl_... before building an App Store release")
         out = folder(channel, number)
+        out.parent.mkdir(parents=True, exist_ok=True)
         flags = ["--sponsored-practice"] if sponsored_practice else []
         run(sys.executable, "-I", "scripts/archive-purchase-qa.py", "--production",
             "--team", TEAM, "--service-host", CHANNELS[channel][3],

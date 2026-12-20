@@ -12,9 +12,12 @@ window.NB_COPY = {
       replyTo: 'Reply to “%@”', suggest: 'Suggest reply', polish: 'Rewrite', translate: 'Translate',
       goals: ['Show interest', 'Keep it open', 'Make plans', 'Wrap it up'], primary: 'EN',
       home: 'Home',
-      style: 'My Bubbleprint', signature: 'You soften a change of plans with a playful question.',
-      same: 'Same thought, your way', plain: 'Could we go for a walk instead?', styled: 'ok wait what if we go for a walk instead??',
-      tryIt: 'Try my Bubbleprint', share: 'Share my Bubbleprint', explore: 'Explore my patterns',
+      style: 'Joe’s Bubbleprint', meta: 'From 214 messages · English', signature: 'You turn every plan into a dare.',
+      refine: 'Refine with a chat', learned: 'What it’s learned', mostYou: 'Most you first',
+      conclusions: [
+        ['You open with “ok wait” when you change plans', 'ok wait what if we just walk there??'],
+        ['You tease before you agree', 'fine. but you’re buying the first round 😏'],
+        ['You sign off with a plan, not a goodbye', 'thursday. 8. don’t be late']],
       learn: 'Learn from my activity', learnDetail: 'Your typing and your edits. Stays on this iPhone.',
       savedEdits: 'Saved edits and examples', forgetAll: 'Forget all of it'
     },
@@ -40,7 +43,7 @@ window.NB_COPY = {
         read: 'They didn’t say no. A “maybe” with a reason often means busy, not uninterested, but one message can’t tell you which.',
         next: 'Make one easy, specific offer, then leave it with them.',
         replies: [['Keep it light', 'no rush! shout when work calms down 🍸'], ['Make plans', 'fair! thursday after work? one drink, i’ll keep it short']] },
-      6: { head: ['Meet your', 'Bubbleprint.'], sub: 'See what makes a message sound like you. Change any detail.' },
+      6: { head: ['It picks up', 'how you text.'], sub: 'Meet your Bubbleprint.' },
       7: { head: ['Right where', 'you text.'], sub: 'Nothing sends until you do.',
         who: 'Piso 🏠', group: true, msgs: [[0, 'Carla', '¿quién se ha comido mi yogur? 😤'], [0, 'Dani', 'yo no he sido 👀']],
         field: 'culpable 🙋 mañana te compro dos' }
@@ -55,9 +58,12 @@ window.NB_COPY = {
       replyTo: 'Responder a «%@»', suggest: 'Sugerir respuesta', polish: 'Mejorar', translate: 'Traducir',
       goals: ['Mostrar interés', 'Dejarlo abierto', 'Hacer planes', 'Cerrar el tema'], primary: 'ES',
       home: 'Inicio',
-      style: 'Mi Bubbleprint', signature: 'Suavizas los cambios de planes con una pregunta divertida.',
-      same: 'La misma idea, a tu manera', plain: '¿Y si mejor vamos a dar un paseo?', styled: 'oye y si mejor damos una vuelta??',
-      tryIt: 'Probar mi Bubbleprint', share: 'Compartir mi Bubbleprint', explore: 'Explorar mis patrones',
+      style: 'Bubbleprint de Joe', meta: 'De 214 mensajes · Español', signature: 'Conviertes cualquier plan en un reto.',
+      refine: 'Afinar con un chat', learned: 'Lo que ha aprendido', mostYou: 'Lo más tuyo primero',
+      conclusions: [
+        ['Empiezas con «oye espera» cuando cambias de plan', 'oye espera y si vamos andando??'],
+        ['Vacilas antes de decir que sí', 'vale. pero la primera ronda la pagas tú 😏'],
+        ['Te despides con un plan, no con un adiós', 'jueves. a las 8. no llegues tarde']],
       learn: 'Aprender de mi actividad', learnDetail: 'Lo que escribes y corriges se queda en este iPhone.',
       savedEdits: 'Cambios y ejemplos guardados', forgetAll: 'Olvidarlo todo'
     },
@@ -84,7 +90,7 @@ window.NB_COPY = {
         read: 'No ha dicho que no. Un «maybe» con excusa suele ser falta de tiempo, no de interés, pero con un solo mensaje no se puede saber.',
         next: 'Haz una propuesta concreta y fácil, y deja que responda.',
         replies: [['Sin prisa', 'no rush! shout when work calms down 🍸', '¡sin prisa! avísame cuando se calme el curro 🍸'], ['Hacer planes', 'fair! thursday after work? one drink, i’ll keep it short', '¡normal! ¿el jueves después del curro? una copa y ya']] },
-      6: { head: ['Descubre tu', 'Bubbleprint.'], sub: 'Descubre qué hace que un mensaje suene a ti. Cambia lo que quieras.' },
+      6: { head: ['Aprende cómo', 'escribes.'], sub: 'Descubre tu Bubbleprint.' },
       7: { head: ['Justo donde', 'escribes.'], sub: 'No se envía nada hasta que tú lo envías.',
         who: 'Flat 4B 🏠', group: true, msgs: [[0, 'Tom', 'who ate my yoghurt 😤'], [0, 'Priya', 'wasn’t me 👀']],
         field: 'guilty 🙋 i’ll buy you two tomorrow' }

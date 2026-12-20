@@ -39,7 +39,7 @@ NextBubble is an iPhone keyboard for texting across languages—built for real c
 
 MEET YOUR BUBBLEPRINT — TRANSLATION THAT SOUNDS LIKE YOU
 Standard translators flatten your personality into stiff, formal sentences. Bubbleprint learns the small habits that make your messages sound like you—whether you skip opening punctuation, shorten words, open ideas with “ok wait”, or soften a no with a joke—so you keep your tone when you switch languages.
-• Inspect, edit, or forget any learned observation at any time
+• Inspect or forget any learned observation at any time
 • Test your Bubbleprint live on a draft before you send it
 • Share your Bubbleprint as a 9:16 card or an end-to-end encrypted link
 
@@ -88,7 +88,7 @@ Terms of Use (Apple Standard EULA): https://www.apple.com/legal/internet-service
 Introducing NextBubble 1.0:
 • Per-chat Auto-Translate ON/OFF right from the keyboard
 • 1-tap translation in your own voice with instant Undo
-• Bubbleprint: editable writing-style profile with encrypted link & card sharing
+• Bubbleprint: your personal writing-style profile with encrypted link & card sharing
 • Instant multilingual emoji suggestions in the top bar
 • Support for English, Spanish, French, Italian, Portuguese, and German
 ```
@@ -120,7 +120,7 @@ STEP-BY-STEP REVIEW FLOW
 • Switch to NextBubble using the Globe key.
 • Emoji word suggestions: Type a common word (e.g., "coffee", "happy", "fire", "party") and verify instant emoji suggestions appear in the top bar.
 • 1-tap Translate: Type a short message in English (e.g., "running late, 10 min?") and tap Translate in the top bar. The draft replaces in the target language (e.g., Spanish) with an Undo option.
-• Auto-Translate ON/OFF: After translating—or by long-pressing the Translate control—turn Auto-Translate ON for the active chat. Type another message and pause to see automatic translation; tap the Auto-Translate pill to switch target languages or turn Auto-Translate OFF for that chat.
+• Auto-Translate ON/OFF: After translating once, Auto-Translate turns ON (`Auto · ES`, etc.) for that chat. Type another message and pause to see automatic translation; tap the `Auto` pill to turn Auto-Translate OFF for that chat (it also turns OFF automatically when you leave the chat).
 • Incoming meaning & 3 replies: Copy a message in another language (e.g., "¿te vienes el sábado a cenar? 🎉"). NextBubble displays its meaning in your language and three distinct reply options.
 
 4. Test NextBubble Pro Subscriptions (Weekly & Annual)
@@ -132,7 +132,7 @@ STEP-BY-STEP REVIEW FLOW
 5. Test Bubbleprint & Encrypted Sharing
 • Open My Bubbleprint in the companion app.
 • Tap "Try" to test how Bubbleprint adapts a sample draft.
-• Inspect, edit, or forget any trait, and test Share to generate a 9:16 card or an AES-GCM encrypted share link (key stays in the URL # fragment; link can be revoked in the app).
+• Inspect or forget any trait, and test Share to generate a 9:16 card or an AES-GCM encrypted share link (key stays in the URL # fragment; link can be revoked in the app).
 
 6. Account Deletion
 • Open Account → Delete account. Deletion clears local profile data and removes the server account without requiring prior subscription cancellation (while reminding users that Apple subscriptions are managed in iOS Settings → Apple Account → Subscriptions).
@@ -145,8 +145,7 @@ Contact for reviewers: hello@pinklinkservices.uk
 ## 5. Privacy Policy & App Privacy Questionnaire Mapping
 
 ### Pre-Submission Checklist for Privacy Policy & Terms
-1. **Privacy Policy URL:** `https://nextbubble.app/privacy`
-   > **Action required before submitting 1.0:** `showcase/privacy.html` currently carries TestFlight beta language (*"Privacy in the iPhone beta · Free TestFlight beta and internal purchase tests"*). Update `showcase/privacy.html` to production 1.0 language (removing "beta/simulated transaction" disclaimers and reflecting live App Store billing via Apple + RevenueCat) before App Review inspects the live URL.
+1. **Privacy Policy URL:** `https://nextbubble.app/privacy` — ✅ Updated to production 1.0 language (Apple + RevenueCat billing, OpenAI processing, AES-GCM encrypted sharing) and deployed live.
 2. **Terms of Use:** Link Apple's Standard EULA (`https://www.apple.com/legal/internet-services/itunes/dev/stdeula/`) in both the App Store Description and App Store Connect License Agreement (or publish custom terms at `https://nextbubble.app/terms`).
 
 ### App Store Connect — App Privacy Questionnaire (Primary Required Disclosures)

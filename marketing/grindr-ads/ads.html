@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NextBubble Grindr ads</title>
+<style>
+/* Open with ?ad=a-interstitial | b-interstitial | a-banner | b-banner to show one ad at 0,0 for export.
+   No parameter shows all four as a preview sheet. */
+@font-face { font-family: "Instrument Sans"; font-weight: 400; src: url("../../App/OnboardingFonts/InstrumentSans-400.ttf"); }
+@font-face { font-family: "Instrument Sans"; font-weight: 600; src: url("../../App/OnboardingFonts/InstrumentSans-600.ttf"); }
+@font-face { font-family: "Instrument Sans"; font-weight: 700; src: url("../../App/OnboardingFonts/InstrumentSans-700.ttf"); }
+:root {
+  --ink: #1B1A1F;
+  --ink-raised: #2A292F;
+  --ink-line: #3A3940;
+  --mint: #5FC3A8;
+  --orange: #FF8A3D;
+  --paper: #F6F2EA;
+  --muted: #A9A6AD;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #0c0c0e; }
+body { font-family: "Instrument Sans", -apple-system, "Helvetica Neue", sans-serif; display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; align-items: flex-start; }
+body.single { padding: 0; gap: 0; display: block; }
+body.single .ad { display: none; }
+body.single .ad.on { display: flex; }
+
+.ad { background: var(--ink); color: var(--paper); display: flex; flex-direction: column; overflow: hidden; position: relative; -webkit-font-smoothing: antialiased; }
+.interstitial { width: 320px; height: 480px; padding: 20px; }
+.banner { width: 300px; height: 250px; padding: 16px; }
+.ad::before { content: ""; position: absolute; right: -90px; top: -90px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(95,195,168,.22), rgba(95,195,168,0) 70%); }
+.ad > * { position: relative; }
+
+.brand { display: flex; align-items: center; gap: 7px; font-weight: 700; letter-spacing: -0.3px; }
+.brand svg { display: block; }
+.brand .pill { margin-left: auto; }
+.interstitial .brand { font-size: 16px; }
+.interstitial .brand svg { width: 26px; height: 22px; }
+.banner .brand { font-size: 14px; }
+.banner .brand svg { width: 22px; height: 19px; }
+
+.pill { font-size: 11px; font-weight: 700; letter-spacing: .2px; color: var(--ink); background: var(--mint); border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+
+h1 { font-weight: 700; letter-spacing: -1.2px; line-height: 1; text-wrap: balance; }
+.hook { font-weight: 600; letter-spacing: -0.3px; line-height: 1.22; text-wrap: balance; }
+.hook b { color: var(--orange); font-weight: 700; }
+.body { color: var(--paper); opacity: .86; line-height: 1.3; text-wrap: balance; }
+.body em { font-style: normal; color: var(--mint); font-weight: 600; opacity: 1; }
+
+.cta { margin-top: auto; background: var(--orange); color: var(--ink); font-weight: 700; letter-spacing: -0.2px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.cta .dot { opacity: .55; }
+.interstitial .cta { height: 46px; font-size: 16px; }
+.banner .cta { height: 36px; font-size: 14px; }
+
+/* live demo card */
+.demo { background: var(--ink-raised); border: 1px solid var(--ink-line); border-radius: 16px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.demo .label { white-space: nowrap; font-size: 9.5px; font-weight: 700; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; }
+.demo .field { display: flex; align-items: center; gap: 8px; background: var(--ink); border: 1px solid var(--ink-line); border-radius: 999px; padding: 6px 6px 6px 12px; font-size: 13.5px; color: var(--paper); white-space: nowrap; }
+.demo .field .pill { margin-left: auto; }
+.demo .caret { display: inline-block; width: 1.5px; height: 15px; background: var(--mint); margin-left: 2px; vertical-align: -2px; }
+.demo .sent { align-self: flex-end; background: var(--mint); color: var(--ink); font-weight: 600; font-size: 14px; letter-spacing: -0.2px; padding: 8px 12px; border-radius: 17px 17px 5px 17px; white-space: nowrap; }
+.demo .row { display: flex; align-items: center; justify-content: space-between; }
+
+/* the old way, struck out */
+.old { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.old span { text-decoration: line-through; text-decoration-color: var(--orange); text-decoration-thickness: 1.5px; color: var(--paper); opacity: .8; }
+.old i { font-style: normal; color: var(--ink-line); }
+
+/* per-ad spacing */
+.interstitial h1 { margin-top: 16px; }
+#a-interstitial h1 { font-size: 42px; }
+#a-interstitial .hook { font-size: 18px; margin-top: 12px; }
+#a-interstitial .demo { margin-top: 14px; }
+#a-interstitial .body { font-size: 15px; margin-top: 12px; }
+
+#b-interstitial h1 { font-size: 31px; letter-spacing: -1px; line-height: 1.03; }
+#b-interstitial .old { margin-top: 12px; }
+#b-interstitial .demo { margin-top: 10px; }
+#b-interstitial .body { font-size: 15px; margin-top: 12px; }
+
+.banner h1 { margin-top: 14px; }
+#a-banner h1 { font-size: 29px; letter-spacing: -0.9px; margin-top: 18px; }
+#a-banner .hook { font-size: 17px; margin-top: 10px; }
+#a-banner .body { font-size: 14px; margin-top: 10px; }
+
+#b-banner h1 { font-size: 27px; letter-spacing: -0.9px; line-height: 1.04; }
+#b-banner .body { font-size: 14px; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="mark" viewBox="150 240 730 560">
+    <path fill="#34766A" d="M268 254h257c60 0 109 49 109 109s-49 109-109 109H270c-24 0-42 13-62 34c-7 7-16 2-13-8l11-42c-29-20-47-55-47-93c0-60 49-109 109-109z"/>
+    <path fill="#5FC3A8" d="M432 498h310c67 0 121 54 121 121c0 43-23 82-58 104l12 46c3 10-7 16-14 11c-23-20-45-40-66-40H432c-67 0-121-54-121-121s54-121 121-121z"/>
+    <g fill="#1B1A1F"><circle cx="503" cy="619" r="30"/><circle cx="587" cy="619" r="30"/><circle cx="671" cy="619" r="30"/></g>
+  </symbol>
+</svg>
+
+<!-- A · price contrast · 320×480 -->
+<div class="ad interstitial" id="a-interstitial">
+  <div class="brand"><svg><use href="#mark"/></svg>NextBubble</div>
+  <h1>Texting in Spanish?</h1>
+  <p class="hook">Don’t pay <b>€40/mo</b> for a 1,000-char limit.</p>
+  <div class="demo">
+    <div class="label">You type</div>
+    <div class="field">Fancy a vermouth later?<span class="caret"></span><span class="pill">Auto · ES</span></div>
+    <div class="label">They get</div>
+    <div class="sent">¿Te apetece un vermut luego?</div>
+  </div>
+  <p class="body">Auto-translate inside your keyboard — <em>in your real voice.</em></p>
+  <div class="cta">€4.99/wk <span class="dot">·</span> Try free on iPhone</div>
+</div>
+
+<!-- B · vibe contrast · 320×480 -->
+<div class="ad interstitial" id="b-interstitial">
+  <div class="brand"><svg><use href="#mark"/></svg>NextBubble</div>
+  <h1>Stop copy-pasting into a translator app mid-chat.</h1>
+  <div class="old"><span>Copy</span><i>›</i><span>Switch app</span><i>›</i><span>Paste</span><i>›</i><span>Switch back</span></div>
+  <div class="demo">
+    <div class="label">You type</div>
+    <div class="field">Fancy a vermouth later?<span class="caret"></span><span class="pill">Auto · ES</span></div>
+    <div class="label">They get</div>
+    <div class="sent">¿Te apetece un vermut luego?</div>
+  </div>
+  <p class="body">Auto-translate into <em>natural Spanish</em> right inside your keyboard.</p>
+  <div class="cta">Try free on iPhone</div>
+</div>
+
+<!-- A · price contrast · 300×250 -->
+<div class="ad banner" id="a-banner">
+  <div class="brand"><svg><use href="#mark"/></svg>NextBubble<span class="pill">Auto · ES</span></div>
+  <h1>Texting in Spanish?</h1>
+  <p class="hook">Don’t pay <b>€40/mo</b> for a 1,000-char limit.</p>
+  <p class="body">Auto-translate inside your keyboard — <em>in your real voice.</em></p>
+  <div class="cta">€4.99/wk <span class="dot">·</span> Try free on iPhone</div>
+</div>
+
+<!-- B · vibe contrast · 300×250 -->
+<div class="ad banner" id="b-banner">
+  <div class="brand"><svg><use href="#mark"/></svg>NextBubble<span class="pill">Auto · ES</span></div>
+  <h1>Stop copy-pasting into a translator app mid-chat.</h1>
+  <p class="body">Auto-translate into <em>natural Spanish</em> right inside your keyboard.</p>
+  <div class="cta">Try free on iPhone</div>
+</div>
+
+<script>
+  const ad = new URLSearchParams(location.search).get("ad");
+  if (ad) { document.body.classList.add("single"); document.getElementById(ad).classList.add("on"); }
+</script>
+</body>
+</html>

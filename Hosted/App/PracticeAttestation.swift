@@ -17,7 +17,7 @@ actor PracticeAttestation {
     private static var practiceHost: String? {
         guard LiveService.ready else { return nil }
         let configured = Bundle.main.object(forInfoDictionaryKey: "NBPracticeHost") as? String ?? ""
-        #if NEXTBUBBLE_REVENUECAT && !ONBOARDING_TESTS
+        #if NEXTBUBBLE_REVENUECAT && !NEXTBUBBLE_REVENUECAT_PRODUCTION && !ONBOARDING_TESTS
         guard configured.utf8.count <= 253, configured.utf8.allSatisfy({ $0 < 128 }) else { return nil }
         let host = configured.lowercased()
         let labels = host.components(separatedBy: ".")
