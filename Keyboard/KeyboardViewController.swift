@@ -122,6 +122,9 @@ final class KeyboardState: ObservableObject {
     @Published private(set) var hasEditableDraft = false
     @Published private(set) var manualDraftPreview = false
     @Published private(set) var autoApplyDraft = false
+    @Published private(set) var autoTranslateTarget: ChatLanguage?
+    private var autoTranslateDocument: UUID?
+    private var autoTranslateSuppressedDraft: String?
     private var screenshotJob: Task<Void, Never>?
     private let savedChatStore = SavedChatStore.keychain
 
@@ -397,12 +400,14 @@ final class KeyboardState: ObservableObject {
             if text == (previous.before ?? "") + (previous.selected ?? "") + (previous.after ?? "") { return }
             if text.isEmpty, owner?.textDocumentProxy.hasText == false {
                 // A cleared field can still offer the optional recent chat
-                // on the next copy. Never reuse its language for a new draft.
+                // on the next copy. Keep active Auto-Translate ON for this same
+                // conversation screen across sent messages.
                 clearReplyEdit()
                 close()
                 latestIncoming = nil
                 chatLanguage = nil
                 incoming.reset()
+                autoTranslateSuppressedDraft = nil
                 return
             }
         }
@@ -860,6 +865,7 @@ final class KeyboardState: ObservableObject {
                 correctingDocument = nil
                 editing = false
             }
+            disableAutoTranslate(persist: false)
             close()
             preferredChat = nil
             clearAssist()
@@ -1282,6 +1288,57 @@ final class KeyboardState: ObservableObject {
                                direction:Direction(from:guess.from, to:language), polish:polish)
     }
 
+    private func persistAutoTranslate(_ target: ChatLanguage?) {
+        guard var current = confirmedChat else { return }
+        guard current.autoTranslate != target else { return }
+        current.autoTranslate = target
+        confirmedChat = current
+        try? savedChatStore.save(current)
+        if let index = savedChats.firstIndex(where: { $0.id == current.id }) {
+            savedChats[index] = current
+        }
+    }
+
+    func enableAutoTranslate(to target: ChatLanguage, in doc: UUID? = nil, persist: Bool = true) {
+        guard target != preferences.primary else { disableAutoTranslate(persist: persist); return }
+        let activeDoc = doc ?? draftAnchor?.document ?? document ?? capture()?.document
+        guard let activeDoc else { return }
+        autoTranslateTarget = target
+        autoTranslateDocument = activeDoc
+        autoTranslateSuppressedDraft = nil
+        if persist { persistAutoTranslate(target) }
+    }
+
+    func disableAutoTranslate(persist: Bool = true) {
+        if autoTranslateTarget != nil { autoTranslateTarget = nil }
+        autoTranslateDocument = nil
+        autoTranslateSuppressedDraft = nil
+        if autoApplyDraft && !manualDraftPreview {
+            autoApplyDraft = false
+            draftJob?.cancel()
+            outgoing.reset()
+        }
+        if persist { persistAutoTranslate(nil) }
+    }
+
+    func toggleAutoTranslate(to preferred: ChatLanguage? = nil) {
+        if autoTranslateTarget != nil && preferred == nil {
+            disableAutoTranslate(persist: true)
+            return
+        }
+        let defaultTarget: ChatLanguage = {
+            if let preferred, preferred != preferences.primary { return preferred }
+            if let chatLanguage, chatLanguage != preferences.primary { return chatLanguage }
+            return preferences.partner
+        }()
+        enableAutoTranslate(to: defaultTarget, persist: true)
+        if hasEditableDraft, let field = draftAnchor, field == capture(), canPrepareDraft(field) {
+            if let direction = preferences.automaticDraftDirection(for: field.source, chatLanguage: defaultTarget) {
+                prepareDraft(polish: false, to: direction.to, autoApply: true)
+            }
+        }
+    }
+
     private func scheduleDraft(for context: DraftExcerpt, afterKeyEdit: Bool) {
         guard draftAnchor != context else { return }
         if !reviewing {
@@ -1295,6 +1352,11 @@ final class KeyboardState: ObservableObject {
         if polishing { polishing = false }
         draftJob?.cancel()
         draftAnchor = context
+        if let suppressed = autoTranslateSuppressedDraft, context.source != suppressed {
+            if !context.source.hasVisibleText || context.source.count > suppressed.count + 2 {
+                autoTranslateSuppressedDraft = nil
+            }
+        }
         // Publishing a reset of an already empty translation invalidates
         // the keyboard for each plain keystroke.
         if !outgoing.source.isEmpty || outgoing.isBusy || outgoing.error != nil || outgoing.finished {
@@ -1305,14 +1367,16 @@ final class KeyboardState: ObservableObject {
             trackHighlight(context)
             return
         }
+        let autoActive = autoTranslateTarget != nil && autoTranslateDocument == context.document
+        let activeTarget: ChatLanguage? = autoActive ? autoTranslateTarget : (preferences.suggestsRepliesAutomatically ? chatLanguage : nil)
         // A host can replace text or shift its visible window. Only our own
-        // edits to an eligible, non-practice draft can start a preview.
+        // edits to an eligible, non-practice draft can start a preview or auto-translate.
         guard afterKeyEdit, let previous, previous.document == context.document,
               !editing, !reviewing, !showsInlineReplies, !hasWaitingCapture, hasEditableDraft,
-              preferences.suggestsRepliesAutomatically,
-              let target = chatLanguage, target != preferences.primary,
+              let target = activeTarget, target != preferences.primary,
               (previous.before ?? "") + (previous.selected ?? "") + (previous.after ?? "") !=
                 (context.before ?? "") + (context.after ?? "") else { return }
+        if autoActive && context.source == autoTranslateSuppressedDraft { return }
         #if NEXTBUBBLE_HOSTED
         // Use the grant from this keyboard session while typing. The delayed
         // task revalidates the exact account and grant before sending.
@@ -1321,13 +1385,20 @@ final class KeyboardState: ObservableObject {
         guard preferences.liveRepliesAvailable else { return }
         #endif
         let expected = preferences
+        let pauseMs = autoActive ? 1_000 : 550
         draftJob = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(550))
+            try? await Task.sleep(for: .milliseconds(pauseMs))
             guard let self, !Task.isCancelled, self.profileIsCurrent(), !self.editing,
                   !self.reviewing, !self.showsInlineReplies, !self.hasWaitingCapture,
-                  expected.automaticHelpAvailable, self.canPrepareDraft(context), self.capture() == context,
-                  self.draftAnchor == context, self.chatLanguage == target,
-                  !self.expireContext(verifySaved: true) else { return }
+                  self.canPrepareDraft(context), self.capture() == context,
+                  self.draftAnchor == context else { return }
+            if autoActive {
+                guard self.autoTranslateTarget == target, self.autoTranslateDocument == context.document,
+                      context.source != self.autoTranslateSuppressedDraft else { return }
+            } else {
+                guard expected.automaticHelpAvailable, self.chatLanguage == target,
+                      !self.expireContext(verifySaved: true) else { return }
+            }
             let draft = context.source
             guard ClipboardFilter.allows(draft) else { return }
             // The clipboard and screenshot timers can lag behind a new conversation.
@@ -1338,11 +1409,19 @@ final class KeyboardState: ObservableObject {
                     return
                 }
                 let settings = try Vault.load()
-                guard settings == expected, settings.suggestsRepliesAutomatically, settings.automaticHelpAvailable,
-                      !self.readingClipboard, !self.hasUnprocessedCopy,
-                      let direction = settings.automaticDraftDirection(for: draft, chatLanguage: target) else { return }
-                self.outgoing.translateOnly(draft, origin: .writing, with: settings,
-                                            chatName: self.preferredChat?.name, direction: direction)
+                if autoActive {
+                    guard settings.liveRepliesAvailable,
+                          let direction = settings.automaticDraftDirection(for: draft, chatLanguage: target) else { return }
+                    self.autoApplyDraft = true
+                    self.outgoing.translateOnly(draft, origin: .writing, with: settings,
+                                                chatName: self.preferredChat?.name, direction: direction)
+                } else {
+                    guard settings == expected, settings.suggestsRepliesAutomatically, settings.automaticHelpAvailable,
+                          !self.readingClipboard, !self.hasUnprocessedCopy,
+                          let direction = settings.automaticDraftDirection(for: draft, chatLanguage: target) else { return }
+                    self.outgoing.translateOnly(draft, origin: .writing, with: settings,
+                                                chatName: self.preferredChat?.name, direction: direction)
+                }
             } catch {
                 // Storage unavailable. Leave the text local until the next edit.
                 return
@@ -1372,10 +1451,16 @@ final class KeyboardState: ObservableObject {
     }
 
     func useDraftTranslation() {
+        let wasAutoApplied = autoApplyDraft
         autoApplyDraft = false
         guard let draftAnchor, draftAnchor == capture(), outgoing.finished,
               owner?.hasFullAccess == true, selectionFieldAllowed(),
-              manualDraftPreview || canReuseMessage() else { return }
+              manualDraftPreview || wasAutoApplied || canReuseMessage() else { return }
+        // Once the user translates a draft into another language, keep Auto-Translate
+        // ON for this conversation screen until they switch screens or toggle it off.
+        if !polishing, let target = outgoing.direction?.to, target != preferences.primary {
+            enableAutoTranslate(to: target, in: draftAnchor.document)
+        }
         anchor = draftAnchor
         pasted = false
         countTypedDraft()
@@ -1391,6 +1476,9 @@ final class KeyboardState: ObservableObject {
         practiceField = nil
         manualDraftPreview = false
         autoApplyDraft = false
+        autoTranslateTarget = nil
+        autoTranslateDocument = nil
+        autoTranslateSuppressedDraft = nil
         hasEditableDraft = false
         highlight = nil
         polishing = false
@@ -1859,6 +1947,9 @@ final class KeyboardState: ObservableObject {
                 }
             }
             confirmedChat = selected
+            if let savedAuto = selected?.autoTranslate, savedAuto != preferences.primary {
+                enableAutoTranslate(to: savedAuto, in: anchor?.document ?? draftAnchor?.document ?? document, persist: false)
+            }
             contextStarted = Date()
             if let selected, CaptureContinuation.hasUniqueName(selected, among: savedChats) {
                 preferredChat = selected
@@ -2026,6 +2117,9 @@ final class KeyboardState: ObservableObject {
             try validateChatChoice(selected, shownChatIDs: shownChatIDs)
             savedChatName = selected.name
             confirmedChat = selected
+            if let savedAuto = selected.autoTranslate, savedAuto != preferences.primary {
+                enableAutoTranslate(to: savedAuto, in: anchor?.document ?? draftAnchor?.document ?? document, persist: false)
+            }
             // A paste supplies context once. It is not consent to extend the archive.
             let current = selected
             chatLanguage = replyInput.flatMap { LanguageDetector.confidentLanguage(in: $0) } ?? current.thread.languageForReply
@@ -2439,6 +2533,9 @@ final class KeyboardState: ObservableObject {
                 return
             }
             self.clearUndo()
+            if self.autoTranslateTarget != nil && receipt.original.hasVisibleText {
+                self.autoTranslateSuppressedDraft = receipt.original
+            }
             let revision = self.profileRevision
             let gap = try await TextEdit.erase(receipt.inserted, from: field, read: self.capture,
                 backspace: proxy.deleteBackward, restore: { original in

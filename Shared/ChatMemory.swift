@@ -113,6 +113,7 @@ struct SavedChat: Codable, Equatable, Identifiable {
     var name: String
     var thread: ChatThread
     let source: String?
+    var autoTranslate: ChatLanguage?
 
     /// Explicit second-person grammar, independent of anyone's name or identity.
     /// Older chats and new screenshots have no preference until the user picks one.

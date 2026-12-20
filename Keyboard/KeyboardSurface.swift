@@ -178,6 +178,68 @@ struct KeyboardSurface: View {
         }
     }
 
+    @ViewBuilder private func translateControl(accessibilityLabel: String) -> some View {
+        HStack(spacing: 4) {
+            if let target = state.autoTranslateTarget {
+                Button {
+                    state.disableAutoTranslate(persist: true)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.circle.fill").font(.caption2.weight(.bold))
+                        Text("Auto · \(target.code)")
+                    }
+                }
+                .font(.footnote.weight(.semibold)).lineLimit(1)
+                .buttonStyle(.borderedProminent).tint(Style.action)
+                .controlSize(.small).buttonBorderShape(.capsule)
+                .fixedSize()
+                .accessibilityLabel("Auto-translate to \(target.displayName), on")
+                .accessibilityHint("Tap to turn auto-translate off for this chat")
+                Menu {
+                    if state.hasEditableDraft {
+                        Button("Translate now") { state.prepareDraft(polish:false, to:target, autoApply:true) }
+                        Button("Rewrite draft") { state.prepareDraft(polish:true, autoApply:true) }
+                        Divider()
+                    }
+                    Button("Turn auto-translate off") { state.disableAutoTranslate(persist: true) }
+                    Menu("Translate to") {
+                        ForEach(ChatLanguage.allCases) { language in
+                            Button(language.displayName) {
+                                if state.hasEditableDraft {
+                                    state.prepareDraft(polish:false, to:language, autoApply:true)
+                                } else {
+                                    state.toggleAutoTranslate(to: language)
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName:"chevron.down").font(.caption.weight(.semibold))
+                        .frame(width:24, height:32)
+                }.accessibilityLabel("Choose draft language")
+            } else {
+                Button("Translate") { state.prepareDraft(polish:false, autoApply:true) }
+                    .font(.footnote.weight(.semibold)).lineLimit(1)
+                    .buttonStyle(.borderedProminent).tint(Style.action)
+                    .controlSize(.small).buttonBorderShape(.capsule)
+                    .fixedSize()
+                    .accessibilityLabel(accessibilityLabel)
+                    .accessibilityHint("Translate and replace your draft in one tap")
+                Menu {
+                    Button("Auto-translate on") { state.toggleAutoTranslate() }
+                    Button("Rewrite draft") { state.prepareDraft(polish:true, autoApply:true) }
+                    Divider()
+                    ForEach(ChatLanguage.allCases) { language in
+                        Button(language.displayName) { state.prepareDraft(polish:false, to:language, autoApply:true) }
+                    }
+                } label: {
+                    Image(systemName:"chevron.down").font(.caption.weight(.semibold))
+                        .frame(width:24, height:32)
+                }.accessibilityLabel("Choose draft language")
+            }
+        }
+    }
+
     private var draftActions: some View {
         HStack(spacing: 6) {
             Button("Rewrite", systemImage: "pencil.line") { state.prepareDraft(polish:true, autoApply:true) }
@@ -185,17 +247,7 @@ struct KeyboardSurface: View {
                 .accessibilityLabel("Rewrite draft")
                 .accessibilityHint("Rewrite and replace your draft in one tap")
             Spacer(minLength:0)
-            Button("Translate") { state.prepareDraft(polish:false, autoApply:true) }
-                .buttonStyle(.borderedProminent).tint(Style.action)
-                .accessibilityLabel("Translate draft")
-                .accessibilityHint("Translate and replace your draft in one tap")
-            Menu {
-                ForEach(ChatLanguage.allCases) { language in
-                    Button(language.displayName) { state.prepareDraft(polish:false, to:language, autoApply:true) }
-                }
-            } label: {
-                Image(systemName:"chevron.down").frame(width:30, height:34)
-            }.accessibilityLabel("Choose draft language")
+            translateControl(accessibilityLabel: String(localized: "Translate draft"))
         }
         .font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
         .controlSize(.small).buttonBorderShape(.capsule)
@@ -274,23 +326,7 @@ struct KeyboardSurface: View {
                 .accessibilityHint("Add a space after the word")
             }
             if state.hasEditableDraft && state.owner?.hasFullAccess == true {
-                Button("Translate") { state.prepareDraft(polish:false, autoApply:true) }
-                    .font(.footnote.weight(.semibold)).lineLimit(1)
-                    .buttonStyle(.borderedProminent).tint(Style.action)
-                    .controlSize(.small).buttonBorderShape(.capsule)
-                    .fixedSize()
-                    .accessibilityLabel("Translate draft")
-                    .accessibilityHint("Translate and replace your draft in one tap")
-                Menu {
-                    Button("Rewrite draft") { state.prepareDraft(polish:true, autoApply:true) }
-                    Divider()
-                    ForEach(ChatLanguage.allCases) { language in
-                        Button(language.displayName) { state.prepareDraft(polish:false, to:language, autoApply:true) }
-                    }
-                } label: {
-                    Image(systemName:"chevron.down").font(.caption.weight(.semibold))
-                        .frame(width:24, height:32)
-                }.accessibilityLabel("Choose draft language")
+                translateControl(accessibilityLabel: String(localized: "Translate draft"))
             } else {
                 ForEach(visibleAlts.count..<maxSuggestions, id:\.self) { _ in
                     Color.clear.frame(maxWidth:.infinity).allowsHitTesting(false)
@@ -633,30 +669,77 @@ private struct ReplyContextStrip: View {
                 .buttonStyle(.plain).accessibilityHint("Show the full message and translation")
                 if state.hasEditableDraft {
                     HStack(spacing: 4) {
-                        Button("Translate") {
-                            state.prepareDraft(polish: false, autoApply: true)
-                        }
-                        .font(.footnote.weight(.semibold)).lineLimit(1)
-                        .buttonStyle(.borderedProminent).tint(Style.action)
-                        .controlSize(.small).buttonBorderShape(.capsule)
-                        .fixedSize()
-                        .accessibilityLabel(String(localized: "Translate my draft"))
-                        .accessibilityHint("Translate and replace your draft in one tap")
-                        Menu {
-                            Button(String(localized: "Rewrite draft")) {
-                                state.prepareDraft(polish: true, autoApply: true)
-                            }
-                            Menu("Translate to") {
-                                ForEach(ChatLanguage.allCases) { language in
-                                    Button(language.displayName) { state.prepareDraft(polish:false, to:language, autoApply:true) }
+                        if let target = state.autoTranslateTarget {
+                            Button {
+                                state.disableAutoTranslate(persist: true)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "checkmark.circle.fill").font(.caption2.weight(.bold))
+                                    Text("Auto · \(target.code)")
                                 }
                             }
-                        } label: {
-                            Image(systemName:"chevron.down").font(.caption.weight(.semibold))
-                                .frame(width:24, height:32)
-                        }.accessibilityLabel("More draft options")
+                            .font(.footnote.weight(.semibold)).lineLimit(1)
+                            .buttonStyle(.borderedProminent).tint(Style.action)
+                            .controlSize(.small).buttonBorderShape(.capsule)
+                            .fixedSize()
+                            .accessibilityLabel("Auto-translate to \(target.displayName), on")
+                            .accessibilityHint("Tap to turn auto-translate off for this chat")
+                            Menu {
+                                Button("Translate now") { state.prepareDraft(polish: false, to: target, autoApply: true) }
+                                Button(String(localized: "Rewrite draft")) { state.prepareDraft(polish: true, autoApply: true) }
+                                Divider()
+                                Button("Turn auto-translate off") { state.disableAutoTranslate(persist: true) }
+                                Menu("Translate to") {
+                                    ForEach(ChatLanguage.allCases) { language in
+                                        Button(language.displayName) { state.prepareDraft(polish:false, to:language, autoApply:true) }
+                                    }
+                                }
+                            } label: {
+                                Image(systemName:"chevron.down").font(.caption.weight(.semibold))
+                                    .frame(width:24, height:32)
+                            }.accessibilityLabel("More draft options")
+                        } else {
+                            Button("Translate") {
+                                state.prepareDraft(polish: false, autoApply: true)
+                            }
+                            .font(.footnote.weight(.semibold)).lineLimit(1)
+                            .buttonStyle(.borderedProminent).tint(Style.action)
+                            .controlSize(.small).buttonBorderShape(.capsule)
+                            .fixedSize()
+                            .accessibilityLabel(String(localized: "Translate my draft"))
+                            .accessibilityHint("Translate and replace your draft in one tap")
+                            Menu {
+                                Button("Auto-translate on") { state.toggleAutoTranslate() }
+                                Button(String(localized: "Rewrite draft")) {
+                                    state.prepareDraft(polish: true, autoApply: true)
+                                }
+                                Menu("Translate to") {
+                                    ForEach(ChatLanguage.allCases) { language in
+                                        Button(language.displayName) { state.prepareDraft(polish:false, to:language, autoApply:true) }
+                                    }
+                                }
+                            } label: {
+                                Image(systemName:"chevron.down").font(.caption.weight(.semibold))
+                                    .frame(width:24, height:32)
+                            }.accessibilityLabel("More draft options")
+                        }
                     }
                 } else if !state.showsInlineReplies {
+                    if let target = state.autoTranslateTarget {
+                        Button {
+                            state.disableAutoTranslate(persist: true)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "checkmark.circle.fill").font(.caption2.weight(.bold))
+                                Text("Auto · \(target.code)")
+                            }
+                        }
+                        .font(.caption.weight(.semibold)).lineLimit(1)
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                        .tint(Style.action).buttonBorderShape(.capsule)
+                        .fixedSize()
+                        .accessibilityLabel("Auto-translate to \(target.displayName), on")
+                    }
                     Button("Suggest reply", action: state.suggestReply)
                         .font(.caption.weight(.semibold))
                         .buttonStyle(.borderedProminent).controlSize(.small)
@@ -674,11 +757,28 @@ private struct ReplyContextStrip: View {
                     .foregroundStyle(.secondary).font(state.clipboardNotice == nil ? .footnote : .caption)
                     .lineLimit(2).minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5)
-                PasteButton(payloadType: String.self) { [revision = state.pasteRevision] items in
-                    if let text = items.first, state.acceptsPaste(revision) { state.pasteAndSuggest(text) }
+                if let target = state.autoTranslateTarget {
+                    Button {
+                        state.disableAutoTranslate(persist: true)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill").font(.caption2.weight(.bold))
+                            Text("Auto · \(target.code)")
+                        }
+                    }
+                    .font(.caption.weight(.semibold)).lineLimit(1)
+                    .buttonStyle(.borderedProminent).controlSize(.small)
+                    .tint(Style.action).buttonBorderShape(.capsule)
+                    .fixedSize()
+                    .accessibilityLabel("Auto-translate to \(target.displayName), on")
+                    .accessibilityHint("Tap to turn auto-translate off for this chat")
+                } else {
+                    PasteButton(payloadType: String.self) { [revision = state.pasteRevision] items in
+                        if let text = items.first, state.acceptsPaste(revision) { state.pasteAndSuggest(text) }
+                    }
+                    .labelStyle(.titleOnly).buttonBorderShape(.capsule).controlSize(.small).tint(Style.action)
+                    .accessibilityLabel("Paste message and suggest replies")
                 }
-                .labelStyle(.titleOnly).buttonBorderShape(.capsule).controlSize(.small).tint(Style.action)
-                .accessibilityLabel("Paste message and suggest replies")
             }
         }
     }
