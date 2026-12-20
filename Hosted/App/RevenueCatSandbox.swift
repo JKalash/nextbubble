@@ -274,30 +274,45 @@ final class RevenueCatSandbox {
         _ = try checked(session, stamp)
         guard let offering = result.current, !offering.identifier.isEmpty else { throw Issue.unavailable }
         // Support dynamic RevenueCat Offerings: any 1-3 configured plans (annual, monthly, weekly).
-        let candidates: [(RevenueCat.Package?, Offer.Plan, RevenueCat.PackageType, RevenueCat.SubscriptionPeriod.Unit)] = [
-            (offering.annual, .annual, .annual, .year),
-            (offering.monthly, .monthly, .monthly, .month),
-            (offering.weekly, .weekly, .weekly, .week)
+        let candidates: [(RevenueCat.Package?, Offer.Plan)] = [
+            (offering.annual, .annual),
+            (offering.monthly, .monthly),
+            (offering.weekly, .weekly)
         ]
-        let present = candidates.compactMap { item -> (RevenueCat.Package, Offer.Plan, RevenueCat.PackageType, RevenueCat.SubscriptionPeriod.Unit)? in
-            guard let pkg = item.0, let expectedSKU = activeSKUs[item.1],
-                  pkg.storeProduct.productIdentifier == expectedSKU else { return nil }
-            return (pkg, item.1, item.2, item.3)
+        var present: [(RevenueCat.Package, Offer.Plan)] = []
+        for (pkg, plan) in candidates {
+            guard let pkg, let expectedSKU = activeSKUs[plan],
+                  pkg.storeProduct.productIdentifier == expectedSKU else { continue }
+            present.append((pkg, plan))
         }
         guard !present.isEmpty else { throw Issue.unavailable }
         if !allowSingle && !Self.isProductionBuild && present.count < 2 {
             throw Issue.unavailable
         }
-        if let firstGroup = present.first?.0.storeProduct.subscriptionGroupIdentifier,
-           let firstCurrency = present.first?.0.storeProduct.currencyCode {
-            guard present.allSatisfy({
-                $0.0.storeProduct.subscriptionGroupIdentifier == firstGroup &&
-                $0.0.storeProduct.currencyCode == firstCurrency
-            }) else { throw Issue.unavailable }
+        if let first = present.first?.0.storeProduct,
+           let firstGroup = first.subscriptionGroupIdentifier,
+           let firstCurrency = first.currencyCode {
+            for (pkg, _) in present {
+                guard pkg.storeProduct.subscriptionGroupIdentifier == firstGroup,
+                      pkg.storeProduct.currencyCode == firstCurrency else { throw Issue.unavailable }
+            }
         }
         var list: [(Offer, RevenueCat.Package)] = []
-        for (package, plan, expectedType, expectedUnit) in present {
-            guard package.packageType == expectedType,
+        for (package, plan) in present {
+            let matchesType: Bool
+            let expectedUnit: RevenueCat.SubscriptionPeriod.Unit
+            switch plan {
+            case .annual:
+                matchesType = package.packageType == .annual
+                expectedUnit = .year
+            case .monthly:
+                matchesType = package.packageType == .monthly
+                expectedUnit = .month
+            case .weekly:
+                matchesType = package.packageType == .weekly
+                expectedUnit = .week
+            }
+            guard matchesType,
                   let group = package.storeProduct.subscriptionGroupIdentifier, !group.isEmpty,
                   let currency = package.storeProduct.currencyCode, !currency.isEmpty else { throw Issue.unavailable }
             let product = package.storeProduct

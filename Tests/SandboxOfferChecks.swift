@@ -177,6 +177,7 @@ enum RevenueCat {
     }
     struct Offering {
         var identifier = "first"
+        var weekly: Package? = nil
         var monthly: Package? = .init(packageType: .monthly, identifier: "monthly",
                                       storeProduct: Product(productIdentifier: "month", subscriptionPeriod: .init(unit: .month),
                                                             introductoryDiscount: Discount(numberOfPeriods: 1)))
@@ -198,6 +199,8 @@ enum RevenueCat {
     enum Eligibility { case eligible, ineligible, unknown, noIntroOfferExists }
     struct Offerings { let current: RevenueCat.Offering? }
     struct Result { let userCancelled: Bool }
+    struct Attribution { func enableAdServicesAttributionTokenCollection() {} }
+    let attribution = Attribution()
     var isAnonymous = false
     var appUserID = ""
     var offer = RevenueCat.Offering()
