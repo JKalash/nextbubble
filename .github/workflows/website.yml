@@ -82,8 +82,8 @@ jobs:
       - name: Verify the public homepage and privacy notice
         run: |
           for attempt in {1..12}; do
-            if curl -fsSL --max-time 10 https://nextbubble.app/ | cmp - site/index.html &&
-               curl -fsSL --max-time 10 https://nextbubble.app/privacy | cmp - site/privacy.html; then
+            if curl -fsSL --max-time 10 https://nextbubble.app/ | cmp - <(sed 's/<!--\/\?email_off-->//g' site/index.html) &&
+               curl -fsSL --max-time 10 https://nextbubble.app/privacy | cmp - <(sed 's/<!--\/\?email_off-->//g' site/privacy.html); then
               exit 0
             fi
             sleep 5
