@@ -18,6 +18,7 @@ APP = "com.jkalash.nextbubble"
 CHANNELS = {
     "beta": ("TestFlight", "verified.json", "external-beta", "nextbubble-api.onrender.com"),
     "qa": ("PurchaseQA", "purchase-qa.json", "internal-purchase-qa", "nextbubble-purchase-qa.onrender.com"),
+    "release": ("Release", "release.json", "app-store-release", "nextbubble-api.onrender.com"),
 }
 
 
@@ -97,19 +98,30 @@ def inventory():
 
 
 def build(channel, number, *, sponsored_practice=False):
-    require(not sponsored_practice or channel == "beta", "Practice opt-in is only available for the external beta")
+    require(not sponsored_practice or channel in ("beta", "release"), "Practice opt-in is only available for external beta or release")
     folder(channel, number)
-    require(int(number) > max(inventory(), default=0), "Choose a new higher build across both channels")
+    require(int(number) > max(inventory(), default=0), "Choose a new higher build across all channels")
     require(not read("git", "status", "--porcelain"), "Commit changes first. Archives use the exact committed tree.")
     sha = revision()
     print("Signing", channel, versions()[2], number, sha, flush=True)
     env = dict(os.environ, DEVELOPMENT_TEAM=TEAM, NEXTBUBBLE_SOURCE_REVISION=sha)
     for k in ("NEXTBUBBLE_SERVICE_HOST", "NEXTBUBBLE_PRIVACY_URL", "NEXTBUBBLE_PRACTICE_HOST",
-              "NEXTBUBBLE_SPONSORED_PRACTICE", "NEXTBUBBLE_RC_PUBLIC_KEY"):
+              "NEXTBUBBLE_SPONSORED_PRACTICE"):
         env.pop(k, None)
+    if channel != "release":
+        env.pop("NEXTBUBBLE_RC_PUBLIC_KEY", None)
     if channel == "qa":
         env.update(NEXTBUBBLE_SERVICE_HOST=CHANNELS[channel][3], NEXTBUBBLE_PRIVACY_URL="https://nextbubble.app/privacy")
         run("bash", "scripts/purchase-qa.sh", number, env=env)
+    elif channel == "release":
+        require(env.get("NEXTBUBBLE_RC_PUBLIC_KEY", "").startswith("appl_"),
+                "Set NEXTBUBBLE_RC_PUBLIC_KEY=appl_... before building an App Store release")
+        out = folder(channel, number)
+        flags = ["--sponsored-practice"] if sponsored_practice else []
+        run(sys.executable, "-I", "scripts/archive-purchase-qa.py", "--production",
+            "--team", TEAM, "--service-host", CHANNELS[channel][3],
+            "--privacy-url", "https://nextbubble.app/privacy",
+            "--build", number, "--revision", sha, "--output", str(out), *flags, env=env)
     else:
         flags = ["--sponsored-practice"] if sponsored_practice else []
         run("bash", "scripts/testflight.sh", "external-beta", number, *flags, env=env)
@@ -131,7 +143,7 @@ def verify(channel, number, *, expected_sponsorship=None):
     # A legacy receipt can only describe an unsponsored build. The signed
     # Info.plist must independently match this value in check-release.py.
     sponsored = meta.get("sponsored_practice", False)
-    require(type(sponsored) is bool and (channel == "beta" or not sponsored),
+    require(type(sponsored) is bool and (channel in ("beta", "release") or not sponsored),
             "Invalid sponsorship mode in receipt")
     require(expected_sponsorship is None or sponsored is expected_sponsorship,
             "Export sponsorship differs from this request. Check the build number. "
@@ -157,6 +169,18 @@ def verify(channel, number, *, expected_sponsorship=None):
             if sponsored:
                 flags.append("--sponsored-practice")
             run(sys.executable, "-EBs", "scripts/check-release.py", app, "--external-beta", "--bundle-id", APP, *flags)
+        elif channel == "release":
+            sku_flags = []
+            if meta.get("weekly_sku"):
+                sku_flags += ["--weekly-sku", meta["weekly_sku"]]
+            if meta.get("monthly_sku"):
+                sku_flags += ["--monthly-sku", meta["monthly_sku"]]
+            if meta.get("annual_sku"):
+                sku_flags += ["--annual-sku", meta["annual_sku"]]
+            run(sys.executable, "-EBs", "scripts/check-purchase-qa.py", app, "--signed", "--production",
+                *(["--sponsored-practice"] if sponsored else []),
+                *(["--trial-first"] if meta.get("trial_first") else []),
+                *sku_flags, "--sdk-key-sha256", meta["sdk_key_sha256"], *flags)
         else:
             require(meta["trial_first"] is True and meta["practice_host"] is None, "Unexpected QA mode")
             run(sys.executable, "-EBs", "scripts/check-purchase-qa.py", app, "--signed", "--trial-first",
@@ -177,7 +201,7 @@ def verify(channel, number, *, expected_sponsorship=None):
 
 def submit(channel, number, *, sponsored_practice=False):
     """Reuse a verified export on retry. Never sign a new build on red CI."""
-    require(not sponsored_practice or channel == "beta", "Practice opt-in is only available for the external beta")
+    require(not sponsored_practice or channel in ("beta", "release"), "Practice opt-in is only available for external beta or release")
     require(channel != "beta" or sponsored_practice,
             "Public beta needs live Maya. Review the practice budget and build allowlist first, "
             "then submit with --sponsored-practice.")

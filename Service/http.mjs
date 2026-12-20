@@ -195,7 +195,8 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     if (path === 'GET /v1/capabilities' || path.startsWith('GET /v1/capabilities?')) {
       const build = /^GET \/v1\/capabilities\?build=([1-9]\d{0,8})$/.exec(path)?.[1]
       requireInput(build)
-      return json(res,{voiceStudy:1, sponsoredPractice:verifyPractice?.allowsBuild?.(build) === true})
+      return json(res,{voiceStudy:1, sponsoredPractice:verifyPractice?.allowsBuild?.(build) === true,
+        ...(revenueCat?.mode && {billing:revenueCat.mode})})
     }
     if(path==='POST /v1/practice/challenge' || path==='POST /v1/practice'){
       if(!verifyPractice)throw new Failure(404,'practice_unavailable')

@@ -39,9 +39,11 @@ FREE_BETA_HOST = "nextbubble-api.onrender.com"
 PURCHASE_QA_HOST = "nextbubble-purchase-qa.onrender.com"
 
 
-def valid_service_host(host, *, purchase, sponsored, external_beta=False):
+def valid_service_host(host, *, purchase, sponsored, external_beta=False, production_release=False):
     if not valid_host(host, False):
         return False
+    if production_release:
+        return purchase and host.lower() != PURCHASE_QA_HOST
     if external_beta and sponsored:
         return not purchase and host == FREE_BETA_HOST
     if host.lower() == FREE_BETA_HOST:
@@ -68,7 +70,8 @@ def signed_entitlements(bundle):
 
 
 def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, privacy_url=None,
-             revision=None, build=None, sponsored_practice=False, *, purchase=False, practice_host=None, trial_first=False, external_beta=False):
+             revision=None, build=None, sponsored_practice=False, *, purchase=False, practice_host=None,
+             trial_first=False, external_beta=False, production_release=False):
     issues = []
     def require(ok, what):
         if not ok:
@@ -83,12 +86,14 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
 
     require(not external_beta or not purchase, "External beta requires the free pilot")
     if not fixture:
-        require(valid_service_host(service_host, purchase=purchase, sponsored=sponsored_practice, external_beta=external_beta),
+        require(valid_service_host(service_host, purchase=purchase, sponsored=sponsored_practice,
+                                   external_beta=external_beta, production_release=production_release),
                 "Service host conflicts with the selected billing or practice mode")
     if purchase:
         require(not fixture, "Purchase export requires separate signing checks")
-        require(sponsored_practice == (practice_host is not None),
-                "Sponsored purchase QA requires both practice flags")
+        if not production_release:
+            require(sponsored_practice == (practice_host is not None),
+                    "Sponsored purchase QA requires both practice flags")
         require(bundle_id == "com.jkalash.nextbubble", "Unexpected purchase app identity")
     if practice_host is not None:
         require(purchase and not fixture and sponsored_practice and valid_practice_host(practice_host, service_host),
@@ -144,9 +149,10 @@ def validate(app, fixture=False, team=None, service_host=None, bundle_id=None, p
         if purchase:
             require(fields.get("DTPlatformName") == "iphoneos" and
                     fields.get("CFBundleSupportedPlatforms") == ["iPhoneOS"], "Expected an iPhone device build")
-            require(not any(value for name, value in fields.items()
-                            if name.startswith(("NBSentry", "NBTelemetryDeck")) or name == "CaptureShortcutURL"),
-                    "Unexpected analytics or shortcut configuration in purchase QA")
+            if not production_release:
+                require(not any(value for name, value in fields.items()
+                                if name.startswith(("NBSentry", "NBTelemetryDeck")) or name == "CaptureShortcutURL"),
+                        "Unexpected analytics or shortcut configuration in purchase QA")
         if not fixture:
             try:
                 ent = signed_entitlements(item)

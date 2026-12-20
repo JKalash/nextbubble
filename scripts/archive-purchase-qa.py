@@ -38,9 +38,12 @@ def main(argv=None):
     parser.add_argument("--free-pilot", action="store_true", help="Build hosted NextBubble without a billing SDK")
     parser.add_argument("--external-beta", action="store_true",
                         help="Export an external-eligible free pilot and verification receipt. No upload.")
+    parser.add_argument("--production", action="store_true",
+                        help="Export an App Store 1.0 production build with dynamic RevenueCat offerings.")
     parser.add_argument("--sponsored-practice", action="store_true", help="Only after approving the pilot budget")
-    parser.add_argument("--trial-first", action="store_true", help="Internal trial-first UI with NB_QA_PRO_REQUIRED=1")
+    parser.add_argument("--trial-first", action="store_true", help="Trial-first onboarding with server proRequired")
     parser.add_argument("--practice-host", help="Separately reviewed EU host for internal sponsored purchase QA only")
+    parser.add_argument("--weekly-sku")
     parser.add_argument("--monthly-sku")
     parser.add_argument("--annual-sku")
     for name in ("team", "service-host", "privacy-url", "build", "revision"):
@@ -49,19 +52,23 @@ def main(argv=None):
     a = parser.parse_args(argv)
     key = os.environ.get("NEXTBUBBLE_RC_PUBLIC_KEY", "")
     require(not a.external_beta or a.free_pilot, "External beta requires --free-pilot")
-    require((a.sponsored_practice and not a.free_pilot) == (a.practice_host is not None),
-            "Only sponsored purchase QA requires --practice-host together with --sponsored-practice")
-    require(not (a.free_pilot and a.trial_first), "Trial first requires internal purchase QA")
+    require(not (a.production and a.free_pilot), "Production release includes RevenueCat billing")
+    if not a.production:
+        require((a.sponsored_practice and not a.free_pilot) == (a.practice_host is not None),
+                "Only sponsored purchase QA requires --practice-host together with --sponsored-practice")
+    require(not (a.free_pilot and a.trial_first), "Trial first requires billing")
     if a.free_pilot:
-        require(a.monthly_sku is None and a.annual_sku is None, "A free pilot cannot include products")
+        require(a.weekly_sku is None and a.monthly_sku is None and a.annual_sku is None, "A free pilot cannot include products")
     else:
-        require(a.monthly_sku and a.annual_sku, "Supply the Apple subscription SKUs")
+        if not a.production:
+            require(a.monthly_sku and a.annual_sku, "Supply the Apple subscription SKUs")
         require(re.fullmatch(r"appl_[A-Za-z0-9_-]{16,128}", key), "Expected an Apple public SDK key")
     require(re.fullmatch(r"[A-Z0-9]{10}", a.team) and re.fullmatch(r"[1-9][0-9]{0,8}", a.build),
             "Expected Apple team and positive build number")
-    require(a.free_pilot or a.monthly_sku != a.annual_sku and all(
-        re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", s) for s in (a.monthly_sku, a.annual_sku)),
-        "Expected two distinct Apple product IDs")
+    if not a.free_pilot and not a.production:
+        require(a.monthly_sku != a.annual_sku and all(
+            re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", s) for s in (a.monthly_sku, a.annual_sku)),
+            "Expected two distinct Apple product IDs")
     require(re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,63}", a.service_host)
             and re.fullmatch(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~/-]*)?", a.privacy_url)
             and urlsplit(a.privacy_url).hostname, "Expected a service hostname and HTTPS privacy URL")
@@ -72,7 +79,7 @@ def main(argv=None):
     finally:
         sys.path.pop(0)
     require(valid_service_host(a.service_host, purchase=not a.free_pilot, sponsored=a.sponsored_practice,
-                               external_beta=a.external_beta),
+                               external_beta=a.external_beta, production_release=a.production),
             "Service host conflicts with the selected billing or practice mode")
     require(valid_host(urlsplit(a.privacy_url).hostname, False), "Expected a public privacy URL")
     if a.practice_host is not None:
@@ -89,11 +96,13 @@ def main(argv=None):
         run(src, "tar", "-xf", "source.tar")
         require(not (src / "Config/LocalSigning.xcconfig").exists(), "Unexpected local settings")
         allowance = run(src, sys.executable, "scripts/check-release.py", "--print-allowance", read=True)
-        project = "NextBubbleHosted.xcodeproj" if a.free_pilot else PROJECT
-        run(src, "xcodegen", "generate", "--spec", "hosted.yml" if a.free_pilot else "revenuecat-sandbox.yml")
+        project = "NextBubbleHosted.xcodeproj" if a.free_pilot else ("NextBubbleProduction.xcodeproj" if a.production else PROJECT)
+        spec = "hosted.yml" if a.free_pilot else ("revenuecat-production.yml" if a.production else "revenuecat-sandbox.yml")
+        run(src, "xcodegen", "generate", "--spec", spec)
         build_options = []
         if a.external_beta:
             build_options.append("SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) NEXTBUBBLE_BETA_PREVIEW")
+        if a.external_beta or a.production:
             # This iCloud shortcut targets the public NextBubble app's capture intent.
             build_options.append("NEXTBUBBLE_CAPTURE_SHORTCUT_URL=https://www.icloud.com/shortcuts/ce1693b7fce3489e8f1c84a9f109c556")
         if not a.free_pilot or a.external_beta:
@@ -105,9 +114,13 @@ def main(argv=None):
             lock.write_bytes(reviewed_pin)
             build_options.append("-onlyUsePackageVersionsFromResolvedFile")
         if not a.free_pilot:
-            build_options += ["NEXTBUBBLE_RC_PUBLIC_KEY=" + key,
-                              "NEXTBUBBLE_RC_MONTHLY_SKU=" + a.monthly_sku,
-                              "NEXTBUBBLE_RC_ANNUAL_SKU=" + a.annual_sku]
+            build_options.append("NEXTBUBBLE_RC_PUBLIC_KEY=" + key)
+            if a.weekly_sku:
+                build_options.append("NEXTBUBBLE_RC_WEEKLY_SKU=" + a.weekly_sku)
+            if a.monthly_sku:
+                build_options.append("NEXTBUBBLE_RC_MONTHLY_SKU=" + a.monthly_sku)
+            if a.annual_sku:
+                build_options.append("NEXTBUBBLE_RC_ANNUAL_SKU=" + a.annual_sku)
         archive = out / "NextBubble.xcarchive"
         run(src, "xcodebuild", "-quiet", "-project", project, "-scheme", "NextBubble",
             "-configuration", "Release", "-destination", "generic/platform=iOS",
@@ -123,7 +136,8 @@ def main(argv=None):
             require(lock.read_bytes() == reviewed_pin, "Package resolution changed during archive")
         options = src / "ExportOptions.plist"
         options.write_bytes(plistlib.dumps(dict(method="app-store-connect", destination="export",
-            teamID=a.team, signingStyle="automatic", testFlightInternalTestingOnly=not a.external_beta,
+            teamID=a.team, signingStyle="automatic",
+            testFlightInternalTestingOnly=not (a.external_beta or a.production),
             manageAppVersionAndBuildNumber=False, uploadSymbols=False)))
         export = out / "Export"
         run(src, "xcodebuild", "-exportArchive", "-archivePath", str(archive),
@@ -145,31 +159,43 @@ def main(argv=None):
                 *expected, *(["--external-beta"] if a.external_beta else []),
                 *(["--sponsored-practice"] if a.sponsored_practice else []))
         else:
+            sku_flags = []
+            if a.weekly_sku:
+                sku_flags += ["--weekly-sku", a.weekly_sku]
+            if a.monthly_sku:
+                sku_flags += ["--monthly-sku", a.monthly_sku]
+            if a.annual_sku:
+                sku_flags += ["--annual-sku", a.annual_sku]
             run(src, sys.executable, "scripts/check-purchase-qa.py", str(apps[0]), "--signed",
-                *expected, *(["--trial-first"] if a.trial_first else []),
+                *expected, *(["--production"] if a.production else []),
+                *(["--trial-first"] if a.trial_first else []),
+                *(["--sponsored-practice"] if (a.sponsored_practice and a.production) else []),
                 *(["--sponsored-practice", "--practice-host", a.practice_host] if a.practice_host else []),
-                "--monthly-sku", a.monthly_sku, "--annual-sku", a.annual_sku,
-                "--sdk-key-sha256", hashlib.sha256(key.encode()).hexdigest())
+                *sku_flags, "--sdk-key-sha256", hashlib.sha256(key.encode()).hexdigest())
         if a.external_beta or not a.free_pilot:
             require(ipa.is_file() and not ipa.is_symlink() and ipa.resolve().parent == export
                     and hashlib.sha256(ipa.read_bytes()).hexdigest() == digest, "IPA changed during verification")
-            receipt = dict(channel="external-beta" if a.external_beta else "internal-purchase-qa",
+            channel = "external-beta" if a.external_beta else ("app-store-release" if a.production else "internal-purchase-qa")
+            receipt = dict(channel=channel,
                            team=a.team, bundle_id=BUNDLE, build=a.build, revision=a.revision,
                            service_host=a.service_host, privacy_url=a.privacy_url,
                            ipa=str(ipa.relative_to(out)), sha256=digest)
             if a.external_beta:
                 receipt["sponsored_practice"] = a.sponsored_practice
             else:
-                receipt.update(monthly_sku=a.monthly_sku, annual_sku=a.annual_sku,
+                receipt.update(weekly_sku=a.weekly_sku, monthly_sku=a.monthly_sku, annual_sku=a.annual_sku,
+                               sponsored_practice=a.sponsored_practice,
                                trial_first=a.trial_first, practice_host=a.practice_host,
                                sdk_key_sha256=hashlib.sha256(key.encode()).hexdigest())
             # Keep internal purchase exports outside the free beta upload path.
-            name = "verified.json" if a.external_beta else "purchase-qa.json"
+            name = "verified.json" if a.external_beta else ("release.json" if a.production else "purchase-qa.json")
             with (out / name).open("x", encoding="utf-8") as file:
                 json.dump(receipt, file, indent=2)
                 file.write("\n")
         if a.external_beta:
             print("Verified local external beta export", ipa)
+        elif a.production:
+            print("Verified local App Store production export", ipa)
         else:
             print("Verified local internal-only hosted export", ipa)
 

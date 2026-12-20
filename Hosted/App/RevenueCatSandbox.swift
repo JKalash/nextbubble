@@ -13,22 +13,40 @@ final class RevenueCatSandbox {
     static let shared = RevenueCatSandbox()
     private init() {}
 
+    nonisolated static var isProductionBuild: Bool {
+        #if NEXTBUBBLE_REVENUECAT_PRODUCTION
+        return true
+        #else
+        return false
+        #endif
+    }
+
     struct Catalog: Equatable {
         let publicKey: String
-        let monthlySKU: String
-        let annualSKU: String
+        let weeklySKU: String?
+        let monthlySKU: String?
+        let annualSKU: String?
+
+        init(publicKey: String, weeklySKU: String? = nil, monthlySKU: String? = nil, annualSKU: String? = nil) {
+            self.publicKey = publicKey
+            self.weeklySKU = weeklySKU
+            self.monthlySKU = monthlySKU
+            self.annualSKU = annualSKU
+        }
     }
 
     private struct Connection: Decodable {
         let billingCustomerID: UUID
-        let monthlySKU, annualSKU: String
+        let weeklySKU: String?
+        let monthlySKU: String?
+        let annualSKU: String?
         let knownPurchase: Bool
         let plus: Allowance
     }
 
     struct Offer: Equatable {
         let daily: Allowance
-        enum Plan { case monthly, annual }
+        enum Plan: Equatable { case weekly, monthly, annual }
         let plan: Plan
         let sku: String
         let localizedPrice: String
@@ -46,12 +64,14 @@ final class RevenueCatSandbox {
         fileprivate(set) var trialPrice: String? = nil
 
         /// Compare standard recurring prices only, never trial days or mixed storefronts.
-        func annualSavingsPercent(comparedWith monthly: Offer) -> Int? {
-            guard plan == .annual, monthly.plan == .monthly,
-                  generation == monthly.generation, offeringID == monthly.offeringID,
-                  groupID == monthly.groupID, !currency.isEmpty, currency == monthly.currency,
-                  price > 0, monthly.price > 0 else { return nil }
-            let fullYear = monthly.price * 12
+        /// Works against either a monthly plan (×12) or a weekly plan (×52).
+        func annualSavingsPercent(comparedWith shorter: Offer) -> Int? {
+            guard plan == .annual, shorter.plan != .annual,
+                  generation == shorter.generation, offeringID == shorter.offeringID,
+                  groupID == shorter.groupID, !currency.isEmpty, currency == shorter.currency,
+                  price > 0, shorter.price > 0 else { return nil }
+            let periodsPerYear: Decimal = shorter.plan == .weekly ? 52 : 12
+            let fullYear = shorter.price * periodsPerYear
             guard price < fullYear else { return nil }
             var percentage = (fullYear - price) * 100 / fullYear
             var rounded = Decimal()
@@ -66,7 +86,11 @@ final class RevenueCatSandbox {
 
         var errorDescription: String? {
             switch self {
-            case .unavailable: return NSLocalizedString("Subscription testing is unavailable. Check your connection and sandbox account.", tableName: "Account", comment: "")
+            case .unavailable:
+                if RevenueCatSandbox.isProductionBuild {
+                    return NSLocalizedString("Subscriptions are unavailable right now. Check your connection and try again.", tableName: "Account", comment: "")
+                }
+                return NSLocalizedString("Subscription testing is unavailable. Check your connection and sandbox account.", tableName: "Account", comment: "")
             case .accountChanged: return NSLocalizedString("Your account changed. Open the plan again.", tableName: "Account", comment: "")
             case .busy: return NSLocalizedString("Another subscription check is still running.", tableName: "Account", comment: "")
             case .pending: return NSLocalizedString("Your purchase is awaiting approval. Access starts after verification.", tableName: "Account", comment: "")
@@ -124,6 +148,7 @@ final class RevenueCatSandbox {
 
     typealias Refresh = @MainActor (LiveSession) async throws -> LiveSession
     private var configured: Catalog?
+    private var activeSKUs: [Offer.Plan: String] = [:]
     private var generation = UUID()
     private var busy = false
     private var offeredTo: String?
@@ -164,27 +189,42 @@ final class RevenueCatSandbox {
 
     private func connect(_ session: LiveSession, _ catalog: Catalog, _ stamp: UUID, restoring: Bool = false) async throws {
         guard let id = try current(session, stamp).account.billingCustomerID?.uuidString.lowercased(),
-              catalog.publicKey.hasPrefix("appl_"), !catalog.monthlySKU.isEmpty,
-              !catalog.annualSKU.isEmpty, catalog.monthlySKU != catalog.annualSKU,
+              catalog.publicKey.hasPrefix("appl_"),
               case .verified(let receipt) = try await StoreKit.AppTransaction.shared,
-              receipt.environment == .sandbox, receipt.bundleID == Bundle.main.bundleIdentifier else {
+              receipt.bundleID == Bundle.main.bundleIdentifier else {
             throw Issue.unavailable
+        }
+        let validEnvironment = Self.isProductionBuild
+            ? (receipt.environment == .production || receipt.environment == .sandbox)
+            : (receipt.environment == .sandbox)
+        guard validEnvironment else { throw Issue.unavailable }
+        if !Self.isProductionBuild {
+            guard let m = catalog.monthlySKU, !m.isEmpty,
+                  let a = catalog.annualSKU, !a.isEmpty, m != a else { throw Issue.unavailable }
         }
         // Let the server record a possible vendor record before SDK activity.
         // A deleted or switched account must never start a fresh connection.
         let active = try current(session, stamp)
         let connection: Connection = try await LiveService.call("billing/connect", data:[:], token:active.token)
         guard connection.billingCustomerID.uuidString.lowercased() == id else { throw Issue.accountChanged }
+        var serverSKUs: [Offer.Plan: String] = [:]
+        if let w = connection.weeklySKU, !w.isEmpty { serverSKUs[.weekly] = w }
+        if let m = connection.monthlySKU, !m.isEmpty { serverSKUs[.monthly] = m }
+        if let a = connection.annualSKU, !a.isEmpty { serverSKUs[.annual] = a }
         let latest = try current(session, stamp)
         // Recover an existing subscription even if today's offer changed.
         if !restoring {
             guard !connection.knownPurchase else { throw Issue.existingPurchase }
+            guard !serverSKUs.isEmpty else { throw Issue.changedOffer }
+            if let expectedW = catalog.weeklySKU, serverSKUs[.weekly] != expectedW { throw Issue.changedOffer }
+            if let expectedM = catalog.monthlySKU, serverSKUs[.monthly] != expectedM { throw Issue.changedOffer }
+            if let expectedA = catalog.annualSKU, serverSKUs[.annual] != expectedA { throw Issue.changedOffer }
             let free = latest.account.cap, paid = connection.plus
-            guard connection.monthlySKU == catalog.monthlySKU, connection.annualSKU == catalog.annualSKU,
-                  paid == latest.account.plus, paid == session.account.plus,
+            guard paid == latest.account.plus, paid == session.account.plus,
                   paid.reply >= free.reply, paid.translation >= free.translation,
                   paid.guidance >= free.guidance, paid != free else { throw Issue.changedOffer }
         }
+        activeSKUs = serverSKUs
         if Purchases.isConfigured {
             guard configured == catalog else { throw Issue.unavailable }
             if Purchases.shared.appUserID != id {
@@ -198,6 +238,9 @@ final class RevenueCatSandbox {
                 .with(diagnosticsEnabled: false)
                 .build()
             Purchases.configure(with: configuration)
+            if Self.isProductionBuild {
+                Purchases.shared.attribution.enableAdServicesAttributionTokenCollection()
+            }
             configured = catalog
         }
         _ = try checked(session, stamp)
@@ -230,27 +273,39 @@ final class RevenueCatSandbox {
         let result = try await Purchases.shared.offerings()
         _ = try checked(session, stamp)
         guard let offering = result.current, !offering.identifier.isEmpty else { throw Issue.unavailable }
-        // Only the path with independent StoreKit checks may present one SKU.
-        // If both are present, conflicting metadata still blocks the entire offering.
-        let monthly = offering.monthly, annual = offering.annual
-        if let monthly, let annual {
-            guard monthly.storeProduct.subscriptionGroupIdentifier == annual.storeProduct.subscriptionGroupIdentifier,
-                  monthly.storeProduct.currencyCode == annual.storeProduct.currencyCode else { throw Issue.unavailable }
-        } else if !allowSingle || (monthly == nil && annual == nil) {
+        // Support dynamic RevenueCat Offerings: any 1-3 configured plans (annual, monthly, weekly).
+        let candidates: [(RevenueCat.Package?, Offer.Plan, RevenueCat.PackageType, RevenueCat.SubscriptionPeriod.Unit)] = [
+            (offering.annual, .annual, .annual, .year),
+            (offering.monthly, .monthly, .monthly, .month),
+            (offering.weekly, .weekly, .weekly, .week)
+        ]
+        let present = candidates.compactMap { item -> (RevenueCat.Package, Offer.Plan, RevenueCat.PackageType, RevenueCat.SubscriptionPeriod.Unit)? in
+            guard let pkg = item.0, let expectedSKU = activeSKUs[item.1],
+                  pkg.storeProduct.productIdentifier == expectedSKU else { return nil }
+            return (pkg, item.1, item.2, item.3)
+        }
+        guard !present.isEmpty else { throw Issue.unavailable }
+        if !allowSingle && !Self.isProductionBuild && present.count < 2 {
             throw Issue.unavailable
         }
+        if let firstGroup = present.first?.0.storeProduct.subscriptionGroupIdentifier,
+           let firstCurrency = present.first?.0.storeProduct.currencyCode {
+            guard present.allSatisfy({
+                $0.0.storeProduct.subscriptionGroupIdentifier == firstGroup &&
+                $0.0.storeProduct.currencyCode == firstCurrency
+            }) else { throw Issue.unavailable }
+        }
         var list: [(Offer, RevenueCat.Package)] = []
-        for (candidate, yearly) in [(annual, true), (monthly, false)] {
-            guard let package = candidate else { continue }
-            guard package.packageType == (yearly ? .annual : .monthly),
+        for (package, plan, expectedType, expectedUnit) in present {
+            guard package.packageType == expectedType,
                   let group = package.storeProduct.subscriptionGroupIdentifier, !group.isEmpty,
                   let currency = package.storeProduct.currencyCode, !currency.isEmpty else { throw Issue.unavailable }
             let product = package.storeProduct
-            guard !package.identifier.isEmpty, product.productIdentifier == (yearly ? catalog.annualSKU : catalog.monthlySKU),
+            guard !package.identifier.isEmpty,
                   product.productType == .autoRenewableSubscription, !product.isFamilyShareable,
                   product.price > 0, !product.localizedPriceString.isEmpty,
                   let period = product.subscriptionPeriod, period.value == 1,
-                  period.unit == (yearly ? .year : .month) else { throw Issue.unavailable }
+                  period.unit == expectedUnit else { throw Issue.unavailable }
             if #available(iOS 26.4, *), product.installmentsInfo != nil { throw Issue.unavailable }
             var trial: String?
             var trialPeriod: DateComponents?
@@ -266,7 +321,7 @@ final class RevenueCatSandbox {
                     continue
                 }
             }
-            list.append((Offer(daily: session.account.plus, plan: yearly ? .annual : .monthly, sku: product.productIdentifier,
+            list.append((Offer(daily: session.account.plus, plan: plan, sku: product.productIdentifier,
                                localizedPrice: product.localizedPriceString, localizedPeriod: try Self.duration(period),
                                trialDuration: trial, generation: stamp, offeringID: offering.identifier,
                                packageID: package.identifier, groupID: group,
@@ -300,9 +355,9 @@ final class RevenueCatSandbox {
         guard !verified.isEmpty else { throw Issue.unavailable }
         verifiedDisplay = verifyDisplay
         if verifyDisplay, let year = verified.first(where: { $0.plan == .annual }),
-           let month = verified.first(where: { $0.plan == .monthly }),
-           year.annualSavingsPercent(comparedWith: month) != nil {
-            savingsBasis = month
+           let shorter = verified.first(where: { $0.plan == .monthly }) ?? verified.first(where: { $0.plan == .weekly }),
+           year.annualSavingsPercent(comparedWith: shorter) != nil {
+            savingsBasis = shorter
         }
         offeredTo = session.token
         return verified
@@ -386,11 +441,11 @@ final class RevenueCatSandbox {
         expected.trialPrice = nil // Derived from StoreKit, rechecked below.
         guard let package = available.first(where: { $0.0 == expected })?.1 else { throw Issue.changedOffer }
         if offer.plan == .annual, let basis = savingsBasis {
-            // The displayed saving depends on today's monthly price too.
-            guard let (month, monthlyPackage) = available.first(where: { $0.0.plan == .monthly }),
-                  month.price == basis.price, month.currency == basis.currency,
-                  month.groupID == basis.groupID, month.sku == basis.sku else { throw Issue.changedOffer }
-            _ = try await Self.validateStoreTerms(month, package: monthlyPackage)
+            // The displayed saving depends on today's comparison price too.
+            guard let (shorter, shorterPackage) = available.first(where: { $0.0.plan == basis.plan }),
+                  shorter.price == basis.price, shorter.currency == basis.currency,
+                  shorter.groupID == basis.groupID, shorter.sku == basis.sku else { throw Issue.changedOffer }
+            _ = try await Self.validateStoreTerms(shorter, package: shorterPackage)
             _ = try checked(session, stamp)
         }
         let verified = try await Self.validateStoreTerms(expected, package: package)

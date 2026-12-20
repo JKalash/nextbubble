@@ -240,7 +240,7 @@ struct Allowance: Codable, Equatable {
 }
 
 struct LivePlan: Codable {
-    enum Plan: String, Codable { case monthly, annual }
+    enum Plan: String, Codable { case weekly, monthly, annual }
     enum Period: String, Codable { case trial, paid, grace }
     let plan: Plan
     let period: Period

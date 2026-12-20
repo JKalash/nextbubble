@@ -48,6 +48,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>NBRevenueCatPublicKey</key>
 	<string>$(NEXTBUBBLE_RC_PUBLIC_KEY)</string>
+	<key>NBRevenueCatWeeklySKU</key>
+	<string>$(NEXTBUBBLE_RC_WEEKLY_SKU)</string>
 	<key>NBRevenueCatMonthlySKU</key>
 	<string>$(NEXTBUBBLE_RC_MONTHLY_SKU)</string>
 	<key>NBRevenueCatAnnualSKU</key>

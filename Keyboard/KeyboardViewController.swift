@@ -1293,7 +1293,7 @@ final class KeyboardState: ObservableObject {
         guard current.autoTranslate != target else { return }
         current.autoTranslate = target
         confirmedChat = current
-        try? savedChatStore.save(current)
+        _ = try? savedChatStore.save(current)
         if let index = savedChats.firstIndex(where: { $0.id == current.id }) {
             savedChats[index] = current
         }

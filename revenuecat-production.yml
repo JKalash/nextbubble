@@ -1,0 +1,15 @@
+# App Store 1.0 production build with RevenueCat dynamic Offerings & Apple Search Ads attribution.
+include:
+  - revenuecat-sandbox.yml
+name: NextBubbleProduction
+settings:
+  base:
+    TRANSLATE_BUNDLE_BASE: com.jkalash.nextbubble
+targets:
+  NextBubble:
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NEXTBUBBLE_REVENUECAT NEXTBUBBLE_REVENUECAT_PRODUCTION"
+      configs:
+        Release:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NEXTBUBBLE_REVENUECAT NEXTBUBBLE_REVENUECAT_PRODUCTION PRACTICE_PRODUCTION"

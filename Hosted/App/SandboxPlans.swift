@@ -40,9 +40,14 @@ struct SandboxPlans: View {
             return text
         }
         guard let key = setting("NBRevenueCatPublicKey"), key.hasPrefix("appl_"),
-              let month = setting("NBRevenueCatMonthlySKU"), let year = setting("NBRevenueCatAnnualSKU"),
-              year != month, LiveService.privacy != nil else { return nil }
-        return .init(publicKey:key, monthlySKU:month, annualSKU:year)
+              LiveService.privacy != nil else { return nil }
+        let week = setting("NBRevenueCatWeeklySKU")
+        let month = setting("NBRevenueCatMonthlySKU")
+        let year = setting("NBRevenueCatAnnualSKU")
+        if !RevenueCatSandbox.isProductionBuild {
+            guard let month, let year, year != month else { return nil }
+        }
+        return .init(publicKey: key, weeklySKU: week, monthlySKU: month, annualSKU: year)
     }
 
     private var copy: PlansCopy { PlansCopy(locale: locale) }
@@ -150,11 +155,11 @@ struct SandboxPlans: View {
     }
 
     private var accountControls: some View {
-        Section(accountText("Subscription testing · Sandbox")) {
+        Section(RevenueCatSandbox.isProductionBuild ? accountText("Subscription") : accountText("Subscription testing · Sandbox")) {
             if stale {
                 Text(accountText("Check purchase status to confirm your current subscription."))
             } else if let plan = current.account.revenueCat {
-                Text(plan.plan == .annual ? accountText("Annual Pro") : accountText("Monthly Pro"))
+                Text(plan.plan == .annual ? accountText("Annual Pro") : (plan.plan == .weekly ? accountText("Weekly Pro") : accountText("Monthly Pro")))
                 let end = plan.expiresAt.formatted(date:.abbreviated, time:.shortened)
                 switch plan.period {
                 case .trial: Text(accountText("Trial ends %@", end))
@@ -264,7 +269,7 @@ struct SandboxPlans: View {
                     HStack {
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(selected ? Quiet.teal : Quiet.muted).accessibilityHidden(true)
-                        Text(offer.plan == .annual ? accountText("Yearly") : accountText("Monthly")).font(Quiet.sans(15, .bold))
+                        Text(offer.plan == .annual ? accountText("Yearly") : (offer.plan == .weekly ? accountText("Weekly") : accountText("Monthly"))).font(Quiet.sans(15, .bold))
                         Spacer()
                         Text(offer.localizedPrice).font(Quiet.text).foregroundStyle(Quiet.muted)
                     }
@@ -275,7 +280,7 @@ struct SandboxPlans: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier(offer.plan == .annual ? "plan.year" : "plan.month")
+                .accessibilityIdentifier(offer.plan == .annual ? "plan.year" : (offer.plan == .weekly ? "plan.week" : "plan.month"))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
             if let offer = offers.first(where: { $0.sku == selectedSKU }) {
@@ -285,8 +290,12 @@ struct SandboxPlans: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("subscription.offer.terms")
-                Text(accountText("Renews automatically unless cancelled in the App Store. Sandbox transactions use simulated charges.")).font(Quiet.caption)
-                Button(offer.trialDuration == nil ? accountText("Test subscription") : accountText("Test free trial")) {
+                Text(RevenueCatSandbox.isProductionBuild
+                     ? accountText("Renews automatically unless cancelled in the App Store.")
+                     : accountText("Renews automatically unless cancelled in the App Store. Sandbox transactions use simulated charges.")).font(Quiet.caption)
+                Button(RevenueCatSandbox.isProductionBuild
+                       ? (offer.trialDuration == nil ? accountText("Subscribe") : accountText("Start free trial"))
+                       : (offer.trialDuration == nil ? accountText("Test subscription") : accountText("Test free trial"))) {
                     purchase(offer)
                 }.buttonStyle(FirstButton(height: 52, size: 16))
             }
@@ -540,22 +549,33 @@ private struct PlansCopy {
 
     // Only the period and zero price are derived; the recurring amount is the storefront string.
     func terms(_ offer: RevenueCatSandbox.Offer, now: Date) -> Terms? {
-        let annual = offer.plan == .annual
         let price = offer.localizedPrice
-        let name = annual ? text("Yearly", "Anual", "Jährlich", "Annuel", "Annuale", "Anual")
-                          : text("Monthly", "Mensual", "Monatlich", "Mensuel", "Mensile", "Mensal")
-        let rate = annual ? text("\(price) a year", "\(price) al año", "\(price) pro Jahr",
-                                 "\(price) par an", "\(price) all’anno", "\(price) por ano")
-                          : text("\(price) a month", "\(price) al mes", "\(price) pro Monat",
-                                 "\(price) par mois", "\(price) al mese", "\(price) por mês")
+        let name: String
+        let rate: String
+        let frequency: String
+        switch offer.plan {
+        case .annual:
+            name = text("Yearly", "Anual", "Jährlich", "Annuel", "Annuale", "Anual")
+            rate = text("\(price) a year", "\(price) al año", "\(price) pro Jahr",
+                        "\(price) par an", "\(price) all’anno", "\(price) por ano")
+            frequency = text("year", "año", "jedes Jahr", "an", "anno", "ano")
+        case .monthly:
+            name = text("Monthly", "Mensual", "Monatlich", "Mensuel", "Mensile", "Mensal")
+            rate = text("\(price) a month", "\(price) al mes", "\(price) pro Monat",
+                        "\(price) par mois", "\(price) al mese", "\(price) por mês")
+            frequency = text("month", "mes", "jeden Monat", "mois", "mese", "mês")
+        case .weekly:
+            name = text("Weekly", "Semanal", "Wöchentlich", "Hebdomadaire", "Settimanale", "Semanal")
+            rate = text("\(price) a week", "\(price) a la semana", "\(price) pro Woche",
+                        "\(price) par semaine", "\(price) a settimana", "\(price) por semana")
+            frequency = text("week", "semana", "jede Woche", "semaine", "settimana", "semana")
+        }
         let calendar = Calendar(identifier: .gregorian)
         func date(_ value: Date) -> String { value.formatted(.dateTime.day().month(.abbreviated).locale(locale)) }
         func due(_ amount: String) -> String {
             text("Due today: \(amount)", "Hoy pagas: \(amount)", "Heute fällig: \(amount)",
                  "À payer aujourd’hui : \(amount)", "Da pagare oggi: \(amount)", "Hoje você paga: \(amount)")
         }
-        let frequency = annual ? text("year", "año", "jedes Jahr", "an", "anno", "ano")
-                               : text("month", "mes", "jeden Monat", "mois", "mese", "mês")
         if offer.trialDuration != nil {
             guard let interval = offer.trialPeriod, let zero = offer.trialPrice,
                   let end = calendar.date(byAdding: interval, to: now),
@@ -578,11 +598,14 @@ private struct PlansCopy {
                          action: text("Start \(days)-day free trial", "Empezar prueba gratis de \(duration)", "\(duration) kostenlos testen",
                                       "Essayer gratuitement pendant \(duration)", "Prova gratis per \(duration)", "Teste grátis por \(duration)"))
         }
-        let row = annual ? rate : text("\(rate), starts today", "\(rate), desde hoy", "\(rate), ab heute",
+        let row = offer.plan == .annual ? rate : text("\(rate), starts today", "\(rate), desde hoy", "\(rate), ab heute",
                                        "\(rate) dès aujourd’hui", "\(rate) da oggi", "\(rate) a partir de hoje")
-        // The next renewal can fall on a shorter month's last day. Don't promise
-        // that this adjusted date repeats every month or every year.
-        guard let next = calendar.date(byAdding: annual ? .year : .month, value: 1, to: now) else { return nil }
+        let nextDate: Date? = switch offer.plan {
+        case .annual: calendar.date(byAdding: .year, value: 1, to: now)
+        case .monthly: calendar.date(byAdding: .month, value: 1, to: now)
+        case .weekly: calendar.date(byAdding: .day, value: 7, to: now)
+        }
+        guard let next = nextDate else { return nil }
         let day = date(next)
         let after = text("Renews on \(day), then every \(frequency) until you cancel.",
                          "Se renueva el \(day) y después cada \(frequency), hasta que canceles.",
@@ -658,11 +681,13 @@ private struct TrialOfferSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Text(verbatim: "NextBubble Pro").font(Quiet.sans(13, .bold)).foregroundStyle(Quiet.teal)
-                Text(copy.text("Sandbox · test charges", "Sandbox · cobros de prueba", "Sandbox · Testbuchungen",
-                               "Sandbox · paiements simulés", "Sandbox · pagamenti simulati", "Sandbox · cobranças simuladas"))
-                    .font(Quiet.sans(11, .semibold, relativeTo: .caption))
-                    .foregroundStyle(Quiet.pair(0x5E4000, 0xF3D58A)).padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Quiet.amber, in: RoundedRectangle(cornerRadius: 8))
+                if !RevenueCatSandbox.isProductionBuild {
+                    Text(copy.text("Sandbox · test charges", "Sandbox · cobros de prueba", "Sandbox · Testbuchungen",
+                                   "Sandbox · paiements simulés", "Sandbox · pagamenti simulati", "Sandbox · cobranças simuladas"))
+                        .font(Quiet.sans(11, .semibold, relativeTo: .caption))
+                        .foregroundStyle(Quiet.pair(0x5E4000, 0xF3D58A)).padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Quiet.amber, in: RoundedRectangle(cornerRadius: 8))
+                }
                 Spacer(minLength: 0)
                 Button(action: close) {
                     Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Quiet.muted)
@@ -679,10 +704,10 @@ private struct TrialOfferSheet: View {
     }
 
     private func option(_ offer: RevenueCatSandbox.Offer, _ terms: PlansCopy.Terms) -> some View {
-        let monthly = offers.first { $0.plan == .monthly }
+        let comparison = offers.first { $0.plan == .monthly } ?? offers.first { $0.plan == .weekly }
         return PlanChoice(name: terms.name, detail: terms.row, annual: offer.plan == .annual,
                           selected: offer.sku == selectedSKU,
-                          savings: monthly.flatMap { offer.annualSavingsPercent(comparedWith: $0) }) {
+                          savings: comparison.flatMap { offer.annualSavingsPercent(comparedWith: $0) }) {
             selectedSKU = offer.sku
             pick()
             if UIAccessibility.isVoiceOverRunning {

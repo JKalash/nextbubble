@@ -41,15 +41,25 @@ function databaseCA(encoded) {
 export function serviceConfig(env) {
   const stage = env.NB_STAGE ?? (env.NODE_ENV === 'production' ? undefined : 'global')
   if (stage !== 'global' && stage !== 'eu-staging') throw new Error('Set NB_STAGE to global or eu-staging')
-  const proRequired = env.NB_QA_PRO_REQUIRED === '1'
+  const billing = env.NB_BILLING
+  const isRCSandbox = billing === 'revenuecat-sandbox'
+  const isRCProduction = billing === 'revenuecat-production'
+  const isRC = isRCSandbox || isRCProduction
+  const qaProRequired = env.NB_QA_PRO_REQUIRED === '1'
   if (env.NB_QA_PRO_REQUIRED !== undefined &&
-      (!proRequired || env.NB_BILLING !== 'revenuecat-sandbox' || env.NB_STAGE !== 'global')) {
+      (!qaProRequired || !isRCSandbox || env.NB_STAGE !== 'global')) {
     throw Error('NB_QA_PRO_REQUIRED must be 1 and requires the global RevenueCat sandbox')
   }
-  if (env.NB_BILLING !== undefined || Object.keys(env).some(k=>k.startsWith('REVENUECAT_'))) {
-    if (env.NB_BILLING!=='revenuecat-sandbox' || env.NB_STAGE!=='global' ||
+  const prodProRequired = env.NB_PRO_REQUIRED === '1'
+  if (env.NB_PRO_REQUIRED !== undefined &&
+      (!prodProRequired || !isRC || env.NB_STAGE !== 'global')) {
+    throw Error('NB_PRO_REQUIRED must be 1 and requires global RevenueCat billing')
+  }
+  const proRequired = qaProRequired || prodProRequired
+  if (billing !== undefined || Object.keys(env).some(k=>k.startsWith('REVENUECAT_'))) {
+    if (!isRC || env.NB_STAGE!=='global' ||
         env.APPLE_PRODUCT_ID!==undefined || Object.keys(env).some(k=>k.startsWith('APPLE_STORE_'))) {
-      throw Error('RevenueCat requires an isolated sandbox without direct Apple billing')
+      throw Error('RevenueCat requires global billing without direct Apple billing')
     }
   }
   if (env.NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new Error('TLS verification is required')
@@ -78,14 +88,20 @@ export function serviceConfig(env) {
 // Both modes still require a nonempty allowlist and production App Attest.
 export function checkPracticeBudget(env, config, limits) {
   const beta = env.NB_BETA_PRACTICE === '1'
+  const sponsoredProd = env.NB_SPONSORED_PRACTICE === '1' && env.NB_BILLING === 'revenuecat-production'
   if (env.NB_BETA_PRACTICE !== undefined &&
       (!beta || !limits.practice || env.NB_STAGE !== 'global' || config.stage !== 'global' ||
-       config.privateALB || env.NB_BILLING !== undefined || config.productID ||
+       config.privateALB || (env.NB_BILLING !== undefined && env.NB_BILLING !== 'revenuecat-production') || config.productID ||
        env.APPLE_BUNDLE_ID !== 'com.jkalash.nextbubble')) {
-    throw new Error('NB_BETA_PRACTICE requires a capped free NextBubble beta')
+    throw new Error('NB_BETA_PRACTICE requires a capped free NextBubble beta or production app')
+  }
+  if (env.NB_SPONSORED_PRACTICE !== undefined &&
+      (!sponsoredProd || !limits.practice || env.NB_STAGE !== 'global' || config.stage !== 'global' ||
+       config.privateALB || config.productID || env.APPLE_BUNDLE_ID !== 'com.jkalash.nextbubble')) {
+    throw new Error('NB_SPONSORED_PRACTICE requires a capped NextBubble production host')
   }
   if (limits.practice && (limits.practice > limits.global ||
-      (!beta && !(config.stage === 'eu-staging' && config.privateALB)))) {
+      (!beta && !sponsoredProd && !(config.stage === 'eu-staging' && config.privateALB)))) {
     throw new Error('Sponsored practice requires an approved host and a cap within the global budget')
   }
 }

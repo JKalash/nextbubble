@@ -775,3 +775,26 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     }
   })
 })
+
+test('Production RevenueCat supports Weekly + Annual plans, NB_PRO_REQUIRED, sponsored practice and sandbox review fallback',()=>{
+  const prodEnv={
+    NB_BILLING:'revenuecat-production', NB_STAGE:'global', APPLE_BUNDLE_ID:'com.jkalash.nextbubble',
+    NB_PRO_REQUIRED:'1', NB_SPONSORED_PRACTICE:'1', REVENUECAT_ALLOW_SANDBOX_REVIEW:'1',
+    REVENUECAT_PROJECT_ID:'projprod1', REVENUECAT_APP_ID:'appprod1', REVENUECAT_ENTITLEMENT_ID:'entlprod1',
+    REVENUECAT_SECRET_KEY:'sk_'+'b'.repeat(30), REVENUECAT_WEBHOOK_SECRET:'w'.repeat(40),
+    REVENUECAT_WEEKLY_SKU:'com.jkalash.nextbubble.pro.weekly', REVENUECAT_WEEKLY_PRODUCT_ID:'prodweek1',
+    REVENUECAT_ANNUAL_SKU:'com.jkalash.nextbubble.pro.yearly', REVENUECAT_ANNUAL_PRODUCT_ID:'prodyear1'
+  }
+  const sc=serviceConfig(prodEnv)
+  assert.equal(sc.proRequired,true)
+  const rc=sandboxConfig(prodEnv)
+  assert.equal(rc.mode,'revenuecat-production')
+  assert.equal(rc.environment,'production')
+  assert.equal(rc.allowSandboxReview,true)
+  assert.deepEqual(rc.products,{
+    prodweek1:{sku:'com.jkalash.nextbubble.pro.weekly',plan:'weekly'},
+    prodyear1:{sku:'com.jkalash.nextbubble.pro.yearly',plan:'annual'}
+  })
+  assert.throws(()=>sandboxConfig({...prodEnv,REVENUECAT_WEEKLY_SKU:undefined,REVENUECAT_WEEKLY_PRODUCT_ID:undefined,
+    REVENUECAT_ANNUAL_SKU:undefined,REVENUECAT_ANNUAL_PRODUCT_ID:undefined}),/at least one RevenueCat product/)
+})

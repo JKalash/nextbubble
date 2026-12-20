@@ -425,7 +425,7 @@ Write like an informal text, even when the other person sounds formal. Prefer sh
 ${translate ? 'Use my wording and examples first. Use the exchange when available for regional expressions, warmth and language switching.' : 'Match the warmth and regional phrasing of the exchange.'} Match my casing and contractions. Don't force slang, intimacy or emoji.
 Use familiar regional forms and everyday verb tenses. Keep accents. In Spanish use only closing ? or ! without opening marks.
 Read fragments together. Preserve who is speaking, who wants what, and which part is a question. Keep an answer followed by a question in that order. Resolve omitted words only when clear. Preserve euphemisms and ambiguity.`
-    if (!translate) system += '\nFollow any explicit tone request in my intent field.'
+    if (!translate) system += '\nFollow any explicit tone request in my intent field. For consenting adult dating, flirting or meeting up (e.g. hosting or availability), match their casual register naturally without sounding stiff or preachy; respect all boundaries and keep wording non-graphic.'
   }
   if (personalised) {
     let size=0

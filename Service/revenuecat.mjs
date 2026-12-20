@@ -7,12 +7,15 @@ const digest = value=>createHash('sha256').update(value).digest()
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const unavailable = ()=>new Failure(503,'temporarily_unavailable')
 
-// Only the dedicated sandbox process loads this module. Neither a client
-// header nor a webhook can select a project, API URL or billing environment.
-export function sandboxConfig(env) {
-  if (env.NB_BILLING !== 'revenuecat-sandbox' || env.NB_STAGE !== 'global' ||
+// Only an explicitly configured billing process loads this module. Neither a
+// client header nor a webhook can select a project, API URL or billing environment.
+export function revenueCatConfig(env) {
+  const mode = env.NB_BILLING
+  const isSandbox = mode === 'revenuecat-sandbox'
+  const isProduction = mode === 'revenuecat-production'
+  if ((!isSandbox && !isProduction) || env.NB_STAGE !== 'global' ||
       env.APPLE_PRODUCT_ID !== undefined || Object.keys(env).some(k=>k.startsWith('APPLE_STORE_'))) {
-    throw Error('RevenueCat sandbox needs a separate service without Apple billing')
+    throw Error('RevenueCat requires global billing without direct Apple billing')
   }
   function field(key, pattern) {
     const value = env['REVENUECAT_'+key]
@@ -29,20 +32,34 @@ export function sandboxConfig(env) {
     Number(field('CUSTOMER_RPM',/^[1-9][0-9]{0,4}$/))
   if (customerCeiling>24000) throw Error('Invalid REVENUECAT_CUSTOMER_RPM')
   const products = {}
-  for (const plan of ['monthly','annual']) {
+  const candidatePlans = isSandbox ? ['monthly','annual','weekly'] : ['weekly','monthly','annual']
+  for (const plan of candidatePlans) {
     const key = plan.toUpperCase()
+    const hasSKU = env['REVENUECAT_'+key+'_SKU'] !== undefined
+    const hasProd = env['REVENUECAT_'+key+'_PRODUCT_ID'] !== undefined
+    const requiredInSandbox = isSandbox && (plan === 'monthly' || plan === 'annual')
+    if (!requiredInSandbox && !hasSKU && !hasProd) continue
     const sku = field(key+'_SKU',/^[a-zA-Z0-9_.-]{1,100}$/)
     const product = field(key+'_PRODUCT_ID',/^prod[A-Za-z0-9]{4,80}$/)
     if (products[product] || Object.values(products).some(p=>p.sku===sku)) throw Error('Duplicate RevenueCat product')
     products[product]={sku,plan}
   }
-  return {projectID,appID,entitlementID,products,apiKey,webhookKey,customerCeiling}
+  if (!Object.keys(products).length) throw Error('Configure at least one RevenueCat product')
+  const environment = isProduction ? 'production' : 'sandbox'
+  // Apple App Review tests App Store production binaries using Sandbox receipts.
+  const allowSandboxReview = isProduction && env.REVENUECAT_ALLOW_SANDBOX_REVIEW === '1'
+  return {mode,environment,allowSandboxReview,projectID,appID,entitlementID,products,apiKey,webhookKey,customerCeiling}
 }
+
+export const sandboxConfig = revenueCatConfig
 
 export function sandboxBilling(pool, config, lookup) {
   const budget=providerBudget(pool,config.customerCeiling)
   if (lookup===undefined) lookup=revenueCatProvider(config,fetch,budget)
   const {projectID,appID,entitlementID,products} = config
+  const mode = config.mode ?? 'revenuecat-sandbox'
+  const isProduction = mode === 'revenuecat-production'
+  const allowSandboxReview = isProduction && config.allowSandboxReview === true
   const authorization = digest('Bearer '+config.webhookKey)
   // Distinct from the fixed-length Apple subject used by the same vault.
   const erasureContext=job=>Buffer.from('qa-erasure-v1:'+projectID+':'+appID+':'+job)
@@ -117,8 +134,9 @@ export function sandboxBilling(pool, config, lookup) {
   }
 
   return {
+    mode,
     drainProviderCounters:budget.drainCounters,
-    binding:['revenuecat-sandbox',projectID,appID,entitlementID,products],
+    binding:[mode,projectID,appID,entitlementID,products],
     async bind() {
       const {rows:[row]} = await pool.query(`SELECT NOT EXISTS (
         SELECT FROM unnest(ARRAY['rc_access','rc_events','rc_erasures']) AS x(rel)
@@ -183,9 +201,10 @@ export function sandboxBilling(pool, config, lookup) {
       const {rows:[row]} = await pool.query(`UPDATE rc_access SET connected=true WHERE profile=$1
         RETURNING customer,subscription IS NOT NULL OR coalesce(renewal_retry_until > statement_timestamp(),false) AS known`,[profile])
       if (!row) throw unavailable()
-      const sku=plan=>Object.values(products).find(item=>item.plan===plan).sku
+      const sku=plan=>Object.values(products).find(item=>item.plan===plan)?.sku
+      const weeklySKU=sku('weekly'), monthlySKU=sku('monthly'), annualSKU=sku('annual')
       return {billingCustomerID:row.customer,knownPurchase:row.known,
-        monthlySKU:sku('monthly'),annualSKU:sku('annual')}
+        ...(weeklySKU && {weeklySKU}), ...(monthlySKU && {monthlySKU}), ...(annualSKU && {annualSKU})}
     },
     async access(db,profile) {
       // Expose the same deadline the server enforces. Reading a cached grant
@@ -221,8 +240,11 @@ export function sandboxBilling(pool, config, lookup) {
       }
     },
     async event({api_version,event}) {
+      const validEnv = isProduction
+        ? (event?.environment === 'PRODUCTION' || (allowSandboxReview && event?.environment === 'SANDBOX'))
+        : event?.environment === 'SANDBOX'
       requireInput(api_version==='1.0' && event && typeof event.id==='string' && event.id.length>0 &&
-        event.id.length<=255 && event.app_id===appID && event.environment==='SANDBOX' &&
+        event.id.length<=255 && event.app_id===appID && validEnv &&
         typeof event.type==='string' && event.type.length>0)
       if (event.type==='TEST') return
       // A transfer can affect both profiles. Verify the outgoing account

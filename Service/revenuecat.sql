@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS rc_access (
   profile uuid PRIMARY KEY REFERENCES accounts(incarnation) ON DELETE CASCADE,
   customer uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
   subscription text UNIQUE,
-  plan text CHECK (plan IN ('monthly','annual')),
+  plan text CHECK (plan IN ('weekly','monthly','annual')),
   period text CHECK (period IN ('trial','paid','grace')),
   renews boolean,
   expires_at timestamptz,
@@ -55,4 +55,8 @@ CREATE TABLE IF NOT EXISTS rc_erasures (
   attempt integer NOT NULL DEFAULT 0 CHECK(attempt>=0),
   state text NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','queued','review'))
 );
+-- Allow weekly plans alongside monthly and annual on upgraded databases.
+ALTER TABLE rc_access DROP CONSTRAINT IF EXISTS rc_access_plan_check;
+ALTER TABLE rc_access ADD CONSTRAINT rc_access_plan_check CHECK (plan IN ('weekly','monthly','annual'));
+
 CREATE INDEX IF NOT EXISTS rc_erasure_retry ON rc_erasures(retry_at) WHERE state <> 'review';

@@ -23,7 +23,7 @@ const limits = {
   salesEnabled:Boolean(productID),
   privatePilot:stage==='eu-staging' && privateALB && !productID,
   free:freeAllowance(env),
-  plus:{reply:integer('PLUS_REPLIES',100), guidance:integer('PLUS_GUIDANCE',10), translation:integer('PLUS_TRANSLATIONS',300)},
+  plus:{reply:integer('PLUS_REPLIES',150), guidance:integer('PLUS_GUIDANCE',30), translation:integer('PLUS_TRANSLATIONS',500)},
   practice: env.MAX_DAILY_PRACTICE && env.MAX_DAILY_PRACTICE!=='0' ? integer('MAX_DAILY_PRACTICE') : 0,
   global:integer('MAX_DAILY_REQUESTS')
 }
@@ -37,10 +37,10 @@ const pool = new pg.Pool({connectionString:url.href,ssl,
   max:integer('DB_POOL',12),connectionTimeoutMillis:stage === 'global' ? 10000 : 3000,statement_timeout:5000,idle_in_transaction_session_timeout:20000})
 pool.on('error',()=>console.error('Database connection interrupted'))
 checkPracticeBudget(env, {stage, privateALB, productID}, limits)
-// The free pilot container deliberately excludes the sandbox adapter.
-if (env.NB_BILLING==='revenuecat-sandbox') {
-  const {sandboxBilling,sandboxConfig} = await import('./revenuecat.mjs')
-  limits.revenueCat = sandboxBilling(pool,sandboxConfig(env))
+// The free pilot container deliberately excludes the billing adapter.
+if (env.NB_BILLING==='revenuecat-sandbox' || env.NB_BILLING==='revenuecat-production') {
+  const {sandboxBilling,revenueCatConfig} = await import('./revenuecat.mjs')
+  limits.revenueCat = sandboxBilling(pool,revenueCatConfig(env))
 }
 const db = store(pool,decodeSecret(required('MASTER_KEY'),'MASTER_KEY'),limits)
 const identity = apple(env)

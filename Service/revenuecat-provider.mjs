@@ -185,21 +185,24 @@ export function providerBudget(pool,customerCeiling=480,now=()=>performance.now(
   return {reserve,pause,observe,drainCounters}
 }
 
-export function revenueCatProvider({projectID, appID, entitlementID, products, apiKey}, request = fetch, budget) {
+export function revenueCatProvider({projectID, appID, entitlementID, products, apiKey, environment = 'sandbox', allowSandboxReview = false}, request = fetch, budget) {
   if (request === fetch && !budget) throw Error('A shared provider budget is required')
+  if (environment !== 'sandbox' && environment !== 'production') throw new Error('Invalid RevenueCat environment')
   const plans = new Map(Object.entries(products ?? {}))
   const skus = new Set()
   const labels = new Set()
   for (const [key,product] of plans) {
-    if (!id(key) || !['monthly','annual'].includes(product?.plan) ||
+    if (!id(key) || !['weekly','monthly','annual'].includes(product?.plan) ||
         typeof product.sku !== 'string' || !/^[a-zA-Z0-9_.-]{1,255}$/.test(product.sku)) {
       throw new Error('Invalid RevenueCat products')
     }
     skus.add(product.sku)
     labels.add(product.plan)
   }
-  if (![projectID,appID,entitlementID].every(id) || plans.size !== 2 || skus.size !== 2 ||
-      labels.size !== 2 || typeof apiKey !== 'string' || !/^[!-~]{1,4096}$/.test(apiKey)) {
+  const minPlans = environment === 'production' ? 1 : 2
+  if (![projectID,appID,entitlementID].every(id) || plans.size < minPlans || plans.size > 3 ||
+      skus.size !== plans.size || labels.size !== plans.size ||
+      typeof apiKey !== 'string' || !/^[!-~]{1,4096}$/.test(apiKey)) {
     throw new Error('Invalid RevenueCat settings')
   }
 
@@ -263,9 +266,9 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
     return true
   }
 
-  async function candidate(sub, customerID, signal, priority) {
+  async function candidate(sub, customerID, expectedEnv, signal, priority) {
     // On transfer, original_customer_id can refer to the former owner.
-    if (sub.customer_id !== customerID || sub.environment !== 'sandbox' ||
+    if (sub.customer_id !== customerID || sub.environment !== expectedEnv ||
         sub.store !== 'app_store' || sub.ownership !== 'purchased' || !plans.has(sub.product_id)) return null
     check(typeof sub.gives_access === 'boolean' && typeof sub.status === 'string')
     const kind = period(sub.status)
@@ -291,32 +294,38 @@ export function revenueCatProvider({projectID, appID, entitlementID, products, a
       renews:renewal(sub.auto_renewal_status), expiresAt:new Date(end)}
   }
 
+  async function fetchBest(customerID, expectedEnv, deadline, priority) {
+    const endpoint = root+'/customers/'+customerID+'/subscriptions'
+    const seen = new Set()
+    let best = null, after = ''
+    for (let page=0;page<5;page++) {
+      const list = await get(endpoint+'?environment='+expectedEnv+'&limit=100'+after,deadline,'customer',priority)
+      const records = items(list)
+      check(records.length <= 100)
+      for (const sub of records) {
+        check(sub?.object === 'subscription' && subscriptionID(sub.id) && !seen.has(sub.id))
+        seen.add(sub.id)
+        const next = await candidate(sub,customerID,expectedEnv,deadline,priority)
+        if (next && (!best || next.expiresAt > best.expiresAt)) best = next
+      }
+      if (!list.next_page) return best?.expiresAt > Date.now() ? best : null
+      // Never follow a supplied URL with the server key. Recreate the
+      // next request from the last validated ID and pin the environment.
+      const cursor = records.at(-1)?.id
+      check(cursor)
+      after = '&starting_after='+encodeURIComponent(cursor)
+    }
+    throw new Error('Incomplete RevenueCat result')
+  }
+
   return async (customerID, signal, priority='interactive') => {
     try {
       check(typeof customerID === 'string' && customer.test(customerID))
       const timeout = AbortSignal.timeout(5000)
       const deadline = signal ? AbortSignal.any([signal,timeout]) : timeout
-      const endpoint = root+'/customers/'+customerID+'/subscriptions'
-      const seen = new Set()
-      let best = null, after = ''
-      for (let page=0;page<5;page++) {
-        const list = await get(endpoint+'?environment=sandbox&limit=100'+after,deadline,'customer',priority)
-        const records = items(list)
-        check(records.length <= 100)
-        for (const sub of records) {
-          check(sub?.object === 'subscription' && subscriptionID(sub.id) && !seen.has(sub.id))
-          seen.add(sub.id)
-          const next = await candidate(sub,customerID,deadline,priority)
-          if (next && (!best || next.expiresAt > best.expiresAt)) best = next
-        }
-        if (!list.next_page) return best?.expiresAt > Date.now() ? best : null
-        // Never follow a supplied URL with the server key. Recreate the
-        // next request from the last validated ID and pin the sandbox.
-        const cursor = records.at(-1)?.id
-        check(cursor)
-        after = '&starting_after='+encodeURIComponent(cursor)
-      }
-      throw new Error('Incomplete RevenueCat result')
+      const primary = await fetchBest(customerID, environment, deadline, priority)
+      if (primary || environment !== 'production' || !allowSandboxReview) return primary
+      return await fetchBest(customerID, 'sandbox', deadline, priority)
     } catch {
       // Neither transport errors nor parsing failures may expose credentials,
       // customer IDs, subscription records, or provider response text.
