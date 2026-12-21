@@ -150,14 +150,14 @@ def service(action, name, ref, expected):
     print("Verified live", sha, url)
 
 
-DEFAULT_INVITE = "https://testflight.apple.com/join/SfjNaedV"
+DEFAULT_INVITE = "https://apps.apple.com/app/id6846670555"
 
 def site(ref, link=DEFAULT_INVITE):
     # Package a committed snapshot only. The site uses Cloudflare direct upload.
     sha = revision(ref)
     require(sha == revision(LIVE_SITE), "Use the reviewed local main branch tip")
     if link:
-        require(re.fullmatch(r"https://testflight\.apple\.com/join/[A-Za-z0-9]+", link), "Invalid Apple link")
+        require(re.fullmatch(r"https://apps\.apple\.com/(?:[a-z]{2}/)?app/(?:apple-store/)?id\d+(?:\?[A-Za-z0-9_=&-]+)?", link), "Invalid Apple link")
     mode = "beta" if link else "pending"
     out = ROOT / "build" / f"website-{mode}-{sha[:12]}.zip"
     out.parent.mkdir(exist_ok=True)
@@ -172,7 +172,8 @@ def site(ref, link=DEFAULT_INVITE):
             home = archive.read("index.html").decode()
             require(b"RevenueCat" in archive.read("privacy.html"), "Missing purchase disclosure")
             require("Request an invite" not in home and "subject=NextBubble" not in home and
-                    home.count("https://testflight.apple.com/join/") == (3 if link else 0)
+                    "testflight.apple.com" not in home and
+                    home.count("https://apps.apple.com/") == (4 if link else 1)
                     and (not link or home.count('href="'+link+'"') == 3), "Unexpected enrollment links")
         out.write_bytes(package.read_bytes())
     print("Website package:", out)

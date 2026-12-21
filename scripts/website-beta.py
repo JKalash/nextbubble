@@ -11,31 +11,31 @@ mode = parser.add_mutually_exclusive_group()
 mode.add_argument('--pending', action='store_true')
 mode.add_argument('link', nargs='?')
 args = parser.parse_args()
-default_link = "https://testflight.apple.com/join/SfjNaedV"
+default_link = "https://apps.apple.com/app/id6846670555"
 if not args.pending and not args.link:
     args.link = default_link
-if not args.pending and not re.fullmatch(r'https://testflight[.]apple[.]com/join/[A-Za-z0-9]+', args.link):
-    parser.error('Expected an HTTPS invitation from TestFlight')
+if not args.pending and not re.fullmatch(r'https://apps[.]apple[.]com/(?:[a-z]{2}/)?app/(?:apple-store/)?id\d+(?:[?][A-Za-z0-9_=&-]+)?', args.link):
+    parser.error('Expected an HTTPS App Store URL')
 notice = site/'privacy.html'
 if not notice.is_file() or notice.is_symlink() or not notice.read_text(encoding='utf-8').strip():
-    parser.error('Include the reviewed beta privacy notice before packaging')
+    parser.error('Include the reviewed privacy notice before packaging')
 html = (site/'index.html').read_text()
 anchor = f'href="{default_link}"'
-copy = 'Open the invite on your iPhone. TestFlight will walk you through installing NextBubble.'
-note = 'Join the beta with Apple’s TestFlight app.'
+copy = 'Download NextBubble from the App Store and enable the keyboard in seconds.'
+note = 'Free to download on iPhone · iOS 17+'
 screens = (site/'screens.html').read_text()
 if (html.count(anchor) != 3 or html.count(copy) != 1 or html.count(note) != 1
         or html.count(anchor + '>Try it free') != 2 or screens.count(anchor) != 1
         or 'subject=NextBubble%20beta' in html):
     parser.error('Review the changed signup section before packaging')
 if args.pending:
-    html = html.replace(anchor + '>Try it free', 'href="#join">Beta status')
-    html = html.replace(anchor + '>Join on TestFlight</a>', 'href="screens.html">See the screens</a>')
-    html = html.replace('Get NextBubble on your iPhone', 'Beta enrollment is paused')
-    html = html.replace(copy, 'Explore the demo while you wait for a spot.').replace(note, 'Beta enrollment is paused.')
-    screens = screens.replace(anchor + '>Try it free', 'href="./#join">Beta status')
+    html = html.replace(anchor + '>Try it free', 'href="#join">App status')
+    html = html.replace(anchor + '>Download on the App Store</a>', 'href="screens.html">See the screens</a>')
+    html = html.replace('Get NextBubble on your iPhone', 'App Store release paused')
+    html = html.replace(copy, 'Explore the demo while we update the listing.').replace(note, 'Listing temporarily paused.')
+    screens = screens.replace(anchor + '>Try it free', 'href="./#join">App status')
     if default_link in html or default_link in screens:
-        parser.error('A TestFlight link remains while enrollment is paused')
+        parser.error('An App Store link remains while listing is paused')
 else:
     html = html.replace(anchor, f'href="{args.link}"')
     screens = screens.replace(anchor, f'href="{args.link}"')
