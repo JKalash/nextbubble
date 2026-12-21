@@ -16,11 +16,11 @@ services:
       - key: NB_STAGE
         value: global
       - key: MAX_DAILY_REQUESTS
-        value: "2000"
+        value: "25000"
       - key: MAX_IN_FLIGHT
-        value: "6"
+        value: "32"
       - key: DB_POOL
-        value: "4"
+        value: "8"
       - key: APPLE_BUNDLE_ID
         value: com.jkalash.nextbubble
       - key: APPLE_TEAM_ID
@@ -40,7 +40,7 @@ services:
       # live Maya before sign-in. A plain list silently drops unlisted builds.
       - key: PRACTICE_BUILDS
         sync: false
-      - key: NB_BETA_PRACTICE
+      - key: NB_SPONSORED_PRACTICE
         sync: false
       - key: MAX_DAILY_PRACTICE
         sync: false

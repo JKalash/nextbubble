@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto'
-import { isIPv4 } from 'node:net'
+import { isIP, isIPv4 } from 'node:net'
 import { createServer } from 'node:http'
 import { challengeKey, practiceEnvelope } from './practice-proof.mjs'
 import { completion, Failure, forward, requireInput } from './ai.mjs'
@@ -69,16 +69,27 @@ export function minuteLimit(limit) {
   }
 }
 
-function source(req,privateALB) {
-  if (!privateALB) return req.socket.remoteAddress
-  // Only the isolated IPv4 ALB may connect to the task. Its append mode
-  // puts the observed address last, after any client-supplied values.
-  const address = req.headers['x-forwarded-for']?.split(',').at(-1).trim()
-  requireInput(typeof address === 'string' && isIPv4(address))
-  return address
+function source(req,privateALB,trustRenderProxy=false) {
+  if (privateALB) {
+    // Only the isolated IPv4 ALB may connect to the task. Its append mode
+    // puts the observed address last, after any client-supplied values.
+    const address = req.headers['x-forwarded-for']?.split(',').at(-1).trim()
+    requireInput(typeof address === 'string' && isIPv4(address))
+    return address
+  }
+  if (trustRenderProxy) {
+    // Render sits behind Cloudflare edge, which overwrites True-Client-IP / CF-Connecting-IP
+    // with the real client IPv4/IPv6 so users do not share one proxy rate-limit bucket.
+    const candidate = req.headers['true-client-ip'] ?? req.headers['cf-connecting-ip']
+    if (typeof candidate === 'string') {
+      const address = candidate.trim()
+      if (isIP(address) !== 0) return address
+    }
+  }
+  return req.socket.remoteAddress
 }
 
-export function api({db, identity, generate, productID, plus, concurrency=64, privateALB=false, verifyPractice, revenueCat}) {
+export function api({db, identity, generate, productID, plus, concurrency=64, privateALB=false, trustRenderProxy=false, verifyPractice, revenueCat}) {
   if (revenueCat && (privateALB || productID)) throw Error('Conflicting billing modes')
   let active = 0, peak = 0
   let routes = 0, drained, shutdown
@@ -200,7 +211,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     }
     if(path==='POST /v1/practice/challenge' || path==='POST /v1/practice'){
       if(!verifyPractice)throw new Failure(404,'practice_unavailable')
-      const address=source(req,privateALB)
+      const address=source(req,privateALB,trustRenderProxy)
       practiceLimit(address)
       if(path==='POST /v1/practice/challenge'){
         const id=challengeKey(await read(req))
@@ -227,12 +238,12 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     if (path === 'POST /v1/revenuecat-events') {
       if (!revenueCat) throw new Failure(404,'unknown_route')
       revenueCat.authenticate(req.headers.authorization)
-      notificationLimit(source(req,privateALB))
+      notificationLimit(source(req,privateALB,trustRenderProxy))
       await revenueCat.event(await read(req))
       return json(res,{ok:true})
     }
     if (path === 'POST /v1/apple-events') {
-      notificationLimit(source(req,privateALB))
+      notificationLimit(source(req,privateALB,trustRenderProxy))
       const {payload} = await read(req)
       requireInput(typeof payload === 'string' && payload.length < 64000)
       const event = await identity.verifyNotification({payload}).catch(identityFailure('invalid_notification'))
@@ -240,7 +251,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
       return json(res,{ok:true})
     }
     if (path === 'POST /v1/challenge' || path === 'POST /v1/sign-in') {
-      const peer = source(req,privateALB)
+      const peer = source(req,privateALB,trustRenderProxy)
       loginLimit(peer)
       // During a rolling update the new task has an empty local table.
       // Charge the shared budget before issuing or consuming a challenge.
@@ -259,7 +270,7 @@ export function api({db, identity, generate, productID, plus, concurrency=64, pr
     if (linkID && req.method==='GET') {
       res.setHeader('access-control-allow-origin','https://nextbubble.app')
       res.setHeader('x-content-type-options','nosniff')
-      downloadLimit(source(req,privateALB))
+      downloadLimit(source(req,privateALB,trustRenderProxy))
       linkLimit(linkID)
       return json(res,{ciphertext:await db.fetchLink(linkID)})
     }

@@ -45,7 +45,9 @@ if (env.NB_BILLING==='revenuecat-sandbox' || env.NB_BILLING==='revenuecat-produc
 const db = store(pool,decodeSecret(required('MASTER_KEY'),'MASTER_KEY'),limits)
 const identity = apple(env)
 const service = api({db, identity, revenueCat:limits.revenueCat, generate:provider(required('OPENAI_API_KEY'),stage),
-  verifyPractice:limits.practice ? practiceVerifier(env) : undefined, privateALB, productID, plus:limits.plus, concurrency:integer('MAX_IN_FLIGHT',64)})
+  verifyPractice:limits.practice ? practiceVerifier(env) : undefined, privateALB,
+  trustRenderProxy: env.RENDER === 'true' && !privateALB,
+  productID, plus:limits.plus, concurrency:integer('MAX_IN_FLIGHT',64)})
 await db.bind({stage,team:required('APPLE_TEAM_ID'),bundle:required('APPLE_BUNDLE_ID')})
   .catch(() => { throw new Error('Check database binding, schema, runtime grants and service configuration') })
 await db.clean().catch(() => { throw new Error('Database initialization failed') })

@@ -40,21 +40,23 @@ export function practiceEnvelope(envelope) {
   return {keyId,challenge,payload,assertion,attestation,input,body}
 }
 
-// This endpoint is for opted-in TestFlight builds only. Require a reviewed distribution
-// build and never trust a developer key or the client's own build number.
+// This endpoint is for opted-in TestFlight and App Store builds. Require a reviewed
+// distribution build and never trust a developer key or the client's own build number.
 export function practiceVerifier({APPLE_TEAM_ID,APPLE_BUNDLE_ID,PRACTICE_BUILDS}) {
   // Either a list of reviewed builds ("272,273") or a minimum ("305+") so
-  // each new TestFlight build works without editing the service settings.
+  // each new build works without editing the service settings.
   const minimum=/^([1-9]\d{0,8})\+$/.exec(PRACTICE_BUILDS??'')?.[1]
   if(!APPLE_TEAM_ID || !APPLE_BUNDLE_ID ||
      (!minimum && !/^[1-9]\d{0,8}(?:,[1-9]\d{0,8}){0,9}$/.test(PRACTICE_BUILDS??''))){
-    throw new Error('Set PRACTICE_BUILDS to reviewed TestFlight build numbers or a minimum such as 305+')
+    throw new Error('Set PRACTICE_BUILDS to reviewed build numbers or a minimum such as 305+')
   }
   const listed=minimum ? null : PRACTICE_BUILDS.split(',')
   const allowed=build => typeof build==='string' && /^[1-9]\d{0,8}$/.test(build) &&
     (listed ? listed.includes(build) : Number(build)>=Number(minimum))
   const identity={teamIdentifier:APPLE_TEAM_ID,bundleIdentifier:APPLE_BUNDLE_ID}
-  const extensions={allowedValidationCategories:[2],required:true,...(listed?{allowedBundleVersions:listed}:{})}
+  // Apple validation categories: 2 = TestFlight, 4 = App Store.
+  const allowedCategories=[2,4]
+  const extensions={allowedValidationCategories:allowedCategories,required:true,...(listed?{allowedBundleVersions:listed}:{})}
   function verify({keyId,challenge,payload,attestation,assertion},registration) {
     try {
       let {publicKey,signCount=0,build}=registration??{}
@@ -72,7 +74,7 @@ export function practiceVerifier({APPLE_TEAM_ID,APPLE_BUNDLE_ID,PRACTICE_BUILDS}
         }
         const result=verifyAttestation({...identity,attestation,challenge,keyId,
           allowDevelopmentEnvironment:false,authenticatorExtensions:extensions})
-        if(result.environment!=='production'||result.validationCategory!==2 || result.keyId!==keyId)reject()
+        if(result.environment!=='production'||!allowedCategories.includes(result.validationCategory) || result.keyId!==keyId)reject()
         publicKey=result.publicKey
         build=result.bundleVersion
       } else if(attestation)reject()
@@ -86,7 +88,7 @@ export function practiceVerifier({APPLE_TEAM_ID,APPLE_BUNDLE_ID,PRACTICE_BUILDS}
         const category=metadata?.apple_validation_category_01
         const version=metadata?.apple_bundle_version_01
         if(!(category instanceof Uint8Array) || category.length!==4 ||
-           Buffer.from(category).readUInt32LE()!==2 || !allowed(version))reject()
+           !allowedCategories.includes(Buffer.from(category).readUInt32LE()) || !allowed(version))reject()
         // An update can keep its App Attest key. Advance the stored build
         // only on verified signed metadata, preserving the original budget.
         build=version

@@ -47,12 +47,21 @@ test('proof binds exact bytes, fresh challenge, app, signature, approved build a
   for(const sample of [{...valid,actor:'spoof'}, {...valid,keyId:'xx'}, {...valid,payload:'='}, {...valid,payload:base64('null')}])
     assert.throws(()=>practiceEnvelope(sample),/invalid_input/)
   const ext={apple_bundle_version_01:'273',apple_validation_category_01:Uint8Array.from([2,0,0,0])}
+  const appStoreExt={apple_bundle_version_01:'273',apple_validation_category_01:Uint8Array.from([4,0,0,0])}
   const updated=practiceVerifier({...config,PRACTICE_BUILDS:'273'})
   const verified=updated(practiceEnvelope(signed(challenge(),4,ext)),registration)
   assert.equal(verified.signCount,4)
   assert.equal(verified.build,'273')
-  assert.throws(()=>updated(practiceEnvelope(signed(challenge(),5)),registration),/practice_proof/)
-  for(const invalid of [{...ext,apple_bundle_version_01:'999'}, {...ext,apple_validation_category_01:Uint8Array.from([3,0,0,0])}])
+  const appStoreVerified=updated(practiceEnvelope(signed(challenge(),5,appStoreExt)),registration)
+  assert.equal(appStoreVerified.signCount,5)
+  assert.equal(appStoreVerified.build,'273')
+  assert.throws(()=>updated(practiceEnvelope(signed(challenge(),6)),registration),/practice_proof/)
+  for(const invalid of [
+    {...ext,apple_bundle_version_01:'999'},
+    {...ext,apple_validation_category_01:Uint8Array.from([1,0,0,0])},
+    {...ext,apple_validation_category_01:Uint8Array.from([3,0,0,0])},
+    {...ext,apple_validation_category_01:Uint8Array.from([5,0,0,0])}
+  ])
     assert.throws(()=>verify(practiceEnvelope(signed(challenge(),4,invalid)),registration),/practice_proof/)
 })
 

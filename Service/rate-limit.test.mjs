@@ -69,3 +69,27 @@ test('Only the last appended IPv4 address counts at private ingress, with one bu
   assert.equal(await send('198.51.100.1, 198.51.100.2'),200)
   assert.equal(count(),300)
 })
+
+test('Render proxy mode separates per-client budgets via True-Client-IP / CF-Connecting-IP (IPv4 and IPv6)',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:120000})
+  let challenges = 0
+  const server = api({privateALB:false,trustRenderProxy:true,db:{
+    admitLogin:async()=>{},
+    challenge:async()=>{challenges++;return 'n'.repeat(43)},
+    consume:async()=>{},signIn:async()=> 't'.repeat(43),status:async()=>({}),
+    account:async()=>({id:'person'})
+  },identity:{signIn:async()=>({})}})
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(()=>server.shutdown())
+  const url = 'http://127.0.0.1:'+server.address().port+'/v1/challenge'
+  const hit = async (headers={}) => {
+    const r = await fetch(url,{method:'POST',headers:{'content-type':'application/json',...headers}})
+    await r.json()
+    return r.status
+  }
+  for (let i=0;i<300;i++) assert.equal(await hit({'true-client-ip':'203.0.113.10'}),200)
+  assert.equal(await hit({'true-client-ip':'203.0.113.10'}),429)
+  assert.equal(await hit({'true-client-ip':'2001:db8::42'}),200)
+  assert.equal(await hit({'cf-connecting-ip':'203.0.113.11'}),200)
+  assert.equal(challenges,302)
+})
