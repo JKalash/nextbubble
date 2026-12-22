@@ -122,19 +122,21 @@ if [[ "${PURCHASE_QA_ONLY:-}" == 1 ]]; then
   cp PurchaseQA.resolved "$lock"
   set -- -onlyUsePackageVersionsFromResolvedFile -only-testing:CompanionUITests/PurchaseAccountTests
 fi
-if [[ "${CRITICAL_UI:-}" == 1 ]]; then
-  set -- -only-testing:CompanionUITests/FirstRunTests/testOnePathFromFirstReplyToHome \
-    -only-testing:CompanionUITests/SetupTests/testAddedWithoutAccessCanDeferButDoesNotPass \
-    -only-testing:CompanionUITests/AccountTests/testPersistedConsentAndSignOut
-fi
 if [[ "${COPY_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests/testCopyMeaningShownBeforeInsert -only-testing:CompanionUITests/LanguageTests/testSpanishFirstRunReadsEnglishAndInsertsOnlyEnglish -only-testing:CompanionUITests/FirstRunTests/testOnePathFromFirstReplyToHome; fi
 if [[ "${VOICE_COPY_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests/testCopyMeaningShownBeforeInsert -only-testing:CompanionUITests/FirstRunTests/testSkipAndDiscoverOnDaySeven -only-testing:CompanionUITests/OpeningTests/testOfflinePracticeShowsOwnPatternsBeforeSavingAnything; fi
 if [[ "${BUBBLEPRINT_WORDS_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintPersonalVocabulary; fi
 if [[ "${BUBBLEPRINT_QR_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintQRAndLockSurviveRestart; fi
 if [[ "${BUBBLEPRINT_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintPersonalVocabulary -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintQRAndLockSurviveRestart -only-testing:CompanionUITests/OpeningTests/testSponsoredMayaReceivesOnlyThisThreadInSpeakerOrder -only-testing:CompanionUITests/OpeningTests/testOfflinePracticeShowsOwnPatternsBeforeSavingAnything; fi
+# Build before booting. A simulator's first start otherwise slows the compiler.
+if ! xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=$device" \
+    -derivedDataPath "$out/build" "$@" build-for-testing > "$out/build.log" 2>&1; then
+  grep -E 'error:' "$out/build.log" | cut -c1-400 || tail -40 "$out/build.log"
+  exit 1
+fi
+xcrun simctl bootstatus "$device" -b >&2
 xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=$device" \
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
-    "$@" test > "$out/ui.log" 2>&1 || result=$?
+    "$@" test-without-building > "$out/ui.log" 2>&1 || result=$?
 grep -E 'error:|failed|Test Case|TEST SUCCEEDED' "$out/ui.log" | cut -c1-220 | tail -25 || true
 if [[ -n "${KEEP_UI_LOG:-}" ]]; then cp "$out/ui.log" "$KEEP_UI_LOG"; fi
 # Always list every failure, even when the tail above scrolls past it.

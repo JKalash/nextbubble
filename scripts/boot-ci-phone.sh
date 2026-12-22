@@ -16,5 +16,6 @@ if not available:
     raise SystemExit("Install an iPhone Simulator runtime for iOS 17 or later")
 print(max(available)[-1])
 ')
-xcrun simctl bootstatus "$device" -b >&2
+# PICK_ONLY lets a suite build before the simulator competes for the processor.
+if [[ -z "${PICK_ONLY:-}" ]]; then xcrun simctl bootstatus "$device" -b >&2; fi
 echo "$device"
