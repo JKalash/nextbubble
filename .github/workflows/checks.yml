@@ -204,6 +204,7 @@ jobs:
       - name: Check release and deployment guards without credentials
         run: |
           python3 -B scripts/test-shipping.py
+          node --test scripts/test-submit-review.mjs
           python3 -B scripts/ship.py plan
           ruby -c fastlane/Fastfile
       - name: Verify the API with isolated PostgreSQL and synthetic fixtures
