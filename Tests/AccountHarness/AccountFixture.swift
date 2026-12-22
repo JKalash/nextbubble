@@ -87,6 +87,20 @@ final class AccountFixture: URLProtocol {
     #endif
 
     static func prepareFirstShare() {
+        // Publish on the signed-in relaunch, independent of background GET timing.
+        if host.hasPrefix("group-"), LiveSession.current()?.consent == true, try! ChatCaptureInbox.latest() == nil {
+            var prefs = try! Vault.load()
+            prefs.myTexts = "private example"
+            try! Vault.save(prefs)
+            let capture = ChatCapture(title:"Private Person",lines:[
+                .init(speaker:.them,text:"Tuesday from 1 to 3"),
+                .init(speaker:.them,text:"Correction, Tuesday 2:30 to 4:30"),
+                .init(speaker:.them,text:"I have a job interview and need cover"),
+                .init(speaker:.me,text:"Main building front desk"),
+                .init(speaker:.them,text:"Please ask for cover and replies in the group")
+            ])
+            try! ChatCaptureInbox.publish(capture)
+        }
         #if NEXTBUBBLE_REVENUECAT && ONBOARDING_TESTS
         if let phase = ProcessInfo.processInfo.environment["TRIAL_READER_CHECK"],
            let trial = ProcessInfo.processInfo.environment["SETUP_TRIAL"], UUID(uuidString: trial) != nil {
@@ -455,7 +469,9 @@ final class AccountFixture: URLProtocol {
                 send(["error":"slow_down"], status:429)
                 return
             }
-            Self.reads = 0
+            // Exchange itself supplies the initial balance. No follow-up GET is required.
+            Self.reads = 1
+            Self.billingChecks = 0
             send(["token": Self.token, "account": Self.account(3)])
         case ("POST", "/v1/billing/refresh") where authorized && Self.host.hasPrefix("sandboxui-"):
             Self.reads += 1
@@ -472,19 +488,6 @@ final class AccountFixture: URLProtocol {
             }
             send(result)
         case ("GET", "/v1/account") where authorized:
-            if Self.host.hasPrefix("group-"), LiveSession.current()?.consent == false, try! ChatCaptureInbox.latest() == nil {
-                var prefs = try! Vault.load()
-                prefs.myTexts = "private example"
-                try! Vault.save(prefs)
-                let capture = ChatCapture(title:"Private Person",lines:[
-                    .init(speaker:.them,text:"Tuesday from 1 to 3"),
-                    .init(speaker:.them,text:"Correction, Tuesday 2:30 to 4:30"),
-                    .init(speaker:.them,text:"I have a job interview and need cover"),
-                    .init(speaker:.me,text:"Main building front desk"),
-                    .init(speaker:.them,text:"Please ask for cover and replies in the group")
-                ])
-                try! ChatCaptureInbox.publish(capture)
-            }
             Self.reads += 1
             if Self.host.hasPrefix("planexpiry-") && Self.reads == 3 {
                 // A failed timer refresh must not keep showing paid limits.
@@ -617,14 +620,17 @@ final class AccountFixture: URLProtocol {
                 return account
             }
             if ProcessInfo.processInfo.environment["FIXTURE_TRIAL_FIRST"] == "1" { return account }
-            if reads == 2 || reads == 3 {
+            // Reload fetches /account. Manual status checks use /billing/refresh.
+            let reload = ProcessInfo.processInfo.environment["FIXTURE_PRO_ON_RELOAD"] == "1"
+            let stage = reload ? (reads > 1 ? 1 : 0) : billingChecks
+            if stage == 1 || stage == 2 {
                 account["paid"] = true
                 account["cap"] = account["plus"]
                 account["remaining"] = ["reply":91, "guidance":9, "translation":280]
-                account["revenueCat"] = ["plan":"annual", "period":reads == 2 ? "trial" : "grace",
+                account["revenueCat"] = ["plan":"annual", "period":stage == 1 ? "trial" : "grace",
                                          "renews":false, "expiresAt":formatter.string(from:Date().addingTimeInterval(3600)),
                                          "verifiedUntil":formatter.string(from:Date().addingTimeInterval(120))]
-            } else if reads == 4 {
+            } else if stage == 3 {
                 account["billingVerificationPending"] = true
             }
         }

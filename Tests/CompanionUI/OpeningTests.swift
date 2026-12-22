@@ -4,7 +4,7 @@ final class OpeningTests: FirstRunCase {
     func testUnavailableExtraPracticePreservesExistingLearning() {
         start("ready")
         tap("tour.skip")
-        openFeature("Teach it how you text")
+        openFeature("My Bubbleprint")
         see("Live replies are off")
         XCTAssertFalse(app.textFields["maya.message"].exists)
         XCTAssertFalse(app.staticTexts["Maya, ok wait it gets better"].exists)
@@ -14,12 +14,12 @@ final class OpeningTests: FirstRunCase {
         app.launchEnvironment["PRACTICE_FIXTURE"] = "1"
         start()
         tap("tour.skip")
-        openFeature("Teach it how you text")
+        openFeature("My Bubbleprint")
         see("Maya, can you cover for me tomorrow?")
         XCTAssertFalse(app.staticTexts["Maya, ok sit down for a sec"].exists)
         app.terminate()
         app.launch()
-        openFeature("Teach it how you text")
+        openFeature("My Bubbleprint")
         see("Sam, so i need your take on something")
         XCTAssertFalse(app.staticTexts["Maya, can you cover for me tomorrow?"].exists)
     }
@@ -57,7 +57,7 @@ final class OpeningTests: FirstRunCase {
         app.terminate()
         app.launch()
         tap("tour.skip")
-        openFeature("Teach it how you text")
+        openFeature("My Bubbleprint")
         see("Maya")
         XCTAssertFalse(app.staticTexts["Capitals"].exists)
     }

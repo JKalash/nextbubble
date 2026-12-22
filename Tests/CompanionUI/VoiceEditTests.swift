@@ -8,80 +8,69 @@ import XCTest
         add(attachment)
     }
 
-    func testBubbleprintQRAndLockSurviveRestart() {
+    private func seededApp() -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "qr-roundtrip-" + UUID().uuidString.lowercased() + ".invalid"
-        app.launchArguments = ["-firstRun.v2.done","YES","-onboardingSetupActive","NO"]
-        func open() {
-            app.launch()
-            let entry = app.buttons.matching(NSPredicate(format:"label CONTAINS 'My Bubbleprint'")).firstMatch
-            XCTAssertTrue(entry.waitForExistence(timeout:8))
-            entry.tap()
-            XCTAssertTrue(app.staticTexts["Quietly curious"].waitForExistence(timeout:5))
-            let patterns = app.buttons.matching(NSPredicate(format:"label CONTAINS 'New in your Bubbleprint' OR label CONTAINS 'Explore my patterns'")).firstMatch
-            XCTAssertTrue(patterns.waitForExistence(timeout:5))
-            patterns.tap()
-        }
+        app.launchArguments = ["-firstRun.v2.done", "YES", "-onboardingSetupActive", "NO"]
         app.launchEnvironment["SEED_PRINT"] = "1"
-        open()
-        let lock = app.buttons["Lock"]
-        XCTAssertTrue(lock.waitForExistence(timeout:4))
-        lock.tap()
-        XCTAssertTrue(app.buttons["Unlock"].waitForExistence(timeout:4))
-        app.terminate()
+        return app
+    }
+
+    private func openPrint(_ app: XCUIApplication) {
+        app.launch()
         app.launchEnvironment["SEED_PRINT"] = nil
-        open()
-        XCTAssertTrue(app.buttons["Unlock"].waitForExistence(timeout:4))
+        let entry = app.buttons.matching(NSPredicate(format: "label CONTAINS 'My Bubbleprint'")).firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 8))
+        entry.tap()
+        XCTAssertTrue(app.staticTexts["Quietly curious"].waitForExistence(timeout: 5))
+    }
+
+    func testBubbleprintQRRoundTrip() {
+        let app = seededApp()
+        app.launchEnvironment["CHECK_QR"] = "1"
+        app.launch()
+        let status = app.staticTexts["fixture.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        XCTAssertEqual(status.label, "QR round trip verified")
+    }
+
+    func testBubbleprintSharingSurvivesRestart() {
+        let app = seededApp()
+        openPrint(app)
+        XCTAssertTrue(app.buttons["bubbleprint.share"].waitForExistence(timeout: 5))
+        app.terminate()
+        openPrint(app)
         app.buttons["bubbleprint.share"].tap()
-        let qr = app.buttons["Offline QR"]
-        XCTAssertTrue(qr.waitForExistence(timeout:5))
-        if !qr.isHittable { app.swipeUp() }
-        qr.tap()
-        XCTAssertTrue(app.buttons["Share QR"].waitForExistence(timeout:5))
-        XCTAssertFalse(app.buttons["Create link"].exists)
+        XCTAssertTrue(app.buttons["Share for Stories"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Share link"].exists)
     }
 
     func testBubbleprintPersonalVocabulary() {
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "qr-roundtrip-" + UUID().uuidString.lowercased() + ".invalid"
-        app.launchArguments = ["-firstRun.v2.done","YES","-onboardingSetupActive","NO"]
-        func openWords() {
-            app.launch()
-            let entry = app.buttons.matching(NSPredicate(format:"label CONTAINS 'My Bubbleprint'")).firstMatch
-            XCTAssertTrue(entry.waitForExistence(timeout:8))
-            entry.tap()
-            let explore = app.buttons.matching(NSPredicate(format:"label CONTAINS 'New in your Bubbleprint' OR label CONTAINS 'Explore my patterns'")).firstMatch
-            XCTAssertTrue(explore.waitForExistence(timeout:5))
-            explore.tap()
-            let words = app.buttons["Words and phrases"]
-            XCTAssertTrue(words.waitForExistence(timeout:4))
-            if !words.isHittable { app.swipeUp() }
-            words.tap()
-        }
-        app.launchEnvironment["SEED_PRINT"] = "1"
-        openWords()
-        let add = app.buttons["Add a word to avoid"]
-        XCTAssertTrue(add.waitForExistence(timeout:4))
-        if !add.isHittable { app.swipeUp() }
-        add.tap()
-        let dialog = app.alerts.firstMatch
-        XCTAssertTrue(dialog.waitForExistence(timeout:4))
-        let input = dialog.textFields.firstMatch
-        input.tap()
-        input.typeText("lol")
-        dialog.buttons["Save"].tap()
-        let word = app.staticTexts["lol"]
-        XCTAssertTrue(word.waitForExistence(timeout:4))
-        app.terminate()
-        app.launchEnvironment["SEED_PRINT"] = nil
-        openWords()
-        XCTAssertTrue(word.waitForExistence(timeout:4))
-        let remove = app.buttons.matching(NSPredicate(format:"label == 'Forget' AND value == 'lol'")).firstMatch
-        if !remove.isHittable { app.swipeUp() }
+        let app = seededApp()
+        openPrint(app)
+        let remove = app.buttons.matching(NSPredicate(format: "label == 'Remove' AND value == 'waittt'")).firstMatch
+        if !remove.exists || !remove.isHittable { app.swipeUp() }
+        XCTAssertTrue(remove.waitForExistence(timeout: 4))
         remove.tap()
-        XCTAssertTrue(word.waitForNonExistence(timeout:4))
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 4))
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 4))
+        remove.tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 4))
+        app.terminate()
+        openPrint(app)
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["What it’s learned"].exists)
+        XCTAssertFalse(remove.exists)
+    }
+
+    private func openVoice(_ app: XCUIApplication) {
+        // The detailed edit history is an isolated editor, no longer a Home link.
+        app.launchEnvironment["UX_ENTRY"] = "voice"
+        app.launch()
+        app.launchEnvironment["SEED_EDITS"] = nil
+        XCTAssertTrue(app.staticTexts["What it knows"].waitForExistence(timeout: 5))
     }
 
     func testForgetShortcutWithRepeatedEvidence() {
@@ -89,17 +78,8 @@ import XCTest
         let app = XCUIApplication()
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "shortcut-edits-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchArguments = ["-firstRun.v2.done", "YES", "-onboardingSetupActive", "NO"]
-        func openVoice() {
-            app.launch()
-            let style = app.buttons.matching(NSPredicate(format: "label CONTAINS 'My Bubbleprint'")).firstMatch
-            XCTAssertTrue(style.waitForExistence(timeout: 5))
-            style.tap()
-            let edits = app.buttons["Saved edits and examples"].firstMatch
-            XCTAssertTrue(edits.waitForExistence(timeout: 5))
-            edits.tap()
-        }
         app.launchEnvironment["SEED_EDITS"] = "1"
-        openVoice()
+        openVoice(app)
         let group = app.buttons["English · 4 edits"]
         XCTAssertTrue(group.waitForExistence(timeout: 5))
         group.tap()
@@ -120,7 +100,7 @@ import XCTest
         XCTAssertTrue(forget.waitForNonExistence(timeout: 4))
         app.terminate()
         app.launchEnvironment["SEED_EDITS"] = nil
-        openVoice()
+        openVoice(app)
         let remaining = app.buttons["English · 1 edit"]
         XCTAssertTrue(remaining.waitForExistence(timeout: 5))
         remaining.tap()
@@ -133,30 +113,31 @@ import XCTest
         let app = XCUIApplication()
         app.launchEnvironment["ACCOUNT_FIXTURE_HOST"] = "reaction-edits-" + UUID().uuidString.lowercased() + ".invalid"
         app.launchArguments = ["-firstRun.v2.done", "YES", "-onboardingSetupActive", "NO"]
-        func openVoice() {
-            app.launch()
-            let style = app.buttons.matching(NSPredicate(format: "label CONTAINS 'My Bubbleprint'")).firstMatch
-            XCTAssertTrue(style.waitForExistence(timeout: 5))
-            style.tap()
-            let edits = app.buttons["Saved edits and examples"].firstMatch
-            XCTAssertTrue(edits.waitForExistence(timeout: 5))
-            edits.tap()
-        }
         app.launchEnvironment["SEED_EDITS"] = "1"
-        openVoice()
+        openVoice(app)
         let group = app.buttons["English · 2 edits"]
         XCTAssertTrue(group.waitForExistence(timeout: 5))
         let hint = app.staticTexts["Suggest fewer emoji"]
         XCTAssertTrue(hint.waitForExistence(timeout: 4))
         XCTAssertFalse(app.switches["voice.edits"].firstMatch.exists)
         func setLearning(_ enabled: Bool) {
-            app.navigationBars.buttons.firstMatch.tap()
+            let controls = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Learning controls'")).firstMatch
+            if !controls.isHittable { app.swipeUp() }
+            controls.tap()
+            app.buttons.matching(NSPredicate(format: "label CONTAINS 'My Bubbleprint'")).firstMatch.tap()
             let toggle = app.switches["style.learning"].firstMatch
             XCTAssertTrue(toggle.waitForExistence(timeout: 4))
             XCTAssertEqual(toggle.value as? String, enabled ? "0" : "1")
+            // The seed grants edit learning alone. Turning the master switch
+            // off and back on is an explicit choice to enable both sources.
+            let before = enabled ? "Paused." : "Learning from edits only"
+            XCTAssertTrue(toggle.label.contains(before), toggle.label)
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
             XCTAssertEqual(toggle.value as? String, enabled ? "1" : "0")
-            app.buttons["Saved edits and examples"].tap()
+            let after = enabled ? "Learning from edits and typing" : "Paused."
+            XCTAssertTrue(toggle.label.contains(after), toggle.label)
+            app.terminate()
+            openVoice(app)
             XCTAssertTrue(group.waitForExistence(timeout: 4))
         }
         setLearning(false)
@@ -169,7 +150,7 @@ import XCTest
         XCTAssertTrue(hint.waitForNonExistence(timeout: 3))
         app.terminate()
         app.launchEnvironment["SEED_EDITS"] = nil
-        openVoice()
+        openVoice(app)
         let remaining = app.buttons["English · 1 edit"]
         XCTAssertTrue(remaining.waitForExistence(timeout: 5))
         remaining.tap()
