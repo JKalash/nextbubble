@@ -1,8 +1,8 @@
 #!/bin/sh
-# Exports the four Grindr ads from ads.html to PNG at exact pixel size (plus @2x masters).
+# Exports the Grindr ads from ads.html to PNG at exact pixel size (plus @2x masters).
 set -e
 cd "$(dirname "$0")"
-CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 mkdir -p export
 shot() { # name width height
   for scale in 1 2; do
@@ -15,8 +15,12 @@ shot() { # name width height
 }
 shot a-interstitial 320 480
 shot b-interstitial 320 480
+shot c-interstitial 320 480
+shot d-interstitial 320 480
 shot a-banner 300 250
 shot b-banner 300 250
+shot c-banner 300 250
+shot d-banner 300 250
 "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
-  --window-size=1340,530 --virtual-time-budget=2000 \
+  --window-size=1420,1060 --virtual-time-budget=2000 \
   --screenshot="$PWD/export/preview-sheet.png" "file://$PWD/ads.html" >/dev/null 2>&1

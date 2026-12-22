@@ -91,6 +91,7 @@ struct SandboxPlans: View {
                 if current.account.requiresPro || RevenueCatSandbox.isProductionBuild {
                     TrialOfferSheet(offers: offers, selectedSKU: $selectedSKU, cancelled: cancelled,
                                     confirming: confirming, changed: offerProblem == .changed, reset: current.account.reset,
+                                    free: current.account.requiresPro ? nil : current.account.cap,
                                     pick: { cancelled = false }, close: close, purchase: purchase,
                                     retry: { if let catalog { load(catalog) } },
                                     restore: { if let catalog { restore(catalog) } })
@@ -543,6 +544,38 @@ private struct PlansCopy {
              "Con Pro hai l’IA nella tastiera per scrivere a modo tuo nell’altra lingua, trovare idee per rispondere o chiedere un secondo parere. Per digitare non serve Pro.",
              "O Pro traz a IA para o teclado. Escreva do seu jeito no idioma da outra pessoa, receba ideias de resposta e peça uma segunda opinião. Você pode digitar sem o Pro.")
     }
+    // Free accounts already have every feature. Sell only what Pro adds.
+    var freeTitle: String {
+        text("Don’t stop mid-conversation.", "No te quedes a media conversación.", "Hör nicht mitten im Chat auf.",
+             "Ne t’arrête pas en pleine conversation.", "Non fermarti a metà conversazione.",
+             "Não pare no meio da conversa.")
+    }
+    var freeBody: String {
+        text("Pro raises your daily limits, so you can keep translating, getting reply ideas and asking for a second opinion. Every feature stays on Free.",
+             "Pro aumenta tus límites diarios para que sigas traduciendo, recibiendo ideas de respuesta y pidiendo una segunda opinión. El plan gratis conserva todas las funciones.",
+             "Pro erhöht deine Tageslimits, damit du weiter übersetzen, Antwortideen bekommen und Zweitmeinungen einholen kannst. Alle Funktionen bleiben kostenlos dabei.",
+             "Pro augmente tes limites quotidiennes pour continuer à traduire, à recevoir des idées de réponse et à demander un deuxième avis. Toutes les fonctions restent dans l’offre gratuite.",
+             "Pro aumenta i limiti giornalieri, così puoi continuare a tradurre, ricevere idee per rispondere e chiedere un secondo parere. Il piano gratuito mantiene tutte le funzioni.",
+             "O Pro aumenta seus limites diários para você continuar traduzindo, recebendo ideias de resposta e pedindo uma segunda opinião. O plano grátis mantém todos os recursos.")
+    }
+    var freeName: String { text("Free", "Gratis", "Gratis", "Gratuit", "Gratis", "Grátis") }
+    var previews: String {
+        text("Language previews", "Vistas previas de idioma", "Sprachvorschauen",
+             "Aperçus linguistiques", "Anteprime linguistiche", "Prévias de idioma")
+    }
+    var ideas: String {
+        text("Sets of reply ideas", "Tandas de ideas", "Runden mit Antwortideen",
+             "Séries d’idées de réponse", "Serie di idee per rispondere", "Conjuntos de ideias de resposta")
+    }
+    var opinions: String {
+        text("Second opinions", "Segundas opiniones", "Zweitmeinungen",
+             "Deuxièmes avis", "Secondi pareri", "Segundas opiniões")
+    }
+    func aboutWeekly(_ price: String) -> String {
+        text("About \(price) a week, billed yearly", "Unos \(price) por semana, con pago anual",
+             "Etwa \(price) pro Woche, jährlich abgerechnet", "Environ \(price) par semaine, facturé à l’année",
+             "Circa \(price) a settimana, con addebito annuale", "Cerca de \(price) por semana, com cobrança anual")
+    }
     var cancel: String {
         text("Cancel anytime in Settings › Apple Account › Subscriptions.",
              "Cancela cuando quieras en Ajustes › Cuenta de Apple › Suscripciones.",
@@ -646,6 +679,8 @@ private struct TrialOfferSheet: View {
     @Binding var selectedSKU: String?
     let cancelled, confirming, changed: Bool
     let reset: Date
+    // Present only while the person still has a daily free allowance.
+    let free: Allowance?
     let pick, close: () -> Void
     let purchase: (RevenueCatSandbox.Offer) -> Void
     let retry, restore: () -> Void
@@ -662,6 +697,7 @@ private struct TrialOfferSheet: View {
                     TimelineView(.everyMinute) { context in
                         if let offer = offers.first(where: { $0.sku == selectedSKU }),
                            let terms = copy.terms(offer, now: context.date) {
+                            if let free { comparison(free, offer.daily) }
                             VStack(spacing: 10) {
                                 ForEach(offers, id: \.sku) { choice in
                                     if let label = copy.terms(choice, now: context.date) {
@@ -673,7 +709,11 @@ private struct TrialOfferSheet: View {
                             .accessibilityLabel(copy.text("Plans", "Planes", "Tarife",
                                                           "Offres", "Piani", "Planos"))
                             billing(offer, terms)
-                            dailyLimits(offer.daily)
+                            if free == nil { dailyLimits(offer.daily) }
+                            else {
+                                Text(copy.limits(reset)).font(Quiet.sans(13, relativeTo: .footnote))
+                                    .foregroundStyle(Quiet.muted).lineSpacing(2).padding(.top, 14)
+                            }
                         } else {
                             missingPrices
                         }
@@ -715,9 +755,9 @@ private struct TrialOfferSheet: View {
                 .accessibilityLabel(copy.text("Close", "Cerrar", "Schließen",
                                               "Fermer", "Chiudi", "Fechar")).padding(.trailing, -10)
             }
-            Text(copy.title).font(Quiet.sans(29, .semibold, relativeTo: .title)).tracking(-0.725)
+            Text(free == nil ? copy.title : copy.freeTitle).font(Quiet.sans(29, .semibold, relativeTo: .title)).tracking(-0.725)
                 .accessibilityAddTraits(.isHeader).accessibilitySortPriority(2).padding(.top, 2)
-            Text(copy.body).font(Quiet.sans(15.5)).foregroundStyle(Quiet.muted).lineSpacing(3)
+            Text(free == nil ? copy.body : copy.freeBody).font(Quiet.sans(15.5)).foregroundStyle(Quiet.muted).lineSpacing(3)
                 .accessibilitySortPriority(1).padding(.top, 10)
         }.padding(.bottom, 20)
     }
@@ -725,7 +765,8 @@ private struct TrialOfferSheet: View {
     private func option(_ offer: RevenueCatSandbox.Offer, _ terms: PlansCopy.Terms) -> some View {
         let comparison = offers.first { $0.plan == .monthly } ?? offers.first { $0.plan == .weekly }
         let id = offer.plan == .annual ? "plan.year" : (offer.plan == .weekly ? "plan.week" : "plan.month")
-        return PlanChoice(name: terms.name, detail: terms.row, annual: offer.plan == .annual,
+        let weekly = offer.weeklyEquivalent(locale: locale).map { "\n" + copy.aboutWeekly($0) } ?? ""
+        return PlanChoice(name: terms.name, detail: terms.row + weekly, annual: offer.plan == .annual,
                           selected: offer.sku == selectedSKU,
                           planID: id,
                           weeklyComparison: comparison?.plan == .weekly,
@@ -769,15 +810,41 @@ private struct TrialOfferSheet: View {
             .multilineTextAlignment(.center).lineSpacing(2).frame(maxWidth: .infinity).padding(.top, 10)
     }
 
+    private func comparison(_ free: Allowance, _ pro: Allowance) -> some View {
+        Grid(horizontalSpacing: 18, verticalSpacing: 9) {
+            GridRow {
+                Text(copy.text("Each day", "Cada día", "Pro Tag", "Chaque jour", "Ogni giorno", "Por dia"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(copy.freeName).foregroundStyle(Quiet.muted)
+                Text(verbatim: "Pro").foregroundStyle(Quiet.deep)
+            }.font(Quiet.sans(14, .bold)).accessibilityHidden(true)
+            row(copy.previews, free.translation, pro.translation)
+            row(copy.ideas, free.reply, pro.reply)
+            row(copy.opinions, free.guidance, pro.guidance)
+        }
+        .monospacedDigit().padding(.vertical, 14).padding(.horizontal, 16)
+        .background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityElement(children: .contain).accessibilityIdentifier("subscription.offer.dailyLimits")
+        .padding(.bottom, 14)
+    }
+
+    private func row(_ title: String, _ free: Int, _ pro: Int) -> some View {
+        GridRow {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
+            Text(free.formatted()).foregroundStyle(Quiet.muted)
+            Text(pro.formatted()).bold().foregroundStyle(Quiet.deep)
+        }
+        .font(Quiet.sans(15))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title), \(copy.freeName) \(free), Pro \(pro)")
+    }
+
     private func dailyLimits(_ limits: Allowance) -> some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 10) {
-                limit(copy.text("Language previews", "Vistas previas de idioma", "Sprachvorschauen",
-                                "Aperçus linguistiques", "Anteprime linguistiche", "Prévias de idioma"), limits.translation)
-                limit(copy.text("Sets of reply ideas", "Tandas de ideas", "Runden mit Antwortideen",
-                                "Séries d’idées de réponse", "Serie di idee per rispondere", "Conjuntos de ideias de resposta"), limits.reply)
-                limit(copy.text("Second opinions", "Segundas opiniones", "Zweitmeinungen",
-                                "Deuxièmes avis", "Secondi pareri", "Segundas opiniões"), limits.guidance)
+                limit(copy.previews, limits.translation)
+                limit(copy.ideas, limits.reply)
+                limit(copy.opinions, limits.guidance)
                 Text(copy.limits(reset)).font(Quiet.sans(13, relativeTo: .footnote)).foregroundStyle(Quiet.muted)
             }.padding(.vertical, 14).padding(.horizontal, 16)
                 .background(Quiet.card, in: RoundedRectangle(cornerRadius: 18))

@@ -200,6 +200,7 @@ struct QuietHome<Capture: View, Balance: View>: View {
                     }
                     .accessibilityIdentifier("home.systemSettings")
                     .firstArrival(0.38)
+                    if summary.hasSamples { tellFriend.firstArrival(0.42) }
                     if summary.people > 0 {
                         NavigationLink(value: CompanionRoute.people) {
                             HStack(spacing: 6) {
@@ -273,6 +274,31 @@ struct QuietHome<Capture: View, Balance: View>: View {
             Text(verbatim: greeting).font(Quiet.sans(40, .semibold, relativeTo: .largeTitle))
                 .tracking(-1.2).padding(.top, 28).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
         }
+    }
+
+    /// The system share sheet only. Nothing about the person or their chats is attached.
+    private var tellFriend: some View {
+        ShareLink(item: URL(string: "https://apps.apple.com/app/id6846670555")!,
+                  message: Text("I text in other languages with this keyboard. I write it my way and it comes out in theirs.")) {
+            HStack(spacing: 12) {
+                Image(systemName: "paperplane")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Quiet.deep).frame(width: 36, height: 36)
+                    .background(Quiet.mint, in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Send NextBubble to a friend").font(Quiet.sans(15.5, .semibold)).foregroundStyle(Quiet.ink)
+                    Text("Know someone texting across languages?").font(Quiet.caption).foregroundStyle(Quiet.muted)
+                }
+                Spacer()
+                Image(systemName: "square.and.arrow.up").font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Quiet.muted)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+            .shadow(color: Quiet.divider, radius: 0, y: 1)
+        }
+        .accessibilityIdentifier("home.tellFriend")
     }
 
     private var printTitle: String {
@@ -363,13 +389,19 @@ struct QuietHome<Capture: View, Balance: View>: View {
 
 #if NEXTBUBBLE_REVENUECAT
 /// An invitation only. The existing account screen owns offer checks and checkout.
-/// The two local flags contain no conversation text or account identifiers.
+/// The local flags contain no conversation text or account identifiers.
 struct ProInvitation: View {
+    enum Moment: Equatable { case introduction, limit(AllowanceKind) }
+
     let account: LiveAccount
+    let moment: Moment
     let later: () -> Void
     @Environment(\.dynamicTypeSize) private var size
 
     private static let practiceKey = "pro.practiceInsert"
+    private static let limitKey = "pro.limitInvited"
+    // A daily limit can recur. Leave a few days between invitations.
+    private static let limitPause: TimeInterval = 3 * 86_400
     static func recordPracticeInsert() {
         guard let owner = try? Vault.captureContext(), owner.hasLogin, owner.consent else { return }
         try? owner.withCurrent { try Vault.save(true, account: practiceKey) }
@@ -387,27 +419,71 @@ struct ProInvitation: View {
             || account.remaining.guidance < account.cap.guidance
     }
 
+    private static func amount(_ kind: AllowanceKind, _ allowance: Allowance) -> Int {
+        switch kind {
+        case .reply: return allowance.reply
+        case .translation: return allowance.translation
+        case .guidance: return allowance.guidance
+        }
+    }
+
+    /// The first used-up allowance that Pro would raise.
+    static func reachedLimit(_ account: LiveAccount) -> AllowanceKind? {
+        [AllowanceKind.translation, .reply, .guidance].first {
+            amount($0, account.cap) > 0 && amount($0, account.remaining) == 0
+                && amount($0, account.plus) > amount($0, account.cap)
+        }
+    }
+
     /// Called only with the fresh Home allowance response. A failed check
     /// leaves the ordinary allowance notice in place and never opens an offer.
-    static func claim(_ session: LiveSession, owner: Vault.CaptureContext) -> Bool {
-        guard owner.hasLogin, owner.consent, session.consent, session.pendingDeletion != true else { return false }
-        return (try? owner.withCurrent {
-            guard try RevenueCatSandbox.Checkout.status(session) == .ready else { return false }
+    static func claim(_ session: LiveSession, owner: Vault.CaptureContext, now: Date = Date()) -> Moment? {
+        guard owner.hasLogin, owner.consent, session.consent, session.pendingDeletion != true else { return nil }
+        return try? owner.withCurrent { () throws -> Moment? in
+            guard try RevenueCatSandbox.Checkout.status(session) == .ready else { return nil }
             let practiced = try Vault.load(Bool.self, account: practiceKey) == true
-            guard eligible(session.account, practiced: practiced, now: Date()) else { return false }
+            guard eligible(session.account, practiced: practiced, now: now) else { return nil }
+            if let kind = reachedLimit(session.account) {
+                let last = try Vault.load(Date.self, account: limitKey, service: Vault.checkoutService)
+                if let last, abs(now.timeIntervalSince(last)) < limitPause { return nil }
+                try Vault.save(now, account: limitKey, service: Vault.checkoutService)
+                // This replaces the introduction. Never show both.
+                _ = try Vault.insertRevisioned(true, account: "pro.invited", service: Vault.checkoutService)
+                return .limit(kind)
+            }
             return try Vault.insertRevisioned(true, account: "pro.invited", service: Vault.checkoutService)
-        }) == true
+                ? .introduction : nil
+        }
+    }
+
+    private var title: LocalizedStringKey {
+        switch moment {
+        case .introduction: return "Get more from NextBubble every day"
+        case .limit(.translation): return "You’ve used today’s free translations"
+        case .limit(.reply): return "You’ve used today’s free reply ideas"
+        case .limit(.guidance): return "You’ve used today’s free second opinions"
+        }
+    }
+
+    private var detail: Text {
+        switch moment {
+        case .introduction:
+            return Text("Each day, Pro gives you \(account.plus.translation) translations and \(account.plus.reply) sets of replies. Every feature stays on Free.")
+        case .limit(let kind):
+            let time = account.reset.formatted(date: .omitted, time: .shortened)
+            return Text("Pro gives you \(Self.amount(kind, account.plus)) a day instead of \(Self.amount(kind, account.cap)), so the chat can keep going. Your free ones are back at \(time).")
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if account.remaining.reply < account.cap.reply {
+            if moment == .introduction, account.remaining.reply < account.cap.reply {
                 Text("You used \(account.cap.reply - account.remaining.reply) of today’s \(account.cap.reply) sets of replies")
                     .font(Quiet.sans(13, .semibold)).foregroundStyle(Quiet.teal)
             }
-            Text("Need more room for replies?")
+            Text(title)
                 .font(Quiet.sans(20, .semibold)).accessibilityAddTraits(.isHeader)
-            Text("NextBubble Pro raises your daily limits. You keep every feature on Free.")
+            detail
                 .font(Quiet.sans(14.5)).foregroundStyle(Quiet.muted)
             let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                                                  : AnyLayout(HStackLayout(spacing: 8))

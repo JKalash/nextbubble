@@ -49,3 +49,15 @@ if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
 } else {
   loop();
 }
+
+// On phones, keep the download button within reach between the first and last ones.
+const sticky = document.getElementById("sticky");
+const nearby = new Set();
+const watch = new IntersectionObserver(entries => {
+  for (const {target, isIntersecting} of entries) {
+    if (isIntersecting) nearby.add(target);
+    else nearby.delete(target);
+  }
+  sticky.hidden = nearby.size > 0;
+});
+for (const link of document.querySelectorAll(".actions .pill, .top .pill, .join, .foot")) watch.observe(link);

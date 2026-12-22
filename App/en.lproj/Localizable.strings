@@ -156,8 +156,6 @@
 "sounds good" = "sounds good";
 "works for me" = "works for me";
 "you" = "you";
-"Need more room for replies?" = "Need more room for replies?";
-"NextBubble Pro raises your daily limits. You keep every feature on Free." = "NextBubble Pro raises your daily limits. You keep every feature on Free.";
 "See Pro" = "See Pro";
 "You used %lld of today’s %lld sets of replies" = "You used %lld of today’s %lld sets of replies";
 "Sign in to check your plan." = "Sign in to check your plan.";
@@ -302,3 +300,13 @@
 "Restoring replaces your patterns and clears pending drafts." = "Restoring replaces your patterns and clears pending drafts.";
 "Tap Add Shortcut. If asked for an image, set the input to the screenshot from the first action." = "Tap Add Shortcut. If asked for an image, set the input to the screenshot from the first action.";
 "Share shortcut" = "Share shortcut";
+"Get more from NextBubble every day" = "Get more from NextBubble every day";
+"You’ve used today’s free translations" = "You’ve used today’s free translations";
+"You’ve used today’s free reply ideas" = "You’ve used today’s free reply ideas";
+"You’ve used today’s free second opinions" = "You’ve used today’s free second opinions";
+"Each day, Pro gives you %lld translations and %lld sets of replies. Every feature stays on Free." = "Each day, Pro gives you %lld translations and %lld sets of replies. Every feature stays on Free.";
+"Pro gives you %lld a day instead of %lld, so the chat can keep going. Your free ones are back at %@." = "Pro gives you %lld a day instead of %lld, so the chat can keep going. Your free ones are back at %@.";
+"Send NextBubble to a friend" = "Send NextBubble to a friend";
+"Know someone texting across languages?" = "Know someone texting across languages?";
+"I text in other languages with this keyboard. I write it my way and it comes out in theirs." = "I text in other languages with this keyboard. I write it my way and it comes out in theirs.";
+"This is how I text 😅 What does yours say?" = "This is how I text 😅 What does yours say?";

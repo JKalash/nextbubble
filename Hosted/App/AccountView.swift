@@ -95,16 +95,61 @@ private extension LiveAccount {
     }
 }
 
+#if NEXTBUBBLE_REVENUECAT
+/// Asks for a rating once per app version, on a later day than the first use,
+/// after several settled uses. Never at a limit or beside a Pro invitation.
+/// iOS decides whether to show anything. Only dates and a version are kept.
+enum ReviewMoment {
+    static func ready(_ account: LiveAccount, firstUse: Date, now: Date) -> Bool {
+        guard !account.requiresPro, account.billingVerificationPending != true, let held = account.held,
+              held.reply == 0, held.translation == 0, held.guidance == 0,
+              account.remaining.reply > 0, account.remaining.translation > 0,
+              now.timeIntervalSince(firstUse) >= 2 * 86_400 else { return false }
+        let used = (account.cap.reply - account.remaining.reply) + (account.cap.translation - account.remaining.translation)
+        return used >= 3
+    }
+
+    @MainActor static func claim(_ account: LiveAccount, defaults: UserDefaults = .standard, now: Date = Date()) -> Bool {
+        // Written by Home on its first appearance.
+        let first = defaults.double(forKey: "quiet.firstHomeVisit")
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard first > 0, defaults.string(forKey: "review.askedVersion") != version,
+              ready(account, firstUse: Date(timeIntervalSince1970: first), now: now) else { return false }
+        defaults.set(version, forKey: "review.askedVersion")
+        return true
+    }
+}
+#endif
+
 struct AllowanceNotice: View {
     #if NEXTBUBBLE_REVENUECAT
     let invitationOwner: Vault.CaptureContext?
     @State private var invited: Vault.CaptureContext?
+    @State private var moment = ProInvitation.Moment.introduction
+    @Environment(\.requestReview) private var requestReview
     #endif
     @State private var balance: LiveAccount?
     @State private var checkoutPending = false
     @Environment(\.scenePhase) private var phase
 
     @ViewBuilder private var standardNotice: some View {
+        #if NEXTBUBBLE_REVENUECAT
+        // Between invitations, keep one quiet way to lift a used-up limit.
+        if let balance, ProInvitation.eligible(balance, practiced: false, now: Date()),
+           ProInvitation.reachedLimit(balance) != nil,
+           let notice = balance.allowanceNotice(checkoutPending: checkoutPending) {
+            NavigationLink { AccountView(plansFirst: true) } label: {
+                CompanionRow(notice.title, icon: "clock", detail: notice.detail + " · " + accountText("Try Pro"))
+            }.buttonStyle(.plain)
+                .background(Quiet.card, in: RoundedRectangle(cornerRadius: 20))
+                .accessibilityIdentifier("pro.limit")
+        } else { allowanceRow }
+        #else
+        allowanceRow
+        #endif
+    }
+
+    @ViewBuilder private var allowanceRow: some View {
         if let balance, let notice = balance.allowanceNotice(checkoutPending: checkoutPending) {
             NavigationLink(value: balance.requiresPro ? CompanionRoute.account : .connection) {
                 CompanionRow(notice.title, icon: balance.requiresPro ? "person.crop.circle" : "clock", detail: notice.detail)
@@ -117,7 +162,7 @@ struct AllowanceNotice: View {
         Group {
             #if NEXTBUBBLE_REVENUECAT
             if let balance, !balance.requiresPro, let invited, invited == invitationOwner, phase == .active {
-                ProInvitation(account: balance, later: { self.invited = nil })
+                ProInvitation(account: balance, moment: moment, later: { self.invited = nil })
             } else { standardNotice }
             #else
             standardNotice
@@ -168,8 +213,11 @@ struct AllowanceNotice: View {
                     checkoutPending = (try? RevenueCatSandbox.Checkout.status(refreshed)) != .ready
                     return
                 }
-                if let invitationOwner, ProInvitation.claim(refreshed, owner: invitationOwner) {
+                if let invitationOwner, let claimed = ProInvitation.claim(refreshed, owner: invitationOwner) {
+                    moment = claimed
                     invited = invitationOwner
+                } else if invitationOwner != nil, ReviewMoment.claim(refreshed.account) {
+                    requestReview()
                 }
                 #endif
                 guard refreshed.account.pendingAllowance != nil else { return }
