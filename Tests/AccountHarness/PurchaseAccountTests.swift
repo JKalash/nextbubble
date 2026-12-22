@@ -360,7 +360,7 @@ import XCTest
     }
 
     func testOfferReloadStopsWhenAccountNowHasPro() {
-        // The default fixture switches to a paid account on the second read.
+        app.launchEnvironment["FIXTURE_PRO_ON_RELOAD"] = "1"
         reloadChangedOffer()
         XCTAssertTrue(label("Trial ends ").waitForExistence(timeout: 6))
         XCTAssertFalse(app.buttons["subscription.offer.buy"].exists)

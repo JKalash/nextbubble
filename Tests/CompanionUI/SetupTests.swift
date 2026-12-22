@@ -207,7 +207,7 @@ final class SetupTests: FirstRunCase {
         verifyHelp(true)
         tap("Home")
         openFeature("My Bubbleprint")
-        let learning = app.switches.matching(NSPredicate(format: "label CONTAINS 'Learn from my activity'")).firstMatch
+        let learning = app.switches["style.learning"].firstMatch
         XCTAssertTrue(learning.waitForExistence(timeout: 5))
         XCTAssertEqual(learning.value as? String, "1")
     }
@@ -263,7 +263,8 @@ final class SetupTests: FirstRunCase {
         finishCopy()
         XCTAssertFalse(app.alerts.firstMatch.exists)
         openFeature("My Bubbleprint")
-        XCTAssertTrue(app.buttons["lowercase"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["style.learning"].firstMatch.waitForExistence(timeout: 5))
+        app.checkPractice(learning: true, cues: ["lowercase"])
     }
 
     func testReadyHasNoSetupReminder() {
@@ -281,8 +282,10 @@ final class SetupTests: FirstRunCase {
         tap("tour.skip")
         shot("ReadyHome")
         openFeature("Keyboard setup")
-        button("maya.start")
-        tap("tour.skip")
+        see("What it needs")
+        openFeature("Review setup")
+        see("Add the keyboard.")
+        tap("setup.close")
         button("Account and plan")
         app.terminate()
         app.launch()

@@ -178,7 +178,7 @@ final class FirstRunTests: FirstRunCase {
         app.terminate()
         app.launchArguments = ["-quiet.firstHomeVisit", "1"]
         app.launch()
-        see("Hi again.")
+        see("Hi.")
         shot("DaySeven")
         openFeature("What it can do")
         see("Help as you type.")

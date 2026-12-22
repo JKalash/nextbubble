@@ -29,7 +29,10 @@ def replace_once(path, before, after):
 # Use the app's one initializer. Fixtures never need a live crash client.
 replace_once("App/NextBubbleApp.swift",
              'init() { CrashDiagnostics.update() }',
-             'init() { AccountFixture.prepareFirstShare(); BubbleprintFixture.prepare() }')
+             'init() { if ProcessInfo.processInfo.environment["CHECK_LEARNING"] == nil { AccountFixture.prepareFirstShare() }; BubbleprintFixture.prepare() }')
+replace_once("App/NextBubbleApp.swift",
+             '            HomeView()',
+             '            Group { if let status = BubbleprintFixture.status { Text(verbatim: status).accessibilityIdentifier("fixture.status") } else { HomeView() } }')
 replace_once("App/NextBubbleApp.swift",
              '@State private var message = ""',
              '@State private var message = AccountFixture.initialSavedMessage')
@@ -125,8 +128,8 @@ fi
 if [[ "${COPY_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests/testCopyMeaningShownBeforeInsert -only-testing:CompanionUITests/LanguageTests/testSpanishFirstRunReadsEnglishAndInsertsOnlyEnglish -only-testing:CompanionUITests/FirstRunTests/testOnePathFromFirstReplyToHome; fi
 if [[ "${VOICE_COPY_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests/testCopyMeaningShownBeforeInsert -only-testing:CompanionUITests/FirstRunTests/testSkipAndDiscoverOnDaySeven -only-testing:CompanionUITests/OpeningTests/testOfflinePracticeShowsOwnPatternsBeforeSavingAnything; fi
 if [[ "${BUBBLEPRINT_WORDS_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintPersonalVocabulary; fi
-if [[ "${BUBBLEPRINT_QR_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintQRAndLockSurviveRestart; fi
-if [[ "${BUBBLEPRINT_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintPersonalVocabulary -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintQRAndLockSurviveRestart -only-testing:CompanionUITests/OpeningTests/testSponsoredMayaReceivesOnlyThisThreadInSpeakerOrder -only-testing:CompanionUITests/OpeningTests/testOfflinePracticeShowsOwnPatternsBeforeSavingAnything; fi
+if [[ "${BUBBLEPRINT_QR_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintQRRoundTrip -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintSharingSurvivesRestart; fi
+if [[ "${BUBBLEPRINT_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintPersonalVocabulary -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintQRRoundTrip -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintSharingSurvivesRestart -only-testing:CompanionUITests/OpeningTests/testSponsoredMayaReceivesOnlyThisThreadInSpeakerOrder -only-testing:CompanionUITests/OpeningTests/testOfflinePracticeShowsOwnPatternsBeforeSavingAnything; fi
 # Build before booting. A simulator's first start otherwise slows the compiler.
 if ! xcodebuild -project CompanionTest.xcodeproj -scheme NextBubble -destination "id=$device" \
     -derivedDataPath "$out/build" "$@" build-for-testing > "$out/build.log" 2>&1; then
