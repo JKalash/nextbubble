@@ -815,8 +815,9 @@ private struct PrintTry: View {
                 .padding(.horizontal, 16).frame(minHeight: 44)
                 .background(Quiet.card, in: Capsule())
                 .overlay(Capsule().strokeBorder(Quiet.divider, lineWidth: 1))
-                .background(SetupKeyboardAccess())
+                // Name the field itself, not the marker view behind it.
                 .accessibilityIdentifier("bubbleprint.input")
+                .background(SetupKeyboardAccess())
             Button { send(draft) } label: {
                 Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
                     .frame(width: 44, height: 44).foregroundStyle(Quiet.onTeal)

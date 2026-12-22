@@ -555,8 +555,9 @@ struct MayaChat: View {
                 .font(Quiet.sans(16)).padding(.horizontal, 16).frame(minHeight: 44)
                 .background(Quiet.card, in: Capsule())
                 .overlay(Capsule().strokeBorder(divider, lineWidth: 1))
-                .background(SetupKeyboardAccess())
+                // Name the field itself, not the marker view behind it.
                 .accessibilityIdentifier("maya.message")
+                .background(SetupKeyboardAccess())
             let action = Button(action: send) {
                 if firstShare || localOnly {
                     Text(label).font(Quiet.sans(14, .semibold)).multilineTextAlignment(.center)

@@ -193,12 +193,16 @@ jobs:
     if: github.event_name == 'pull_request' && needs.changes.outputs.app == 'true'
     runs-on: macos-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, keyboard]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: brew install xcodegen
-      - run: bash scripts/check-critical-ui.sh "$(bash scripts/boot-ci-phone.sh)"
+      - run: bash scripts/check-critical-ui.sh "$(bash scripts/boot-ci-phone.sh)" ${{ matrix.part }}
 
   swift-coverage:
     needs: changes
