@@ -32,6 +32,18 @@ def run(cwd, *args, read=False):
         return result.stdout.strip()
 
 
+def signing_flags(env):
+    """Let Apple manage signing on a machine with no Xcode login. All or nothing."""
+    names = ("KEY_PATH", "KEY_ID", "ISSUER_ID")
+    path, key, issuer = (env.get("NEXTBUBBLE_SIGNING_" + name, "") for name in names)
+    if not (path or key or issuer):
+        return []
+    require(os.path.isabs(path) and os.path.isfile(path) and re.fullmatch(r"[A-Z0-9]{10}", key)
+            and re.fullmatch(r"[0-9a-f-]{36}", issuer), "Expected an App Store Connect key file, key ID and issuer ID")
+    return ["-allowProvisioningUpdates", "-authenticationKeyPath", path,
+            "-authenticationKeyID", key, "-authenticationKeyIssuerID", issuer]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
         epilog="Set NEXTBUBBLE_RC_PUBLIC_KEY to the Apple app's public SDK key. No upload.")
@@ -51,6 +63,7 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path, help="A new directory under an existing parent")
     a = parser.parse_args(argv)
     key = os.environ.get("NEXTBUBBLE_RC_PUBLIC_KEY", "")
+    signing = signing_flags(os.environ)
     require(not a.external_beta or a.free_pilot, "External beta requires --free-pilot")
     require(not (a.production and a.free_pilot), "Production release includes RevenueCat billing")
     if not a.production:
@@ -124,7 +137,7 @@ def main(argv=None):
         archive = out / "NextBubble.xcarchive"
         run(src, "xcodebuild", "-quiet", "-project", project, "-scheme", "NextBubble",
             "-configuration", "Release", "-destination", "generic/platform=iOS",
-            "-derivedDataPath", str(src / "DerivedData"),
+            "-derivedDataPath", str(src / "DerivedData"), *signing,
             "-archivePath", str(archive), "DEVELOPMENT_TEAM=" + a.team, "TRANSLATE_BUNDLE_BASE=" + BUNDLE,
             "CURRENT_PROJECT_VERSION=" + a.build, "NEXTBUBBLE_SOURCE_REVISION=" + a.revision,
             "NEXTBUBBLE_SERVICE_HOST=" + a.service_host, "NEXTBUBBLE_PRIVACY_URL=" + a.privacy_url,
@@ -141,7 +154,7 @@ def main(argv=None):
             manageAppVersionAndBuildNumber=False, uploadSymbols=False)))
         export = out / "Export"
         run(src, "xcodebuild", "-exportArchive", "-archivePath", str(archive),
-            "-exportOptionsPlist", str(options), "-exportPath", str(export))
+            "-exportOptionsPlist", str(options), "-exportPath", str(export), *signing)
         ipas = list(export.glob("*.ipa"))
         require(len(ipas) == 1, "Expected exactly one exported IPA")
         ipa = ipas[0]

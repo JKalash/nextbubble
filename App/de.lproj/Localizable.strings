@@ -156,8 +156,6 @@
 "sounds good" = "klingt gut";
 "works for me" = "passt für mich";
 "you" = "du";
-"Need more room for replies?" = "Brauchst du mehr Antworten?";
-"NextBubble Pro raises your daily limits. You keep every feature on Free." = "NextBubble Pro erhöht deine Tageslimits. Auch kostenlos behältst du alle Funktionen.";
 "See Pro" = "Pro ansehen";
 "You used %lld of today’s %lld sets of replies" = "Heute genutzte Antwortsets: %lld von %lld";
 "Sign in to check your plan." = "Melde dich an, um deinen Tarif zu prüfen.";
@@ -302,3 +300,13 @@
 "Restoring replaces your patterns and clears pending drafts." = "Beim Wiederherstellen werden deine Schreibmuster ersetzt und ausstehende Entwürfe gelöscht.";
 "Tap Add Shortcut. If asked for an image, set the input to the screenshot from the first action." = "Tippe auf „Kurzbefehl hinzufügen“. Falls du nach einem Bild gefragt wirst, verwende den Screenshot aus der ersten Aktion als Eingabe.";
 "Share shortcut" = "Kurzbefehl teilen";
+"Get more from NextBubble every day" = "Hol jeden Tag mehr aus NextBubble heraus";
+"You’ve used today’s free translations" = "Deine kostenlosen Übersetzungen für heute sind verbraucht";
+"You’ve used today’s free reply ideas" = "Deine kostenlosen Antwortideen für heute sind verbraucht";
+"You’ve used today’s free second opinions" = "Deine kostenlosen Zweitmeinungen für heute sind verbraucht";
+"Each day, Pro gives you %lld translations and %lld sets of replies. Every feature stays on Free." = "Mit Pro bekommst du täglich %lld Übersetzungen und %lld Antwortrunden. Kostenlos behältst du alle Funktionen.";
+"Pro gives you %lld a day instead of %lld, so the chat can keep going. Your free ones are back at %@." = "Pro gibt dir %lld pro Tag statt %lld, damit der Chat weitergeht. Kostenlos geht es um %@ weiter.";
+"Send NextBubble to a friend" = "NextBubble weiterempfehlen";
+"Know someone texting across languages?" = "Kennst du jemanden, der in anderen Sprachen chattet?";
+"I text in other languages with this keyboard. I write it my way and it comes out in theirs." = "Mit dieser Tastatur chatte ich in anderen Sprachen. Ich schreibe auf meine Art und es kommt in ihrer Sprache an.";
+"This is how I text 😅 What does yours say?" = "So schreibe ich 😅 Was sagt deiner?";

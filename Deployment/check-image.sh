@@ -41,7 +41,7 @@ for (const name of ['@apple/app-store-server-library', 'jsrsasign']) {
 }
 assert.equal(process.env.NODE_ENV,'production')
 assert.deepEqual(readdirSync('/app').sort(),['ai.mjs','apple.mjs','config.mjs','free-allowance.json','http.mjs','node_modules',
-  'package-lock.json','package.json','practice-proof.mjs','render.mjs','revenuecat-provider.mjs','revenuecat.mjs','server.mjs','store.mjs'])
+  'package-lock.json','package.json','practice-proof.mjs','render.mjs','report.mjs','revenuecat-provider.mjs','revenuecat.mjs','server.mjs','store.mjs'])
 console.log('PASS  linux/amd64, Node '+process.version+', non-root and expected application files')
 JS
 

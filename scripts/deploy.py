@@ -173,8 +173,8 @@ def site(ref, link=DEFAULT_INVITE):
             require(b"RevenueCat" in archive.read("privacy.html"), "Missing purchase disclosure")
             require("Request an invite" not in home and "subject=NextBubble" not in home and
                     "testflight.apple.com" not in home and
-                    home.count("https://apps.apple.com/") == (4 if link else 1)
-                    and (not link or home.count('href="'+link+'"') == 3), "Unexpected enrollment links")
+                    home.count("https://apps.apple.com/") == (5 if link else 1)
+                    and (not link or home.count('href="'+link+'"') == 4), "Unexpected enrollment links")
         out.write_bytes(package.read_bytes())
     print("Website package:", out)
 

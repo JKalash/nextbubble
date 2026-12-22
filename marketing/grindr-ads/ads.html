@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>NextBubble Grindr ads</title>
 <style>
-/* Open with ?ad=a-interstitial | b-interstitial | a-banner | b-banner to show one ad at 0,0 for export.
-   No parameter shows all four as a preview sheet. */
+/* Open with ?ad=<a|b|c|d>-<interstitial|banner> to show one ad at 0,0 for export.
+   No parameter shows all eight as a preview sheet. */
 @font-face { font-family: "Instrument Sans"; font-weight: 400; src: url("../../App/OnboardingFonts/InstrumentSans-400.ttf"); }
 @font-face { font-family: "Instrument Sans"; font-weight: 600; src: url("../../App/OnboardingFonts/InstrumentSans-600.ttf"); }
 @font-face { font-family: "Instrument Sans"; font-weight: 700; src: url("../../App/OnboardingFonts/InstrumentSans-700.ttf"); }
@@ -85,6 +85,14 @@ h1 { font-weight: 700; letter-spacing: -1.2px; line-height: 1; text-wrap: balanc
 
 #b-banner h1 { font-size: 27px; letter-spacing: -0.9px; line-height: 1.04; }
 #b-banner .body { font-size: 14px; margin-top: 10px; }
+
+#c-interstitial h1, #d-interstitial h1 { font-size: 36px; letter-spacing: -1.2px; line-height: 1.02; margin-top: 20px; }
+#c-interstitial .demo, #d-interstitial .demo { margin-top: 18px; }
+#c-interstitial .body, #d-interstitial .body { font-size: 15.5px; margin-top: 14px; }
+#c-banner h1, #d-banner h1 { font-size: 30px; letter-spacing: -1px; line-height: 1.03; margin-top: 18px; }
+#c-banner h1 { font-size: 27px; margin-top: 14px; }
+#c-banner .body, #d-banner .body { font-size: 14px; margin-top: 12px; }
+#c-banner .body { margin-top: 9px; }
 </style>
 </head>
 <body>
@@ -141,6 +149,50 @@ h1 { font-weight: 700; letter-spacing: -1.2px; line-height: 1; text-wrap: balanc
   <div class="brand"><svg><use href="#mark"/></svg>NextBubble<span class="pill">Auto · ES</span></div>
   <h1>Stop copy-pasting into a translator app mid-chat.</h1>
   <p class="body">Auto-translate into <em>natural Spanish</em> right inside your keyboard.</p>
+  <div class="cta">Try free on iPhone</div>
+</div>
+
+<!-- C · the match · 320×480 -->
+<div class="ad interstitial" id="c-interstitial">
+  <div class="brand"><svg><use href="#mark"/></svg>NextBubble<span class="pill">Auto · ES</span></div>
+  <h1>He’s hot.<br>He only texts in Spanish.</h1>
+  <div class="demo">
+    <div class="label">You type</div>
+    <div class="field">only if you buy the first round 😏<span class="caret"></span></div>
+    <div class="label">He gets</div>
+    <div class="sent">solo si la primera la pagas tú 😏</div>
+  </div>
+  <p class="body">Your words, his language. <em>Right in your keyboard.</em></p>
+  <div class="cta">Try free on iPhone</div>
+</div>
+
+<!-- D · your voice · 320×480 -->
+<div class="ad interstitial" id="d-interstitial">
+  <div class="brand"><svg><use href="#mark"/></svg>NextBubble<span class="pill">Auto · ES</span></div>
+  <h1>Flirt in Spanish. Still sound like you.</h1>
+  <div class="demo">
+    <div class="label">You type</div>
+    <div class="field">ok wait, drinks thursday??<span class="caret"></span></div>
+    <div class="label">He gets</div>
+    <div class="sent">ok espera, unas copas el jueves??</div>
+  </div>
+  <p class="body">Works in every app. <em>Can’t browse your chat history.</em></p>
+  <div class="cta">Try free on iPhone</div>
+</div>
+
+<!-- C · the match · 300×250 -->
+<div class="ad banner" id="c-banner">
+  <div class="brand"><svg><use href="#mark"/></svg>NextBubble<span class="pill">Auto · ES</span></div>
+  <h1>He’s hot.<br>He only texts in Spanish.</h1>
+  <p class="body">Your words, his language. <em>Right in your keyboard.</em></p>
+  <div class="cta">Try free on iPhone</div>
+</div>
+
+<!-- D · your voice · 300×250 -->
+<div class="ad banner" id="d-banner">
+  <div class="brand"><svg><use href="#mark"/></svg>NextBubble<span class="pill">Auto · ES</span></div>
+  <h1>Flirt in Spanish. Still sound like you.</h1>
+  <p class="body">Works in every app. <em>Can’t browse your chat history.</em></p>
   <div class="cta">Try free on iPhone</div>
 </div>
 

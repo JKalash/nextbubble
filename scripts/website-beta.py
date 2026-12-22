@@ -23,18 +23,23 @@ html = (site/'index.html').read_text()
 anchor = f'href="{default_link}"'
 copy = 'Download NextBubble from the App Store and enable the keyboard in seconds.'
 note = 'Free to download on iPhone · iOS 17+'
+banner = '<meta name="apple-itunes-app" content="app-id=6846670555">\n'
 screens = (site/'screens.html').read_text()
-if (html.count(anchor) != 3 or html.count(copy) != 1 or html.count(note) != 1
-        or html.count(anchor + '>Try it free') != 2 or screens.count(anchor) != 1
+if (html.count(anchor) != 4 or html.count(copy) != 1 or html.count(note) != 1
+        or html.count(anchor + '>Try it free') != 2 or html.count(banner) != 1
+        or html.count(anchor + '>Get the app</a>') != 1 or screens.count(anchor) != 1
         or 'subject=NextBubble%20beta' in html):
     parser.error('Review the changed signup section before packaging')
 if args.pending:
     html = html.replace(anchor + '>Try it free', 'href="#join">App status')
     html = html.replace(anchor + '>Download on the App Store</a>', 'href="screens.html">See the screens</a>')
+    html = html.replace(banner, '')
+    html = html.replace(anchor + '>Get the app</a>', 'href="#join">App status</a>')
+    html = html.replace('Free on iPhone</small>', 'Listing paused</small>')
     html = html.replace('Get NextBubble on your iPhone', 'App Store release paused')
     html = html.replace(copy, 'Explore the demo while we update the listing.').replace(note, 'Listing temporarily paused.')
     screens = screens.replace(anchor + '>Try it free', 'href="./#join">App status')
-    if default_link in html or default_link in screens:
+    if anchor in html or anchor in screens:
         parser.error('An App Store link remains while listing is paused')
 else:
     html = html.replace(anchor, f'href="{args.link}"')
@@ -44,7 +49,7 @@ out.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
     archive.writestr('index.html', html)
     archive.writestr('screens.html', screens)
-    for name in ['_headers','_redirects','print.html','print.js','print.css','og-bubbleprint.png',
+    for name in ['_headers','_redirects','print.html','print.js','print.css','og-bubbleprint.png','og-home.png',
                  '.well-known/apple-app-site-association',
                  'gallery.js','icon.svg','landing.css','landing.js','screens.js','style.css']:
         archive.write(site/name, name)

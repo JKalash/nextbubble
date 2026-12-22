@@ -184,6 +184,19 @@ All 8 production PNGs (1× exact spec and 2× Retina, all ≤111 KB) plus the vi
 - Visual QA sheet (all 4 ads side-by-side): [preview-sheet.png](file:///Users/jkalash/Desktop/NextBubble/marketing/grindr-ads/export/preview-sheet.png)
 - **Moderation fallback:** Variant A deliberately omits Grindr's name while contrasting against €40/mo. If Grindr ad review ever rejects Variant A, do not delay launch — shift the full €50 to Variant B (`grindr_bcn_varB`).
 
+#### Next test: variants C and D
+
+Test these against B and drop A. A leads with a competitor's price and a weekly price before anyone knows what the app does.
+
+| Variant | Headline | Files | Campaign token |
+| --- | --- | --- | --- |
+| **C** | *He's hot. He only texts in Spanish.* | `nextbubble-grindr-c-*` | `grindr_match_c` |
+| **D** | *Flirt in Spanish. Still sound like you.* | `nextbubble-grindr-d-*` | `grindr_voice_d` |
+
+**Before spending:** open the App Store link in the storefront you are targeting. On 22 December 2026 the listing returned 404 in every EU storefront checked, Spain included. Check the EU trader status in App Store Connect. Until it is fixed, target only cities whose storefront opens, such as Mexico City.
+
+Judge each ad on trials and purchases per install, not clicks. `node report.mjs` in the Render shell prints today's active people, free limits reached, trials and paying accounts as totals.
+
 ### 2.4 48-Hour Kill / Iterate / Scale KPI Thresholds
 
 **Unit Economics Baseline (with Apple Small Business Program 15% commission):**

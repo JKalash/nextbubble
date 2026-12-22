@@ -79,6 +79,14 @@ final class RevenueCatSandbox {
             let whole = NSDecimalNumber(decimal: rounded).intValue
             return (1...99).contains(whole) ? whole : nil
         }
+
+        /// The yearly price spread over 52 weeks, rounded up. Always show it
+        /// beside the amount Apple charges, never instead of it.
+        func weeklyEquivalent(locale: Locale) -> String? {
+            guard plan == .annual, !currency.isEmpty, price > 0 else { return nil }
+            let style = Decimal.FormatStyle.Currency(code: currency, locale: locale)
+            return (price / 52).formatted(style.rounded(rule: .up))
+        }
     }
 
     enum Issue: LocalizedError {

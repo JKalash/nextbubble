@@ -12,7 +12,7 @@ COPY --from=deps /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json ./
-COPY ai.mjs apple.mjs config.mjs free-allowance.json http.mjs practice-proof.mjs revenuecat.mjs revenuecat-provider.mjs store.mjs render.mjs server.mjs ./
+COPY ai.mjs apple.mjs config.mjs free-allowance.json http.mjs practice-proof.mjs revenuecat.mjs revenuecat-provider.mjs store.mjs render.mjs report.mjs server.mjs ./
 USER node
 ENV NODE_ENV=production PORT=8080 BIND_ADDRESS=0.0.0.0
 EXPOSE 8080

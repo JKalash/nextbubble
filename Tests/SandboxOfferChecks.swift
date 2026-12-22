@@ -308,6 +308,9 @@ struct SandboxOfferChecks {
         expect(loaded[0].annualSavingsPercent(comparedWith: loaded[1]) == 38) // 37 vs 60
         expect(loaded[1].annualSavingsPercent(comparedWith: loaded[0]) == nil)
         expect(loaded[0].annualSavingsPercent(comparedWith: loaded[0]) == nil)
+        // $37 over 52 weeks is $0.711…, rounded up so it never understates.
+        expect(loaded[0].weeklyEquivalent(locale: Locale(identifier: "en_US")) == "$0.72")
+        expect(loaded[1].weeklyEquivalent(locale: Locale(identifier: "en_US")) == nil)
         expect(sdk.appUserID == first.account.billingCustomerID?.uuidString.lowercased())
         sdk.eligibility = .ineligible
         let returning = try await load()

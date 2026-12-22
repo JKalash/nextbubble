@@ -156,8 +156,6 @@
 "sounds good" = "beleza";
 "works for me" = "pra mim tá bom";
 "you" = "você";
-"Need more room for replies?" = "Precisa de mais respostas?";
-"NextBubble Pro raises your daily limits. You keep every feature on Free." = "NextBubble Pro aumenta seus limites diários. O plano grátis mantém todos os recursos.";
 "See Pro" = "Ver Pro";
 "You used %lld of today’s %lld sets of replies" = "Grupos de respostas usados hoje: %lld de %lld";
 "Sign in to check your plan." = "Inicia sessão para consultar o teu plano.";
@@ -302,3 +300,13 @@
 "Restoring replaces your patterns and clears pending drafts." = "A restauração substitui seus padrões e apaga os rascunhos pendentes.";
 "Tap Add Shortcut. If asked for an image, set the input to the screenshot from the first action." = "Toque em “Adicionar Atalho”. Se for solicitada uma imagem, use a captura de tela da primeira ação como entrada.";
 "Share shortcut" = "Compartilhar atalho";
+"Get more from NextBubble every day" = "Aproveite mais o NextBubble todos os dias";
+"You’ve used today’s free translations" = "Você usou as traduções grátis de hoje";
+"You’ve used today’s free reply ideas" = "Você usou as ideias de resposta grátis de hoje";
+"You’ve used today’s free second opinions" = "Você usou as segundas opiniões grátis de hoje";
+"Each day, Pro gives you %lld translations and %lld sets of replies. Every feature stays on Free." = "A cada dia, o Pro oferece %lld traduções e %lld conjuntos de respostas. O plano grátis mantém todos os recursos.";
+"Pro gives you %lld a day instead of %lld, so the chat can keep going. Your free ones are back at %@." = "O Pro oferece %lld por dia em vez de %lld para a conversa continuar. A cota grátis volta às %@.";
+"Send NextBubble to a friend" = "Enviar o NextBubble para alguém";
+"Know someone texting across languages?" = "Conhece alguém que conversa em outro idioma?";
+"I text in other languages with this keyboard. I write it my way and it comes out in theirs." = "Converso em outros idiomas com este teclado. Escrevo do meu jeito e sai no idioma da outra pessoa.";
+"This is how I text 😅 What does yours say?" = "É assim que eu escrevo 😅 O que o seu diz?";

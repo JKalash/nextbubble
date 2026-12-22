@@ -57,7 +57,12 @@ import XCTest
     func type(_ message: String, into id: String, line: UInt = #line) {
         let field = app.descendants(matching: .any)[id].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 6), id, line: line)
-        field.tap()
+        // A tap during the screen's entrance can be dropped. Require real focus.
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<3 {
+            field.tap()
+            if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: field)], timeout: 3) == .completed { break }
+        }
         field.typeText(message)
     }
 

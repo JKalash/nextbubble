@@ -7,7 +7,7 @@
 
 [![Swift checks](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml/badge.svg)](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml)
 
-[Website](https://nextbubble.app/) · [Join the iPhone beta](https://testflight.apple.com/join/SfjNaedV) · [Interactive tour](https://nextbubble.app/screens) · [Privacy and help](https://nextbubble.app/privacy)
+[Get it on the App Store](https://apps.apple.com/app/id6846670555) · [Website](https://nextbubble.app/) · [Join the iPhone beta](https://testflight.apple.com/join/SfjNaedV) · [Interactive tour](https://nextbubble.app/screens) · [Privacy and help](https://nextbubble.app/privacy)
 
 ## Build status
 

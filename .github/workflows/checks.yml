@@ -1,7 +1,7 @@
 name: Swift checks
 on:
   push:
-    branches: ['**'] # annotated build tags reuse the verified source run
+    branches: [main] # pull requests cover other branches, and tags reuse the verified source run
   pull_request:
   schedule:
     - cron: '37 2 * * *'
@@ -14,7 +14,30 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # Pull requests that touch only the site or documents skip the iPhone jobs.
+  # Main always runs everything, since releases and deploys rely on its result.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.paths.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: paths
+        run: |
+          app=true
+          if [[ "$GITHUB_EVENT_NAME" = pull_request ]]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            if [[ -n "$files" ]] && ! grep -qvE '^(showcase|marketing|docs)/|^README\.md$' <<< "$files"; then app=false; fi
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
   verify:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: macos-latest
     # A full nightly or manual run includes both serial UI suites on one simulator.
     timeout-minutes: ${{ contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name) && 100 || 35 }}
@@ -166,17 +189,24 @@ jobs:
           bash Deployment/check-image.sh nextbubble-check
 
   critical-ui:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.app == 'true'
     runs-on: macos-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, keyboard]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: brew install xcodegen
-      - run: bash scripts/check-critical-ui.sh "$(bash scripts/boot-ci-phone.sh)"
+      - run: bash scripts/check-critical-ui.sh "$(bash scripts/boot-ci-phone.sh)" ${{ matrix.part }}
 
   swift-coverage:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
     steps:

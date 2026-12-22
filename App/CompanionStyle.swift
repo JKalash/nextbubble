@@ -815,8 +815,9 @@ private struct PrintTry: View {
                 .padding(.horizontal, 16).frame(minHeight: 44)
                 .background(Quiet.card, in: Capsule())
                 .overlay(Capsule().strokeBorder(Quiet.divider, lineWidth: 1))
-                .background(SetupKeyboardAccess())
+                // Name the field itself, not the marker view behind it.
                 .accessibilityIdentifier("bubbleprint.input")
+                .background(SetupKeyboardAccess())
             Button { send(draft) } label: {
                 Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
                     .frame(width: 44, height: 44).foregroundStyle(Quiet.onTeal)
@@ -1111,7 +1112,7 @@ private struct PrintShare: View {
 
                 if let (record, url) = shared {
                     HStack(spacing: 10) {
-                        ShareLink(item: url) {
+                        ShareLink(item: url, message: Text("This is how I text 😅 What does yours say?")) {
                             HStack(spacing: 6) {
                                 Image(systemName: "link").font(.system(size: 15, weight: .semibold))
                                 Text("Share link")
@@ -1248,7 +1249,7 @@ private struct PrintShare: View {
     }
 
     private func presentSystemShare(url: URL) {
-        presentSystemShare(items: [url])
+        presentSystemShare(items: [String(localized: "This is how I text 😅 What does yours say?"), url])
     }
 
     private func presentSystemShare(items: [Any]) {

@@ -129,6 +129,18 @@ class ArchiveChecks(unittest.TestCase):
             args.extend(["--" + option.replace("_", "-"), value])
         main(args)
 
+    def test_key_signing_is_explicit_and_complete(self):
+        flags = main.__globals__["signing_flags"]
+        self.assertEqual(flags({"ASC_API_KEY_PATH": "/tmp/upload-only.json"}), [])
+        with tempfile.NamedTemporaryFile(suffix=".p8") as file:
+            env = dict(NEXTBUBBLE_SIGNING_KEY_PATH=file.name, NEXTBUBBLE_SIGNING_KEY_ID="ABCDE12345",
+                       NEXTBUBBLE_SIGNING_ISSUER_ID="01234567-89ab-cdef-0123-456789abcdef")
+            self.assertEqual(flags(env), ["-allowProvisioningUpdates", "-authenticationKeyPath", file.name,
+                "-authenticationKeyID", "ABCDE12345", "-authenticationKeyIssuerID", env["NEXTBUBBLE_SIGNING_ISSUER_ID"]])
+            for name in env:
+                with self.subTest(missing=name), self.assertRaises(SystemExit):
+                    flags({k: v for k, v in env.items() if k != name})
+
     def test_hosted_beta_ignores_local_credentials_and_omits_sales(self):
         self.free = True
         args = ["--free-pilot"]

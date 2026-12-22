@@ -463,7 +463,7 @@ import XCTest
         tap("Erase from this iPhone")
         XCTAssertTrue(app.staticTexts["Chats, captures, wording and local counts erased."].waitForExistence(timeout: 5))
         button("Simulate sign-in")
-        checkGuestStayedSeparate(live: false)
+        checkGuestStayedSeparate(live: true, learning: true)
     }
 
     // Practice moves to the account at sign-in. Signing out and back in to
