@@ -61,7 +61,7 @@ import XCTest
         shot("Account")
     }
 
-    private var consent: XCUIElement { app.switches["AI help"].firstMatch }
+    private var consent: XCUIElement { app.switches.matching(NSPredicate(format: "label BEGINSWITH 'AI help'")).firstMatch }
 
     private func toggleConsent(_ enabled: Bool, approve: Bool = true) {
         if !consent.isHittable { app.swipeDown() }

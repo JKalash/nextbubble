@@ -94,6 +94,8 @@ xcodebuild -project KeyboardHost.xcodeproj -scheme KeyboardHost \
     -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$out/build" \
     -parallel-testing-enabled NO test > "$out/build.log" 2>&1 || {
     tail -100 "$out/build.log"
+    echo '--- Failures'
+    grep -E "error: |' failed \(" "$out/build.log" | cut -c1-600 || true
     exit 1
 }
 grep -E 'Test Case .* passed|Executed [1-9][0-9]* tests' "$out/build.log"
