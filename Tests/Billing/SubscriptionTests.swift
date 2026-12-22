@@ -26,6 +26,15 @@ import XCTest
         return store
     }
 
+    /// A simulator that has just started can briefly return an empty catalogue.
+    private func testProduct() async throws -> Product {
+        for _ in 0..<100 {
+            if let product = try await Product.products(for:[productID]).first { return product }
+            try await Task.sleep(for:.milliseconds(100))
+        }
+        throw TranslateIssue("The simulated store returned no product.")
+    }
+
     private func syntheticReceipt(_ store: SKTestSession, owner: UUID) async throws -> StoreAccess.Receipt {
         // Only SKTestSession creates transactions. No sign-in, purchase sheet or AppStore.sync().
         let simulated = try await store.buyProduct(identifier:productID,options:[.appAccountToken(owner)])
@@ -62,8 +71,7 @@ import XCTest
         defer { try? user.remove() }
         let restored = try await StoreAccess.restoreCurrent(user)
         XCTAssertNil(restored)
-        let products = try await Product.products(for:[productID])
-        let product = try XCTUnwrap(products.first)
+        let product = try await testProduct()
         let price = try XCTUnwrap(StoreAccess.price(for:product,account:user.account))
         XCTAssertTrue(price.contains(product.displayPrice))
         XCTAssertTrue(price.lowercased().contains("month"))
@@ -78,8 +86,7 @@ import XCTest
         let user = try profile(owner:owner)
         defer { store.clearTransactions(); try? user.remove() }
         BillingTransport.prepare(user,paid:true)
-        let products = try await Product.products(for:[productID])
-        let product = try XCTUnwrap(products.first)
+        let product = try await testProduct()
         var calls = 0
         let cancelled = try await StoreAccess.purchase(product,for:user) { item, account in
             calls += 1
