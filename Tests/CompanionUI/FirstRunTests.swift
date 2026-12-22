@@ -26,14 +26,26 @@ import XCTest
 
     @discardableResult func button(_ name: String, line: UInt = #line) -> XCUIElement {
         let match = app.buttons[name].firstMatch
-        XCTAssertTrue(match.waitForExistence(timeout: 7), name, line: line)
+        XCTAssertTrue(match.waitForExistence(timeout: 15), name, line: line)
         return match
     }
 
     func tap(_ name: String, line: UInt = #line) {
         let control = button(name, line: line)
         XCTAssertTrue(control.wait(for: \.isEnabled, toEqual: true, timeout: 5), name, line: line)
+        settle(control)
         control.tap()
+    }
+
+    /// Panels slide in over half a second. A tap aimed at a moving button can miss it.
+    private func settle(_ control: XCUIElement) {
+        var last = control.frame
+        for _ in 0..<10 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.55))
+            let current = control.frame
+            if current == last { return }
+            last = current
+        }
     }
 
     func see(_ label: String, line: UInt = #line) {

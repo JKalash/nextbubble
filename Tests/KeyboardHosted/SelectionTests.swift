@@ -1642,8 +1642,11 @@ final class SelectionTests: XCTestCase {
             XCTAssertEqual(pair.before, suggestion.reply)
             XCTAssertEqual(pair.after, suggestion.reply + "!")
             XCTAssertEqual(pair.source, .reply)
-            try await f.settle { (try? LocalMetrics.load()?.smallEdits) == 1 }
-            XCTAssertEqual(try LocalMetrics.load()?.inserted, 1)
+            // The insertion and the edit are counted by separate queues.
+            try await f.settle {
+                guard let counts = try? LocalMetrics.load() else { return false }
+                return counts.smallEdits == 1 && counts.inserted == 1
+            }
         }
     }
 

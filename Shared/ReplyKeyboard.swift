@@ -1138,7 +1138,7 @@ struct DeleteKey: UIViewRepresentable {
         context.coordinator.action = action
         // UIKit positions this symbol relative to its baseline. Leave the
         // full button in place and nudge only the portrait artwork.
-        button.configuration?.contentInsets = .init(top: compact ? 0 : 10.0 / 3, leading: 0, bottom: 0, trailing: 0)
+        button.configuration?.contentInsets = .init(top: compact ? 0 : 2, leading: 0, bottom: 0, trailing: 0)
     }
 
     static func dismantleUIView(_ button: UIButton, coordinator: Coordinator) { coordinator.cancel() }

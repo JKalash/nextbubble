@@ -43,7 +43,32 @@ export function client(credentials, request = fetch) {
 
 const link = (type, id) => ({data:{type, id}})
 
-export async function submit({version, build:number, notes, publicBeta = false}, api, {log = console.log, wait = sleep, tries = 60} = {}) {
+// Add store languages that do not exist yet. Text already in App Store Connect
+// stays as it is, so an edit made there is never overwritten.
+async function addLanguages(versionID, listing, text, api, log) {
+  if (!Object.keys(listing).length) return
+  const infos = await api('GET', `v1/apps/${APP}/appInfos`)
+  const info = infos.find(i => !['READY_FOR_DISTRIBUTION', 'READY_FOR_SALE', 'REPLACED_WITH_NEW_INFO'].includes(i.attributes.state ?? i.attributes.appStoreState))
+  need(info, 'No editable app information')
+  const names = (await api('GET', `v1/appInfos/${info.id}/appInfoLocalizations?limit=50`)).map(l => l.attributes.locale)
+  for (const [locale, {name, subtitle}] of Object.entries(listing)) {
+    if (!names.includes(locale)) await api('POST', 'v1/appInfoLocalizations', {type:'appInfoLocalizations',
+      attributes:{locale, name, subtitle, privacyPolicyUrl:'https://nextbubble.app/privacy'}, relationships:{appInfo:link('appInfos', info.id)}})
+  }
+  // Apple may create the version's page along with the name. Fill only an empty one.
+  const pages = await api('GET', `v1/appStoreVersions/${versionID}/appStoreVersionLocalizations?limit=50`)
+  for (const [locale, {description, keywords, promotionalText}] of Object.entries(listing)) {
+    const page = pages.find(p => p.attributes.locale === locale)
+    if (page?.attributes.description) continue
+    const attributes = {description, keywords, promotionalText, whatsNew:text(locale), supportUrl:'https://nextbubble.app/', marketingUrl:'https://nextbubble.app/'}
+    if (page) await api('PATCH', `v1/appStoreVersionLocalizations/${page.id}`, {type:'appStoreVersionLocalizations', id:page.id, attributes})
+    else await api('POST', 'v1/appStoreVersionLocalizations', {type:'appStoreVersionLocalizations',
+      attributes:{locale, ...attributes}, relationships:{appStoreVersion:link('appStoreVersions', versionID)}})
+    log(`Added the store page: ${locale}`)
+  }
+}
+
+export async function submit({version, build:number, notes, listing = {}, publicBeta = false}, api, {log = console.log, wait = sleep, tries = 60} = {}) {
   need(/^\d+\.\d+(\.\d+)?$/.test(version) && /^[1-9]\d{0,3}$/.test(number), 'Expected a version such as 1.1 and a build number')
   let build
   for (let attempt = 0; ; attempt++) {
@@ -103,6 +128,7 @@ export async function submit({version, build:number, notes, publicBeta = false},
     `Version ${version} cannot be submitted. It is ${state(entry)}.`)
   await api('PATCH', `v1/appStoreVersions/${entry.id}`, {type:'appStoreVersions', id:entry.id,
     attributes:{releaseType:'MANUAL'}, relationships:{build:link('builds', build.id)}})
+  await addLanguages(entry.id, listing, text, api, log)
   const localizations = await api('GET', `v1/appStoreVersions/${entry.id}/appStoreVersionLocalizations?limit=50`)
   need(localizations.length, 'The version has no store languages')
   const updates = localizations.map(l => [l, text(l.attributes.locale)])
@@ -129,9 +155,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     need(version && build && rest.every(r => r === '--public-beta'), 'Usage: node scripts/submit-review.mjs VERSION BUILD [--public-beta]')
     const credentials = {keyID:process.env.ASC_KEY_ID?.trim(), issuerID:process.env.ASC_ISSUER_ID?.trim(), key:process.env.ASC_KEY_P8?.trim()}
     need(Object.values(credentials).every(Boolean), 'Set ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8')
-    const notes = JSON.parse(readFileSync(new URL('../docs/release-notes.json', import.meta.url), 'utf8'))[version]
+    const read = name => JSON.parse(readFileSync(new URL('../docs/' + name, import.meta.url), 'utf8'))
+    const notes = read('release-notes.json')[version]
     need(notes, `Add ${version} to docs/release-notes.json`)
-    await submit({version, build, notes, publicBeta:rest.includes('--public-beta')}, client(credentials))
+    await submit({version, build, notes, listing:read('store-listing.json'), publicBeta:rest.includes('--public-beta')}, client(credentials))
   } catch (error) {
     console.error('FAIL  ' + error.message)
     process.exitCode = 1
