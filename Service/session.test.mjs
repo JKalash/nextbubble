@@ -127,9 +127,20 @@ test('Session invalidation with real PostgreSQL and a delayed synthetic identity
       if (rejected) return null
       return subject
     }
+    // Hold the check until every caller has read the due account. A caller that
+    // reads it but arrives after the check ends would rightly start another.
+    const query = pool.query
+    let reads = 0, joined
+    const all = new Promise(resolve=>{joined=resolve})
+    pool.query = async(...input)=>{
+      const result = await query.apply(pool,input)
+      if (String(input[0]).includes(' AS due') && ++reads===count) setImmediate(joined)
+      return result
+    }
     const results = Promise.allSettled(Array.from({length:count},()=>db.account(token,refresh)))
     try {
       assert.equal(await started,'old')
+      await all.finally(()=>{ pool.query = query })
       await action(token,incarnation)
     } finally {
       resume()
