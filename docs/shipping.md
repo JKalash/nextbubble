@@ -53,7 +53,18 @@ Each command stands alone. No command below pushes main. Get approval for extern
 
 Upload needs a Fastlane Apple login or an external JSON key file via `ASC_API_KEY_PATH`. Keep that file outside Git. `uploaded.json` records a successful upload command only. If interrupted, check Apple before retrying. Existing automatic tester groups can receive eligible builds according to Apple settings. Review those settings first. For external testing, use **Website Beta** only after the [device checks](onboarding-device-check.md) and appropriate review approval.
 
-Tags follow `ios/v1.0-beta.305` or `ios/v1.0-qa.302`. An explicit tag push exposes the version, commit and digest to repository readers. Internal QA has no GitHub Release. Keep stable version tags for actual store releases. Normal branch pushes and PRs run [CI](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml). Only superseded PR checks are cancelled. Build tags reuse the verified source run. Run the full simulator and load suites by manual dispatch for release candidates. No signing keys are needed in GitHub.
+Tags follow `ios/v1.0-beta.305` or `ios/v1.0-qa.302`. An explicit tag push exposes the version, commit and digest to repository readers. Internal QA has no GitHub Release. Keep stable version tags for actual store releases. Normal branch pushes and PRs run [CI](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml). Only superseded PR checks are cancelled. Build tags reuse the verified source run. Run the full simulator and load suites by manual dispatch for release candidates. These checks need no signing keys.
+
+## Upload a release without a Mac
+
+[Upload to App Store Connect](https://github.com/JKalash/nextbubble/actions/workflows/app-store.yml) runs `ship.py submit release` on a GitHub Mac. It accepts only main, needs green checks for that commit and never submits for review.
+
+Create an `app-store` environment in the repository settings, limit it to the main branch, and add these secrets there:
+
+- `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` (the whole `.p8` file) from an App Store Connect team key with the Admin role. Apple needs that role to manage distribution signing.
+- `NEXTBUBBLE_RC_PUBLIC_KEY`, the public Apple SDK key from RevenueCat.
+
+Revoke the key in App Store Connect if it is ever exposed. Each run can add a development certificate to the Apple team. Remove old ones if Apple reports the limit.
 
 ## Deploy an API independently
 
