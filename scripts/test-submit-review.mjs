@@ -4,7 +4,9 @@ import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import {client, submit, token} from './submit-review.mjs'
 
-const notes = JSON.parse(readFileSync(new URL('../docs/release-notes.json', import.meta.url), 'utf8'))['1.1']
+const read = name => JSON.parse(readFileSync(new URL('../docs/' + name, import.meta.url), 'utf8'))
+const notes = read('release-notes.json')['1.1']
+const listing = read('store-listing.json')
 
 // A small stand-in for Apple's service that remembers what was sent.
 function apple(change = {}) {
@@ -24,7 +26,9 @@ function apple(change = {}) {
         {id:'in', attributes:{name:'Internal Testing', isInternalGroup:true, hasAccessToAllBuilds:false}},
         {id:'out', attributes:{name:'Website Beta', isInternalGroup:false}}]
       if (route === 'v1/betaAppReviewSubmissions') return state.betaReviews
-      if (route.endsWith('/appStoreVersionLocalizations')) return state.locales.map(locale => ({id:locale, attributes:{locale}}))
+      if (route.endsWith('/appStoreVersionLocalizations')) return state.locales.map(locale => ({id:locale, attributes:{locale, description:state.empty?.includes(locale) ? null : 'Live text'}}))
+      if (route.endsWith('/appInfos')) return [{id:'live', attributes:{state:'READY_FOR_DISTRIBUTION'}}, {id:'draft', attributes:{state:'PREPARE_FOR_SUBMISSION'}}]
+      if (route === 'v1/appInfos/draft/appInfoLocalizations') return state.locales.map(locale => ({attributes:{locale}}))
       if (route === 'v1/reviewSubmissions') return state.submissions
       if (route.endsWith('/items')) return state.items
     } else {
@@ -55,6 +59,26 @@ test('creates, fills and submits a held version', async () => {
   assert.equal(sent(fake, 'v1/betaGroups/out/relationships/builds').length, 0)
   assert.equal(sent(fake, 'v1/betaAppReviewSubmissions').length, 0)
   assert.deepEqual(fake.state.writes.at(-1)[2].attributes, {submitted:true})
+})
+
+test('adds missing store languages and keeps existing text', async () => {
+  const fake = apple({locales:['en-US', 'es-ES', 'it', 'de-DE'], empty:['it']})
+  await run(fake, {listing})
+  assert.deepEqual(sent(fake, 'v1/appInfoLocalizations').map(w => w[2].attributes.locale), ['fr-FR', 'pt-BR'])
+  assert.deepEqual(sent(fake, 'v1/appStoreVersionLocalizations').map(w => w[2].attributes.locale), ['fr-FR', 'pt-BR'])
+  assert.equal(sent(fake, 'v1/appStoreVersionLocalizations/it')[0][2].attributes.description, listing.it.description)
+  assert(sent(fake, 'v1/appStoreVersionLocalizations/de-DE').every(w => !w[2].attributes.description))
+})
+
+test('store pages fit Apple’s limits', () => {
+  const limits = {name:30, subtitle:30, keywords:100, promotionalText:170, description:4000}
+  for (const [locale, page] of Object.entries(listing)) {
+    assert.deepEqual(Object.keys(page).sort(), Object.keys(limits).sort())
+    for (const [field, limit] of Object.entries(limits)) assert(page[field] && [...page[field]].length <= limit, `${locale} ${field}`)
+    const words = page.keywords.split(',')
+    assert(words.every(w => w && w === w.trim()) && new Set(words).size === words.length)
+    assert(/nextbubble\.app\/privacy/.test(page.description) && /stdeula/.test(page.description))
+  }
 })
 
 test('the public beta is a separate choice', async () => {

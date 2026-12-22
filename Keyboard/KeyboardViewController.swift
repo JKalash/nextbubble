@@ -634,10 +634,8 @@ final class KeyboardState: ObservableObject {
                item.permission != nil, let grant = styleGrant {
                 let owner = item.owner, language = item.language.rawValue
                 let value = item.before, choice = item.source == .reply
-                Task.detached(priority: .utility) {
-                    _ = try? TypingStyle.update(owner: owner, permission: grant) {
-                        $0.portrait?.recordSelection(value, language: language, chosen:choice)
-                    }
+                saveStyle(owner: owner, permission: grant) {
+                    $0.portrait?.recordSelection(value, language: language, chosen:choice)
                 }
             }
             #endif
@@ -668,6 +666,7 @@ final class KeyboardState: ObservableObject {
     private var stylePending = false
     private var styleEdit: StyleEdit?
     private var styleJob: Task<Void, Never>?
+    private var styleWrite: Task<Void, Never>?
 
     private func stopObservingDraft() {
         styleJob?.cancel()
@@ -722,19 +721,32 @@ final class KeyboardState: ObservableObject {
         let collectForAI = baseline == nil && scope.hasLogin && scope.consent
             && EditMemory.safe(authored) && ClipboardFilter.allows(authored)
         #endif
-        Task.detached(priority: .utility) {
-            _ = try? TypingStyle.update(owner: scope, permission: grant) {
-                if let baseline { $0.recordEdit(from: baseline.before, to: sample) }
-                else { $0.record(sample) }
-                #if NEXTBUBBLE_HOSTED
-                if collectForAI {
-                    var portrait = $0.portrait ?? VoicePortrait()
-                    if portrait.enabled {
-                        portrait.collect(authored, practice: false)
-                        $0.portrait = portrait
-                    }
+        saveStyle(owner: scope, permission: grant) {
+            if let baseline { $0.recordEdit(from: baseline.before, to: sample) }
+            else { $0.record(sample) }
+            #if NEXTBUBBLE_HOSTED
+            if collectForAI {
+                var portrait = $0.portrait ?? VoicePortrait()
+                if portrait.enabled {
+                    portrait.collect(authored, practice: false)
+                    $0.portrait = portrait
                 }
-                #endif
+            }
+            #endif
+        }
+    }
+
+    /// The profile lock never waits, so a read or another write can turn a
+    /// save away. Save in order and try again briefly instead of losing the
+    /// sample. Every attempt checks the grant, so a pause still wins.
+    private func saveStyle(owner: Vault.CaptureContext, permission: UUID,
+                           _ change: @escaping @Sendable (inout TypingStyle) -> Void) {
+        let previous = styleWrite
+        styleWrite = Task.detached(priority: .utility) {
+            await previous?.value
+            for attempt in 0..<5 {
+                if (try? TypingStyle.update(owner: owner, permission: permission, change)) != nil { return }
+                try? await Task.sleep(for: .milliseconds(20 << attempt))
             }
         }
     }
