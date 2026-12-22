@@ -326,8 +326,9 @@ if (process.env.PAIRED === '1') {
             await Promise.all([send(ask,i),send(gloss,i+1)]) :
             (await Promise.all([send(gloss,i+1),send(ask,i)])).reverse()
           if (reply && translation) both.push(Math.max(reply,translation)-due)
-          // Every tenth copy would always land on the same worker once one retires.
-          if (reply && i%10===0) await send({...ask,kind:'guidance'},i+1+(routing==='drain' ? i/10%2 : 0))
+          // With two workers, every tenth copy would always land on the same one.
+          const even = routing==='balanced' || routing==='drain'
+          if (reply && i%10===0) await send({...ask,kind:'guidance'},i+1+(even ? i/10%2 : 0))
         }))
         if (routing==='drain') {
           assert.ok(prior?.active > 0)
