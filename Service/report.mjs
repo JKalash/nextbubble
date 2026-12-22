@@ -59,10 +59,14 @@ export function describe(n) {
 if (import.meta.main) {
   try {
     const env = process.env
-    const pool = new pg.Pool({connectionString:env.DATABASE_URL,ssl:serviceConfig(env).ssl,max:1,
-      connectionTimeoutMillis:10000,statement_timeout:20000,options:'-c default_transaction_read_only=on'})
-    try { console.log(describe(await report(pool,freeAllowance(env)))) }
-    finally { await pool.end() }
+    const db = new pg.Client({connectionString:env.DATABASE_URL,ssl:serviceConfig(env).ssl,
+      connectionTimeoutMillis:10000,statement_timeout:20000})
+    await db.connect()
+    try {
+      // A read-only transaction also works through a connection pooler.
+      await db.query('BEGIN READ ONLY')
+      console.log(describe(await report(db,freeAllowance(env))))
+    } finally { await db.end() }
   } catch {
     console.error('Report unavailable. Run it in the service shell, with the same settings as the API.')
     process.exitCode = 1
