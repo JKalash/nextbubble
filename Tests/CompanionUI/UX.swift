@@ -3,24 +3,21 @@ import XCTest
 @MainActor extension XCUIApplication {
     // The hosted app no longer displays individual cue chips. Read the persisted
     // account state on a new launch without rerunning the setup seeds.
-    func checkPractice(learning: Bool, cues: [String], accountSignInAfterErase: Bool = false) {
+    func checkPractice(learning: Bool, edits: Bool? = nil, cues: [String],
+                       file: StaticString = #filePath, line: UInt = #line) {
+        let expectEdits = edits ?? learning
         terminate()
         launchEnvironment["CHECK_LEARNING"] = "1"
         launch()
         let status = staticTexts["fixture.status"]
-        XCTAssertTrue(status.waitForExistence(timeout: 8))
+        XCTAssertTrue(status.waitForExistence(timeout: 8), file: file, line: line)
         let report = status.label
-        if cues.isEmpty { XCTAssertTrue(report.hasSuffix(" empty"), report) }
-        for cue in cues { XCTAssertTrue(report.contains(cue), report) }
-        XCTAssertTrue(report.hasPrefix("typing=\(learning) "), report)
-        if accountSignInAfterErase {
-            // AccountView.signIn enables PortraitLearning only. Keep the known
-            // mismatch visible and fail on an unexpected pass when it is fixed.
-            XCTExpectFailure("Account sign-in shows learning on but does not enable learning from edits") {
-                XCTAssertTrue(report.contains(" edits=true "), report)
-            }
+        if cues.isEmpty {
+            XCTAssertEqual(report, "typing=\(learning) edits=\(expectEdits) empty", file: file, line: line)
         } else {
-            XCTAssertTrue(report.contains(" edits=\(learning) "), report)
+            XCTAssertTrue(report.hasPrefix("typing=\(learning) edits=\(expectEdits) practice: "), report,
+                          file: file, line: line)
+            for cue in cues { XCTAssertTrue(report.contains(cue), report, file: file, line: line) }
         }
     }
 }
@@ -484,7 +481,16 @@ import XCTest
         let toggle = app.switches["AI help"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 6))
         XCTAssertEqual(toggle.value as? String, "1")
-        app.checkPractice(learning: true, cues: [], accountSignInAfterErase: true)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        button("Home")
+        tap("My Bubbleprint")
+        let learning = app.switches["style.learning"].firstMatch
+        XCTAssertTrue(learning.waitForExistence(timeout: 5))
+        XCTAssertEqual(learning.value as? String, "1")
+        XCTAssertTrue(learning.label.contains("Learning from typing only"), learning.label)
+        XCTAssertFalse(learning.label.localizedCaseInsensitiveContains("Edits you make to suggestions"), learning.label)
+        XCTAssertFalse(learning.label.localizedCaseInsensitiveContains("sharpen"), learning.label)
+        app.checkPractice(learning: true, edits: false, cues: [])
     }
 
     // Practice moves to the account at sign-in. Signing out and back in to
