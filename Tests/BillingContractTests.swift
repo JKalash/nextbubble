@@ -52,6 +52,15 @@ import StoreKitTest
         XCTAssertEqual(result,"Coffee?")
     }
 
+    /// A simulator that has just started can briefly return an empty catalogue.
+    private func testProduct() async throws -> Product {
+        for _ in 0..<100 {
+            if let product = try await Product.products(for:[productID]).first { return product }
+            try await Task.sleep(for:.milliseconds(100))
+        }
+        throw TranslateIssue("The simulated store returned no product.")
+    }
+
     func testRenewalDeletionRestoreAndRefund() async throws {
         XCTAssertEqual(Vault.host,"billing.invalid")
         let url = try XCTUnwrap(Bundle.main.url(forResource:"Products",withExtension:"storekit"))
@@ -71,8 +80,7 @@ import StoreKitTest
         XCTAssertEqual(user.account.remaining.translation,2)
         _ = try user.settingConsent(true,pasteboardVersion:0,automatic:false)
         try await useTranslation()
-        let products = try await Product.products(for:[productID])
-        let product = try XCTUnwrap(products.first)
+        let product = try await testProduct()
         // A fresh simulator can show an Apple Account prompt even when the
         // catalogue disables dialogs. Only SKTestSession may create a purchase.
         let bought = try await StoreAccess.purchase(product,for:user) { item, account in

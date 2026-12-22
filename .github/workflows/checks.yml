@@ -153,12 +153,15 @@ jobs:
           export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
           npm ci --prefix Service --include=optional --ignore-scripts --no-fund
           device=$(bash scripts/boot-ci-phone.sh)
-          ./scripts/check-keyboard.sh "$device"
-          bash Service/check.sh "$device"
-          bash scripts/check-companion.sh "$device"
-          PURCHASE_QA_ONLY=1 bash scripts/check-companion.sh "$device"
-          bash scripts/check-keyboard-ui.sh "$device"
-          bash scripts/check-billing.sh "$device"
+          # Run every part, then fail if any did, so one failure cannot hide another.
+          failed=()
+          ./scripts/check-keyboard.sh "$device" || failed+=(keyboard)
+          bash Service/check.sh "$device" || failed+=(service)
+          bash scripts/check-companion.sh "$device" || failed+=(companion)
+          PURCHASE_QA_ONLY=1 bash scripts/check-companion.sh "$device" || failed+=(purchase)
+          bash scripts/check-keyboard-ui.sh "$device" || failed+=(keyboard-ui)
+          bash scripts/check-billing.sh "$device" || failed+=(billing)
+          if (( ${#failed[@]} )); then echo "::error::Failed: ${failed[*]}"; exit 1; fi
 
   # Releases require a job with this name. It passes only when every build,
   # the isolation check and any requested integration run passed.
