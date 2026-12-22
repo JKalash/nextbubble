@@ -550,6 +550,13 @@ struct AccountView: View {
         AccountCard {
             if LiveService.ready {
                 Text(accountText("Not signed in")).font(Quiet.sans(20, .semibold))
+                // Outside setup, signing in turns on AI help. Say so before the tap.
+                if setupChoice == nil {
+                    Text(accountText("Signing in turns on AI help, which learns how you write. It automatically sends paused drafts, copied or selected text and text from screenshots you share to OpenAI. You can turn it off here anytime."))
+                        .font(Quiet.sans(14)).foregroundStyle(Quiet.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("account.aiNotice")
+                }
                 if let challenge = attempt {
                     SignInWithAppleButton(.signIn) { request in
                         authorizing = challenge
@@ -783,6 +790,12 @@ struct AccountView: View {
             }
         }
         .disabled(busy && session?.consent != true)
+        .accessibilityIdentifier("AI help")
+        if session?.consent != true {
+            Text(accountText("When AI help is on, it automatically sends paused drafts, copied or selected text and text from screenshots you share to OpenAI."))
+                .font(Quiet.caption).foregroundStyle(Quiet.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func changeHelp(_ enabled: Bool, owner: Vault.CaptureContext) {
@@ -1066,6 +1079,7 @@ struct AccountView: View {
         }
         defer { if attempt == challenge { attempt = nil } }
         let guest = try Vault.captureContext()
+        let declined = ActivityLearning.declined(guest)
         let current = try await challenge.exchange(code:code) { attempt == challenge }
         #if NEXTBUBBLE_SALES
         product = nil
@@ -1087,9 +1101,10 @@ struct AccountView: View {
             savedDisplayName = (try? activeOwner.withCurrent { try Vault.load().displayName }) ?? ""
             // Keep AI help and Bubbleprint learning on automatically after signing in
             // (outside initial setup where SetupChoice handles explicit setup flow).
+            // The sign-in card explains this first. "Don't learn from me" still wins.
             if setupChoice == nil {
                 try? LiveHelpChoice.save(true, for: activeOwner)
-                if let consentedOwner = try? Vault.captureContext(), consentedOwner.hasLogin && consentedOwner.consent {
+                if !declined, let consentedOwner = try? Vault.captureContext(), consentedOwner.hasLogin && consentedOwner.consent {
                     try? PortraitLearning.enable(consentedOwner)
                 }
             }

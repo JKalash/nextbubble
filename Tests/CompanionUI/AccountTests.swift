@@ -51,17 +51,29 @@ import XCTest
         app.launch()
         app.openAccountRow()
         XCTAssertTrue(app.buttons["Simulate sign-in"].waitForExistence(timeout: 5), app.debugDescription)
+        checkNotice()
         shot("BeforeSignIn")
         tap("Simulate sign-in")
         XCTAssertTrue(consent.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Reply requests, 3 of 10 left"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["allowance.refresh"].firstMatch.label.hasPrefix("Resets at "))
-        XCTAssertEqual(consent.value as? String, "0")
+        XCTAssertEqual(consent.value as? String, "1")
+        // Each scenario starts with help off and makes its own choice.
+        toggleConsent(false)
         assertNoSales()
         shot("Account")
     }
 
-    private var consent: XCUIElement { app.switches.matching(NSPredicate(format: "label BEGINSWITH 'AI help'")).firstMatch }
+    /// Signing in here turns on AI help, so the explanation must come first.
+    private func checkNotice() {
+        let notice = app.staticTexts["account.aiNotice"].firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), app.debugDescription)
+        for term in ["turns on AI help", "drafts", "copied or selected text", "screenshots", "OpenAI", "turn it off"] {
+            XCTAssertTrue(notice.label.contains(term), term)
+        }
+    }
+
+    private var consent: XCUIElement { app.switches["AI help"].firstMatch }
 
     private func toggleConsent(_ enabled: Bool, approve: Bool = true) {
         if !consent.isHittable { app.swipeDown() }
@@ -123,9 +135,10 @@ import XCTest
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS 'seven days'")).firstMatch.exists)
         shot("BeforeAccountPrivacy")
         app.navigationBars.buttons.firstMatch.tap()
+        checkNotice()
         tap("Simulate sign-in")
         XCTAssertTrue(consent.waitForExistence(timeout: 5))
-        XCTAssertEqual(consent.value as? String, "0")
+        XCTAssertEqual(consent.value as? String, "1")
         XCTAssertFalse(warning.exists)
         assertNoSales()
     }
@@ -445,10 +458,12 @@ import XCTest
         tap("Sign out")
         XCTAssertTrue(app.buttons["Simulate sign-in"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["You’re signed out."].exists)
+        // A new sign-in must explain sharing again, even if this account used AI help before.
+        checkNotice()
         tap("Simulate sign-in")
         XCTAssertTrue(consent.waitForExistence(timeout: 5))
-        XCTAssertEqual(consent.value as? String, "0")
-        // A new sign-in must ask again even if this account used AI help before.
+        XCTAssertEqual(consent.value as? String, "1")
+        toggleConsent(false)
         toggleConsent(true, approve: false)
         XCTAssertEqual(consent.value as? String, "0")
         toggleConsent(true)
@@ -539,9 +554,10 @@ import XCTest
         XCTAssertFalse(consent.exists)
         assertNoSales()
 
+        checkNotice()
         tap("Simulate sign-in")
         XCTAssertTrue(consent.waitForExistence(timeout: 5))
-        XCTAssertEqual(consent.value as? String, "0")
+        XCTAssertEqual(consent.value as? String, "1")
         XCTAssertFalse(identifier.exists)
     }
 

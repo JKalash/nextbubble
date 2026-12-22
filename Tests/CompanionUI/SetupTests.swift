@@ -187,12 +187,13 @@ final class SetupTests: FirstRunCase {
         XCTAssertFalse(app.buttons["maya.start"].exists)
     }
 
-    func testSkippingWelcomeDoesNotOptIn() {
+    func testSkippingWelcomeExplainsSharingBeforeSignIn() {
         start()
         tap("tour.skip")
         tap("Account and plan")
+        XCTAssertTrue(app.staticTexts["account.aiNotice"].firstMatch.waitForExistence(timeout: 5))
         tap("Simulate sign-in")
-        verifyHelp(false)
+        verifyHelp(true)
     }
 
     func testAgreementTurnsOnLearningAfterSignIn() {

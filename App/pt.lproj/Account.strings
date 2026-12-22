@@ -168,3 +168,5 @@
 "Check your subscription before trying again." = "Confira sua assinatura antes de tentar de novo.";
 "You can keep typing while you wait." = "Você pode continuar digitando enquanto espera.";
 "My Bubbleprint" = "O meu Bubbleprint";
+"Signing in turns on AI help, which learns how you write. It automatically sends paused drafts, copied or selected text and text from screenshots you share to OpenAI. You can turn it off here anytime." = "Ao iniciar sessão, a ajuda de IA é ativada e aprende como você escreve. Ela envia automaticamente à OpenAI rascunhos quando você pausa, textos copiados ou selecionados e o texto das capturas de tela que compartilha. Você pode desativá-la aqui quando quiser.";
+"When AI help is on, it automatically sends paused drafts, copied or selected text and text from screenshots you share to OpenAI." = "Quando a ajuda de IA está ativada, ela envia automaticamente à OpenAI rascunhos quando você pausa, textos copiados ou selecionados e o texto das capturas de tela que compartilha.";
