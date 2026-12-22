@@ -14,6 +14,9 @@ test selection and docs/ai-workflow.md for collaboration and review.
   challenge assumptions, then implement distinct pieces or experiments.
   Exchange evidence during the work, integrate and test before requesting review.
   If a peer is unavailable, report it and keep working on independent pieces.
+- When authorized to open or update a team PR, include who built each part,
+  what changed after discussion, checks and unresolved disagreements. Keep the
+  private board local. Never represent a model contribution as a GitHub approval.
 - Start from current origin/main on a task branch. Preserve existing work.
   Agree on the observable result and what must stay unchanged.
 - Use only synthetic conversations. Leave PrivateData, data_request-*,

@@ -105,6 +105,19 @@ echo "proposal from $(basename "$0")"
         self.assertEqual((self.root / "code").read_text(), "code\n")
         self.git("apply", "--check", patch)
 
+    def test_note_reaches_build_and_expires_send(self):
+        self.pair()
+        self.cli("decide", "test", "--own", "claude=code")
+        token = self.cli("build", "claude").split("--send ")[1].split()[0]
+        before = self.record.read_text()
+        self.cli("note", "timestamps are UTC")
+        self.cli("build", "claude", "--send", token, ok=False)
+        self.assertEqual(self.record.read_text(), before)
+        self.assertFalse(list(self.board.glob("*.patch")))
+        self.send("build", "claude")
+        self.assertIn("timestamps are UTC", self.record.read_text()[len(before):])
+        self.assertTrue(list(self.board.glob("*.patch")))
+
     def test_check_bound_to_commit(self):
         self.pair()
         self.cli("decide", "test", "--own", "claude=code")

@@ -11,6 +11,7 @@ import re
 import runpy
 import shlex
 import subprocess
+import sys
 import tempfile
 
 review = runpy.run_path(str(Path(__file__).with_name("ai-review.py")))
@@ -116,8 +117,9 @@ def exchange(args, state, folder, who, kind):
     for name, text in contents.items():
         prompt += f"\n--- {name} at {snapshot} ---\n{text}\n"
     inspect(prompt)
+    # Bind approval to the task as well as the exact contents being shared.
     warnings = [str(n) for n, line in enumerate(prompt.splitlines(), 1) if review["SENSITIVE"].search(line)]
-    preview = f"{who} · {model} · {kind} · {snapshot}\n"
+    preview = f"{args.task} · {who} · {model} · {kind} · {snapshot}\n"
     if warnings:
         preview += "Inspect possible credentials on prompt lines " + ", ".join(warnings) + "\n"
     preview += prompt
@@ -235,27 +237,35 @@ def main():
     parser.add_argument("--own", action="append", default=[])
     parser.add_argument("--include", action="append", default=[])
     parser.add_argument("--send", metavar="PREVIEW_ID")
-    import sys
     argv = sys.argv[1:]
     split = argv.index("--") if "--" in argv else len(argv)
     args = parser.parse_args(argv[:split])
     args.command = argv[split+1:]
     try:
         require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", args.task), "invalid task name")
-        folder = ROOT / git("rev-parse", "--git-common-dir").decode().strip() / "nextbubble" / args.task
+        common = git("rev-parse", "--git-common-dir").decode().strip()
+        folder = ROOT / common / "nextbubble" / args.task
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        data = folder / "state.json"
+        # Readers can inspect the last completed turn while a provider is busy.
+        if args.action == "status":
+            require(data.exists(), "start this task first")
+            return update(args, json.loads(data.read_text()), folder)
         with (folder / "lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            data = folder / "state.json"
             state = json.loads(data.read_text()) if data.exists() else {}
+            before = json.dumps(state)
             code = update(args, state, folder)
-            if args.action != "status" and (state or data.exists()):
-                atomic(data, json.dumps(state))
+            after = json.dumps(state)
+            if before != after:
+                atomic(data, after)
                 atomic(folder / "board.md", board(state))
                 print(folder / "board.md")
                 if not state.get("decision"):
                     print("Next:", *turn(state))
             return code
+    except BlockingIOError:
+        parser.error("another turn is active, use status to read the board")
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         if isinstance(error, subprocess.SubprocessError):
             parser.error("Git, provider or local command failed. No turn recorded. Check the CLI and retry.")
