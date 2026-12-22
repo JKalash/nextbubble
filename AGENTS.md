@@ -1,9 +1,19 @@
 # NextBubble development
 
 Read CONTRIBUTING.md and SECURITY.md before changes. Use docs/testing.md for
-test selection and docs/ai-workflow.md for reviewer commands.
+test selection and docs/ai-workflow.md for collaboration and review.
 
-- Whoever Joe assigns owns it, one writer at a time.
+- Whoever Joe assigns owns it, one writer per file at a time.
+- Choose the smallest useful team yourself. Handle routine and well-specified
+  work solo. Pair on ambiguous bugs or substantial features. Bring Codex,
+  Claude and Gemini together for consequential architecture, product, AI,
+  onboarding or pricing decisions. Follow Joe's explicit choice of scope.
+- For a pair or trio, run scripts/ai-team.py before choosing a solution.
+  The agent Joe contacted leads this task and runs the turns. Never ask Joe
+  to relay prompts. Share the board link and actual contributions. Have peers
+  challenge assumptions, then implement distinct pieces or experiments.
+  Exchange evidence during the work, integrate and test before requesting review.
+  If a peer is unavailable, report it and keep working on independent pieces.
 - Start from current origin/main on a task branch. Preserve existing work.
   Agree on the observable result and what must stay unchanged.
 - Use only synthetic conversations. Leave PrivateData, data_request-*,

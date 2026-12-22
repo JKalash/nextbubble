@@ -26,8 +26,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Test AI review helper offline
-        run: python3 -I scripts/test-ai-review.py
+      - name: Test AI collaboration and review helpers offline
+        run: |
+          python3 -I scripts/test-ai-review.py
+          python3 -I scripts/test-ai-team.py
       - id: paths
         run: |
           app=true
