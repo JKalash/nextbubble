@@ -35,7 +35,8 @@ jobs:
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
 
-  # Build the three variants on separate machines. Check builds need only the
+  # Two machines share the three variants. The purchase build takes as long as
+  # the other two together, and simulator machines are limited. Check builds need only the
   # simulator's own architecture. Release archives never use this workflow.
   build-app:
     needs: changes
@@ -59,15 +60,6 @@ jobs:
       - name: Verify crash report scrubbing with the pinned SDK
         run: bash scripts/check-diagnostics.sh "$RUNNER_TEMP/NextBubble"
 
-  build-hosted:
-    needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - name: Inspect the external beta preview with synthetic settings
         run: |
           brew install xcodegen
@@ -171,17 +163,17 @@ jobs:
   # Releases require a job with this name. It passes only when every build,
   # the isolation check and any requested integration run passed.
   verify:
-    needs: [changes, build-app, build-hosted, build-purchase, integration]
+    needs: [changes, build-app, build-purchase, integration]
     if: ${{ !cancelled() && needs.changes.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      RESULTS: ${{ needs.build-app.result }} ${{ needs.build-hosted.result }} ${{ needs.build-purchase.result }}
+      RESULTS: ${{ needs.build-app.result }} ${{ needs.build-purchase.result }}
       INTEGRATION: ${{ needs.integration.result }}
       FULL: ${{ contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name) }}
     steps:
       - run: |
-          test "$RESULTS" = "success success success"
+          test "$RESULTS" = "success success"
           if [[ "$FULL" = true ]]; then test "$INTEGRATION" = success; else test "$INTEGRATION" = skipped; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -264,7 +256,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [app, keyboard]
+        part: [first-run, account, keyboard]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

@@ -122,11 +122,6 @@ if [[ "${PURCHASE_QA_ONLY:-}" == 1 ]]; then
   cp PurchaseQA.resolved "$lock"
   set -- -onlyUsePackageVersionsFromResolvedFile -only-testing:CompanionUITests/PurchaseAccountTests
 fi
-if [[ "${CRITICAL_UI:-}" == 1 ]]; then
-  set -- -only-testing:CompanionUITests/FirstRunTests/testOnePathFromFirstReplyToHome \
-    -only-testing:CompanionUITests/SetupTests/testAddedWithoutAccessCanDeferButDoesNotPass \
-    -only-testing:CompanionUITests/AccountTests/testPersistedConsentAndSignOut
-fi
 if [[ "${COPY_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests/testCopyMeaningShownBeforeInsert -only-testing:CompanionUITests/LanguageTests/testSpanishFirstRunReadsEnglishAndInsertsOnlyEnglish -only-testing:CompanionUITests/FirstRunTests/testOnePathFromFirstReplyToHome; fi
 if [[ "${VOICE_COPY_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/SetupTests/testCopyMeaningShownBeforeInsert -only-testing:CompanionUITests/FirstRunTests/testSkipAndDiscoverOnDaySeven -only-testing:CompanionUITests/OpeningTests/testOfflinePracticeShowsOwnPatternsBeforeSavingAnything; fi
 if [[ "${BUBBLEPRINT_WORDS_UI:-}" == 1 ]]; then set -- -only-testing:CompanionUITests/VoiceEditTests/testBubbleprintPersonalVocabulary; fi
