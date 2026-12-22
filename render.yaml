@@ -35,6 +35,10 @@ services:
         sync: false
       - key: OPENAI_API_KEY
         sync: false
+      # Comma-separated RevenueCat customer IDs that get 1,000 of each tool a
+      # day without a purchase. Set only in the dashboard. This repo is public.
+      - key: PRO_ACCOUNTS
+        sync: false
       # Set in the Render dashboard. Listed here so they are reviewed with code.
       # PRACTICE_BUILDS: a minimum such as "305+" lets every later build use
       # live Maya before sign-in. A plain list silently drops unlisted builds.

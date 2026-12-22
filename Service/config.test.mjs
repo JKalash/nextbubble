@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { rootCertificates } from 'node:tls'
-import { serviceConfig, freeAllowance, checkPracticeBudget } from './config.mjs'
+import { serviceConfig, freeAllowance, checkPracticeBudget, proAccounts, freeBudget } from './config.mjs'
 
 test('private pilot allowance uses the reviewed caps and preserves explicit overrides', () => {
   const caps = {reply:60,guidance:15,translation:200}
@@ -59,6 +59,19 @@ test('Only explicit private pilot ingress enables the load balancer source', () 
   for (const NB_LOGIN_INGRESS of ['','true','alb','any']) {
     assert.throws(()=>serviceConfig({...stage,NB_LOGIN_INGRESS}),/NB_LOGIN_INGRESS/)
   }
+})
+
+test('operator accounts require valid RevenueCat IDs and billing',()=>{
+  const id='11111111-1111-4111-8111-111111111111', NB_BILLING='revenuecat-production'
+  assert.equal(proAccounts({}).size,0)
+  assert.equal(proAccounts({PRO_ACCOUNTS:' '}).size,0)
+  assert.deepEqual([...proAccounts({NB_BILLING,PRO_ACCOUNTS:' '+id.toUpperCase()+' '})],[id])
+  for (const PRO_ACCOUNTS of ['me',id+',','$RCAnonymousID:1',Array(21).fill(id).join()]) {
+    assert.throws(()=>proAccounts({NB_BILLING,PRO_ACCOUNTS}),/PRO_ACCOUNTS/)
+  }
+  assert.throws(()=>proAccounts({PRO_ACCOUNTS:id}),/requires RevenueCat/)
+  assert.equal(freeBudget(25000),20000)
+  assert.equal(freeBudget(1),1)
 })
 
 test('sponsored beta requires explicit opt-in, the free app and a separate bounded budget',()=>{

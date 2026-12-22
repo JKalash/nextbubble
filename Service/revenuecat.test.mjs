@@ -119,6 +119,31 @@ test('Isolated RevenueCat access through HTTP and PostgreSQL',{skip:!socket},asy
     assert.equal(await connected(),true)
     assert.equal(lookups.length,0)
   })
+  await t.test('operator accounts get fixed limits and the paid share of the daily budget',async()=>{
+    const owner=await login('operator'), guest=await login('guest')
+    const id=(await db.status(owner)).billingCustomerID
+    const day="(now() AT TIME ZONE 'UTC')::date"
+    const special=store(pool,master,{...limits,global:5,freeGlobal:4,proAccounts:new Set([id])})
+    const status=await special.status(owner)
+    assert.deepEqual(status.cap,{reply:1000,guidance:1000,translation:1000})
+    assert.equal(status.paid,false)
+    assert.equal(status.budget,undefined)
+    assert.deepEqual((await special.status(guest)).cap,free)
+    const saved=(await pool.query('SELECT * FROM daily_budget')).rows
+    await pool.query('DELETE FROM daily_budget')
+    await pool.query(`INSERT INTO daily_budget(day,requests) VALUES (${day},4)`)
+    await assert.rejects(special.reserve(guest,randomUUID(),'reply'),/capacity/)
+    await special.reserve(owner,randomUUID(),'reply')
+    await assert.rejects(special.reserve(owner,randomUUID(),'reply'),/capacity/)
+    // The Pro-only gate does not lock an operator account.
+    const strict=store(pool,master,{...limits,proRequired:true,proAccounts:new Set([id])})
+    assert.equal((await strict.status(owner)).proRequired,undefined)
+    await strict.reserve(owner,randomUUID(),'reply')
+    await assert.rejects(strict.reserve(guest,randomUUID(),'reply'),/pro_required/)
+    await pool.query('DELETE FROM daily_budget')
+    await pool.query('DELETE FROM accounts WHERE incarnation=ANY($1)',[(await Promise.all([owner,guest].map(t=>db.account(t)))).map(a=>a.incarnation)])
+    for(const row of saved) await pool.query('INSERT INTO daily_budget(day,requests) VALUES ($1,$2)',[row.day,row.requests])
+  })
   const grant={plan:'annual',period:'trial',renews:true,expiresAt:new Date(Date.now()+3600000),subscriptionID:'subtrial'}
   const event=(fields={})=>({api_version:'1.0',event:{app_user_id:customer,app_id:config.appID,
     environment:'SANDBOX',type:'RENEWAL',id:randomUUID(),...fields}})
