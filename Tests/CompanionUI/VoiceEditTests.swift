@@ -128,8 +128,14 @@ import XCTest
             let toggle = app.switches["style.learning"].firstMatch
             XCTAssertTrue(toggle.waitForExistence(timeout: 4))
             XCTAssertEqual(toggle.value as? String, enabled ? "0" : "1")
+            // The seed grants edit learning alone. Turning the master switch
+            // off and back on is an explicit choice to enable both sources.
+            let before = enabled ? "Paused." : "Learning from edits only"
+            XCTAssertTrue(toggle.label.contains(before), toggle.label)
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
             XCTAssertEqual(toggle.value as? String, enabled ? "1" : "0")
+            let after = enabled ? "Learning from edits and typing" : "Paused."
+            XCTAssertTrue(toggle.label.contains(after), toggle.label)
             app.terminate()
             openVoice(app)
             XCTAssertTrue(group.waitForExistence(timeout: 4))
