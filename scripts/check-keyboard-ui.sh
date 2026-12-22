@@ -68,9 +68,16 @@ for test_case in "$@"; do
   [[ "$test_case" =~ ^test[A-Za-z0-9_]+$ ]] || exit 2
   targets+=("-only-testing:KeyboardUITests/KeyboardUI/$test_case")
 done
+# Build before booting. A simulator's first start otherwise slows the compiler.
+if ! xcodebuild -project KeyboardLab.xcodeproj -scheme KeyboardLab -destination "id=$device" \
+    -derivedDataPath "$out/build" ${targets[@]+"${targets[@]}"} build-for-testing > "$out/build.log" 2>&1; then
+  grep -E 'error:' "$out/build.log" | cut -c1-400 || tail -40 "$out/build.log"
+  exit 1
+fi
+xcrun simctl bootstatus "$device" -b >&2
 xcodebuild -project KeyboardLab.xcodeproj -scheme KeyboardLab -destination "id=$device" \
     -derivedDataPath "$out/build" -parallel-testing-enabled NO -resultBundlePath "$out/UI.xcresult" \
-    ${targets[@]+"${targets[@]}"} test > "$out/ui.log" 2>&1 || result=$?
+    ${targets[@]+"${targets[@]}"} test-without-building > "$out/ui.log" 2>&1 || result=$?
 grep -E 'error:|failed|Test Case|TEST SUCCEEDED' "$out/ui.log" | cut -c1-245 | tail -28 || true
 # Always list every failure, even when the tail above scrolls past it.
 if [[ "${result:-0}" != 0 ]]; then

@@ -2,7 +2,7 @@
 
 Open [Swift checks](https://github.com/JKalash/nextbubble/actions/workflows/checks.yml), choose the commit, and open the failed job to see the failing command. Each push and pull request runs the Swift checks, packaging inspections, offline model checks, service tests and synthetic load checks.
 
-Pull requests also run five UI cases on a simulator. They cover first launch through Home, missing Full Access, account consent and sign-out, translation retry, and inserting a reviewed reply with undo. Run locally with `bash scripts/check-critical-ui.sh <disposable-simulator-UDID>` on a booted iPhone simulator with XcodeGen. Settings and service responses are simulated.
+Pull requests also run five UI cases, split across two simulators. They cover first launch through Home, missing Full Access, account consent and sign-out, translation retry, and inserting a reviewed reply with undo. Run locally with `bash scripts/check-critical-ui.sh <disposable-simulator-UDID>` on a booted iPhone simulator with XcodeGen. Settings and service responses are simulated.
 
 The full simulator and extended load suites run daily at 02:37 UTC. Choose **Run workflow** to start them manually. They include account and purchase flows, the keyboard, service contracts, rollover and competing billing requests. The simulator cannot confirm an Apple transaction.
 
