@@ -67,6 +67,11 @@
 "Later" = "Later";
 "Learn from my activity" = "Learn from my activity";
 "Learning is off" = "Learning is off";
+"Keep learning as I type" = "Keep learning as I type";
+"Learning from edits and typing" = "Learning from edits and typing";
+"Learning from edits only" = "Learning from edits only";
+"Learning from typing only" = "Learning from typing only";
+"Paused. What it already knows stays until you remove it." = "Paused. What it already knows stays until you remove it.";
 "Let it see what you copy." = "Let it see what you copy.";
 "Let’s learn" = "Let’s learn";
 "Let’s learn how you text." = "Let’s learn how you text.";

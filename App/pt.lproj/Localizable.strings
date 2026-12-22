@@ -67,6 +67,11 @@
 "Later" = "Mais tarde";
 "Learn from my activity" = "Aprender com minha atividade";
 "Learning is off" = "Aprendizado desativado";
+"Keep learning as I type" = "Continuar aprendendo enquanto escrevo";
+"Learning from edits and typing" = "Aprende com suas edições e com o que você digita";
+"Learning from edits only" = "Aprende só com suas edições";
+"Learning from typing only" = "Aprende só com o que você digita";
+"Paused. What it already knows stays until you remove it." = "Em pausa. O que já aprendeu fica até você remover.";
 "Let it see what you copy." = "Permita ler o que você copia.";
 "Let’s learn" = "Vamos ver como";
 "Let’s learn how you text." = "Vamos ver como você escreve.";

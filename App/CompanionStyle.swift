@@ -89,6 +89,16 @@ struct CompanionStyle: View {
         return max(historyCount, typing.samples + memory.practice.samples + memory.pairs.count)
     }
 
+    /// The switch is on when either permission is. Name the ones actually granted.
+    private var learningDetail: LocalizedStringKey {
+        switch (memory.enabled, typing.enabled) {
+        case (true, true): "Learning from edits and typing"
+        case (true, false): "Learning from edits only"
+        case (false, true): "Learning from typing only"
+        case (false, false): "Paused. What it already knows stays until you remove it."
+        }
+    }
+
     private var pageTitle: String {
         displayName.hasVisibleText
             ? String(localized: "\(displayName)’s Bubbleprint")
@@ -419,9 +429,7 @@ struct CompanionStyle: View {
                     Toggle(isOn: Binding(get: { isLearningOn }, set: setLearning)) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Keep learning as I type").font(Quiet.headline)
-                            Text(isLearningOn
-                                 ? "Edits you make to suggestions sharpen it. Kept on this iPhone."
-                                 : "Paused. What it already knows stays until you remove it.")
+                            Text(learningDetail)
                                 .font(Quiet.sans(13, relativeTo: .caption)).foregroundStyle(Quiet.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
