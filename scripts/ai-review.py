@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Preview a scoped staged patch, then optionally send that exact review."""
+"""Preview staged changes or a branch, then optionally send that exact review."""
 import argparse
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -11,33 +12,88 @@ ROLES = {
     "opus": "Check correctness, privacy, races, billing and missing regression tests.",
     "neon": "Trace user actions, keyboard permissions, consent, errors, accessibility and localization. Identify device checks.",
 }
+ROOT = Path(__file__).resolve().parents[1]
+SECRET = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
+    r"|\b(?:sk[-_]|rk_live_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AIza|AKIA|ASIA)[\w-]{12,}"
+    r"|\beyJ[\w-]{8,}\.[\w-]+\.[\w-]+"
+    r"|\bbearer[ \t]+[\w.+/=-]{8,}"
+    r"""|(?:api[_-]?key|token|password|secret|access[_-]?key)["']?[ \t]*[:=][ \t]*"""
+    r"""(?:["'][^"'\r\n]{8,}["']|[\w.+/=-]{12,}(?=[\s,;]|$))""",
+    re.IGNORECASE,
+)
+
+
+def git(*command):
+    return subprocess.check_output(["git", "--literal-pathspecs", *command], cwd=ROOT)
+
+
+def validate(name):
+    path = Path(name)
+    if (path.is_absolute() or ".." in path.parts or str(path) != name or not path.parts
+            or any(p in {"privatedata", ".git"} or p.startswith(("data_request-", ".env"))
+                   for p in path.as_posix().lower().split("/"))
+            or path.suffix.lower() in {".pem", ".key", ".p8", ".p12", ".xcconfig", ".mobileprovision"}):
+        raise ValueError("use exact, non-sensitive repository filenames")
+
+
+def whole_file(name, head):
+    # Resolve a regular blob in the reviewed snapshot. Never follow a local symlink.
+    entry = (git("ls-tree", "-z", head, "--", name) if head else
+             git("ls-files", "--stage", "-z", "--", name))
+    meta, _, filename = entry.partition(b"\t")
+    if filename != os.fsencode(name) + b"\0" or not meta.startswith(b"100"):
+        raise ValueError("--include requires one existing tracked regular file per option")
+    oid = meta.split()[2 if head else 1]
+    return git("cat-file", "blob", oid)
+
+
+def review_material(args):
+    head = None
+    revisions = ["--cached", "HEAD"]
+    if args.branch:
+        head = git("rev-parse", "HEAD").strip().decode()
+        revisions = [git("merge-base", "origin/main", head).strip().decode(), head]
+    elif not args.paths:
+        raise ValueError("specify staged filenames or use --branch")
+
+    diff = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"]
+    scope = [*revisions, "--", *args.paths]
+    changed = git(*diff, "--name-only", "-z", *scope).decode().split("\0")[:-1]
+    if not changed or (args.paths and set(changed) != set(args.paths)):
+        raise ValueError("select exact changed filenames, including any deletions")
+    for name in changed + args.include:
+        validate(name)
+
+    patch = git(*diff, "--unified=60", *scope)
+    if re.search(rb"^Binary files .* differ$", patch, re.MULTILINE):
+        raise ValueError("binary diff detected, select UTF-8 text files only")
+    material = patch.decode()
+    for name in args.include:
+        material += f"\n\nFull file: {name}\n" + whole_file(name, head).decode()
+    if "\0" in material or len(material.encode()) > 80000:
+        raise ValueError("select UTF-8 text files totaling at most 80 KB including context")
+    return material
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("role", choices=ROLES)
     parser.add_argument("goal", help="expected behavior, using synthetic data")
-    parser.add_argument("paths", nargs="+", help="exact staged filenames from repo root")
+    parser.add_argument("paths", nargs="*", help="exact changed filenames from repo root")
+    parser.add_argument("--branch", action="store_true", help="review origin/main...HEAD")
+    parser.add_argument("--include", action="append", default=[], metavar="PATH",
+                        help="include a whole tracked file (repeatable)")
     parser.add_argument("--send", metavar="PREVIEW_ID", help="submit the inspected preview")
-    args = parser.parse_args()
-    root = Path(__file__).resolve().parents[1]
-
-    def git(*command):
-        return subprocess.check_output(["git", "--literal-pathspecs", *command], cwd=root)
-
-    for name in args.paths:
-        path = Path(name)
-        if (path.is_absolute() or ".." in path.parts or str(path) != name
-                or any(p in {"PrivateData", ".git"} or p.startswith(("data_request-", ".env"))
-                       for p in path.parts)
-                or path.suffix.lower() in {".pem", ".key", ".p8", ".p12", ".xcconfig", ".mobileprovision"}
-                or git("ls-files", "-z", "--", name) != os.fsencode(name) + b"\0"):
-            parser.error(f"select a single tracked, non-sensitive file per argument: {name}")
-
-    patch = git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
-                "--cached", "HEAD", "--", *args.paths)
-    if not patch or len(patch) > 80000 or b"Binary files " in patch:
-        parser.error("select a nonempty staged text diff under 80 KB")
+    args = parser.parse_intermixed_args()
+    try:
+        patch = review_material(args)
+    except UnicodeError:
+        parser.error("non-UTF-8 content detected. Select UTF-8 text files only")
+    except ValueError as error:
+        parser.error(str(error))
+    except subprocess.CalledProcessError:
+        parser.error("Git could not read the review snapshot. Check HEAD and fetch origin/main for branch review")
     model = (os.getenv("NB_OPUS_MODEL", "claude-opus-5-6") if args.role == "opus"
              else os.getenv("NB_NEON_MODEL", "gemini-4-neon-high"))
     prompt = f"""Independently review this NextBubble patch. {ROLES[args.role]}
@@ -47,7 +103,9 @@ Report concrete findings by severity with file, evidence, impact and a
 verification step. Separate uncertainty from defects. If none, say so.
 Expected behavior: {args.goal}
 
-{patch.decode()}"""
+{patch}"""
+    if SECRET.search(prompt):
+        parser.error("likely secret detected. Remove sensitive content before reviewing")
     token = hashlib.sha256((args.role + "\0" + model + "\0" + prompt).encode()).hexdigest()[:16]
     if args.send is None:
         print(prompt)
