@@ -20,6 +20,26 @@ export function freeAllowance(env) {
   }
 }
 
+// Operator-chosen accounts, named by their RevenueCat customer ID. They get
+// fixed higher daily limits without a purchase. The global budget and the
+// burst limit still apply. Never commit the IDs.
+export const operatorAllowance = Object.freeze({reply:1000,guidance:1000,translation:1000})
+export function proAccounts(env) {
+  if (env.PRO_ACCOUNTS === undefined || !env.PRO_ACCOUNTS.trim()) return new Set()
+  const ids = env.PRO_ACCOUNTS.split(',').map(id=>id.trim().toLowerCase())
+  if (ids.length > 20 || !ids.every(id=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))) {
+    throw new Error('Set PRO_ACCOUNTS to at most 20 comma-separated RevenueCat customer IDs')
+  }
+  if (env.NB_BILLING !== 'revenuecat-production' && env.NB_BILLING !== 'revenuecat-sandbox') {
+    throw new Error('PRO_ACCOUNTS requires RevenueCat billing')
+  }
+  return new Set(ids)
+}
+
+// With paid plans, free use and sponsored practice stop at 80% of the daily
+// budget so a busy free day cannot lock out subscribers.
+export const freeBudget = global => Math.ceil(global*0.8)
+
 // Buffer.from accepts malformed base64. Only accept canonical, single-line encoding.
 export function decodeSecret(encoded, name) {
   if (typeof encoded !== 'string' || !encoded || encoded.length > 65536) throw new Error('Invalid ' + name)

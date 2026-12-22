@@ -4,7 +4,7 @@ import { apple } from './apple.mjs'
 import { store } from './store.mjs'
 import { provider } from './ai.mjs'
 import { api } from './http.mjs'
-import { decodeSecret, serviceConfig, freeAllowance, checkPracticeBudget } from './config.mjs'
+import { decodeSecret, serviceConfig, freeAllowance, checkPracticeBudget, proAccounts, freeBudget } from './config.mjs'
 
 const env = process.env
 if (env.NB_QA_ERASURE_KEY_FILE!==undefined) throw Error('Remove the erasure credential from the web service')
@@ -25,7 +25,8 @@ const limits = {
   free:freeAllowance(env),
   plus:{reply:integer('PLUS_REPLIES',150), guidance:integer('PLUS_GUIDANCE',30), translation:integer('PLUS_TRANSLATIONS',500)},
   practice: env.MAX_DAILY_PRACTICE && env.MAX_DAILY_PRACTICE!=='0' ? integer('MAX_DAILY_PRACTICE') : 0,
-  global:integer('MAX_DAILY_REQUESTS')
+  global:integer('MAX_DAILY_REQUESTS'),
+  proAccounts:proAccounts(env)
 }
 let url
 try { url = new URL(required('DATABASE_URL')) }
@@ -41,6 +42,7 @@ checkPracticeBudget(env, {stage, privateALB, productID}, limits)
 if (env.NB_BILLING==='revenuecat-sandbox' || env.NB_BILLING==='revenuecat-production') {
   const {sandboxBilling,revenueCatConfig} = await import('./revenuecat.mjs')
   limits.revenueCat = sandboxBilling(pool,revenueCatConfig(env))
+  limits.freeGlobal = freeBudget(limits.global)
 }
 const db = store(pool,decodeSecret(required('MASTER_KEY'),'MASTER_KEY'),limits)
 const identity = apple(env)

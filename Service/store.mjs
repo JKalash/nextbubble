@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
 import { Failure } from './ai.mjs'
+import { operatorAllowance } from './config.mjs'
 
 const secret = () => randomBytes(32).toString('base64url')
 const digest = value => createHash('sha256').update(value).digest()
@@ -154,13 +155,14 @@ export function store(pool, master, limits) {
     const testerUntil = counts.tester_until ?? undefined
     // A missing grant is not an exhausted daily allowance. Resolve stale
     // grants before rejecting a request, without spending a request ID or budget.
-    const locked = proRequired && !paid
+    const operator = Boolean(verified && limits.proAccounts?.has(verified.billingCustomerID))
+    const locked = proRequired && !paid && !operator
     if (locked && requested) {
       if (!verified.billingVerificationPending) throw new Failure(403,'pro_required')
       if (canRefresh) return null
       throw new Failure(503,'allowance_unverified')
     }
-    const cap = locked ? {reply:0,guidance:0,translation:0} : paid || testerUntil ? limits.plus : limits.free
+    const cap = locked ? {reply:0,guidance:0,translation:0} : operator ? operatorAllowance : paid || testerUntil ? limits.plus : limits.free
     const remaining = Object.fromEntries(Object.keys(cap).map(k=>[k,Math.max(0,cap[k]-counts[k])]))
     // Count only slots that a refund could actually restore at the current
     // cap. After a downgrade, settled usage alone may exhaust the free tier.
@@ -178,8 +180,8 @@ export function store(pool, master, limits) {
     }
     // The device profile survives repeat sign-ins but ends at deletion.
     // Only the purchase token may link a new account to an old transaction.
-    return {observed:counts.observed,accountID:user.incarnation,appAccountToken:limits.salesEnabled === true ? user.id : undefined,
-      ...verified, ...(proRequired && {proRequired}), ...(pilot ? {pilotEligible:true, testerUntil} : {}),
+    return {observed:counts.observed,budget:paid || operator ? limits.global : limits.freeGlobal ?? limits.global,accountID:user.incarnation,appAccountToken:limits.salesEnabled === true ? user.id : undefined,
+      ...verified, ...(proRequired && !operator && {proRequired}), ...(pilot ? {pilotEligible:true, testerUntil} : {}),
       paid,remaining,held,cap,burst:counts.burst,expires:user.expires,
       reset:new Date((Math.floor(now/86400000)+1)*86400000)}
   }
@@ -315,7 +317,7 @@ export function store(pool, master, limits) {
         }
         const global=await db.query(
           'INSERT INTO daily_budget(day,requests) VALUES ($1,1) ON CONFLICT(day) DO UPDATE '+
-          'SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$2',[day,limits.global])
+          'SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$2',[day,limits.freeGlobal ?? limits.global])
         if(!global.rowCount)throw new Failure(503,'capacity')
       })
     },
@@ -390,7 +392,7 @@ export function store(pool, master, limits) {
       return latest
     },
     async status(token) {
-      const {observed,...info} = await allowance(pool,await account(pool,token))
+      const {observed,budget,...info} = await allowance(pool,await account(pool,token))
       return info
     },
     async logout(token) { await pool.query('DELETE FROM sessions WHERE digest=$1',[digest(token)]) },
@@ -461,7 +463,7 @@ export function store(pool, master, limits) {
         const user = await account(db,token,true)
         const available = await allowance(db,user,kind,canRefresh)
         if (!available) return null
-        const {observed,...info} = available
+        const {observed,budget,...info} = available
         const {rowCount} = await db.query(`INSERT INTO usage(account,request,kind,started,pending)
           VALUES ($1,$2,$3,$4,true) ON CONFLICT DO NOTHING`,[user.id,request,kind,observed])
         if (!rowCount) throw new Failure(409,'duplicate')
@@ -474,7 +476,7 @@ export function store(pool, master, limits) {
         }
         const result = await db.query(`INSERT INTO daily_budget(day,requests)
           VALUES (($2::timestamptz AT TIME ZONE 'UTC')::date,1) ON CONFLICT(day) DO UPDATE
-          SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$1`,[limits.global,observed])
+          SET requests=daily_budget.requests+1 WHERE daily_budget.requests<$1`,[budget,observed])
         if (!result.rowCount) throw new Failure(503,'capacity')
         // A logout while waiting for the global budget rolls back both counters.
         await lockSession(db,token,user.id)

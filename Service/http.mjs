@@ -78,9 +78,10 @@ function source(req,privateALB,trustRenderProxy=false) {
     return address
   }
   if (trustRenderProxy) {
-    // Render sits behind Cloudflare edge, which overwrites True-Client-IP / CF-Connecting-IP
-    // with the real client IPv4/IPv6 so users do not share one proxy rate-limit bucket.
-    const candidate = req.headers['true-client-ip'] ?? req.headers['cf-connecting-ip']
+    // Render sits behind Cloudflare, which always overwrites CF-Connecting-IP with the
+    // real client address. True-Client-IP is only set on some plans, so a caller
+    // could supply it. Never prefer it to CF-Connecting-IP.
+    const candidate = req.headers['cf-connecting-ip'] ?? req.headers['true-client-ip']
     if (typeof candidate === 'string') {
       const address = candidate.trim()
       if (isIP(address) !== 0) return address

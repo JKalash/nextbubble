@@ -91,5 +91,8 @@ test('Render proxy mode separates per-client budgets via True-Client-IP / CF-Con
   assert.equal(await hit({'true-client-ip':'203.0.113.10'}),429)
   assert.equal(await hit({'true-client-ip':'2001:db8::42'}),200)
   assert.equal(await hit({'cf-connecting-ip':'203.0.113.11'}),200)
-  assert.equal(challenges,302)
+  // A caller-supplied True-Client-IP cannot escape an exhausted budget.
+  for (let i=1;i<300;i++) assert.equal(await hit({'cf-connecting-ip':'203.0.113.11','true-client-ip':'198.51.100.'+i%250}),200)
+  assert.equal(await hit({'cf-connecting-ip':'203.0.113.11','true-client-ip':'198.51.100.251'}),429)
+  assert.equal(challenges,601)
 })
