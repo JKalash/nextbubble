@@ -1,0 +1,45 @@
+name: Submit to TestFlight and App Review
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, such as 1.1
+        required: true
+        type: string
+      build_number:
+        description: Build already uploaded to App Store Connect
+        required: true
+        type: string
+      public_beta:
+        description: Also send it to the public Website Beta group
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: app-store-upload
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: app-store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Submit the processed build
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build_number }}
+          PUBLIC_BETA: ${{ inputs.public_beta }}
+        run: |
+          set -- "$VERSION" "$BUILD"
+          if [[ "$PUBLIC_BETA" = true ]]; then set -- "$@" --public-beta; fi
+          node scripts/submit-review.mjs "$@"

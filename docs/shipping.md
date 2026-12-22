@@ -64,6 +64,8 @@ Create an `app-store` environment in the repository settings, limit it to the ma
 - `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` (the whole `.p8` file) from an App Store Connect team key with the Admin role. Apple needs that role to manage distribution signing.
 - `NEXTBUBBLE_RC_PUBLIC_KEY`, the public Apple SDK key from RevenueCat.
 
+Then [Submit to TestFlight and App Review](https://github.com/JKalash/nextbubble/actions/workflows/submit-review.yml) takes the version and build number. It waits for Apple to process the build, gives it to **Internal Testing**, creates the version with the text in [release-notes.json](release-notes.json) and submits it. An approved version waits for a manual release. The public **Website Beta** group is a separate choice, because TestFlight purchases are free.
+
 Revoke the key in App Store Connect if it is ever exposed. Each run can add a development certificate to the Apple team. Remove old ones if Apple reports the limit.
 
 ## Deploy an API independently
