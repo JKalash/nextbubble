@@ -14,14 +14,56 @@ ROLES = {
 }
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = re.compile(
-    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
-    r"|\b(?:sk[-_]|rk_live_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AIza|AKIA|ASIA)[\w-]{12,}"
+    r"""-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?!["'`])"""
+    r"|\b(?:sk-(?!(?:test|synthetic)-)|[sr]k_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-)[\w-]{20,}"
+    r"|\b(?:AIza[\w-]{35}|(?:AKIA|ASIA)[A-Z0-9]{16})\b"
     r"|\beyJ[\w-]{8,}\.[\w-]+\.[\w-]+"
-    r"|\bbearer[ \t]+[\w.+/=-]{8,}"
-    r"""|(?:api[_-]?key|token|password|secret|access[_-]?key)["']?[ \t]*[:=][ \t]*"""
-    r"""(?:["'][^"'\r\n]{8,}["']|[\w.+/=-]{12,}(?=[\s,;]|$))""",
-    re.IGNORECASE,
 )
+SENSITIVE = re.compile(
+    r"""(?:api[_-]?key|token|password|secret|access[_-]?key)["']?[ \t]*[:=]+[ \t]*"""
+    r"|\bbearer[ \t]+|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|\bsk-(?:test|synthetic)-", re.IGNORECASE,
+)
+LITERAL = re.compile(r"""(["'`])([^\s"'`]{16,})\1""")
+
+
+def hard_block(line):
+    if SECRET.search(line):
+        return True
+    for field in SENSITIVE.finditer(line):
+        if field[0].lower().startswith("bearer") and field.start() and line[field.start()-1] in "'\"`":
+            continue  # The quote after "Bearer " closes a string in a concatenation.
+        literal = LITERAL.match(line, field.end())
+        if literal:
+            value = literal[2]
+            # Require variation as well as length to avoid repeated fixture values.
+            if value.startswith(("sk-test-", "sk-synthetic-")):
+                continue
+            if value in (value + value)[1:-1]:
+                continue
+            if (len(set(value)) >= 10 and any(c.isalpha() for c in value)
+                    and (any(c.isdigit() for c in value) or
+                         (len(value) >= 24 and not value.islower() and not value.isupper()))):
+                return True
+    return False
+
+
+def patch_warnings(patch, names):
+    # Git emits both diffs in the same order. Use the NUL-delimited names
+    # instead of parsing paths with spaces or escapes from diff headers.
+    files = iter(names)
+    active = False
+    for line in patch.split("\n"):
+        if line.startswith("diff --git "):
+            name = next(files)
+            active = False
+        elif match := re.match(r"^@@ -(\d+)(?:,\d+)? \+(\d+)", line):
+            old, new = map(int, match.groups())
+            active = True
+        elif active and line.startswith((" ", "-", "+")):
+            if SENSITIVE.search(line):
+                yield f"{name}:{old} (removed)" if line[0] == "-" else f"{name}:{new}"
+            old += line[0] != "+"
+            new += line[0] != "-"
 
 
 def git(*command):
@@ -69,11 +111,17 @@ def review_material(args):
     if re.search(rb"^Binary files .* differ$", patch, re.MULTILINE):
         raise ValueError("binary diff detected, select UTF-8 text files only")
     material = patch.decode()
+    warnings = list(patch_warnings(material, changed))
     for name in args.include:
-        material += f"\n\nFull file: {name}\n" + whole_file(name, head).decode()
-    if "\0" in material or len(material.encode()) > 80000:
-        raise ValueError("select UTF-8 text files totaling at most 80 KB including context")
-    return material
+        content = whole_file(name, head).decode()
+        material += f"\n\nFull file: {name}\n" + content
+        warnings.extend(f"{name}:{i}" for i, line in enumerate(content.split("\n"), 1)
+                        if SENSITIVE.search(line))
+    if "\0" in material or len(material.encode()) > 200000:
+        raise ValueError("select UTF-8 text files totaling at most 200 KB including context")
+    warnings.extend(f"goal:{i}" for i, line in enumerate(args.goal.split("\n"), 1)
+                    if SENSITIVE.search(line))
+    return material, warnings
 
 
 def main():
@@ -87,7 +135,7 @@ def main():
     parser.add_argument("--send", metavar="PREVIEW_ID", help="submit the inspected preview")
     args = parser.parse_intermixed_args()
     try:
-        patch = review_material(args)
+        patch, warnings = review_material(args)
     except UnicodeError:
         parser.error("non-UTF-8 content detected. Select UTF-8 text files only")
     except ValueError as error:
@@ -104,8 +152,10 @@ verification step. Separate uncertainty from defects. If none, say so.
 Expected behavior: {args.goal}
 
 {patch}"""
-    if SECRET.search(prompt):
+    if hard_block(prompt):
         parser.error("likely secret detected. Remove sensitive content before reviewing")
+    if warnings:
+        prompt = "WARNING: inspect possible credentials before sending.\n" + "\n".join(warnings) + "\n\n" + prompt
     token = hashlib.sha256((args.role + "\0" + model + "\0" + prompt).encode()).hexdigest()[:16]
     if args.send is None:
         print(prompt)

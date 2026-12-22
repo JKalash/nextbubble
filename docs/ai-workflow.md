@@ -26,12 +26,12 @@ git fetch origin main
 
 Each hunk includes up to 60 lines on either side. Repeat `--include PATH` for
 whole files from the index (staged mode) or HEAD (branch mode). Unstaged edits
-stay out. Use smaller selections if the combined text exceeds 80 KB.
+stay out. Use smaller selections if the combined text exceeds 200 KB.
 
 ## Approve and verify
 
-Inspect the complete preview, including context and deleted lines. Secret
-detection is heuristic. Never share real chats, credentials or production data.
+Inspect warnings at the top, context and deletions. The ID covers warnings too.
+Detection is heuristic. Never share real chats, credentials or production data.
 With Joe's permission, repeat the command with `--send PREVIEW_ID` using the
 printed ID. A changed payload requires a new preview. External CLIs may retain data.
 
